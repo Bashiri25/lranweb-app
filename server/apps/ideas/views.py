@@ -2,7 +2,7 @@ from django.db import transaction
 from django.db.models import Count, Q
 from django.utils import timezone
 from rest_framework import generics, permissions, status
-from rest_framework.exceptions import PermissionDenied
+from rest_framework.exceptions import PermissionDenied, NotFound
 from rest_framework.response import Response
 from rest_framework.views import APIView
 from .models import Idea, IdeaBookmark, IdeaComment, IdeaLike, IdeaStatus
@@ -95,7 +95,7 @@ class IdeaCommentListCreateView(generics.ListCreateAPIView):
             visibility="public",
         ).first()
         if not idea:
-            raise generics.get_object_or_404(Idea, public_id=self.kwargs["public_id"], owner=self.request.user)
+            return generics.get_object_or_404(Idea, public_id=self.kwargs["public_id"], owner=self.request.user)
         return idea
 
     def get_queryset(self):
@@ -145,7 +145,7 @@ class IdeaCommentDeleteView(APIView):
             is_deleted=False,
         ).first()
         if not comment:
-            raise generics.get_object_or_404(IdeaComment, public_id=comment_id)
+            raise NotFound("دیدگاه پیدا نشد.")
         if comment.author_id != request.user.id and comment.idea.owner_id != request.user.id:
             raise PermissionDenied("فقط نویسنده دیدگاه یا مالک ایده می‌تواند آن را حذف کند.")
         comment.is_deleted = True
@@ -165,7 +165,7 @@ class IdeaLikeView(APIView):
             visibility="public",
         ).first()
         if not idea:
-            raise generics.get_object_or_404(Idea, public_id=public_id, owner=request.user)
+            idea = generics.get_object_or_404(Idea, public_id=public_id, owner=request.user)
         if idea.owner_id == request.user.id:
             raise PermissionDenied("نمی‌توانی ایده خودت را پسند کنی.")
         like = IdeaLike.objects.filter(idea=idea, user=request.user).first()
