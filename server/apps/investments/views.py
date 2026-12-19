@@ -83,7 +83,8 @@ class InvestmentCampaignView(APIView):
             raise PermissionDenied("فقط مالک ایده می‌تواند کمپین را تنظیم کند.")
         if not idea.seeking_investment:
             raise ValidationError("ابتدا پذیرش سرمایه‌گذاری را برای ایده فعال کنید.")
-        campaign = InvestmentCampaign.objects.filter(idea=idea).first()\n        created = campaign is None
+        campaign = InvestmentCampaign.objects.filter(idea=idea).first()
+        created = campaign is None
         serializer = InvestmentCampaignSerializer(campaign, data=request.data, partial=True) if campaign else InvestmentCampaignSerializer(data=request.data)
         serializer.is_valid(raise_exception=True)
         values = serializer.validated_data
