@@ -199,3 +199,72 @@ class MarketplaceCommercialCheckoutTests(APITestCase):
         self.assertEqual(redemption.status, DiscountRedemption.Status.RELEASED)
         second = self._create_order()
         self.assertEqual(second.status_code, 201)
+
+
+class ImmutableCommissionChargeTests(APITestCase):
+    def setUp(self):
+        self.actor = User.objects.create_user(username="commission-charge-actor", password="StrongPass123!")
+
+    def test_rate_changes_do_not_reprice_existing_idea_or_investment_charges(self):
+        from .models import CommissionCharge
+        from .services import record_commission_charge
+
+        start = timezone.now() - timedelta(days=2)
+        idea_rule = CommissionRule.objects.create(
+            scope=CommissionRule.Scope.IDEAS, category="startup", rate_percent="5.00",
+            effective_at=start, created_by=self.actor,
+        )
+        first = record_commission_charge(
+            scope=CommissionRule.Scope.IDEAS, category="startup",
+            target_type="idea_funding", target_reference="idea-fund-001",
+            base_amount=2_000_000, currency="IRR", assessed_at=start + timedelta(days=1),
+        )
+        self.assertEqual(first.rate_percent, "5.00")
+        self.assertEqual(first.commission_amount, 100_000)
+        self.assertEqual(first.rule_id, idea_rule.id)
+
+        new_effective = start + timedelta(days=1, hours=1)
+        investment_rule = CommissionRule.objects.create(
+            scope=CommissionRule.Scope.INVESTMENTS, category="default",
+            rate_percent="10.00", effective_at=new_effective, created_by=self.actor,
+        )
+        idea_rule_v2 = CommissionRule.objects.create(
+            scope=CommissionRule.Scope.IDEAS, category="startup", rate_percent="8.00",
+            effective_at=new_effective, created_by=self.actor,
+        )
+        second = record_commission_charge(
+            scope=CommissionRule.Scope.IDEAS, category="startup",
+            target_type="idea_funding", target_reference="idea-fund-002",
+            base_amount=2_000_000, currency="IRR", assessed_at=new_effective + timedelta(seconds=1),
+        )
+        investment = record_commission_charge(
+            scope=CommissionRule.Scope.INVESTMENTS, category="default",
+            target_type="investment", target_reference="investment-001",
+            base_amount=2_000_000, currency="IRR", assessed_at=new_effective + timedelta(seconds=1),
+        )
+        self.assertEqual(second.rate_percent, "8.00")
+        self.assertEqual(second.commission_amount, 160_000)
+        self.assertEqual(second.rule_id, idea_rule_v2.id)
+        self.assertEqual(investment.rate_percent, "10.00")
+        self.assertEqual(investment.rule_id, investment_rule.id)
+
+        replay = record_commission_charge(
+            scope=CommissionRule.Scope.IDEAS, category="startup",
+            target_type="idea_funding", target_reference="idea-fund-001",
+            base_amount=2_000_000, currency="IRR", assessed_at=timezone.now(),
+        )
+        self.assertEqual(replay.id, first.id)
+        self.assertEqual(replay.rate_percent, "5.00")
+        self.assertEqual(CommissionCharge.objects.count(), 3)
+
+    def test_existing_commission_charge_cannot_be_repriced_or_deleted(self):
+        from .services import record_commission_charge
+        charge = record_commission_charge(
+            scope=CommissionRule.Scope.GENERAL, category="default",
+            target_type="test_event", target_reference="immutable-001",
+            base_amount=500_000, currency="IRR", assessed_at=timezone.now(),
+        )
+        with self.assertRaises(ValueError):
+            charge.delete()
+        with self.assertRaises(ValueError):
+            charge.save()
