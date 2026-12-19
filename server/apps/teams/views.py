@@ -104,3 +104,133 @@ class InvitationRespondView(APIView):
         else:
             raise ValidationError({"decision": "مقدار accept یا decline مجاز است."})
         return Response(InvitationSerializer(invitation).data)
+
+
+class TeamMemberListView(generics.ListAPIView):
+    permission_classes = [permissions.IsAuthenticated]
+
+    def get_queryset(self):
+        team = Team.objects.filter(public_id=self.kwargs["public_id"]).first()
+        if not team:
+            raise NotFound("تیم پیدا نشد.")
+        is_member = TeamMembership.objects.filter(team=team, user=self.request.user).exists()
+        if not team.is_open and team.owner_id != self.request.user.id and not is_member:
+            raise NotFound("تیم پیدا نشد.")
+        return TeamMembership.objects.filter(team=team).select_related("user").order_by("joined_at")
+
+    def list(self, request, *args, **kwargs):
+        queryset = self.get_queryset()
+        return Response([{
+            "user_id": str(item.user.public_id),
+            "display_name": item.user.display_name or item.user.username,
+            "role": item.role,
+            "joined_at": item.joined_at,
+        } for item in queryset])
+
+
+class TeamMemberRoleView(APIView):
+    permission_classes = [permissions.IsAuthenticated]
+
+    @transaction.atomic
+    def patch(self, request, public_id, user_id):
+        team = Team.objects.select_for_update().filter(public_id=public_id).first()
+        if not team:
+            raise NotFound("تیم پیدا نشد.")
+        if team.owner_id != request.user.id:
+            raise PermissionDenied("فقط مالک تیم می‌تواند نقش اعضا را تغییر دهد.")
+        target = TeamMembership.objects.select_for_update().filter(
+            team=team, user__public_id=user_id
+        ).first()
+        if not target:
+            raise NotFound("عضو تیم پیدا نشد.")
+        if target.user_id == team.owner_id or target.role == "owner":
+            raise ValidationError("نقش مالک تیم از این مسیر قابل تغییر نیست.")
+        role = request.data.get("role")
+        if role not in ["lead", "member"]:
+            raise ValidationError({"role": "نقش فقط می‌تواند lead یا member باشد."})
+        target.role = role
+        target.save(update_fields=["role"])
+        return Response({
+            "user_id": str(target.user.public_id),
+            "role": target.role,
+        })
+
+
+class TeamMemberRemoveView(APIView):
+    permission_classes = [permissions.IsAuthenticated]
+
+    @transaction.atomic
+    def delete(self, request, public_id, user_id):
+        team = Team.objects.select_for_update().filter(public_id=public_id).first()
+        if not team:
+            raise NotFound("تیم پیدا نشد.")
+        actor_membership = TeamMembership.objects.select_for_update().filter(
+            team=team, user=request.user
+        ).first()
+        target = TeamMembership.objects.select_for_update().filter(
+            team=team, user__public_id=user_id
+        ).first()
+        if not target:
+            raise NotFound("عضو تیم پیدا نشد.")
+        if target.user_id == team.owner_id or target.role == "owner":
+            raise PermissionDenied("مالک تیم را نمی‌توان حذف کرد؛ ابتدا مالکیت را منتقل کن.")
+        is_owner = team.owner_id == request.user.id
+        is_lead = bool(actor_membership and actor_membership.role == "lead")
+        if not is_owner and not (is_lead and target.role == "member"):
+            raise PermissionDenied("اجازه حذف این عضو را نداری.")
+        target.delete()
+        return Response({"removed": True, "user_id": str(user_id)})
+
+
+class TeamLeaveView(APIView):
+    permission_classes = [permissions.IsAuthenticated]
+
+    @transaction.atomic
+    def post(self, request, public_id):
+        team = Team.objects.select_for_update().filter(public_id=public_id).first()
+        if not team:
+            raise NotFound("تیم پیدا نشد.")
+        if team.owner_id == request.user.id:
+            raise ValidationError("مالک تیم ابتدا باید مالکیت را به عضو دیگری منتقل کند.")
+        deleted, _ = TeamMembership.objects.filter(team=team, user=request.user).delete()
+        if not deleted:
+            raise NotFound("عضویت تیم پیدا نشد.")
+        return Response({"left": True})
+
+
+class TeamOwnershipTransferView(APIView):
+    permission_classes = [permissions.IsAuthenticated]
+
+    @transaction.atomic
+    def post(self, request, public_id):
+        team = Team.objects.select_for_update().filter(public_id=public_id).first()
+        if not team:
+            raise NotFound("تیم پیدا نشد.")
+        if team.owner_id != request.user.id:
+            raise PermissionDenied("فقط مالک فعلی تیم می‌تواند مالکیت را منتقل کند.")
+        target = TeamMembership.objects.select_for_update().filter(
+            team=team, user__public_id=request.data.get("user_id")
+        ).select_related("user").first()
+        if not target:
+            raise NotFound("عضو فعال مقصد پیدا نشد.")
+        if target.user_id == team.owner_id:
+            raise ValidationError({"user_id": "مالک فعلی نمی‌تواند مالکیت را به خودش منتقل کند."})
+
+        previous_owner = TeamMembership.objects.select_for_update().filter(
+            team=team, user=team.owner
+        ).first()
+        if not previous_owner:
+            previous_owner = TeamMembership.objects.create(
+                team=team, user=team.owner, role="owner"
+            )
+        previous_owner.role = "member"
+        previous_owner.save(update_fields=["role"])
+        target.role = "owner"
+        target.save(update_fields=["role"])
+        team.owner = target.user
+        team.save(update_fields=["owner", "updated_at"])
+        return Response({
+            "transferred": True,
+            "previous_owner_id": str(previous_owner.user.public_id),
+            "new_owner_id": str(target.user.public_id),
+        })

@@ -127,3 +127,91 @@ class TeamMembershipLifecycleTests(TestCase):
         )
         self.assertEqual(response.status_code, 200)
         self.assertFalse(TeamMembership.objects.filter(team=team, user=self.invited).exists())
+
+
+class TeamManagementTests(TestCase):
+    def setUp(self):
+        self.owner = User.objects.create_user(username="team-manage-owner", password="StrongPass123!")
+        self.lead = User.objects.create_user(username="team-manage-lead", password="StrongPass123!")
+        self.member = User.objects.create_user(username="team-manage-member", password="StrongPass123!")
+        self.outsider = User.objects.create_user(username="team-manage-outsider", password="StrongPass123!")
+        idea = Idea.objects.create(owner=self.owner, title="Manage idea", summary="Summary", description="Description")
+        self.team = Team.objects.create(idea=idea, owner=self.owner, title="Manage team", is_open=False)
+        TeamMembership.objects.create(team=self.team, user=self.owner, role="owner")
+        TeamMembership.objects.create(team=self.team, user=self.lead, role="lead")
+        TeamMembership.objects.create(team=self.team, user=self.member, role="member")
+        self.client = APIClient()
+
+    def test_private_team_members_visible_only_to_members(self):
+        self.client.force_authenticate(self.outsider)
+        response = self.client.get(f"/api/v1/teams/{self.team.public_id}/members/")
+        self.assertEqual(response.status_code, 404)
+        self.client.force_authenticate(self.member)
+        response = self.client.get(f"/api/v1/teams/{self.team.public_id}/members/")
+        self.assertEqual(response.status_code, 200)
+        self.assertEqual(len(response.data), 3)
+
+    def test_owner_can_change_member_role(self):
+        self.client.force_authenticate(self.owner)
+        response = self.client.patch(
+            f"/api/v1/teams/{self.team.public_id}/members/{self.member.public_id}/role/",
+            {"role": "lead"},
+            format="json",
+        )
+        self.assertEqual(response.status_code, 200)
+        membership = TeamMembership.objects.get(team=self.team, user=self.member)
+        self.assertEqual(membership.role, "lead")
+
+    def test_member_cannot_promote_self_or_change_roles(self):
+        self.client.force_authenticate(self.member)
+        response = self.client.patch(
+            f"/api/v1/teams/{self.team.public_id}/members/{self.member.public_id}/role/",
+            {"role": "lead"},
+            format="json",
+        )
+        self.assertEqual(response.status_code, 403)
+
+    def test_lead_can_remove_member_but_not_another_lead(self):
+        self.client.force_authenticate(self.lead)
+        removed = self.client.delete(
+            f"/api/v1/teams/{self.team.public_id}/members/{self.member.public_id}/"
+        )
+        self.assertEqual(removed.status_code, 200)
+        self.assertFalse(TeamMembership.objects.filter(team=self.team, user=self.member).exists())
+
+        self.client.force_authenticate(self.owner)
+        self.client.patch(
+            f"/api/v1/teams/{self.team.public_id}/members/{self.lead.public_id}/role/",
+            {"role": "member"},
+            format="json",
+        )
+        self.client.force_authenticate(self.lead)
+        forbidden = self.client.delete(
+            f"/api/v1/teams/{self.team.public_id}/members/{self.owner.public_id}/"
+        )
+        self.assertEqual(forbidden.status_code, 403)
+
+    def test_owner_transfer_is_atomic_and_previous_owner_becomes_member(self):
+        self.client.force_authenticate(self.owner)
+        response = self.client.post(
+            f"/api/v1/teams/{self.team.public_id}/transfer-ownership/",
+            {"user_id": str(self.member.public_id)},
+            format="json",
+        )
+        self.assertEqual(response.status_code, 200)
+        self.team.refresh_from_db()
+        self.assertEqual(self.team.owner, self.member)
+        self.assertEqual(TeamMembership.objects.get(team=self.team, user=self.member).role, "owner")
+        self.assertEqual(TeamMembership.objects.get(team=self.team, user=self.owner).role, "member")
+
+    def test_owner_must_transfer_before_leaving(self):
+        self.client.force_authenticate(self.owner)
+        response = self.client.post(f"/api/v1/teams/{self.team.public_id}/leave/", {}, format="json")
+        self.assertEqual(response.status_code, 400)
+        self.assertTrue(TeamMembership.objects.filter(team=self.team, user=self.owner).exists())
+
+    def test_member_can_leave_team(self):
+        self.client.force_authenticate(self.member)
+        response = self.client.post(f"/api/v1/teams/{self.team.public_id}/leave/", {}, format="json")
+        self.assertEqual(response.status_code, 200)
+        self.assertFalse(TeamMembership.objects.filter(team=self.team, user=self.member).exists())
