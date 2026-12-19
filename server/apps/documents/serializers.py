@@ -28,19 +28,19 @@ class SecureDocumentSerializer(serializers.ModelSerializer):
         if suffix == ".pdf":
             valid = header.startswith(b"%PDF-")
         elif suffix == ".png":
-            valid = header.startswith(b"\\x89PNG\\r\\n\\x1a\\n")
+            valid = header.startswith(bytes.fromhex("89504e470d0a1a0a"))
         elif suffix in {".jpg", ".jpeg"}:
-            valid = header.startswith(b"\\xff\\xd8\\xff")
+            valid = header.startswith(bytes.fromhex("ffd8ff"))
         elif suffix == ".webp":
             valid = header.startswith(b"RIFF") and header[8:12] == b"WEBP"
         elif suffix == ".rtf":
-            valid = header.startswith(b"{\\\\rtf")
+            valid = header.startswith(bytes([123, 92, 114, 116, 102]))
         elif suffix in {".txt", ".csv"}:
             sample = uploaded_file.read(4096)
             uploaded_file.seek(0)
             try:
                 sample.decode("utf-8-sig")
-                valid = b"\\x00" not in sample
+                valid = bytes([0]) not in sample
             except UnicodeDecodeError:
                 valid = False
         elif suffix in {".docx", ".xlsx", ".pptx", ".odt", ".ods"}:
