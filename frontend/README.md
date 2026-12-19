@@ -42,3 +42,11 @@ Decorative photography is loaded from the original hosts (not copied into this r
 - [Prototype electronics lab](https://geomiq.com/blog/what-is-rapid-prototyping/)
 
 Images are used as decorative section backgrounds; the interface remains usable if a third-party image host is unavailable. Product-specific and individual expert portraits are intentionally not fabricated.
+
+
+## Photo-led UI updates
+- Reduced decorative Unicode icons in primary navigation, role selection, statistic cards, product cards, service/idea artwork and CTA areas.
+- Added contextual photography for headphones, laptops, cameras, tablets, AI/electronics, green energy, design services, collaboration, and workspace scenes.
+- Kept only functional control symbols (for example close, save, menu, and notification affordances) where a photograph would make the control less clear.
+- Image delivery uses remote Unsplash image URLs; images are not bundled locally and require internet access.
+- Unsplash photo pages: [headphones](https://unsplash.com/photos/black-sony-headphones-resting-on-a-surface-LIoUyojwBjs), [laptop and headphones](https://unsplash.com/photos/black-wireless-headphones-beside-macbook-pro-FnR2U1lXsBQ), [headphone photography](https://unsplash.com/s/photos/headphone).
