@@ -83,3 +83,16 @@ class GuestPublicTeamBrowsingTests(TestCase):
             "title": "تیم مهمان", "idea": self.idea.id,
         }, format="json")
         self.assertEqual(response.status_code, 401)
+
+    def test_guest_cannot_discover_closed_team(self):
+        closed_team = Team.objects.create(
+            idea=Idea.objects.create(
+                owner=self.owner, title="ایده بسته", summary="خلاصه", description="شرح",
+            ),
+            owner=self.owner, title="تیم بسته", is_open=False,
+        )
+        listing = self.client.get("/api/v1/teams/")
+        detail = self.client.get(f"/api/v1/teams/{closed_team.public_id}/")
+        self.assertEqual(listing.status_code, 200)
+        self.assertNotIn(str(closed_team.public_id), str(listing.data))
+        self.assertEqual(detail.status_code, 404)
