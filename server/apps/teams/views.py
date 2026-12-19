@@ -10,7 +10,7 @@ from .serializers import TeamSerializer, InvitationSerializer, InvitationCreateS
 
 class TeamListCreateView(generics.ListCreateAPIView):
     serializer_class = TeamSerializer
-    permission_classes = [permissions.IsAuthenticated]
+    permission_classes = [permissions.IsAuthenticatedOrReadOnly]
     def get_queryset(self):
         return Team.objects.filter(
             Q(is_open=True) | Q(owner=self.request.user) | Q(memberships__user=self.request.user)
@@ -25,7 +25,7 @@ class TeamListCreateView(generics.ListCreateAPIView):
 
 class TeamDetailView(generics.RetrieveUpdateAPIView):
     serializer_class = TeamSerializer
-    permission_classes = [permissions.IsAuthenticated]
+    permission_classes = [permissions.IsAuthenticatedOrReadOnly]
     lookup_field = "public_id"
     def get_queryset(self):
         return Team.objects.filter(
