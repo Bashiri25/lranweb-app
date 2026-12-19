@@ -42,7 +42,9 @@ class IdeaDetailView(generics.RetrieveUpdateDestroyAPIView):
     def get_queryset(self):
         user = self.request.user
         qs = Idea.objects.select_related("owner").annotate(bookmark_count=Count("bookmarks"))
-        return qs.filter(Q(status=IdeaStatus.PUBLISHED, visibility="public") | Q(owner=user))
+        if user.is_authenticated:
+            return qs.filter(Q(status=IdeaStatus.PUBLISHED, visibility="public") | Q(owner=user))
+        return qs.filter(status=IdeaStatus.PUBLISHED, visibility="public")
 
     def perform_update(self, serializer):
         instance = serializer.save()
