@@ -4,9 +4,9 @@ from rest_framework import generics, permissions
 from rest_framework.exceptions import PermissionDenied
 from rest_framework.response import Response
 from rest_framework.views import APIView
-from .models import PlatformManagerAccount, CommissionRule, SubscriptionPlan, DiscountCode, CommercialAuditLog
+from .models import PlatformManagerAccount, CommissionRule, CommissionCharge, SubscriptionPlan, DiscountCode, CommercialAuditLog
 from .permissions import IsPlatformManager
-from .serializers import PlatformManagerAccountSerializer, CommissionRuleSerializer, SubscriptionPlanSerializer, DiscountCodeSerializer
+from .serializers import PlatformManagerAccountSerializer, CommissionRuleSerializer, CommissionChargeSerializer, SubscriptionPlanSerializer, DiscountCodeSerializer
 
 
 def _audit(actor, action, entity_type, entity_id, after_data, before_data=None):
@@ -60,6 +60,23 @@ class CommissionRuleListCreateView(generics.ListCreateAPIView):
                CommissionRuleSerializer(instance).data)
         _notify_other_managers(self.request.user, "تغییر نرخ پورسانت",
                                f"{instance.get_scope_display()} / {instance.category}: {instance.rate_percent}٪", instance.public_id)
+
+
+
+class CommissionChargeLedgerView(generics.ListAPIView):
+    """Manager-only, read-only ledger of assessed commission snapshots."""
+    serializer_class = CommissionChargeSerializer
+    permission_classes = [IsPlatformManager]
+    queryset = CommissionCharge.objects.select_related("rule").all()
+
+    def get_queryset(self):
+        queryset = super().get_queryset()
+        params = self.request.query_params
+        for field in ("scope", "category", "currency", "target_type"):
+            value = params.get(field)
+            if value:
+                queryset = queryset.filter(**{field: value.strip().lower() if field != "currency" else value.strip().upper()})
+        return queryset
 
 
 class SubscriptionPlanListCreateView(generics.ListCreateAPIView):
