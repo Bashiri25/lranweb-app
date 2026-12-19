@@ -40,7 +40,12 @@ class ProductDetailView(generics.RetrieveUpdateDestroyAPIView):
     permission_classes = [permissions.IsAuthenticatedOrReadOnly]
     lookup_field = "public_id"
     def get_queryset(self):
-        return Product.objects.select_related("seller", "seller__user")
+        qs = Product.objects.select_related("seller", "seller__user").filter(
+            status=Product.Status.ACTIVE, seller__is_active=True
+        )
+        if self.request.user.is_authenticated:
+            qs = qs | Product.objects.filter(seller__user=self.request.user).select_related("seller", "seller__user")
+        return qs.distinct()
     def get_object(self):
         obj = super().get_object()
         if obj.seller.user_id != self.request.user.id:
