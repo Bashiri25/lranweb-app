@@ -1,5 +1,5 @@
 from django.urls import path
-from .views import ConversationListCreateView, MessageListCreateView, MessageDetailView, ConversationReadView, SyncCityCommunityView, CommunityGroupListView, CreateCommunityGroupView, JoinCommunityGroupView, PersonalizedCommunitySuggestionsView, InvestmentConversationView, TeamConversationView, ServiceRequestConversationView, CommunityGroupInvitationListCreateView, CommunityGroupInvitationRespondView, CommunityGroupJoinRequestListCreateView, CommunityGroupJoinRequestRespondView, MyCommunityGroupInvitationsView
+from .views import ConversationListCreateView, MessageListCreateView, MessageDetailView, ConversationReadView, SyncCityCommunityView, CommunityGroupListView, CreateCommunityGroupView, JoinCommunityGroupView, PersonalizedCommunitySuggestionsView, InvestmentConversationView, TeamConversationView, ServiceRequestConversationView, CommunityGroupInvitationListCreateView, CommunityGroupInvitationRespondView, CommunityGroupJoinRequestListCreateView, CommunityGroupJoinRequestRespondView, MyCommunityGroupInvitationsView, CommunityGroupMemberManagementView, CancelCommunityGroupInvitationView
 
 urlpatterns = [
     path("community/suggestions/", PersonalizedCommunitySuggestionsView.as_view(), name="community-suggestions"),
@@ -7,7 +7,7 @@ urlpatterns = [
     path("community/groups/<uuid:public_id>/join/", JoinCommunityGroupView.as_view(), name="community-group-join"),
     path("community/groups/<uuid:public_id>/invitations/", CommunityGroupInvitationListCreateView.as_view(), name="community-group-invitations"),
     path("community/invitations/mine/", MyCommunityGroupInvitationsView.as_view(), name="community-group-my-invitations"),
-    path("community/invitations/<uuid:public_id>/respond/", CommunityGroupInvitationRespondView.as_view(), name="community-group-invitation-respond"),
+    path("community/invitations/<uuid:public_id>/respond/", CommunityGroupInvitationRespondView.as_view(), name="community-group-invitation-respond"),\n    path("community/invitations/<uuid:public_id>/cancel/", CancelCommunityGroupInvitationView.as_view(), name="community-group-invitation-cancel"),\n    path("community/groups/<uuid:public_id>/members/<str:action>/", CommunityGroupMemberManagementView.as_view(), name="community-group-member-management"),
     path("community/groups/<uuid:public_id>/join-requests/", CommunityGroupJoinRequestListCreateView.as_view(), name="community-group-join-requests"),
     path("community/join-requests/<uuid:public_id>/respond/", CommunityGroupJoinRequestRespondView.as_view(), name="community-group-join-request-respond"),
     path("conversations/team/<uuid:team_id>/", TeamConversationView.as_view(), name="team-conversation"),
