@@ -1,7 +1,10 @@
 from django.urls import path
-from .views import TeamTaskListCreateView, TeamTaskDetailView, TeamTaskStatusView, TeamTaskSubtaskListView, TeamListCreateView, TeamDetailView, TeamInvitationListCreateView, InvitationRespondView, TeamRequestListCreateView, TeamRequestReviewView, TeamMembershipListView, TeamMembershipRoleView, TeamMembershipRemoveView, TeamExpenseRequestListCreateView, TeamExpenseDecisionView, TeamExpensePaymentRecordView, TeamBudgetView, TeamBudgetHistoryView, TeamExpenseReportView
+from .views import TeamTaskCommentListCreateView, TeamTaskCommentDeleteView, TeamTaskActivityListView, TeamTaskListCreateView, TeamTaskDetailView, TeamTaskStatusView, TeamTaskSubtaskListView, TeamListCreateView, TeamDetailView, TeamInvitationListCreateView, InvitationRespondView, TeamRequestListCreateView, TeamRequestReviewView, TeamMembershipListView, TeamMembershipRoleView, TeamMembershipRemoveView, TeamExpenseRequestListCreateView, TeamExpenseDecisionView, TeamExpensePaymentRecordView, TeamBudgetView, TeamBudgetHistoryView, TeamExpenseReportView
 
 urlpatterns = [
+    path("<uuid:team_id>/tasks/<uuid:public_id>/comments/", TeamTaskCommentListCreateView.as_view(), name="team-task-comments"),
+    path("<uuid:team_id>/tasks/<uuid:public_id>/comments/<uuid:comment_id>/", TeamTaskCommentDeleteView.as_view(), name="team-task-comment-delete"),
+    path("<uuid:team_id>/tasks/<uuid:public_id>/activity/", TeamTaskActivityListView.as_view(), name="team-task-activity"),
     path("<uuid:team_id>/tasks/", TeamTaskListCreateView.as_view(), name="team-task-list"),
     path("<uuid:team_id>/tasks/<uuid:public_id>/", TeamTaskDetailView.as_view(), name="team-task-detail"),
     path("tasks/<uuid:public_id>/status/", TeamTaskStatusView.as_view(), name="team-task-status"),
