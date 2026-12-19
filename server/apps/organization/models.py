@@ -97,6 +97,16 @@ class OrganizationMember(models.Model):
             raise ValidationError({"ended_on": "تاریخ پایان همکاری نمی‌تواند قبل از تاریخ شروع باشد."})
         if self.status == self.Status.ENDED and not self.ended_on:
             raise ValidationError({"ended_on": "برای همکاری پایان‌یافته، تاریخ پایان لازم است."})
+        if self.is_director and self.status == self.Status.ACTIVE and self.organization_id:
+            active_directors = OrganizationMember.objects.filter(
+                organization_id=self.organization_id,
+                is_director=True,
+                status=self.Status.ACTIVE,
+            )
+            if self.pk:
+                active_directors = active_directors.exclude(pk=self.pk)
+            if active_directors.count() >= 2:
+                raise ValidationError({"is_director": "هر مجموعه حداکثر دو مدیر فعال دارد."})
 
     def __str__(self):
         return f"{self.user} - {self.organization}"
