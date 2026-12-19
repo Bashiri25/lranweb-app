@@ -5,7 +5,7 @@ from rest_framework import generics, permissions
 from rest_framework.exceptions import PermissionDenied, ValidationError, NotFound
 from rest_framework.response import Response
 from rest_framework.views import APIView
-from apps.ideas.models import Idea
+from apps.ideas.models import Idea, IdeaStatus
 from .models import Team, TeamInvitation, TeamMembership, TeamRole
 from .serializers import TeamSerializer, InvitationSerializer, InvitationCreateSerializer
 
@@ -14,12 +14,17 @@ class TeamListCreateView(generics.ListCreateAPIView):
     permission_classes = [permissions.IsAuthenticatedOrReadOnly]
     def get_queryset(self):
         qs = Team.objects.all()
+        public_team = Q(
+            is_open=True,
+            idea__status=IdeaStatus.PUBLISHED,
+            idea__visibility="public",
+        )
         if self.request.user.is_authenticated:
             qs = qs.filter(
-                Q(is_open=True) | Q(owner=self.request.user) | Q(memberships__user=self.request.user)
+                public_team | Q(owner=self.request.user) | Q(memberships__user=self.request.user)
             )
         else:
-            qs = qs.filter(is_open=True)
+            qs = qs.filter(public_team)
         return qs.annotate(member_count=Count("memberships", distinct=True)).distinct()
     def perform_create(self, serializer):
         idea_id = self.request.data.get("idea")
