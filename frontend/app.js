@@ -527,7 +527,7 @@
   // Event registration is a local preview interaction; no booking is sent to a server.
   const eventKey="ideafarin_demo_events";
   const joinedEvents=new Set(JSON.parse(localStorage.getItem(eventKey)||"[]"));
-  $("#events-page .events-calendar .event-card").forEach(card=>{
+  $$("#events-page .events-calendar .event-card").forEach(card=>{
     const button=$("button",card), title=$("h3",card)?.textContent.trim();
     if(!button||!title)return;
     const sync=()=>{button.textContent=joinedEvents.has(title)?"لغو ثبت‌نام نمایشی":"ثبت‌نام نمایشی";button.classList.toggle("btn-glow",joinedEvents.has(title));};
