@@ -2,7 +2,7 @@ from django.db import transaction, models
 from django.db.models import Sum
 from django.db.models import OuterRef, Subquery
 from rest_framework import generics, permissions
-from rest_framework.exceptions import PermissionDenied, ValidationError
+from rest_framework.exceptions import PermissionDenied, ValidationError, NotFound
 from rest_framework.response import Response
 from rest_framework.views import APIView
 from apps.ideas.models import Idea
@@ -50,11 +50,16 @@ class InvestmentProposalEventListView(generics.ListAPIView):
     permission_classes = [permissions.IsAuthenticated]
 
     def get_queryset(self):
+        proposal = InvestmentProposal.objects.filter(
+            public_id=self.kwargs["public_id"]
+        ).only("id", "proposer_id", "idea__owner_id").first()
+        if not proposal:
+            raise NotFound("رویدادهای پیشنهاد پیدا نشد.")
+        if proposal.proposer_id != self.request.user.id and proposal.idea.owner_id != self.request.user.id:
+            # Hide the existence of another user's proposal.
+            raise NotFound("رویدادهای پیشنهاد پیدا نشد.")
         return InvestmentProposalEvent.objects.filter(
-            proposal__public_id=self.kwargs["public_id"]
-        ).filter(
-            models.Q(proposal__proposer=self.request.user) |
-            models.Q(proposal__idea__owner=self.request.user)
+            proposal=proposal
         ).select_related("actor", "proposal").order_by("-created_at", "-pk")
 
 
