@@ -879,3 +879,40 @@ body{background:#f7f8fc;color:#20263a}
 .event-date{background:#f0f1ff;color:#655bd0}
 .event-date-alt{background:#fbf0fb;color:#b24ca7}
 @media(max-width:900px){.sidebar{background:#fff;box-shadow:-20px 0 60px rgba(31,45,75,.12)}}
+
+/* Complete light-surface pass for every application section */
+.page-search,.page-toolbar select,.task-status-select,.idea-modal textarea,.profile-edit-form input,.idea-modal input,.idea-modal select,.chat-compose input,.feed-compose input,.auth-form input{
+  background:#fff!important;color:#27334b!important;border-color:#e3e7ef!important
+}
+.chip,.tag-row span{background:#f2f4fa;color:#68758e;border-color:#e7eaf1}
+.catalog-card,.panel-card,.role-card,.role-card.selected,.investment-hero,.learning-hero,.workspace-overview{
+  background:#fff!important;color:#27334b;border-color:#e6eaf2;box-shadow:0 6px 24px rgba(35,47,78,.05)
+}
+.catalog-card h2,.catalog-card h3,.panel-card h2,.panel-card h3,.role-card h3{color:#27334b}
+.catalog-card p,.panel-card p,.role-card p{color:#748098}
+.kanban>div,.kanban-column{background:#f4f6fa!important;border:1px solid #e8ebf2}
+.kanban article,.kanban-task{background:#fff!important;border:1px solid #e9edf4;box-shadow:0 3px 12px rgba(35,47,78,.04)}
+.kanban article b,.kanban-task b{color:#34415a}
+.bubble.incoming{background:#f0f2f8!important;color:#3e4b63;border-color:#e5e9f1}
+.chat-compose,.feed-compose{background:#fff;border-color:#e7eaf1}
+.profile-cover{background:linear-gradient(115deg,#edf1ff,#f7f2fc 60%,#eef7f8)!important}
+.profile-metrics div{background:#f4f6fa!important;color:#748098}
+.profile-metrics b{color:#34415d}
+.mobile-dock{background:rgba(255,255,255,.97)!important;border-color:#e7eaf1}
+.auth-screen{background:#f7f8fc!important}
+.auth-form{background:#fff!important}
+.page-heading{color:#26334d}
+.page-heading p{color:#748098}
+.page-heading h1{color:#26334d}
+.idea-cover:after{background:linear-gradient(0deg,rgba(24,34,58,.12),rgba(24,34,58,0))!important}
+.idea-cover .cover-label{background:rgba(255,255,255,.88);color:#44516b;border-color:#e6eaf1}
+.bookmark{background:rgba(255,255,255,.9);color:#5d6880;border-color:#e5e9f1}
+.detail-cover span{background:rgba(255,255,255,.9);color:#45516a}
+.product-info{background:#fff!important;color:#26334d}
+.role-card:before{opacity:.08}
+.menu-open:after{background:rgba(31,42,63,.28)!important}
+.toast{background:#fff!important;color:#35425b!important}
+.help-card{background:#f8f9fd!important;border-color:#e7eaf2}
+.btn-ghost:hover,.filter-pill:hover{background:#eef1f8;color:#35415b}
+button:disabled{opacity:.55}
+@media(max-width:900px){.sidebar{background:#fff!important}}
