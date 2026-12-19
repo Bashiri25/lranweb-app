@@ -18,12 +18,12 @@
     "experts-page":"متخصصان","investment-page":"سرمایه‌گذاری","workspace-page":"فضای پروژه‌ها",
     "messages-page":"گپ‌ها","profile-page":"پروفایل من","learning-page":"مرکز آموزش",
     "events-page":"رویدادها","saved-page":"ذخیره‌شده‌ها","market-page":"بازار خدمات",
-    "community-page":"جامعه و شبکه‌سازی","team-page":"پیدا کردن هم‌تیمی",
+    "community-page":"جامعه و شبکه‌سازی","team-page":"پیدا کردن هم‌تیمی","notifications-page":"اعلان‌ها",
     "signup-page":"عضویت","role-page":"انتخاب نقش"
   };
   function navigate(route, push = false) {
     if (!pageTitles[route]) route = "home";
-    $$$(".page-view").forEach(view => view.classList.toggle("active", view.dataset.page === route));
+    $(".page-view").forEach(view => view.classList.toggle("active", view.dataset.page === route));
     $$(".side-nav [data-route], .mobile-dock [data-route]").forEach(link => {
       const active = link.dataset.route === route;
       link.classList.toggle("active", active);
