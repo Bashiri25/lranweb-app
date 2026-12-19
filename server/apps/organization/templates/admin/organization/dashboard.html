@@ -3,7 +3,21 @@
 {% block title %}مرکز مدیریت مجموعه | ایده‌آفرین{% endblock %}
 {% block content %}
 <div dir="rtl" style="max-width:1200px;margin:0 auto">
-  <h1>مرکز مدیریت مجموعه</h1>
+  <h1>مرکز مدیریت مجموعه و پلتفرم</h1>
+  {% if platform_metrics %}
+    <h2>وضعیت کلی پلتفرم</h2>
+    <div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(160px,1fr));gap:12px;margin:18px 0">
+      <section class="module" style="padding:14px"><h2>کاربران</h2><strong style="font-size:24px">{{ platform_metrics.users|intcomma }}</strong><p>{{ platform_metrics.active_users|intcomma }} فعال</p></section>
+      <section class="module" style="padding:14px"><h2>ایده‌های عمومی</h2><strong style="font-size:24px">{{ platform_metrics.public_ideas|intcomma }}</strong></section>
+      <section class="module" style="padding:14px"><h2>تیم‌های باز عمومی</h2><strong style="font-size:24px">{{ platform_metrics.open_teams|intcomma }}</strong></section>
+      <section class="module" style="padding:14px"><h2>متخصصان در دسترس</h2><strong style="font-size:24px">{{ platform_metrics.available_experts|intcomma }}</strong></section>
+      <section class="module" style="padding:14px"><h2>خدمات فعال</h2><strong style="font-size:24px">{{ platform_metrics.active_services|intcomma }}</strong></section>
+      <section class="module" style="padding:14px"><h2>محصولات فعال</h2><strong style="font-size:24px">{{ platform_metrics.active_products|intcomma }}</strong></section>
+      <section class="module" style="padding:14px"><h2>سفارش‌های در انتظار</h2><strong style="font-size:24px">{{ platform_metrics.pending_orders|intcomma }}</strong></section>
+      <section class="module" style="padding:14px"><h2>پیشنهادهای سرمایه‌گذاری در بررسی</h2><strong style="font-size:24px">{{ platform_metrics.proposals_under_review|intcomma }}</strong></section>
+      <section class="module" style="padding:14px"><h2>گروه‌های فعال</h2><strong style="font-size:24px">{{ platform_metrics.active_public_groups|intcomma }}</strong></section>
+    </div>
+  {% endif %}
   {% if dashboard_ready %}
     <p>نمای کلی داخلی {{ organization.name }} ــ اطلاعات مالی و مالکیت فقط برای افراد دارای مجوز مالی نمایش داده می‌شود.</p>
     <div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(190px,1fr));gap:14px;margin:22px 0">
