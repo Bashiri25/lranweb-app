@@ -55,3 +55,6 @@ jobs:
       - name: Run tests
         working-directory: server
         run: python manage.py test
+      - name: Run frontend smoke tests
+        working-directory: frontend
+        run: python -m unittest discover -s tests -v
