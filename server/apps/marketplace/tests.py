@@ -49,3 +49,37 @@ class SellerOrderPrivacyTests(APITestCase):
   self.assertEqual(len(rows[0]["items"]),1)
   self.assertEqual(rows[0]["items"][0]["product_title"],"محصول اول")
   self.assertNotContains(response,"محصول محرمانه")
+
+
+class OrderCancellationTests(APITestCase):
+ def setUp(self):
+  self.buyer=User.objects.create_user(username="cancel-buyer",password="Strong-Password-928!")
+  self.seller_user=User.objects.create_user(username="cancel-seller",password="Strong-Password-928!")
+  self.seller=SellerProfile.objects.create(user=self.seller_user,store_name="فروشگاه لغو",is_active=True)
+  self.product=Product.objects.create(seller=self.seller,title="کالای لغو",description="شرح",category="عمومی",price_amount=5000,stock_quantity=3,status=Product.Status.ACTIVE)
+  self.order=Order.objects.create(buyer=self.buyer,total_amount=10000,shipping_name="گیرنده",shipping_phone="09120000000",shipping_address="آدرس")
+  OrderItem.objects.create(order=self.order,product=self.product,seller=self.seller,product_title=self.product.title,unit_price=5000,quantity=2,line_total=10000)
+  self.product.stock_quantity=1
+  self.product.save(update_fields=["stock_quantity"])
+  self.client.force_authenticate(self.buyer)
+  self.url="/api/v1/marketplace/orders/"+str(self.order.public_id)+"/cancel/"
+
+ def test_cancel_restores_stock_and_cannot_restore_twice(self):
+  first=self.client.post(self.url,{},format="json")
+  self.assertEqual(first.status_code,200)
+  self.product.refresh_from_db()
+  self.order.refresh_from_db()
+  self.assertEqual(self.product.stock_quantity,3)
+  self.assertEqual(self.order.status,Order.Status.CANCELLED)
+  second=self.client.post(self.url,{},format="json")
+  self.assertEqual(second.status_code,400)
+  self.product.refresh_from_db()
+  self.assertEqual(self.product.stock_quantity,3)
+
+ def test_another_user_cannot_cancel_order(self):
+  other=User.objects.create_user(username="not-order-owner",password="Strong-Password-928!")
+  self.client.force_authenticate(other)
+  response=self.client.post(self.url,{},format="json")
+  self.assertEqual(response.status_code,400)
+  self.product.refresh_from_db()
+  self.assertEqual(self.product.stock_quantity,1)

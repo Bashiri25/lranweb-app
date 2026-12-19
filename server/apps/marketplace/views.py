@@ -147,3 +147,51 @@ class MyPaymentTransactionsView(generics.ListAPIView):
     def get_queryset(self):
         from .models import PaymentTransaction
         return PaymentTransaction.objects.filter(buyer=self.request.user).select_related("order")
+
+
+class OrderCancelView(APIView):
+    permission_classes = [permissions.IsAuthenticated]
+
+    @transaction.atomic
+    def post(self, request, public_id):
+        from .models import PaymentTransaction
+        try:
+            order = Order.objects.select_for_update().get(
+                public_id=public_id, buyer=request.user
+            )
+        except Order.DoesNotExist:
+            raise ValidationError("سفارش پیدا نشد.")
+
+        if order.status != Order.Status.PENDING:
+            raise ValidationError("فقط سفارش در انتظار پرداخت قابل لغو است.")
+
+        payments = PaymentTransaction.objects.select_for_update().filter(order=order)
+        if payments.filter(status__in=[
+            PaymentTransaction.Status.PENDING,
+            PaymentTransaction.Status.SUCCEEDED,
+        ]).exists():
+            raise ValidationError("وضعیت پرداخت اجازه لغو خودکار سفارش را نمی‌دهد.")
+
+        order_items = list(order.items.select_related("product").order_by("product_id"))
+        product_ids = [item.product_id for item in order_items]
+        locked_products = {
+            product.pk: product
+            for product in Product.objects.select_for_update().filter(
+                pk__in=product_ids
+            ).order_by("pk")
+        }
+        for item in order_items:
+            product = locked_products.get(item.product_id)
+            if product is not None:
+                product.stock_quantity += item.quantity
+                product.save(update_fields=["stock_quantity", "updated_at"])
+
+        payments.filter(status=PaymentTransaction.Status.CREATED).update(
+            status=PaymentTransaction.Status.EXPIRED
+        )
+        order.status = Order.Status.CANCELLED
+        order.save(update_fields=["status", "updated_at"])
+        return Response({
+            "detail": "سفارش لغو شد و موجودی اقلام به فروشگاه‌ها بازگشت.",
+            "status": order.status,
+        })
