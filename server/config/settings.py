@@ -90,3 +90,6 @@ AI_PROVIDER_KEYS = {
 SECURE_CONTENT_TYPE_NOSNIFF = True
 SESSION_COOKIE_HTTPONLY = True
 CSRF_COOKIE_HTTPONLY = True
+
+# فایل‌های اسناد محرمانه خارج از MEDIA_ROOT نگهداری می‌شوند.
+PRIVATE_DOCUMENT_ROOT = config("PRIVATE_DOCUMENT_ROOT", default=str(BASE_DIR / "private_documents"))
