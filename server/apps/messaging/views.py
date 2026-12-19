@@ -5,7 +5,7 @@ from datetime import timedelta
 from django.http import FileResponse
 from django.contrib.auth import get_user_model
 from django.db import transaction
-from django.db.models import Q, Max, Count, F
+from django.db.models import Q, Max, Count, F, Prefetch
 from django.utils import timezone
 from django.utils.dateparse import parse_datetime
 from rest_framework import generics, permissions
@@ -39,7 +39,20 @@ class ConversationListCreateView(generics.ListCreateAPIView):
                 ),
                 distinct=True,
             )
-        ).distinct().prefetch_related("participants__user")
+        ).distinct().prefetch_related(
+            "participants__user",
+            Prefetch(
+                "messages",
+                queryset=Message.objects.filter(
+                    deleted_at__isnull=True
+                ).select_related(
+                    "sender", "reply_to", "reply_to__sender"
+                ).prefetch_related(
+                    "reactions", "attachments__document"
+                ).order_by("-created_at", "-pk")[:1],
+                to_attr="latest_messages",
+            ),
+        )
     @transaction.atomic
     def create(self, request, *args, **kwargs):
         ids = request.data.get("participant_ids", [])

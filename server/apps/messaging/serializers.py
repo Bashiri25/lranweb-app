@@ -72,7 +72,14 @@ class ConversationSerializer(serializers.ModelSerializer):
         model = Conversation
         fields = ["public_id", "title", "conversation_type", "context_public_id", "participants", "last_message", "unread_count", "created_at", "updated_at"]
     def get_last_message(self, obj):
-        msg = obj.messages.filter(deleted_at__isnull=True).order_by("-created_at").first()
+        # فهرست گفتگوها آخرین پیام را prefetch می‌کند تا برای هر ردیف query جدا اجرا نشود.
+        latest_messages = getattr(obj, "latest_messages", None)
+        if latest_messages is not None:
+            msg = latest_messages[0] if latest_messages else None
+        else:
+            msg = obj.messages.filter(
+                deleted_at__isnull=True
+            ).order_by("-created_at", "-pk").first()
         return MessageSerializer(msg, context=self.context).data if msg else None
 
     def get_unread_count(self, obj):
