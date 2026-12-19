@@ -45,7 +45,7 @@ class CommissionRule(models.Model):
             models.UniqueConstraint(fields=["scope", "category", "effective_at"], name="commercial_commission_version_uniq"),
             models.CheckConstraint(condition=Q(rate_percent__gte=0) & Q(rate_percent__lte=100), name="commercial_commission_rate_range"),
         ]
-        indexes = [models.Index(fields=["scope", "category", "-effective_at"])]
+        indexes = [models.Index(fields=["scope", "category", "-effective_at"], name="comm_comm_scope_eff_idx")]
 
 
 class SubscriptionPlan(models.Model):
@@ -64,7 +64,7 @@ class SubscriptionPlan(models.Model):
     class Meta:
         ordering = ["code", "-effective_at"]
         constraints = [models.UniqueConstraint(fields=["code", "effective_at"], name="commercial_plan_version_uniq")]
-        indexes = [models.Index(fields=["code", "-effective_at"])]
+        indexes = [models.Index(fields=["code", "-effective_at"], name="comm_plan_code_eff_idx")]
 
 
 class DiscountCode(models.Model):
@@ -100,7 +100,7 @@ class DiscountCode(models.Model):
             models.CheckConstraint(condition=Q(value__gt=0), name="commercial_discount_value_positive"),
             models.CheckConstraint(condition=Q(max_per_user__gte=1), name="commercial_discount_user_limit_positive"),
         ]
-        indexes = [models.Index(fields=["code", "is_active"]), models.Index(fields=["starts_at", "expires_at"])]
+        indexes = [models.Index(fields=["code", "is_active"], name="comm_disc_code_active_idx"), models.Index(fields=["starts_at", "expires_at"], name="comm_disc_dates_idx")]
 
     def save(self, *args, **kwargs):
         self.code = self.code.strip().upper()
@@ -120,7 +120,7 @@ class DiscountRedemption(models.Model):
 
     class Meta:
         ordering = ["-created_at"]
-        indexes = [models.Index(fields=["discount_code", "user", "-created_at"])]
+        indexes = [models.Index(fields=["discount_code", "user", "-created_at"], name="comm_redemp_user_idx")]
 
 
 class CommercialAuditLog(models.Model):
@@ -135,4 +135,4 @@ class CommercialAuditLog(models.Model):
 
     class Meta:
         ordering = ["-created_at"]
-        indexes = [models.Index(fields=["entity_type", "entity_id", "-created_at"])]
+        indexes = [models.Index(fields=["entity_type", "entity_id", "-created_at"], name="comm_audit_entity_idx")]
