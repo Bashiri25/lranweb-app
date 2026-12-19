@@ -231,7 +231,10 @@ class CommunityGroupListView(APIView):
 
     def get(self, request):
         groups = CommunityGroup.objects.filter(
-            is_active=True, is_private=False
+            is_active=True,
+            is_private=False,
+            conversation__participants__user=request.user,
+            conversation__participants__is_active=True,
         ).select_related("conversation").annotate(
             member_count=Count(
                 "conversation__participants",
@@ -405,30 +408,12 @@ class CreateCommunityGroupView(APIView):
 
 
 class JoinCommunityGroupView(APIView):
-    """عضویت کاربر در گروه عمومی فعال."""
+    """عضویت مستقیم با شناسه ممنوع است تا شناسه حدسی وجود گفتگو را افشا نکند."""
     permission_classes = [permissions.IsAuthenticated]
 
     def post(self, request, public_id):
-        group = CommunityGroup.objects.filter(
-            conversation__public_id=public_id, is_active=True
-        ).select_related("conversation").first()
-        if not group or group.is_private:
-            raise NotFound("گروه عمومی پیدا نشد.")
-        participant, created = Participant.objects.get_or_create(
-            conversation=group.conversation,
-            user=request.user,
-            defaults={"is_active": True},
-        )
-        already_member = not created and participant.is_active
-        if not participant.is_active:
-            participant.is_active = True
-            participant.role = Participant.Role.MEMBER
-            participant.save(update_fields=["is_active", "role"])
-        return Response({
-            "joined": True,
-            "already_member": already_member,
-            "group_id": str(group.conversation.public_id),
-        }, status=200)
+        # برای همه شناسه‌ها پاسخ یکسان؛ عضویت از مسیر دعوت‌نامه انجام می‌شود.
+        raise NotFound("گروه پیدا نشد.")
 
 
 class PersonalizedCommunitySuggestionsView(APIView):
@@ -445,11 +430,8 @@ class PersonalizedCommunitySuggestionsView(APIView):
                 "experts": [],
             })
 
-        groups = CommunityGroup.objects.filter(is_active=True, is_private=False).select_related(
-            "conversation"
-        )
-        if user.city:
-            groups = groups.filter(Q(city__iexact=user.city) | Q(city=""))
+        # گفتگوها هرگز به افراد غیرعضو پیشنهاد یا معرفی نمی‌شوند.
+        groups = CommunityGroup.objects.none()
         group_results = [{
             "public_id": str(group.conversation.public_id),
             "title": group.conversation.title,

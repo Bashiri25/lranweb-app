@@ -31,18 +31,22 @@ class CommunityGroupTests(APITestCase):
         self.assertEqual(group.description, "گفتگو درباره برنامه‌نویسی")
         self.assertEqual(Participant.objects.get(conversation=group.conversation, user=self.owner).role, Participant.Role.ADMIN)
 
-    def test_user_can_join_active_group(self):
+    def test_direct_join_does_not_reveal_whether_group_exists(self):
         conversation = Conversation.objects.create(
             created_by=self.owner, title="گروه عمومی",
             conversation_type=Conversation.ConversationType.GROUP,
         )
-        group = CommunityGroup.objects.create(conversation=conversation, created_by=self.owner)
+        CommunityGroup.objects.create(conversation=conversation, created_by=self.owner)
         self.client.force_authenticate(self.member)
-        response = self.client.post(
+        existing = self.client.post(
             f"/api/v1/messaging/community/groups/{conversation.public_id}/join/", {}, format="json"
         )
-        self.assertEqual(response.status_code, 200)
-        self.assertEqual(Participant.objects.get(conversation=conversation, user=self.member, is_active=True).role, Participant.Role.MEMBER)
+        missing = self.client.post(
+            "/api/v1/messaging/community/groups/00000000-0000-0000-0000-000000000001/join/", {}, format="json"
+        )
+        self.assertEqual(existing.status_code, 404)
+        self.assertEqual(missing.status_code, 404)
+        self.assertFalse(Participant.objects.filter(conversation=conversation, user=self.member).exists())
 
     def test_inactive_group_cannot_be_joined(self):
         conversation = Conversation.objects.create(
@@ -57,7 +61,7 @@ class CommunityGroupTests(APITestCase):
         self.assertEqual(response.status_code, 404)
         self.assertFalse(Participant.objects.filter(conversation=conversation, user=self.member).exists())
 
-    def test_rejoining_public_group_resets_old_moderator_role(self):
+    def test_non_member_cannot_reactivate_old_membership_by_guessing_group_id(self):
         conversation = Conversation.objects.create(
             created_by=self.owner,
             title="گروه بازگشت عضو",
@@ -76,11 +80,9 @@ class CommunityGroupTests(APITestCase):
             {},
             format="json",
         )
-        self.assertEqual(response.status_code, 200)
-        self.assertFalse(response.data["already_member"])
+        self.assertEqual(response.status_code, 404)
         participant = Participant.objects.get(conversation=conversation, user=self.member)
-        self.assertTrue(participant.is_active)
-        self.assertEqual(participant.role, Participant.Role.MEMBER)
+        self.assertFalse(participant.is_active)
 
 
 class PersonalizedSuggestionsTests(APITestCase):
@@ -1525,12 +1527,15 @@ class CommunityGroupMembersTests(APITestCase):
         response = self.client.get(self.url)
         self.assertEqual(response.status_code, 404)
 
-    def test_public_group_member_count_is_returned(self):
+    def test_non_member_cannot_discover_group_title_or_existence(self):
         self.client.force_authenticate(self.outsider)
         response = self.client.get("/api/v1/messaging/community/groups/")
         self.assertEqual(response.status_code, 200)
-        result = next(
-            item for item in response.data
-            if item["public_id"] == str(self.group.conversation.public_id)
-        )
-        self.assertEqual(result["member_count"], 2)
+        self.assertEqual(response.data, [])
+
+    def test_member_can_see_only_groups_they_belong_to(self):
+        self.client.force_authenticate(self.member)
+        response = self.client.get("/api/v1/messaging/community/groups/")
+        self.assertEqual(response.status_code, 200)
+        self.assertEqual(len(response.data), 1)
+        self.assertEqual(response.data[0]["public_id"], str(self.group.conversation.public_id))
