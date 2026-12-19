@@ -1,6 +1,6 @@
 from django.contrib import admin
 from .models import (PlatformManagerAccount, CommissionRule, SubscriptionPlan,
-                     DiscountCode, DiscountRedemption, CommercialAuditLog, CommissionCharge,\n                     ManagerDecision, ManagerDecisionVote)
+                     DiscountCode, DiscountRedemption, CommercialAuditLog, CommissionCharge,\n                     ManagerDecision, ManagerDecisionVote, ManagerEquityTransferRequest)
 
 
 @admin.register(PlatformManagerAccount)
@@ -92,6 +92,17 @@ class ManagerDecisionVoteAdmin(admin.ModelAdmin):
     list_display = ("decision", "manager", "choice", "weight_snapshot", "cast_at")
     list_filter = ("choice", "cast_at")
     readonly_fields = tuple(field.name for field in ManagerDecisionVote._meta.fields)
+    def has_add_permission(self, request): return False
+    def has_change_permission(self, request, obj=None): return False
+    def has_delete_permission(self, request, obj=None): return False
+
+
+@admin.register(ManagerEquityTransferRequest)
+class ManagerEquityTransferRequestAdmin(admin.ModelAdmin):
+    list_display = ("recipient_name", "from_manager", "equity_percent", "status", "reviewed_by", "created_at")
+    list_filter = ("status", "created_at")
+    search_fields = ("recipient_name", "recipient_identifier")
+    readonly_fields = tuple(field.name for field in ManagerEquityTransferRequest._meta.fields)
     def has_add_permission(self, request): return False
     def has_change_permission(self, request, obj=None): return False
     def has_delete_permission(self, request, obj=None): return False
