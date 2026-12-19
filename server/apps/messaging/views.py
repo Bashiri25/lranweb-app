@@ -7,6 +7,7 @@ from django.contrib.auth import get_user_model
 from django.db import transaction
 from django.db.models import Q, Max, Count, F
 from django.utils import timezone
+from django.utils.dateparse import parse_datetime
 from rest_framework import generics, permissions
 from rest_framework.exceptions import NotFound, ValidationError, PermissionDenied, Throttled
 from rest_framework.response import Response
@@ -114,6 +115,8 @@ class MessageListCreateView(generics.ListCreateAPIView):
         recipients = Participant.objects.filter(
             conversation=conversation,
             is_active=True,
+        ).filter(
+            Q(is_muted=False) | Q(muted_until__lte=now)
         ).exclude(user_id=self.request.user.pk).values_list("user_id", flat=True)
         notification_title = (
             f"پیام جدید در {conversation.title}"
@@ -956,3 +959,63 @@ class MessageAttachmentDownloadView(APIView):
         response["Cache-Control"] = "private, no-store"
         response["X-Content-Type-Options"] = "nosniff"
         return response
+
+
+class ConversationNotificationSettingsView(APIView):
+    """تنظیم بی‌صدا کردن اعلان‌ها برای هر گفتگو و هر کاربر."""
+    permission_classes = [permissions.IsAuthenticated]
+
+    def get_participant(self, request, public_id, lock=False):
+        queryset = Participant.objects
+        if lock:
+            queryset = queryset.select_for_update()
+        participant = queryset.filter(
+            conversation__public_id=public_id,
+            user=request.user,
+            is_active=True,
+        ).first()
+        if not participant:
+            raise NotFound("گفتگو پیدا نشد.")
+        return participant
+
+    def get(self, request, public_id):
+        participant = self.get_participant(request, public_id)
+        muted = participant.is_muted and (
+            participant.muted_until is None or participant.muted_until > timezone.now()
+        )
+        return Response({
+            "muted": muted,
+            "muted_until": participant.muted_until if muted else None,
+        })
+
+    @transaction.atomic
+    def patch(self, request, public_id):
+        participant = self.get_participant(request, public_id, lock=True)
+        muted = request.data.get("muted")
+        if not isinstance(muted, bool):
+            raise ValidationError({"muted": "مقدار muted باید درست یا نادرست باشد."})
+
+        if not muted:
+            participant.is_muted = False
+            participant.muted_until = None
+        else:
+            raw_until = request.data.get("muted_until")
+            if raw_until is None:
+                participant.is_muted = True
+                participant.muted_until = None
+            else:
+                if not isinstance(raw_until, str):
+                    raise ValidationError({"muted_until": "تاریخ انقضا باید متن معتبر باشد."})
+                muted_until = parse_datetime(raw_until)
+                if not muted_until or timezone.is_naive(muted_until):
+                    raise ValidationError({"muted_until": "تاریخ باید معتبر و همراه منطقه زمانی باشد."})
+                if muted_until <= timezone.now():
+                    raise ValidationError({"muted_until": "تاریخ انقضا باید در آینده باشد."})
+                participant.is_muted = True
+                participant.muted_until = muted_until
+
+        participant.save(update_fields=["is_muted", "muted_until"])
+        return Response({
+            "muted": participant.is_muted,
+            "muted_until": participant.muted_until,
+        })

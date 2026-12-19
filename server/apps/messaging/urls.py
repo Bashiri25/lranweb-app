@@ -1,5 +1,5 @@
 from django.urls import path
-from .views import MessageAttachmentDownloadView, MessageAttachmentView, MessageReactionView, CommunityGroupInviteCreateView, CommunityGroupInviteRevokeView, JoinCommunityGroupInviteView, TransferCommunityGroupOwnershipView, MessageReportModerationView, MessageReportCreateView, ConversationListCreateView, MessageListCreateView, MessageDetailView, ConversationReadView, SyncCityCommunityView, CommunityGroupListView, CreateCommunityGroupView, JoinCommunityGroupView, PersonalizedCommunitySuggestionsView, CommunityGroupMemberRoleView, CommunityGroupMemberRemoveView, LeaveCommunityGroupView, InvestmentConversationView, TeamConversationView, ServiceRequestConversationView
+from .views import ConversationNotificationSettingsView, MessageAttachmentDownloadView, MessageAttachmentView, MessageReactionView, CommunityGroupInviteCreateView, CommunityGroupInviteRevokeView, JoinCommunityGroupInviteView, TransferCommunityGroupOwnershipView, MessageReportModerationView, MessageReportCreateView, ConversationListCreateView, MessageListCreateView, MessageDetailView, ConversationReadView, SyncCityCommunityView, CommunityGroupListView, CreateCommunityGroupView, JoinCommunityGroupView, PersonalizedCommunitySuggestionsView, CommunityGroupMemberRoleView, CommunityGroupMemberRemoveView, LeaveCommunityGroupView, InvestmentConversationView, TeamConversationView, ServiceRequestConversationView
 
 urlpatterns = [
     path("community/suggestions/", PersonalizedCommunitySuggestionsView.as_view(), name="community-suggestions"),
@@ -20,6 +20,7 @@ urlpatterns = [
     path("conversations/", ConversationListCreateView.as_view(), name="conversation-list-create"),
     path("conversations/<uuid:public_id>/messages/", MessageListCreateView.as_view(), name="message-list-create"),
     path("conversations/<uuid:public_id>/read/", ConversationReadView.as_view(), name="conversation-read"),
+    path("conversations/<uuid:public_id>/notification-settings/", ConversationNotificationSettingsView.as_view(), name="conversation-notification-settings"),
     path("messages/<uuid:public_id>/", MessageDetailView.as_view(), name="message-detail"),
     path("messages/<uuid:public_id>/report/", MessageReportCreateView.as_view(), name="message-report"),
     path("messages/<uuid:public_id>/reactions/", MessageReactionView.as_view(), name="message-reactions"),

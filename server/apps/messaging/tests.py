@@ -871,3 +871,80 @@ class MessageNotificationTests(APITestCase):
         self.assertNotIn("محرمانه", notification.body)
         self.assertFalse(Notification.objects.filter(recipient=self.sender).exists())
         self.assertFalse(Notification.objects.filter(recipient=self.inactive_member).exists())
+
+
+class ConversationNotificationSettingsTests(APITestCase):
+    def setUp(self):
+        self.sender = User.objects.create_user(username="mute-sender", password="Strong-pass-928!")
+        self.recipient = User.objects.create_user(username="mute-recipient", password="Strong-pass-928!")
+        self.outsider = User.objects.create_user(username="mute-outsider", password="Strong-pass-928!")
+        self.conversation = Conversation.objects.create(
+            created_by=self.sender,
+            title="گفتگوی اعلان‌ها",
+            conversation_type=Conversation.ConversationType.PRIVATE,
+        )
+        Participant.objects.create(conversation=self.conversation, user=self.sender)
+        self.recipient_participant = Participant.objects.create(
+            conversation=self.conversation,
+            user=self.recipient,
+        )
+        self.settings_url = (
+            f"/api/v1/messaging/conversations/{self.conversation.public_id}/notification-settings/"
+        )
+        self.message_url = f"/api/v1/messaging/conversations/{self.conversation.public_id}/messages/"
+
+    def test_user_can_mute_conversation_indefinitely(self):
+        self.client.force_authenticate(self.recipient)
+        response = self.client.patch(self.settings_url, {"muted": True}, format="json")
+        self.assertEqual(response.status_code, 200)
+        self.assertTrue(response.data["muted"])
+        self.recipient_participant.refresh_from_db()
+        self.assertTrue(self.recipient_participant.is_muted)
+        self.assertIsNone(self.recipient_participant.muted_until)
+
+    def test_muted_member_still_receives_messages_but_not_message_notifications(self):
+        self.client.force_authenticate(self.recipient)
+        mute = self.client.patch(self.settings_url, {"muted": True}, format="json")
+        self.assertEqual(mute.status_code, 200)
+
+        self.client.force_authenticate(self.sender)
+        sent = self.client.post(self.message_url, {"body": "پیام برای عضو بی‌صدا"}, format="json")
+        self.assertEqual(sent.status_code, 201)
+        self.assertTrue(Message.objects.filter(conversation=self.conversation).exists())
+        self.assertFalse(Notification.objects.filter(recipient=self.recipient).exists())
+
+    def test_unmuting_restores_message_notifications(self):
+        self.recipient_participant.is_muted = True
+        self.recipient_participant.save(update_fields=["is_muted"])
+        self.client.force_authenticate(self.recipient)
+        response = self.client.patch(self.settings_url, {"muted": False}, format="json")
+        self.assertEqual(response.status_code, 200)
+        self.assertFalse(response.data["muted"])
+
+        self.client.force_authenticate(self.sender)
+        sent = self.client.post(self.message_url, {"body": "پیام پس از لغو بی‌صدا"}, format="json")
+        self.assertEqual(sent.status_code, 201)
+        self.assertTrue(Notification.objects.filter(recipient=self.recipient).exists())
+
+    def test_non_participant_cannot_change_notification_settings(self):
+        self.client.force_authenticate(self.outsider)
+        response = self.client.patch(self.settings_url, {"muted": True}, format="json")
+        self.assertEqual(response.status_code, 404)
+
+    def test_timed_mute_expires_automatically(self):
+        self.recipient_participant.is_muted = True
+        self.recipient_participant.muted_until = timezone.now() - timedelta(seconds=1)
+        self.recipient_participant.save(update_fields=["is_muted", "muted_until"])
+        self.client.force_authenticate(self.sender)
+        sent = self.client.post(self.message_url, {"body": "پیام پس از پایان سکوت"}, format="json")
+        self.assertEqual(sent.status_code, 201)
+        self.assertTrue(Notification.objects.filter(recipient=self.recipient).exists())
+
+    def test_invalid_mute_expiry_is_rejected(self):
+        self.client.force_authenticate(self.recipient)
+        response = self.client.patch(
+            self.settings_url,
+            {"muted": True, "muted_until": "2020-01-01T00:00:00Z"},
+            format="json",
+        )
+        self.assertEqual(response.status_code, 400)
