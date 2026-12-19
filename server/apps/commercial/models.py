@@ -96,6 +96,33 @@ class ManagerDecisionVote(models.Model):
         ]
 
 
+
+class ManagerEquityTransferRequest(models.Model):
+    class Status(models.TextChoices):
+        PENDING = "pending", "در انتظار تأیید مدیر دیگر"
+        APPROVED = "approved", "تأییدشده برای اقدام رسمی"
+        REJECTED = "rejected", "ردشده"
+        CANCELLED = "cancelled", "لغوشده"
+
+    public_id = models.UUIDField(default=uuid.uuid4, unique=True, editable=False)
+    from_manager = models.ForeignKey(PlatformManagerAccount, on_delete=models.PROTECT, related_name="equity_transfer_requests")
+    recipient_name = models.CharField(max_length=180)
+    recipient_identifier = models.CharField(max_length=180, blank=True)
+    equity_percent = models.DecimalField(max_digits=5, decimal_places=2)
+    reason = models.TextField(max_length=5000, blank=True)
+    status = models.CharField(max_length=12, choices=Status.choices, default=Status.PENDING)
+    reviewed_by = models.ForeignKey(PlatformManagerAccount, on_delete=models.PROTECT, null=True, blank=True, related_name="reviewed_equity_transfers")
+    review_note = models.CharField(max_length=1000, blank=True)
+    created_at = models.DateTimeField(auto_now_add=True)
+    reviewed_at = models.DateTimeField(null=True, blank=True)
+
+    class Meta:
+        ordering = ["-created_at"]
+        indexes = [models.Index(fields=["status", "-created_at"], name="mgr_equity_status_idx")]
+        constraints = [
+            models.CheckConstraint(condition=Q(equity_percent__gt=0) & Q(equity_percent__lte=100), name="mgr_equity_percent_range"),
+        ]
+
 class CommissionRule(models.Model):
     class Scope(models.TextChoices):
         MARKETPLACE = "marketplace", "بازارگاه"
