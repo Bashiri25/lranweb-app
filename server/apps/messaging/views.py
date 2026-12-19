@@ -127,7 +127,6 @@ class CommunityGroupListView(APIView):
                 "public_id": str(group.conversation.public_id),
                 "title": group.conversation.title,
                 "group_type": group.group_type,
-                "description": group.description,
                 "group_type_label": group.get_group_type_display(),
                 "city": group.city or None,
                 "member_count": Participant.objects.filter(
@@ -274,9 +273,8 @@ class CreateCommunityGroupView(APIView):
         return Response({
             "public_id": str(conversation.public_id),
             "title": conversation.title,
-            "description": description,
-            "group_type": group.group_type,
             "description": group.description,
+            "group_type": group.group_type,
             "city": group.city or None,
             "created_by": str(request.user.public_id),
             "detail": "گروه ساخته شد.",
