@@ -38,3 +38,13 @@ class TeamRequestSerializer(serializers.ModelSerializer):
         read_only_fields = ["public_id", "team", "requester", "requester_name", "status",
                             "reviewed_by", "reviewer_name", "decision_note", "created_at",
                             "updated_at", "reviewed_at"]
+
+
+class TeamMembershipSerializer(serializers.ModelSerializer):
+    user_name = serializers.CharField(source="user.display_name", read_only=True)
+
+    class Meta:
+        from .models import TeamMembership
+        model = TeamMembership
+        fields = ["public_id", "user", "user_name", "role", "joined_at"]
+        read_only_fields = fields
