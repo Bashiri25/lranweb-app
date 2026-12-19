@@ -23,3 +23,18 @@ class InvitationSerializer(serializers.ModelSerializer):
         fields = ["public_id", "team", "team_title", "invited_user", "invited_by", "message",
                   "status", "created_at", "responded_at"]
         read_only_fields = fields
+
+
+class TeamRequestSerializer(serializers.ModelSerializer):
+    requester_name = serializers.CharField(source="requester.display_name", read_only=True)
+    reviewer_name = serializers.CharField(source="reviewed_by.display_name", read_only=True)
+
+    class Meta:
+        from .models import TeamRequest
+        model = TeamRequest
+        fields = ["public_id", "team", "requester", "requester_name", "category", "subject",
+                  "description", "status", "reviewed_by", "reviewer_name", "decision_note",
+                  "created_at", "updated_at", "reviewed_at"]
+        read_only_fields = ["public_id", "team", "requester", "requester_name", "status",
+                            "reviewed_by", "reviewer_name", "decision_note", "created_at",
+                            "updated_at", "reviewed_at"]
