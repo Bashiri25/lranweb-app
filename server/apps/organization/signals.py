@@ -13,14 +13,14 @@ def create_organization_management_groups(sender, **kwargs):
             "view_user", "view_order",
         },
         "مدیر محتوا": {
-            "view_idea", "change_idea",
+            "view_user", "view_idea", "change_idea",
             "view_team", "change_team",
             "view_expertprofile", "change_expertprofile",
             "view_servicelisting", "change_servicelisting",
             "view_agreementtemplate", "add_agreementtemplate", "change_agreementtemplate",
         },
         "مدیر بازارگاه": {
-            "view_sellerprofile", "add_sellerprofile", "change_sellerprofile",
+            "view_user", "view_sellerprofile", "add_sellerprofile", "change_sellerprofile",
             "view_product", "add_product", "change_product",
             "view_order", "view_orderitem", "view_paymenttransaction",
         },
@@ -29,7 +29,7 @@ def create_organization_management_groups(sender, **kwargs):
             "add_investmentcampaign", "change_investmentcampaign",
         },
         "مدیر منابع انسانی مجموعه": {
-            "view_organization", "view_organizationmember",
+            "view_user", "view_organization", "view_organizationmember",
             "add_organizationmember", "change_organizationmember",
         },
         "مدیر مالی مجموعه": {
