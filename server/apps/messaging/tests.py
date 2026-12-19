@@ -103,3 +103,148 @@ class MessagePrivacyTests(APITestCase):
         )
         self.assertEqual(response.status_code, 200)
         self.assertEqual(len(response.data["results"]), 1)
+
+
+class CommunityGroupInvitationTests(APITestCase):
+    def setUp(self):
+        self.owner = User.objects.create_user(username="invite-owner", password="Strong-pass-928!")
+        self.invited = User.objects.create_user(username="invite-target", password="Strong-pass-928!")
+        self.other = User.objects.create_user(username="invite-other", password="Strong-pass-928!")
+        self.conversation = Conversation.objects.create(
+            created_by=self.owner, title="گروه دعوت خصوصی",
+            conversation_type=Conversation.ConversationType.GROUP,
+        )
+        self.group = CommunityGroup.objects.create(
+            conversation=self.conversation, created_by=self.owner,
+        )
+        Participant.objects.create(conversation=self.conversation, user=self.owner)
+
+    def test_owner_can_invite_and_invited_user_can_accept(self):
+        self.client.force_authenticate(self.owner)
+        response = self.client.post(
+            f"/api/v1/messaging/community/groups/{self.conversation.public_id}/invitations/",
+            {"user_id": str(self.invited.public_id), "message": "خوش آمدی"},
+            format="json",
+        )
+        self.assertEqual(response.status_code, 201)
+        invitation_id = response.data["public_id"]
+
+        self.client.force_authenticate(self.invited)
+        inbox = self.client.get("/api/v1/messaging/community/invitations/mine/")
+        self.assertEqual(inbox.status_code, 200)
+        self.assertEqual(len(inbox.data), 1)
+        self.assertEqual(inbox.data[0]["group_title"], "گروه دعوت خصوصی")
+
+        response = self.client.post(
+            f"/api/v1/messaging/community/invitations/{invitation_id}/respond/",
+            {"decision": "accept"}, format="json",
+        )
+        self.assertEqual(response.status_code, 200)
+        self.assertTrue(Participant.objects.filter(
+            conversation=self.conversation, user=self.invited, is_active=True
+        ).exists())
+
+    def test_non_owner_cannot_invite_or_read_private_messages(self):
+        Message.objects.create(conversation=self.conversation, sender=self.owner, body="محرمانه")
+        self.client.force_authenticate(self.other)
+        invite = self.client.post(
+            f"/api/v1/messaging/community/groups/{self.conversation.public_id}/invitations/",
+            {"user_id": str(self.invited.public_id)}, format="json",
+        )
+        self.assertEqual(invite.status_code, 403)
+        messages = self.client.get(
+            f"/api/v1/messaging/conversations/{self.conversation.public_id}/messages/"
+        )
+        self.assertEqual(messages.status_code, 404)
+        self.assertFalse(Participant.objects.filter(
+            conversation=self.conversation, user=self.other
+        ).exists())
+
+    def test_invitation_cannot_be_accepted_by_another_user(self):
+        self.client.force_authenticate(self.owner)
+        created = self.client.post(
+            f"/api/v1/messaging/community/groups/{self.conversation.public_id}/invitations/",
+            {"user_id": str(self.invited.public_id)}, format="json",
+        )
+        self.client.force_authenticate(self.other)
+        response = self.client.post(
+            f"/api/v1/messaging/community/invitations/{created.data['public_id']}/respond/",
+            {"decision": "accept"}, format="json",
+        )
+        self.assertEqual(response.status_code, 404)
+        self.assertFalse(Participant.objects.filter(
+            conversation=self.conversation, user=self.other
+        ).exists())
+
+
+class CommunityGroupJoinRequestTests(APITestCase):
+    def setUp(self):
+        self.owner = User.objects.create_user(username="request-owner", password="Strong-pass-928!")
+        self.applicant = User.objects.create_user(username="request-applicant", password="Strong-pass-928!")
+        self.other = User.objects.create_user(username="request-other", password="Strong-pass-928!")
+        self.conversation = Conversation.objects.create(
+            created_by=self.owner, title="گروه نیازمند تأیید",
+            conversation_type=Conversation.ConversationType.GROUP,
+        )
+        self.group = CommunityGroup.objects.create(
+            conversation=self.conversation, created_by=self.owner,
+        )
+        Participant.objects.create(conversation=self.conversation, user=self.owner)
+
+    def test_owner_can_approve_join_request(self):
+        self.client.force_authenticate(self.applicant)
+        created = self.client.post(
+            f"/api/v1/messaging/community/groups/{self.conversation.public_id}/join-requests/",
+            {"message": "مایلم عضو شوم"}, format="json",
+        )
+        self.assertEqual(created.status_code, 201)
+        self.assertFalse(Participant.objects.filter(
+            conversation=self.conversation, user=self.applicant, is_active=True
+        ).exists())
+
+        self.client.force_authenticate(self.owner)
+        inbox = self.client.get(
+            f"/api/v1/messaging/community/groups/{self.conversation.public_id}/join-requests/"
+        )
+        self.assertEqual(inbox.status_code, 200)
+        self.assertEqual(len(inbox.data), 1)
+        response = self.client.post(
+            f"/api/v1/messaging/community/join-requests/{created.data['public_id']}/respond/",
+            {"decision": "approve"}, format="json",
+        )
+        self.assertEqual(response.status_code, 200)
+        self.assertTrue(Participant.objects.filter(
+            conversation=self.conversation, user=self.applicant, is_active=True
+        ).exists())
+
+    def test_only_owner_can_review_join_requests(self):
+        self.client.force_authenticate(self.applicant)
+        created = self.client.post(
+            f"/api/v1/messaging/community/groups/{self.conversation.public_id}/join-requests/",
+            {}, format="json",
+        )
+        self.client.force_authenticate(self.other)
+        response = self.client.post(
+            f"/api/v1/messaging/community/join-requests/{created.data['public_id']}/respond/",
+            {"decision": "approve"}, format="json",
+        )
+        self.assertEqual(response.status_code, 403)
+        self.assertFalse(Participant.objects.filter(
+            conversation=self.conversation, user=self.applicant, is_active=True
+        ).exists())
+
+    def test_owner_can_reject_without_adding_member(self):
+        self.client.force_authenticate(self.applicant)
+        created = self.client.post(
+            f"/api/v1/messaging/community/groups/{self.conversation.public_id}/join-requests/",
+            {}, format="json",
+        )
+        self.client.force_authenticate(self.owner)
+        response = self.client.post(
+            f"/api/v1/messaging/community/join-requests/{created.data['public_id']}/respond/",
+            {"decision": "reject"}, format="json",
+        )
+        self.assertEqual(response.status_code, 200)
+        self.assertFalse(Participant.objects.filter(
+            conversation=self.conversation, user=self.applicant, is_active=True
+        ).exists())
