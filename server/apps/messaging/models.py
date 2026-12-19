@@ -49,10 +49,16 @@ class CommunityGroup(models.Model):
         EDUCATION = "education", "آموزشی"
         TOPIC = "topic", "موضوعی"
 
+    class JoinPolicy(models.TextChoices):
+        OPEN = "open", "عضویت آزاد"
+        APPROVAL = "approval", "عضویت با تأیید مالک"
+        INVITE_ONLY = "invite_only", "فقط با دعوت"
+
     conversation = models.OneToOneField(Conversation, on_delete=models.CASCADE, related_name="community_group")
     created_by = models.ForeignKey(settings.AUTH_USER_MODEL, on_delete=models.PROTECT, null=True, blank=True, related_name="created_community_groups")
     description = models.TextField(blank=True, default="")
     group_type = models.CharField(max_length=24, choices=GroupType.choices, default=GroupType.CITY)
+    join_policy = models.CharField(max_length=16, choices=JoinPolicy.choices, default=JoinPolicy.OPEN)
     city = models.CharField(max_length=100, blank=True, default="")
     class JoinPolicy(models.TextChoices):
         OPEN = "open", "عضویت آزاد"
