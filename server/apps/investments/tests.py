@@ -125,3 +125,56 @@ class InvestmentProposalEditPermissionTests(APITestCase):
         self.assertEqual(response.status_code, 400)
         self.proposal.refresh_from_db()
         self.assertEqual(self.proposal.amount, 1000)
+
+
+class InvestmentProposalDraftUpdateSecurityTests(APITestCase):
+    def setUp(self):
+        self.owner = User.objects.create_user(username="draft-update-owner", password="Strong-Password-928!")
+        self.investor = User.objects.create_user(username="draft-update-investor", password="Strong-Password-928!")
+        self.eligible_idea = Idea.objects.create(
+            owner=self.owner,
+            title="ایده مجاز",
+            summary="خلاصه",
+            description="شرح",
+            status=IdeaStatus.PUBLISHED,
+            visibility=Visibility.PUBLIC,
+            seeking_investment=True,
+        )
+        self.ineligible_idea = Idea.objects.create(
+            owner=self.owner,
+            title="ایده غیرسرمایه‌پذیر",
+            summary="خلاصه",
+            description="شرح",
+            status=IdeaStatus.PUBLISHED,
+            visibility=Visibility.PUBLIC,
+            seeking_investment=False,
+        )
+        self.proposal = InvestmentProposal.objects.create(
+            idea=self.eligible_idea,
+            proposer=self.investor,
+            amount=1000,
+            status=InvestmentProposal.Status.DRAFT,
+        )
+        self.client.force_authenticate(self.investor)
+        self.url = f"/api/v1/investments/proposals/{self.proposal.public_id}/"
+
+    def test_draft_cannot_be_moved_to_idea_not_seeking_investment(self):
+        response = self.client.patch(
+            self.url,
+            {"idea": self.ineligible_idea.pk},
+            format="json",
+        )
+        self.assertEqual(response.status_code, 400)
+        self.proposal.refresh_from_db()
+        self.assertEqual(self.proposal.idea, self.eligible_idea)
+
+    def test_draft_can_update_amount_without_changing_idea(self):
+        response = self.client.patch(
+            self.url,
+            {"amount": 2500},
+            format="json",
+        )
+        self.assertEqual(response.status_code, 200)
+        self.proposal.refresh_from_db()
+        self.assertEqual(self.proposal.amount, 2500)
+        self.assertEqual(self.proposal.idea, self.eligible_idea)

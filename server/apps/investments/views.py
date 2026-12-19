@@ -40,6 +40,15 @@ class InvestmentProposalDetailView(generics.RetrieveUpdateAPIView):
             raise PermissionDenied("فقط ثبت‌کننده پیشنهاد می‌تواند آن را ویرایش کند.")
         if proposal.status != InvestmentProposal.Status.DRAFT:
             raise ValidationError("بعد از ارسال پیشنهاد، ویرایش آن بسته می‌شود.")
+        target_idea = serializer.validated_data.get("idea", proposal.idea)
+        if target_idea.owner_id == self.request.user.id:
+            raise ValidationError({"idea": "نمی‌توانی برای ایده خودت پیشنهاد سرمایه‌گذاری ثبت کنی."})
+        if (
+            target_idea.status != "published"
+            or target_idea.visibility != "public"
+            or not target_idea.seeking_investment
+        ):
+            raise ValidationError({"idea": "پیشنهاد فقط به ایده عمومی و فعال در جذب سرمایه متصل می‌شود."})
         serializer.save()
 
 
@@ -99,13 +108,14 @@ class InvestmentCampaignView(APIView):
         campaign = self.get_object(public_id)
         return Response(InvestmentCampaignSerializer(campaign).data)
 
+    @transaction.atomic
     def put(self, request, public_id):
-        idea = Idea.objects.filter(public_id=public_id, owner=request.user).first()
+        idea = Idea.objects.select_for_update().filter(public_id=public_id, owner=request.user).first()
         if not idea:
             raise PermissionDenied("فقط مالک ایده می‌تواند کمپین را تنظیم کند.")
         if not idea.seeking_investment:
             raise ValidationError("ابتدا پذیرش سرمایه‌گذاری را برای ایده فعال کنید.")
-        campaign = InvestmentCampaign.objects.filter(idea=idea).first()
+        campaign = InvestmentCampaign.objects.select_for_update().filter(idea=idea).first()
         created = campaign is None
         serializer = InvestmentCampaignSerializer(campaign, data=request.data, partial=True) if campaign else InvestmentCampaignSerializer(data=request.data)
         serializer.is_valid(raise_exception=True)
@@ -115,6 +125,18 @@ class InvestmentCampaignView(APIView):
         maximum = values.get("maximum_contribution", campaign.maximum_contribution if campaign else None)
         if target is None or target < 1 or minimum < 1 or (maximum is not None and maximum < minimum):
             raise ValidationError("مقادیر هدف و بازه مشارکت معتبر نیستند.")
+        from django.db.models import Sum
+        committed = InvestmentProposal.objects.filter(
+            idea=idea,
+            currency="IRR",
+            status__in=[
+                InvestmentProposal.Status.SUBMITTED,
+                InvestmentProposal.Status.UNDER_REVIEW,
+                InvestmentProposal.Status.ACCEPTED,
+            ],
+        ).aggregate(total=Sum("amount"))["total"] or 0
+        if target < committed:
+            raise ValidationError({"target_amount": "هدف کمپین نمی‌تواند از مبلغ تعهدشده کمتر باشد."})
         if campaign:
             serializer.save()
         else:
