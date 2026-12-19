@@ -125,3 +125,15 @@ class InvestmentProposalEditPermissionTests(APITestCase):
         self.assertEqual(response.status_code, 400)
         self.proposal.refresh_from_db()
         self.assertEqual(self.proposal.amount, 1000)
+
+
+class GuestInvestmentAccessTests(APITestCase):
+    def test_guest_cannot_submit_an_investment_proposal(self):
+        response = self.client.post("/api/v1/investments/proposals/", {
+            "idea": 1,
+            "amount": 1000,
+            "currency": "IRR",
+            "terms": "پیشنهاد مهمان",
+        }, format="json")
+        self.assertEqual(response.status_code, 401)
+        self.assertEqual(InvestmentProposal.objects.count(), 0)
