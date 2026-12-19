@@ -1,0 +1,64 @@
+from django.contrib import admin
+from .models import (PlatformManagerAccount, CommissionRule, SubscriptionPlan,
+                     DiscountCode, DiscountRedemption, CommercialAuditLog)
+
+
+@admin.register(PlatformManagerAccount)
+class PlatformManagerAccountAdmin(admin.ModelAdmin):
+    list_display = ("slot", "user", "is_active", "created_at")
+    list_filter = ("slot", "is_active")
+
+    def has_add_permission(self, request):
+        return request.user.is_superuser and super().has_add_permission(request)
+
+    def has_change_permission(self, request, obj=None):
+        return request.user.is_superuser and super().has_change_permission(request, obj)
+
+    def has_delete_permission(self, request, obj=None):
+        return request.user.is_superuser and super().has_delete_permission(request, obj)
+
+
+@admin.register(CommissionRule)
+class CommissionRuleAdmin(admin.ModelAdmin):
+    list_display = ("scope", "category", "rate_percent", "effective_at", "created_by")
+    list_filter = ("scope", "effective_at")
+    readonly_fields = ("public_id", "created_by", "created_at")
+    def has_add_permission(self, request): return False
+    def has_change_permission(self, request, obj=None): return False
+    def has_delete_permission(self, request, obj=None): return False
+
+
+@admin.register(SubscriptionPlan)
+class SubscriptionPlanAdmin(admin.ModelAdmin):
+    list_display = ("code", "title", "amount", "currency", "billing_period_days", "effective_at", "is_active")
+    readonly_fields = tuple(field.name for field in SubscriptionPlan._meta.fields)
+    def has_add_permission(self, request): return False
+    def has_change_permission(self, request, obj=None): return False
+    def has_delete_permission(self, request, obj=None): return False
+
+
+@admin.register(DiscountCode)
+class DiscountCodeAdmin(admin.ModelAdmin):
+    list_display = ("code", "scope", "discount_type", "value", "is_active", "expires_at")
+    readonly_fields = tuple(field.name for field in DiscountCode._meta.fields)
+    def has_add_permission(self, request): return False
+    def has_change_permission(self, request, obj=None): return False
+    def has_delete_permission(self, request, obj=None): return False
+
+
+@admin.register(DiscountRedemption)
+class DiscountRedemptionAdmin(admin.ModelAdmin):
+    list_display = ("discount_code", "user", "target_type", "original_amount", "discount_amount", "created_at")
+    readonly_fields = tuple(field.name for field in DiscountRedemption._meta.fields)
+    def has_add_permission(self, request): return False
+    def has_change_permission(self, request, obj=None): return False
+    def has_delete_permission(self, request, obj=None): return False
+
+
+@admin.register(CommercialAuditLog)
+class CommercialAuditLogAdmin(admin.ModelAdmin):
+    list_display = ("actor", "action", "entity_type", "entity_id", "created_at")
+    readonly_fields = tuple(field.name for field in CommercialAuditLog._meta.fields)
+    def has_add_permission(self, request): return False
+    def has_change_permission(self, request, obj=None): return False
+    def has_delete_permission(self, request, obj=None): return False
