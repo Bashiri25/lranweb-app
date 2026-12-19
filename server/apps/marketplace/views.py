@@ -97,8 +97,26 @@ class OrderCreateView(APIView):
                 product.stock_quantity -= qty
                 product.save(update_fields=["stock_quantity", "updated_at"])
                 total += line
-            order.total_amount = total
-            order.save(update_fields=["total_amount", "updated_at"])
+            from apps.commercial.services import calculate_commission, validate_and_reserve_discount
+            redemption, discount_amount, final_amount = validate_and_reserve_discount(
+                request.data.get("discount_code"), request.user, "marketplace", total,
+                order.currency, "marketplace_order", order.public_id
+            )
+            commission_rule, commission_rate, commission_amount = calculate_commission(
+                final_amount, scope="marketplace", category="default"
+            )
+            order.subtotal_amount = total
+            order.discount_amount = discount_amount
+            order.total_amount = final_amount
+            order.commission_rate = commission_rate
+            order.commission_amount = commission_amount
+            order.discount_code = redemption.discount_code if redemption else None
+            if final_amount == 0:
+                order.status = Order.Status.PAID
+            order.save(update_fields=[
+                "subtotal_amount", "discount_amount", "total_amount", "commission_rate",
+                "commission_amount", "discount_code", "status", "updated_at"
+            ])
         return Response(OrderSerializer(order).data, status=status.HTTP_201_CREATED)
 
 class MyOrdersView(generics.ListAPIView):
