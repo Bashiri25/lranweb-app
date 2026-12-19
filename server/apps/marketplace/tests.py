@@ -107,3 +107,35 @@ class GuestMarketplaceAccessTests(APITestCase):
   self.assertEqual(Order.objects.count(),0)
   self.product.refresh_from_db()
   self.assertEqual(self.product.stock_quantity,5)
+
+    def test_guest_cannot_discover_draft_or_paused_product_by_identifier(self):
+        draft = Product.objects.create(
+            seller=self.seller, title="پیش‌نویس خصوصی", description="شرح",
+            category="عمومی", price_amount=15000, stock_quantity=2,
+            status=Product.Status.DRAFT,
+        )
+        paused = Product.objects.create(
+            seller=self.seller, title="محصول متوقف", description="شرح",
+            category="عمومی", price_amount=15000, stock_quantity=2,
+            status=Product.Status.PAUSED,
+        )
+        draft_response = self.client.get(
+            "/api/v1/marketplace/products/" + str(draft.public_id) + "/"
+        )
+        paused_response = self.client.get(
+            "/api/v1/marketplace/products/" + str(paused.public_id) + "/"
+        )
+        self.assertEqual(draft_response.status_code, 404)
+        self.assertEqual(paused_response.status_code, 404)
+
+    def test_seller_can_still_view_own_draft_product(self):
+        draft = Product.objects.create(
+            seller=self.seller, title="پیش‌نویس خودم", description="شرح",
+            category="عمومی", price_amount=15000, stock_quantity=0,
+            status=Product.Status.DRAFT,
+        )
+        self.client.force_authenticate(self.seller_user)
+        response = self.client.get(
+            "/api/v1/marketplace/products/" + str(draft.public_id) + "/"
+        )
+        self.assertEqual(response.status_code, 200)
