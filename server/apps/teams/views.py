@@ -463,6 +463,9 @@ class TeamTaskListCreateView(generics.ListCreateAPIView):
             team=team, user=assignee
         ).exists():
             raise ValidationError({"assignee": "مسئول وظیفه باید عضو همین تیم باشد."})
+        milestone = serializer.validated_data.get("milestone")
+        if milestone and milestone.team_id != team.id:
+            raise ValidationError({"milestone": "نقطه عطف باید متعلق به همین تیم باشد."})
         parent = serializer.validated_data.get("parent")
         if parent and (parent.team_id != team.id or parent.parent_id is not None):
             raise ValidationError({"parent": "زیروظیفه باید به یک وظیفه اصلی از همین تیم متصل باشد."})
@@ -508,6 +511,9 @@ class TeamTaskDetailView(generics.RetrieveUpdateDestroyAPIView):
             team=task.team, user=assignee
         ).exists():
             raise ValidationError({"assignee": "مسئول وظیفه باید عضو همین تیم باشد."})
+        milestone = serializer.validated_data.get("milestone", task.milestone)
+        if milestone and milestone.team_id != task.team_id:
+            raise ValidationError({"milestone": "نقطه عطف باید متعلق به همین تیم باشد."})
         parent = serializer.validated_data.get("parent", task.parent)
         if parent and (parent.team_id != task.team_id or parent.parent_id is not None or parent.pk == task.pk):
             raise ValidationError({"parent": "ساختار زیروظیفه معتبر نیست."})
@@ -803,7 +809,8 @@ class TeamMilestoneDetailView(generics.RetrieveUpdateDestroyAPIView):
         _team_manager_or_403(milestone.team, request.user)
         serializer = self.get_serializer(milestone, data=request.data, partial=kwargs.pop("partial", False))
         serializer.is_valid(raise_exception=True)
-        return Response(serializer.save() and serializer.data)
+        serializer.save()
+        return Response(serializer.data)
 
     def destroy(self, request, *args, **kwargs):
         milestone = self.get_object()
