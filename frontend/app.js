@@ -21,7 +21,10 @@
   const modal = $("#loginModal");
   const openLogin = () => { modal.hidden = false; $("input[name=username]", modal).focus(); };
   const closeLogin = () => { modal.hidden = true; };
-  $("#loginButton").addEventListener("click", openLogin);
+  $("#loginButton").addEventListener("click", () => {
+    if (sessionStorage.getItem("ideafarin_access")) logout();
+    else openLogin();
+  });
   $("#profileButton").addEventListener("click", () => {
     if (sessionStorage.getItem("ideafarin_access")) toast("حساب شما در این مرورگر فعال است.");
     else openLogin();
@@ -34,7 +37,8 @@
     $("#profileName").textContent = username || "کاربر ایده‌آفرین";
     $("#profileStatus").textContent = "حساب فعال";
     $("#loginButton").textContent = "خروج از حساب";
-    $("#loginButton").onclick = async () => {
+  };
+  const logout = async () => {
       const refresh = sessionStorage.getItem("ideafarin_refresh");
       try {
         await fetch(API_BASE + "/api/v1/accounts/logout/", {
@@ -48,9 +52,7 @@
       $("#profileName").textContent = "مهمان ایده‌آفرین";
       $("#profileStatus").textContent = "برای شروع وارد شو";
       $("#loginButton").textContent = "ورود / عضویت";
-      $("#loginButton").onclick = openLogin;
       toast("از حساب خارج شدی.");
-    };
   };
   if (sessionStorage.getItem("ideafarin_access")) setLoggedIn("کاربر ایده‌آفرین");
 
