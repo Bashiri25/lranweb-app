@@ -12,12 +12,26 @@ class ParticipantSerializer(serializers.ModelSerializer):
 
 class MessageSerializer(serializers.ModelSerializer):
     sender_name = serializers.SerializerMethodField()
+    reactions = serializers.SerializerMethodField()
     class Meta:
         model = Message
-        fields = ["public_id", "sender_name", "body", "created_at", "edited_at"]
+        fields = ["public_id", "sender_name", "body", "created_at", "edited_at", "reactions"]
         read_only_fields = ["public_id", "sender_name", "created_at", "edited_at"]
     def get_sender_name(self, obj):
         return obj.sender.display_name or obj.sender.username
+
+    def get_reactions(self, obj):
+        request = self.context.get("request")
+        counts = {}
+        mine = set()
+        for reaction in obj.reactions.all():
+            counts[reaction.emoji] = counts.get(reaction.emoji, 0) + 1
+            if request and request.user.is_authenticated and reaction.user_id == request.user.pk:
+                mine.add(reaction.emoji)
+        return [
+            {"emoji": emoji, "count": count, "reacted_by_me": emoji in mine}
+            for emoji, count in sorted(counts.items())
+        ]
 
 class ConversationSerializer(serializers.ModelSerializer):
     participants = ParticipantSerializer(many=True, read_only=True)

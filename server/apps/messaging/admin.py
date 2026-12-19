@@ -1,8 +1,9 @@
 from django.contrib import admin
-from .models import Conversation, Participant, Message, CommunityGroup, CommunityGroupInvite, MessageReport
+from .models import Conversation, Participant, Message, CommunityGroup, CommunityGroupInvite, MessageReport, MessageReaction
 admin.site.register(Conversation)
 admin.site.register(Participant)
 admin.site.register(Message)
+admin.site.register(MessageReaction)
 admin.site.register(CommunityGroup)
 admin.site.register(CommunityGroupInvite)
 

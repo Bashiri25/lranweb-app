@@ -568,3 +568,71 @@ class ConversationUnreadCountTests(APITestCase):
             if item["public_id"] == str(self.conversation.public_id)
         )
         self.assertEqual(result["unread_count"], 0)
+
+
+class MessageReactionTests(APITestCase):
+    def setUp(self):
+        self.sender = User.objects.create_user(username="reaction-sender", password="Strong-pass-928!")
+        self.member = User.objects.create_user(username="reaction-member", password="Strong-pass-928!")
+        self.outsider = User.objects.create_user(username="reaction-outsider", password="Strong-pass-928!")
+        self.conversation = Conversation.objects.create(
+            created_by=self.sender,
+            title="گفتگوی واکنش",
+            conversation_type=Conversation.ConversationType.PRIVATE,
+        )
+        Participant.objects.create(conversation=self.conversation, user=self.sender)
+        Participant.objects.create(conversation=self.conversation, user=self.member)
+        self.message = Message.objects.create(
+            conversation=self.conversation,
+            sender=self.sender,
+            body="پیام برای واکنش",
+        )
+        self.url = f"/api/v1/messaging/messages/{self.message.public_id}/reactions/"
+
+    def test_participant_can_add_reaction_and_see_aggregate(self):
+        self.client.force_authenticate(self.member)
+        response = self.client.post(self.url, {"emoji": "👍"}, format="json")
+        self.assertEqual(response.status_code, 201)
+        listing = self.client.get(
+            f"/api/v1/messaging/conversations/{self.conversation.public_id}/messages/"
+        )
+        reaction = listing.data["results"][0]["reactions"][0]
+        self.assertEqual(reaction["emoji"], "👍")
+        self.assertEqual(reaction["count"], 1)
+        self.assertTrue(reaction["reacted_by_me"])
+
+    def test_duplicate_reaction_is_idempotent(self):
+        self.client.force_authenticate(self.member)
+        first = self.client.post(self.url, {"emoji": "❤️"}, format="json")
+        second = self.client.post(self.url, {"emoji": "❤️"}, format="json")
+        self.assertEqual(first.status_code, 201)
+        self.assertEqual(second.status_code, 200)
+        self.assertEqual(MessageReaction.objects.filter(message=self.message).count(), 1)
+
+    def test_non_participant_cannot_react(self):
+        self.client.force_authenticate(self.outsider)
+        response = self.client.post(self.url, {"emoji": "👍"}, format="json")
+        self.assertEqual(response.status_code, 404)
+        self.assertEqual(MessageReaction.objects.count(), 0)
+
+    def test_user_can_remove_only_their_own_reaction(self):
+        MessageReaction.objects.create(
+            message=self.message,
+            user=self.sender,
+            emoji=MessageReaction.Emoji.LIKE,
+        )
+        self.client.force_authenticate(self.member)
+        response = self.client.delete(self.url, {"emoji": "👍"}, format="json")
+        self.assertEqual(response.status_code, 200)
+        self.assertFalse(response.data["removed"])
+        self.assertEqual(MessageReaction.objects.count(), 1)
+
+        self.client.force_authenticate(self.sender)
+        response = self.client.delete(self.url, {"emoji": "👍"}, format="json")
+        self.assertTrue(response.data["removed"])
+        self.assertEqual(MessageReaction.objects.count(), 0)
+
+    def test_unsupported_emoji_is_rejected(self):
+        self.client.force_authenticate(self.member)
+        response = self.client.post(self.url, {"emoji": "not-an-emoji"}, format="json")
+        self.assertEqual(response.status_code, 400)

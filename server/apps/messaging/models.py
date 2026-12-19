@@ -47,6 +47,40 @@ class Message(models.Model):
         indexes = [models.Index(fields=["sender", "created_at"], name="msg_sender_created_idx")]
 
 
+
+
+class MessageReaction(models.Model):
+    class Emoji(models.TextChoices):
+        LIKE = "👍", "پسندیدن"
+        LOVE = "❤️", "علاقه"
+        LAUGH = "😂", "خنده"
+        WOW = "😮", "تعجب"
+        SAD = "😢", "ناراحتی"
+        CELEBRATE = "🎉", "تبریک"
+        FIRE = "🔥", "عالی"
+        CLAP = "👏", "تشویق"
+        IDEA = "💡", "ایده"
+        PRAY = "🙏", "قدردانی"
+
+    message = models.ForeignKey(Message, on_delete=models.CASCADE, related_name="reactions")
+    user = models.ForeignKey(
+        settings.AUTH_USER_MODEL,
+        on_delete=models.CASCADE,
+        related_name="message_reactions",
+    )
+    emoji = models.CharField(max_length=16, choices=Emoji.choices)
+    created_at = models.DateTimeField(auto_now_add=True)
+
+    class Meta:
+        ordering = ["created_at"]
+        constraints = [
+            models.UniqueConstraint(
+                fields=["message", "user", "emoji"],
+                name="unique_message_user_emoji",
+            ),
+        ]
+
+
 class CommunityGroup(models.Model):
     """گروه عمومی شهری یا موضوعی؛ مدیریت و ساخت گروه از پنل مدیر انجام می‌شود."""
     class GroupType(models.TextChoices):

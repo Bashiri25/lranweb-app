@@ -10,7 +10,7 @@ from rest_framework import generics, permissions
 from rest_framework.exceptions import NotFound, ValidationError, PermissionDenied, Throttled
 from rest_framework.response import Response
 from rest_framework.views import APIView
-from .models import Conversation, Participant, Message, CommunityGroup, CommunityGroupInvite, MessageReport
+from .models import Conversation, Participant, Message, MessageReaction, CommunityGroup, CommunityGroupInvite, MessageReport
 from .serializers import ConversationSerializer, MessageSerializer
 
 User = get_user_model()
@@ -71,7 +71,7 @@ class MessageListCreateView(generics.ListCreateAPIView):
         except (Conversation.DoesNotExist, Participant.DoesNotExist):
             raise NotFound("گفتگو پیدا نشد.")
     def get_queryset(self):
-        return Message.objects.filter(conversation=self.get_conversation(), deleted_at__isnull=True).select_related("sender")
+        return Message.objects.filter(conversation=self.get_conversation(), deleted_at__isnull=True).select_related("sender").prefetch_related("reactions")
     @transaction.atomic
     def perform_create(self, serializer):
         # قفل ردیف کاربر باعث می‌شود ارسال‌های هم‌زمان همین حساب پشت سر هم بررسی شوند.
@@ -101,7 +101,7 @@ class MessageListCreateView(generics.ListCreateAPIView):
 class MessageDetailView(APIView):
     permission_classes = [permissions.IsAuthenticated]
     def post(self, request, public_id):
-        try: message = Message.objects.select_related("conversation").get(public_id=public_id, deleted_at__isnull=True)
+        try: message = Message.objects.select_related("conversation").prefetch_related("reactions").get(public_id=public_id, deleted_at__isnull=True)
         except Message.DoesNotExist: raise NotFound("پیام پیدا نشد.")
         if not Participant.objects.filter(conversation=message.conversation, user=request.user, is_active=True).exists():
             raise NotFound("پیام پیدا نشد.")
@@ -111,7 +111,7 @@ class MessageDetailView(APIView):
         message.body = body
         message.edited_at = timezone.now()
         message.save(update_fields=["body", "edited_at"])
-        return Response(MessageSerializer(message).data)
+        return Response(MessageSerializer(message, context={"request": request}).data)
     def delete(self, request, public_id):
         try: message = Message.objects.select_related("conversation").get(public_id=public_id, deleted_at__isnull=True)
         except Message.DoesNotExist: raise NotFound("پیام پیدا نشد.")
@@ -757,3 +757,58 @@ class CommunityGroupInviteRevokeView(APIView):
             invite.revoked_at = timezone.now()
             invite.save(update_fields=["revoked_at"])
         return Response({"revoked": True, "invite_id": invite.pk})
+
+
+class MessageReactionView(APIView):
+    """ثبت، مشاهده و حذف واکنش‌های مجاز برای اعضای گفتگو."""
+    permission_classes = [permissions.IsAuthenticated]
+
+    allowed_emojis = {choice[0] for choice in MessageReaction.Emoji.choices}
+
+    def get_message(self, request, public_id):
+        message = Message.objects.filter(
+            public_id=public_id,
+            deleted_at__isnull=True,
+        ).select_related("conversation").prefetch_related("reactions").first()
+        if not message or not Participant.objects.filter(
+            conversation=message.conversation,
+            user=request.user,
+            is_active=True,
+        ).exists():
+            raise NotFound("پیام پیدا نشد.")
+        return message
+
+    def get(self, request, public_id):
+        message = self.get_message(request, public_id)
+        return Response(MessageSerializer(
+            message,
+            context={"request": request},
+        ).data["reactions"])
+
+    def post(self, request, public_id):
+        message = self.get_message(request, public_id)
+        emoji = request.data.get("emoji")
+        if not isinstance(emoji, str) or emoji not in self.allowed_emojis:
+            raise ValidationError({"emoji": "واکنش انتخاب‌شده پشتیبانی نمی‌شود."})
+        reaction, created = MessageReaction.objects.get_or_create(
+            message=message,
+            user=request.user,
+            emoji=emoji,
+        )
+        return Response({
+            "emoji": reaction.emoji,
+            "created": created,
+            "detail": "واکنش ثبت شد." if created else "این واکنش قبلاً ثبت شده است.",
+        }, status=201 if created else 200)
+
+    def delete(self, request, public_id):
+        message = self.get_message(request, public_id)
+        emoji = request.data.get("emoji")
+        if not isinstance(emoji, str) or emoji not in self.allowed_emojis:
+            raise ValidationError({"emoji": "واکنش انتخاب‌شده پشتیبانی نمی‌شود."})
+        deleted, _ = MessageReaction.objects.filter(
+            message=message,
+            user=request.user,
+            emoji=emoji,
+        ).delete()
+        return Response({"removed": bool(deleted)})
