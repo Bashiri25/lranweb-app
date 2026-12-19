@@ -114,6 +114,10 @@ class PhoneVerificationSendView(APIView):
         except Exception:
             verification.delete()
             raise
+        # پس از ارسال موفق، همه کدهای قبلی این کاربرد را باطل می‌کنیم.
+        PhoneVerification.objects.filter(
+            user=request.user, purpose="verification", consumed_at__isnull=True
+        ).exclude(pk=verification.pk).update(consumed_at=now)
         return Response({"detail": "کد تأیید ارسال شد؛ اعتبار آن ۳ دقیقه است."})
 
 class PhoneVerificationConfirmView(APIView):
