@@ -144,3 +144,34 @@ class GuestInvestmentAccessTests(APITestCase):
         }, format="json")
         self.assertEqual(response.status_code, 401)
         self.assertEqual(InvestmentProposal.objects.count(), 0)
+
+
+class InvestmentCampaignPrivacyTests(APITestCase):
+    def setUp(self):
+        self.owner = User.objects.create_user(
+            username="campaign-owner", password="Strong-Password-928!"
+        )
+        self.outsider = User.objects.create_user(
+            username="campaign-outsider", password="Strong-Password-928!"
+        )
+        self.idea = Idea.objects.create(
+            owner=self.owner, title="ایده کمپین", summary="خلاصه",
+            description="شرح", status=IdeaStatus.PUBLISHED,
+            visibility=Visibility.PUBLIC, seeking_investment=True,
+        )
+        self.campaign = InvestmentCampaign.objects.create(
+            idea=self.idea, target_amount=100000,
+            minimum_contribution=1000, is_active=False,
+        )
+        self.url = f"/api/v1/investments/campaigns/{self.idea.public_id}/"
+
+    def test_inactive_campaign_is_hidden_from_non_owner(self):
+        self.client.force_authenticate(self.outsider)
+        response = self.client.get(self.url)
+        self.assertEqual(response.status_code, 404)
+
+    def test_owner_can_still_view_own_inactive_campaign(self):
+        self.client.force_authenticate(self.owner)
+        response = self.client.get(self.url)
+        self.assertEqual(response.status_code, 200)
+        self.assertFalse(response.data["is_active"])
