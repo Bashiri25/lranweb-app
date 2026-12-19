@@ -1,3 +1,4 @@
+# محیط توسعه محلی؛ برای استقرار عمومی نیازمند تنظیمات production است.
 services:
   db:
     image: postgres:16-alpine
@@ -5,7 +6,7 @@ services:
     environment:
       POSTGRES_DB: ${DB_NAME:-ideafarin}
       POSTGRES_USER: ${DB_USER:-ideafarin}
-      POSTGRES_PASSWORD: ${DB_PASSWORD:-local-development-only}
+      POSTGRES_PASSWORD: ${DB_PASSWORD:-local-dev-password}
     volumes:
       - postgres_data:/var/lib/postgresql/data
     healthcheck:
@@ -13,22 +14,27 @@ services:
       interval: 5s
       timeout: 5s
       retries: 10
-  api:
+  backend:
     build: ./server
-    command: sh -c "python manage.py migrate && python manage.py runserver 0.0.0.0:8000"
+    restart: unless-stopped
     env_file:
       - ./server/.env
     environment:
       DB_ENGINE: postgres
-      DB_NAME: ${DB_NAME:-ideafarin}
-      DB_USER: ${DB_USER:-ideafarin}
-      DB_PASSWORD: ${DB_PASSWORD:-local-development-only}
       DB_HOST: db
       DB_PORT: 5432
+      DB_NAME: ${DB_NAME:-ideafarin}
+      DB_USER: ${DB_USER:-ideafarin}
+      DB_PASSWORD: ${DB_PASSWORD:-local-dev-password}
     ports:
       - "8000:8000"
+    volumes:
+      - ./server:/app
+      - media_data:/app/media
     depends_on:
       db:
         condition: service_healthy
+    command: sh -c "python manage.py makemigrations accounts ideas teams experts marketplace workspace notifications documents messaging ai_gateway investments legal && python manage.py migrate && python manage.py runserver 0.0.0.0:8000"
 volumes:
   postgres_data:
+  media_data:

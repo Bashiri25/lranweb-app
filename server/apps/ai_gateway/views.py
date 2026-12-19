@@ -1,7 +1,4 @@
-from django.conf import settings
-from django.db.models import Sum
-from rest_framework import permissions
-from rest_framework.exceptions import ValidationError
+from rest_framework import permissions, throttling
 from rest_framework.response import Response
 from rest_framework.views import APIView
 from .models import AIProvider, AIUsage
@@ -10,6 +7,9 @@ from .serializers import AIRequestSerializer
 
 class AIRequestView(APIView):
     permission_classes = [permissions.IsAuthenticated]
+    throttle_classes = [throttling.ScopedRateThrottle]
+    throttle_scope = "ai_request"
+
     def post(self, request):
         serializer = AIRequestSerializer(data=request.data)
         serializer.is_valid(raise_exception=True)
