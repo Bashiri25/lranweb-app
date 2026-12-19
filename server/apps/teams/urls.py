@@ -1,5 +1,5 @@
 from django.urls import path
-from .views import TeamListCreateView, TeamDetailView, TeamInvitationListCreateView, InvitationRespondView, TeamRequestListCreateView, TeamRequestReviewView
+from .views import TeamListCreateView, TeamDetailView, TeamInvitationListCreateView, InvitationRespondView, TeamRequestListCreateView, TeamRequestReviewView, TeamMembershipListView, TeamMembershipRoleView, TeamMembershipRemoveView
 
 urlpatterns = [
     path("", TeamListCreateView.as_view(), name="team-list-create"),
@@ -8,4 +8,7 @@ urlpatterns = [
     path("invitations/<uuid:public_id>/respond/", InvitationRespondView.as_view(), name="invitation-respond"),
     path("<uuid:team_id>/requests/", TeamRequestListCreateView.as_view(), name="team-requests"),
     path("requests/<uuid:public_id>/review/", TeamRequestReviewView.as_view(), name="team-request-review"),
+    path("<uuid:team_id>/members/", TeamMembershipListView.as_view(), name="team-members"),
+    path("<uuid:team_id>/members/<uuid:membership_id>/role/", TeamMembershipRoleView.as_view(), name="team-member-role"),
+    path("<uuid:team_id>/members/<uuid:membership_id>/", TeamMembershipRemoveView.as_view(), name="team-member-remove"),
 ]
