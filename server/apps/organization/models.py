@@ -61,6 +61,7 @@ class OrganizationMember(models.Model):
         FOUNDER = "founder", "مؤسس"
         EMPLOYEE = "employee", "کارمند"
         CONTRACTOR = "contractor", "همکار قراردادی"
+        PARTNER = "partner", "شریک"
 
     class Status(models.TextChoices):
         ACTIVE = "active", "فعال"
@@ -360,7 +361,7 @@ class ShareTransferRequest(models.Model):
     organization = models.ForeignKey(Organization, on_delete=models.PROTECT, related_name="share_transfer_requests")
     source_share = models.ForeignKey(EquityShare, on_delete=models.PROTECT, related_name="transfer_requests")
     requester = models.ForeignKey(OrganizationMember, on_delete=models.PROTECT, related_name="share_transfer_requests")
-    recipient = models.ForeignKey(OrganizationMember, on_delete=models.PROTECT, related_name="received_share_transfers")
+    recipient = models.ForeignKey(settings.AUTH_USER_MODEL, on_delete=models.PROTECT, related_name="received_share_transfers")
     percentage = models.DecimalField(max_digits=5, decimal_places=2,
         validators=(MinValueValidator(Decimal("0.01")), MaxValueValidator(Decimal("100.00"))))
     reason = models.TextField(max_length=1000)
@@ -385,12 +386,10 @@ class ShareTransferRequest(models.Model):
             raise ValidationError({"source_share": "فقط مالک سهم می‌تواند انتقال آن را درخواست کند."})
         if self.organization_id and self.source_share_id and self.source_share.organization_id != self.organization_id:
             raise ValidationError({"source_share": "سهم متعلق به این مجموعه نیست."})
-        if self.recipient_id and self.organization_id and self.recipient.organization_id != self.organization_id:
-            raise ValidationError({"recipient": "دریافت‌کننده متعلق به این مجموعه نیست."})
-        if self.requester_id and self.recipient_id and self.requester_id == self.recipient_id:
+        if self.recipient_id and not self.recipient.is_active:
+            raise ValidationError({"recipient": "حساب دریافت‌کننده فعال نیست."})
+        if self.requester_id and self.recipient_id and self.requester.user_id == self.recipient_id:
             raise ValidationError({"recipient": "انتقال سهم به خودتان امکان‌پذیر نیست."})
-        if self.recipient_id and self.recipient.status != OrganizationMember.Status.ACTIVE:
-            raise ValidationError({"recipient": "دریافت‌کننده باید عضو فعال مجموعه باشد."})
 
 
 class OrganizationRequest(models.Model):
