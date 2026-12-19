@@ -36,7 +36,7 @@ class IdeaListCreateView(generics.ListCreateAPIView):
 
 class IdeaDetailView(generics.RetrieveUpdateDestroyAPIView):
     serializer_class = IdeaSerializer
-    permission_classes = [permissions.IsAuthenticated, IsOwnerOrPublicReadOnly]
+    permission_classes = [permissions.IsAuthenticatedOrReadOnly, IsOwnerOrPublicReadOnly]
     lookup_field = "public_id"
 
     def get_queryset(self):
