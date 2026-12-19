@@ -736,7 +736,10 @@
   async function loadIdeas() {
     if(!ideaList || DEMO_MODE)return;
     try{
-      const data=await apiRequest("/api/v1/ideas/");
+      const params=new URLSearchParams();
+      const search=$("#ideaSearch")?.value.trim(),industry=$("#ideaIndustryFilter")?.value;
+      if(search)params.set("q",search);if(industry)params.set("industry",industry);
+      const data=await apiRequest("/api/v1/ideas/"+(params.toString()?"?"+params.toString():""));
       const ideas=asList(data);
       ideaList.replaceChildren();
       if(!ideas.length){ideaList.append(safeText("p","هنوز ایده منتشرشده‌ای برای نمایش وجود ندارد.","api-empty-state"));return;}
@@ -753,8 +756,10 @@
       main.append(safeText("div","✧ · "+(idea.industry||"ایده و نوآوری"),"detail-cover art-ai"));
       main.append(safeText("div",idea.status==="published"?"منتشرشده":"پیش‌نویس","status status-open"));
       main.append(safeText("h2",idea.title),safeText("p",idea.summary),safeText("h3","توضیحات"),safeText("p",idea.description));
-      if(idea.problem)main.append(safeText("h3","مسئله"),safeText("p",idea.problem));
-      if(idea.solution)main.append(safeText("h3","راهکار"),safeText("p",idea.solution));
+      if(idea.problem)main.append(safeText("h3","مسئله یا نیاز"),safeText("p",idea.problem));
+      if(idea.solution)main.append(safeText("h3","راهکار پیشنهادی"),safeText("p",idea.solution));
+      if(idea.target_audience)main.append(safeText("h3","مخاطبان و بهره‌مندان"),safeText("p",idea.target_audience));
+      if(idea.tags?.length)main.append(safeText("h3","برچسب‌ها"),safeText("p",idea.tags.join("، ")));
       main.append(safeText("small","ایجادکننده: "+(idea.owner_name||"کاربر")));
       const actions=document.createElement("div");actions.className="detail-actions";
       if(accessToken() && idea.status!=="published"){
@@ -773,7 +778,7 @@
   $("#ideaCreateForm")?.addEventListener("submit",async event=>{
     event.preventDefault();
     const form=event.currentTarget,data=new FormData(form),message=$("#ideaCreateMessage"),button=$("button[type=submit]",form);
-    const payload={title:data.get("title").trim(),summary:data.get("summary").trim(),description:data.get("description").trim(),industry:data.get("industry").trim(),stage:data.get("stage"),seeking_team:data.has("seeking_team"),seeking_investment:data.has("seeking_investment"),tags:[]};
+    const payload={title:data.get("title").trim(),summary:data.get("summary").trim(),description:data.get("description").trim(),industry:data.get("industry").trim(),problem:data.get("problem").trim(),solution:data.get("solution").trim(),target_audience:data.get("target_audience").trim(),stage:data.get("stage"),seeking_team:data.has("seeking_team"),seeking_investment:data.has("seeking_investment"),tags:data.get("tags").split(",").map(tag=>tag.trim()).filter(Boolean).slice(0,20)};
     button.disabled=true;message.textContent="در حال ذخیره...";
     try{
       if(DEMO_MODE){
@@ -794,6 +799,8 @@
     }catch(error){message.textContent=error.message||"ثبت ایده انجام نشد.";}
     finally{button.disabled=false;}
   });
+  $("#ideaSearch")?.addEventListener("input",()=>loadIdeas());
+  $("#ideaIndustryFilter")?.addEventListener("change",()=>loadIdeas());
   loadIdeas();
 
 
