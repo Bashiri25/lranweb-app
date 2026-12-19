@@ -30,6 +30,13 @@ class CommissionRule(models.Model):
         EXPERTS = "experts", "خدمات متخصصان"
         INVESTMENTS = "investments", "سرمایه‌گذاری"
         IDEAS = "ideas", "ایده‌ها و فرصت‌ها"
+        COMMUNITIES = "communities", "انجمن‌ها و جوامع"
+        TEAMS = "teams", "تیم‌ها و همکاری‌ها"
+        WORKSPACE = "workspace", "فضای کاری و ابزارها"
+        DIGITAL_PRODUCTS = "digital_products", "محصولات دیجیتال"
+        ADVERTISING = "advertising", "تبلیغات"
+        SUBSCRIPTIONS = "subscriptions", "اشتراک‌ها"
+        EVENTS = "events", "رویدادها"
         GENERAL = "general", "عمومی"
 
     public_id = models.UUIDField(default=uuid.uuid4, unique=True, editable=False)
