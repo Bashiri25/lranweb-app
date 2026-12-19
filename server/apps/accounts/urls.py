@@ -1,4 +1,7 @@
 from django.urls import path
-from .views import CurrentUserView
+from .views import CurrentUserView, RegisterView
 
-urlpatterns = [path('me/', CurrentUserView.as_view(), name='current-user')]
+urlpatterns = [
+    path("register/", RegisterView.as_view(), name="account-register"),
+    path("me/", CurrentUserView.as_view(), name="current-user"),
+]
