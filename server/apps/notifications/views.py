@@ -25,6 +25,24 @@ def visible_notifications(user):
         ~Q(conversation_type=Conversation.ConversationType.TEAM)
         | Q(context_public_id__in=current_team_ids)
     )
+    from apps.investments.models import InvestmentProposal
+    from apps.experts.models import ServiceRequest
+    valid_investment_ids = InvestmentProposal.objects.filter(
+        status__in=[
+            InvestmentProposal.Status.SUBMITTED,
+            InvestmentProposal.Status.UNDER_REVIEW,
+            InvestmentProposal.Status.ACCEPTED,
+        ]
+    ).filter(Q(idea__owner=user) | Q(proposer=user)).values("public_id")
+    valid_service_ids = ServiceRequest.objects.filter(
+        status__in=[ServiceRequest.Status.PENDING, ServiceRequest.Status.ACCEPTED]
+    ).filter(Q(customer=user) | Q(listing__provider=user)).values("public_id")
+    active_conversations = active_conversations.filter(
+        (~Q(conversation_type=Conversation.ConversationType.INVESTMENT)
+         | Q(context_public_id__in=valid_investment_ids))
+        & (~Q(conversation_type=Conversation.ConversationType.SERVICE)
+           | Q(context_public_id__in=valid_service_ids))
+    )
     active_conversation_ids = active_conversations.annotate(
         public_id_text=Cast("public_id", output_field=CharField())
     ).values("public_id_text")

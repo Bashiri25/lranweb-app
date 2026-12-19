@@ -38,6 +38,23 @@ def user_can_access_conversation(user, conversation):
             team=team,
             user=user,
         ).exists()
+    if conversation.conversation_type == Conversation.ConversationType.INVESTMENT:
+        from apps.investments.models import InvestmentProposal
+        proposal = InvestmentProposal.objects.filter(public_id=conversation.context_public_id).first()
+        return bool(proposal and proposal.status in [
+            InvestmentProposal.Status.SUBMITTED,
+            InvestmentProposal.Status.UNDER_REVIEW,
+            InvestmentProposal.Status.ACCEPTED,
+        ] and user.id in [proposal.idea.owner_id, proposal.proposer_id])
+    if conversation.conversation_type == Conversation.ConversationType.SERVICE:
+        from apps.experts.models import ServiceRequest
+        service_request = ServiceRequest.objects.select_related("listing").filter(
+            public_id=conversation.context_public_id
+        ).first()
+        return bool(service_request and service_request.status in [
+            ServiceRequest.Status.PENDING,
+            ServiceRequest.Status.ACCEPTED,
+        ] and user.id in [service_request.customer_id, service_request.listing.provider_id])
     return True
 
 
@@ -53,9 +70,25 @@ class ConversationListCreateView(generics.ListCreateAPIView):
         current_team_ids = Team.objects.filter(
             Q(owner=self.request.user) | Q(memberships__user=self.request.user)
         ).values("public_id")
+        from apps.investments.models import InvestmentProposal
+        from apps.experts.models import ServiceRequest
+        valid_investment_ids = InvestmentProposal.objects.filter(
+            status__in=[
+                InvestmentProposal.Status.SUBMITTED,
+                InvestmentProposal.Status.UNDER_REVIEW,
+                InvestmentProposal.Status.ACCEPTED,
+            ]
+        ).filter(Q(idea__owner=self.request.user) | Q(proposer=self.request.user)).values("public_id")
+        valid_service_ids = ServiceRequest.objects.filter(
+            status__in=[ServiceRequest.Status.PENDING, ServiceRequest.Status.ACCEPTED]
+        ).filter(Q(customer=self.request.user) | Q(listing__provider=self.request.user)).values("public_id")
         conversations = conversations.filter(
-            ~Q(conversation_type=Conversation.ConversationType.TEAM)
-            | Q(context_public_id__in=current_team_ids)
+            (~Q(conversation_type=Conversation.ConversationType.TEAM)
+             | Q(context_public_id__in=current_team_ids))
+            & (~Q(conversation_type=Conversation.ConversationType.INVESTMENT)
+               | Q(context_public_id__in=valid_investment_ids))
+            & (~Q(conversation_type=Conversation.ConversationType.SERVICE)
+               | Q(context_public_id__in=valid_service_ids))
         )
         return conversations.annotate(
             unread_count=Count(
@@ -373,6 +406,11 @@ class ServiceRequestConversationView(APIView):
         customer = service_request.customer
         provider = service_request.listing.provider
         if request.user.id not in [customer.id, provider.id]:
+            raise NotFound("گفتگو پیدا نشد.")
+        if service_request.status not in [
+            ServiceRequest.Status.PENDING,
+            ServiceRequest.Status.ACCEPTED,
+        ]:
             raise NotFound("گفتگو پیدا نشد.")
 
         conversation, created = Conversation.objects.get_or_create(
