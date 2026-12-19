@@ -1,6 +1,6 @@
 from django.utils import timezone
 from rest_framework import serializers
-from .models import CommissionRule, CommissionCharge, SubscriptionPlan, DiscountCode, PlatformManagerAccount, ManagerDecision, ManagerDecisionVote
+from .models import CommissionRule, CommissionCharge, SubscriptionPlan, DiscountCode, PlatformManagerAccount, ManagerDecision, ManagerDecisionVote, ManagerEquityTransferRequest
 
 
 class PlatformManagerAccountSerializer(serializers.ModelSerializer):
@@ -163,3 +163,28 @@ class ManagerDecisionSerializer(serializers.ModelSerializer):
 
     def get_abstain_weight(self, obj):
         return str(self._weight(obj, ManagerDecisionVote.Choice.ABSTAIN))
+
+
+class ManagerEquityTransferRequestSerializer(serializers.ModelSerializer):
+    from_manager_slot = serializers.CharField(source="from_manager.get_slot_display", read_only=True)
+    reviewed_by_slot = serializers.CharField(source="reviewed_by.get_slot_display", read_only=True)
+
+    class Meta:
+        model = ManagerEquityTransferRequest
+        fields = [
+            "public_id", "from_manager_slot", "recipient_name", "recipient_identifier",
+            "equity_percent", "reason", "status", "reviewed_by_slot",
+            "review_note", "created_at", "reviewed_at",
+        ]
+        read_only_fields = ["public_id", "from_manager_slot", "status", "reviewed_by_slot", "review_note", "created_at", "reviewed_at"]
+
+    def validate_equity_percent(self, value):
+        if value <= 0 or value > 100:
+            raise serializers.ValidationError("درصد سهام باید بیشتر از صفر و حداکثر ۱۰۰ باشد.")
+        return value
+
+    def validate_recipient_name(self, value):
+        value = value.strip()
+        if not value:
+            raise serializers.ValidationError("نام دریافت‌کننده الزامی است.")
+        return value
