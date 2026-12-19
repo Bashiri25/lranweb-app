@@ -122,3 +122,53 @@ class DocumentGrantExpiryValidationTests(TestCase):
             "expires_at": "2030-01-01T10:00:00+03:30"
         }, format="json")
         self.assertEqual(response.status_code, 201)
+
+@override_settings(SECURE_DOCUMENT_ROOT=tempfile.gettempdir())
+class GuestPublicDocumentAccessTests(TestCase):
+    def setUp(self):
+        self.owner = User.objects.create_user(username="public-doc-owner", password="StrongPass123!")
+        self.public_document = SecureDocument.objects.create(
+            owner=self.owner, title="سند عمومی", classification="public"
+        )
+        self.private_document = SecureDocument.objects.create(
+            owner=self.owner, title="سند محرمانه", classification="confidential"
+        )
+        self.client = APIClient()
+
+    def test_guest_list_contains_only_public_documents(self):
+        response = self.client.get("/api/v1/documents/")
+        self.assertEqual(response.status_code, 200)
+        results = response.data.get("results", response.data)
+        ids = {item["public_id"] for item in results}
+        self.assertIn(str(self.public_document.public_id), ids)
+        self.assertNotIn(str(self.private_document.public_id), ids)
+
+    def test_guest_can_read_public_document_metadata(self):
+        response = self.client.get("/api/v1/documents/" + str(self.public_document.public_id) + "/")
+        self.assertEqual(response.status_code, 200)
+        self.assertEqual(response.data["title"], "سند عمومی")
+
+    def test_guest_cannot_read_private_document_even_with_its_identifier(self):
+        response = self.client.get("/api/v1/documents/" + str(self.private_document.public_id) + "/")
+        self.assertEqual(response.status_code, 404)
+
+    def test_guest_can_download_public_document_but_not_private_document(self):
+        self.public_document.file.save(
+            "public-guest-test.txt",
+            SimpleUploadedFile("public-guest-test.txt", b"public-content"),
+            save=True,
+        )
+        self.private_document.file.save(
+            "private-guest-test.txt",
+            SimpleUploadedFile("private-guest-test.txt", b"private-content"),
+            save=True,
+        )
+        public_response = self.client.get(
+            "/api/v1/documents/" + str(self.public_document.public_id) + "/download/"
+        )
+        private_response = self.client.get(
+            "/api/v1/documents/" + str(self.private_document.public_id) + "/download/"
+        )
+        self.assertEqual(public_response.status_code, 200)
+        self.assertEqual(b"".join(public_response.streaming_content), b"public-content")
+        self.assertEqual(private_response.status_code, 404)
