@@ -1,12 +1,40 @@
 import uuid
 from decimal import Decimal
+from datetime import date
 
 from django.conf import settings
 from django.core.exceptions import ValidationError
 from django.core.validators import MinValueValidator, MaxValueValidator
-from django.db import models
+from django.db import models, transaction
 from django.db.models import Sum
 from django.utils import timezone
+
+
+
+def validate_percentage_capacity(queryset, percentage, effective_from, effective_to, field_name="percentage"):
+    """مجموع سهم‌های دارای بازه زمانی هم‌پوشان را در تمام نقاط شروع کنترل می‌کند."""
+    if not effective_from or percentage is None:
+        return
+    upper_bound = effective_to or date.max
+    rows = list(queryset.filter(
+        effective_from__lte=upper_bound,
+    ).filter(
+        models.Q(effective_to__isnull=True) | models.Q(effective_to__gte=effective_from)
+    ).values("percentage", "effective_from", "effective_to"))
+    checkpoints = {effective_from}
+    checkpoints.update(
+        row["effective_from"] for row in rows
+        if effective_from < row["effective_from"] <= upper_bound
+    )
+    for checkpoint in sorted(checkpoints):
+        active_total = sum(
+            (row["percentage"] for row in rows
+             if row["effective_from"] <= checkpoint
+             and (row["effective_to"] is None or row["effective_to"] >= checkpoint)),
+            Decimal("0"),
+        )
+        if active_total + percentage > Decimal("100"):
+            raise ValidationError({field_name: "مجموع سهم‌های هم‌پوشان در هیچ بازه‌ای نباید بیشتر از ۱۰۰ درصد شود."})
 
 
 class Organization(models.Model):
@@ -101,15 +129,16 @@ class EquityShare(models.Model):
         if self.effective_to and self.effective_to < self.effective_from:
             raise ValidationError({"effective_to": "تاریخ پایان نمی‌تواند قبل از تاریخ شروع باشد."})
         if self.organization_id and self.effective_from:
-            overlapping = EquityShare.objects.filter(
-                organization_id=self.organization_id,
-                effective_from__lte=self.effective_from,
-            ).filter(models.Q(effective_to__isnull=True) | models.Q(effective_to__gte=self.effective_from))
+            overlapping = EquityShare.objects.filter(organization_id=self.organization_id)
             if self.pk:
                 overlapping = overlapping.exclude(pk=self.pk)
-            total = overlapping.aggregate(value=Sum("percentage"))["value"] or Decimal("0")
-            if total + (self.percentage or Decimal("0")) > Decimal("100"):
-                raise ValidationError({"percentage": "مجموع مالکیت معتبر در این تاریخ نمی‌تواند بیشتر از ۱۰۰ درصد باشد."})
+            validate_percentage_capacity(overlapping, self.percentage, self.effective_from, self.effective_to)
+
+    def save(self, *args, **kwargs):
+        with transaction.atomic():
+            Organization.objects.select_for_update().get(pk=self.organization_id)
+            self.full_clean()
+            return super().save(*args, **kwargs)
 
     def __str__(self):
         return f"{self.member} - {self.percentage}%"
@@ -154,13 +183,17 @@ class ProfitShareRule(models.Model):
         if self.organization_id and self.effective_from:
             overlapping = ProfitShareRule.objects.filter(
                 organization_id=self.organization_id, scope=self.scope,
-                project_code=self.project_code, effective_from__lte=self.effective_from,
-            ).filter(models.Q(effective_to__isnull=True) | models.Q(effective_to__gte=self.effective_from))
+                project_code=self.project_code,
+            )
             if self.pk:
                 overlapping = overlapping.exclude(pk=self.pk)
-            total = overlapping.aggregate(value=Sum("percentage"))["value"] or Decimal("0")
-            if total + (self.percentage or Decimal("0")) > Decimal("100"):
-                raise ValidationError({"percentage": "مجموع سهم‌های این محدوده نمی‌تواند بیشتر از ۱۰۰ درصد باشد."})
+            validate_percentage_capacity(overlapping, self.percentage, self.effective_from, self.effective_to)
+
+    def save(self, *args, **kwargs):
+        with transaction.atomic():
+            Organization.objects.select_for_update().get(pk=self.organization_id)
+            self.full_clean()
+            return super().save(*args, **kwargs)
 
     def __str__(self):
         return f"{self.member} - {self.percentage}%"
