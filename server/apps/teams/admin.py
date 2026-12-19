@@ -1,8 +1,8 @@
 from django.contrib import admin
-from .models import Team, TeamInvitation, TeamMembership
+from .models import Team, TeamInvitation, TeamMembership, TeamRequest
 
 admin.site.register(Team)
 admin.site.register(TeamInvitation)
 admin.site.register(TeamMembership)
 
-admin.site.register(__import__("apps.teams.models", fromlist=["TeamRequest"]).TeamRequest)
+admin.site.register(TeamRequest)
