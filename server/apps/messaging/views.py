@@ -1156,8 +1156,11 @@ class ConversationPresenceHeartbeatView(APIView):
 
     @transaction.atomic
     def post(self, request, public_id):
+        conversation = Conversation.objects.filter(public_id=public_id).first()
+        if not conversation or not user_can_access_conversation(request.user, conversation):
+            raise NotFound("گفتگو پیدا نشد.")
         participant = Participant.objects.select_for_update().filter(
-            conversation__public_id=public_id,
+            conversation=conversation,
             user=request.user,
             is_active=True,
         ).first()
@@ -1345,11 +1348,7 @@ class ConversationPinnedMessagesView(APIView):
 
     def get(self, request, public_id):
         conversation = Conversation.objects.filter(public_id=public_id).first()
-        if not conversation or not Participant.objects.filter(
-            conversation=conversation,
-            user=request.user,
-            is_active=True,
-        ).exists():
+        if not conversation or not user_can_access_conversation(request.user, conversation):
             raise NotFound("گفتگو پیدا نشد.")
 
         pins = MessagePin.objects.filter(
