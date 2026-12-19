@@ -3,7 +3,7 @@ from django.contrib.auth import get_user_model
 from django.utils import timezone
 from rest_framework.test import APITestCase
 from apps.marketplace.models import Order, OrderItem, Product, SellerProfile
-from .models import PlatformManagerAccount, CommissionRule, DiscountCode, SubscriptionPlan, CommercialAuditLog
+from .models import PlatformManagerAccount, CommissionRule, CommissionCharge, DiscountCode, SubscriptionPlan, CommercialAuditLog
 
 User = get_user_model()
 
@@ -304,3 +304,40 @@ class ImmutableCommissionChargeTests(APITestCase):
             charge.delete()
         with self.assertRaises(ValueError):
             charge.save()
+
+
+class CommissionLedgerApiTests(APITestCase):
+    def setUp(self):
+        self.manager = User.objects.create_user(username="ledger-manager", password="StrongPass123!")
+        self.member = User.objects.create_user(username="ledger-member", password="StrongPass123!")
+        PlatformManagerAccount.objects.create(user=self.manager, slot=PlatformManagerAccount.Slot.FIRST)
+        self.rule = CommissionRule.objects.create(
+            scope="marketplace", category="books", rate_percent="7.00",
+            effective_at=timezone.now(), created_by=self.manager,
+        )
+        from apps.commercial.services import record_commission_charge
+        self.charge = record_commission_charge(
+            scope="marketplace", category="books", target_type="marketplace_order_item",
+            target_reference="test-item-1", base_amount=100000, currency="IRR",
+            rule_snapshot=self.rule, rate_snapshot="7.00", amount_snapshot=7000,
+        )
+
+    def test_only_platform_managers_can_read_commission_ledger(self):
+        url = "/api/v1/commercial/commission-ledger/?scope=marketplace&category=books"
+        self.client.force_authenticate(self.member)
+        self.assertEqual(self.client.get(url).status_code, 403)
+        self.client.force_authenticate(self.manager)
+        response = self.client.get(url)
+        self.assertEqual(response.status_code, 200)
+        self.assertEqual(response.data["results"][0]["commission_amount"], 7000)
+        self.assertEqual(response.data["results"][0]["category"], "books")
+
+    def test_commission_snapshot_rejects_mismatched_amount(self):
+        from apps.commercial.services import record_commission_charge
+        with self.assertRaises(Exception):
+            record_commission_charge(
+                scope="marketplace", category="books", target_type="marketplace_order_item",
+                target_reference="test-item-2", base_amount=100000, currency="IRR",
+                rule_snapshot=self.rule, rate_snapshot="7.00", amount_snapshot=6999,
+            )
+        self.assertFalse(CommissionCharge.objects.filter(target_reference="test-item-2").exists())
