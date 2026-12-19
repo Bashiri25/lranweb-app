@@ -194,7 +194,7 @@ class DirectorInvestmentAdmin(SuperuserOnlyReadOnlyAdmin):
 class ShareTransferRequestAdmin(SuperuserOnlyReadOnlyAdmin):
     list_display = ("requester", "recipient", "percentage", "status", "created_at", "reviewed_by")
     list_filter = ("status", "created_at")
-    search_fields = ("requester__user__username", "recipient__user__username")
+    search_fields = ("requester__user__username", "recipient__username")
     readonly_fields = tuple(field.name for field in ShareTransferRequest._meta.fields)
 
 
