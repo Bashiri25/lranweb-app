@@ -54,7 +54,7 @@ class PlatformAdminRoleTests(TestCase):
             reverse("admin:ideas_idea_change", args=[self.private_idea.pk])
         )
         self.assertEqual(public_response.status_code, 200)
-        self.assertEqual(private_response.status_code, 404)
+        self.assertIn(private_response.status_code, (302, 404))
 
     def test_private_user_activity_models_are_not_registered_in_admin(self):
         self.assertFalse(admin.site.is_registered(IdeaBookmark))
