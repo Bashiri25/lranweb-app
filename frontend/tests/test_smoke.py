@@ -12,10 +12,7 @@ JS = ROOT / "app.js"
 class MarkupAudit(HTMLParser):
     def __init__(self):
         super().__init__(convert_charrefs=True)
-        self.ids = []
-        self.pages = []
-        self.routes = []
-        self.assets = []
+        self.ids, self.pages, self.routes, self.assets = [], [], [], []
 
     def handle_starttag(self, tag, attrs):
         attrs = dict(attrs)
@@ -23,10 +20,9 @@ class MarkupAudit(HTMLParser):
             self.ids.append(attrs["id"])
         if attrs.get("data-page"):
             self.pages.append(attrs["data-page"])
-        if attrs.get("data-route"):
-            self.routes.append(attrs["data-route"])
-        if attrs.get("data-route-link"):
-            self.routes.append(attrs["data-route-link"])
+        for attr in ("data-route", "data-route-link"):
+            if attrs.get(attr):
+                self.routes.append(attrs[attr])
         if tag in {"script", "link"}:
             asset = attrs.get("src") if tag == "script" else attrs.get("href")
             if asset and not asset.startswith(("http://", "https://", "//", "#")):
@@ -44,11 +40,11 @@ class FrontendSmokeTests(unittest.TestCase):
         cls.parser.close()
 
     def test_no_duplicate_html_ids(self):
-        duplicates = sorted({item for item in self.parser.ids if self.parser.ids.count(item) > 1})
+        duplicates = sorted({x for x in self.parser.ids if self.parser.ids.count(x) > 1})
         self.assertEqual([], duplicates, f"Duplicate HTML IDs: {duplicates}")
 
     def test_page_routes_are_unique(self):
-        duplicates = sorted({item for item in self.parser.pages if self.parser.pages.count(item) > 1})
+        duplicates = sorted({x for x in self.parser.pages if self.parser.pages.count(x) > 1})
         self.assertEqual([], duplicates, f"Duplicate page routes: {duplicates}")
         self.assertGreaterEqual(len(self.parser.pages), 17)
 
@@ -57,15 +53,15 @@ class FrontendSmokeTests(unittest.TestCase):
         self.assertEqual([], missing, f"Navigation targets without page sections: {missing}")
 
     def test_local_assets_exist(self):
-        missing = [asset for asset in self.parser.assets if not (ROOT / asset).is_file()]
+        missing = [x for x in self.parser.assets if not (ROOT / x).is_file()]
         self.assertEqual([], missing, f"Missing local assets: {missing}")
 
     def test_demo_mode_blocks_api_requests(self):
-        self.assertRegex(self.js, r"const\\s+DEMO_MODE\\s*=\\s*true")
-        guard = re.search(r"async function apiRequest\\s*\\([^)]*\\)\\s*\\{([\\s\\S]*?)\\n\\s*const token", self.js)
+        self.assertRegex(self.js, r"const\s+DEMO_MODE\s*=\s*true")
+        guard = re.search(r"async function apiRequest\s*\([^)]*\)\s*\{([\s\S]*?)\n\s*const token", self.js)
         self.assertIsNotNone(guard, "Could not locate API request guard")
         self.assertIn("if (DEMO_MODE) throw new Error", guard.group(1))
-        self.assertNotRegex(self.js, r"(?<![\\w.])fetch\\s*\\(")
+        self.assertNotRegex(self.js, r"(?<![\w.])fetch\s*\(")
 
     def test_private_chat_preview_has_no_seeded_conversations(self):
         start = self.html.find('id="messages-page"')
