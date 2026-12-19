@@ -479,6 +479,13 @@ class TeamMilestoneTests(TestCase):
         cycle = self.client.patch(second_url, {"blocked_by": [str(self.task.public_id)]}, format="json")
         self.assertEqual(cycle.status_code, 400)
 
+        foreign_owner = User.objects.create_user(username="milestone-foreign-owner", password="StrongPass123!")
+        foreign_idea = Idea.objects.create(owner=foreign_owner, title="Foreign idea", summary="Summary", description="Description")
+        foreign_team = Team.objects.create(idea=foreign_idea, owner=foreign_owner, title="Foreign team")
+        foreign_task = TeamTask.objects.create(team=foreign_team, title="Foreign task", created_by=foreign_owner)
+        cross_team = self.client.patch(first_url, {"blocked_by": [str(foreign_task.public_id)]}, format="json")
+        self.assertEqual(cross_team.status_code, 400)
+
 
 class TeamScheduleTests(TestCase):
     def setUp(self):
