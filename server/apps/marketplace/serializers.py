@@ -23,6 +23,7 @@ class OrderItemSerializer(serializers.ModelSerializer):
 
 class OrderSerializer(serializers.ModelSerializer):
     items = OrderItemSerializer(many=True, read_only=True)
+    discount_code = serializers.CharField(source="discount_code.code", read_only=True, allow_null=True)
     class Meta:
         model = Order
         fields = ["public_id", "status", "total_amount", "subtotal_amount", "discount_amount", "commission_rate", "commission_amount", "discount_code", "currency", "shipping_name", "shipping_phone", "shipping_address", "shipping_postal_code", "items", "created_at"]
