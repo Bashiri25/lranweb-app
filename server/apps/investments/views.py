@@ -1,4 +1,5 @@
 from django.db import transaction, models
+from django.db.models import Sum
 from django.db.models import OuterRef, Subquery
 from rest_framework import generics, permissions
 from rest_framework.exceptions import PermissionDenied, ValidationError
@@ -250,7 +251,7 @@ class EquityTransferListCreateView(generics.ListCreateAPIView):
         latest = EquityHolder.objects.filter(idea=idea, holder=sender).order_by("-recorded_at", "-pk").first()
         pending_out = EquityTransfer.objects.filter(
             idea=idea, from_holder=sender, status=EquityTransfer.Status.PENDING
-        ).aggregate(total=__import__("django.db.models", fromlist=["Sum"]).Sum("shares"))["total"] or 0
+        ).aggregate(total=Sum("shares"))["total"] or 0
         if shares < 1 or shares > latest.shares - pending_out:
             raise ValidationError({"shares": "تعداد سهام در دسترس کافی نیست."})
         serializer.save(
@@ -265,9 +266,13 @@ class EquityTransferRespondView(APIView):
     @transaction.atomic
     def post(self, request, public_id):
         from .models import EquityTransfer
-        transfer = EquityTransfer.objects.select_for_update().select_related("idea").filter(public_id=public_id).first()
-        if not transfer:
+        initial = EquityTransfer.objects.filter(public_id=public_id).only("idea_id").first()
+        if not initial:
             raise ValidationError("درخواست انتقال پیدا نشد.")
+        # Serialize all share-ledger mutations for this idea to prevent two
+        # concurrent approvals from spending the same share balance.
+        Idea.objects.select_for_update().get(pk=initial.idea_id)
+        transfer = EquityTransfer.objects.select_for_update().select_related("idea").get(public_id=public_id)
         if transfer.status != EquityTransfer.Status.PENDING:
             raise ValidationError("این درخواست دیگر در انتظار پاسخ نیست.")
         actor = request.user
