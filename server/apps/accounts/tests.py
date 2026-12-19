@@ -196,3 +196,10 @@ class ProfessionalProfileAPITests(APITestCase):
         response = self.client.get(f"/api/v1/accounts/profiles/{self.owner.public_id}/")
         self.assertEqual(response.status_code, 200)
         self.assertTrue(response.data["is_me"])
+
+    def test_followers_only_profile_is_hidden_until_relationships_exist(self):
+        self.owner.profile_visibility = User.ProfileVisibility.FOLLOWERS
+        self.owner.save(update_fields=["profile_visibility"])
+        self.client.force_authenticate(self.viewer)
+        response = self.client.get(f"/api/v1/accounts/profiles/{self.owner.public_id}/")
+        self.assertEqual(response.status_code, 404)
