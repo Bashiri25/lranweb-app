@@ -187,7 +187,9 @@ class CommunityGroupJoinRequestTests(APITestCase):
             conversation_type=Conversation.ConversationType.GROUP,
         )
         self.group = CommunityGroup.objects.create(
-            conversation=self.conversation, created_by=self.owner,
+            conversation=self.conversation,
+            created_by=self.owner,
+            join_policy=CommunityGroup.JoinPolicy.APPROVAL,
         )
         Participant.objects.create(conversation=self.conversation, user=self.owner)
 
