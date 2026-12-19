@@ -1,0 +1,278 @@
+import uuid
+from decimal import Decimal
+
+from django.conf import settings
+from django.core.exceptions import ValidationError
+from django.core.validators import MinValueValidator, MaxValueValidator
+from django.db import models
+from django.db.models import Sum
+from django.utils import timezone
+
+
+class Organization(models.Model):
+    """پروفایل سازمان مالک پلتفرم؛ می‌تواند مستقل از حساب‌های کاربران باشد."""
+    public_id = models.UUIDField(default=uuid.uuid4, unique=True, editable=False)
+    name = models.CharField(max_length=180, verbose_name="نام مجموعه")
+    slug = models.SlugField(max_length=100, unique=True)
+    currency = models.CharField(max_length=3, default="IRR", verbose_name="واحد پول")
+    is_active = models.BooleanField(default=True, verbose_name="فعال")
+    created_at = models.DateTimeField(auto_now_add=True)
+    updated_at = models.DateTimeField(auto_now=True)
+
+    class Meta:
+        verbose_name = "مجموعه"
+        verbose_name_plural = "مجموعه‌ها"
+        ordering = ("name",)
+
+    def __str__(self):
+        return self.name
+
+
+class OrganizationMember(models.Model):
+    class MemberType(models.TextChoices):
+        FOUNDER = "founder", "مؤسس"
+        EMPLOYEE = "employee", "کارمند"
+        CONTRACTOR = "contractor", "همکار قراردادی"
+
+    class Status(models.TextChoices):
+        ACTIVE = "active", "فعال"
+        ON_LEAVE = "on_leave", "مرخصی"
+        SUSPENDED = "suspended", "تعلیق‌شده"
+        ENDED = "ended", "پایان همکاری"
+
+    public_id = models.UUIDField(default=uuid.uuid4, unique=True, editable=False)
+    organization = models.ForeignKey(Organization, on_delete=models.PROTECT, related_name="members")
+    user = models.ForeignKey(settings.AUTH_USER_MODEL, on_delete=models.PROTECT, related_name="organization_memberships")
+    member_type = models.CharField(max_length=16, choices=MemberType.choices, default=MemberType.EMPLOYEE)
+    position = models.CharField(max_length=120, blank=True, verbose_name="سمت")
+    department = models.CharField(max_length=120, blank=True, verbose_name="واحد")
+    status = models.CharField(max_length=16, choices=Status.choices, default=Status.ACTIVE)
+    joined_on = models.DateField(default=timezone.localdate)
+    ended_on = models.DateField(null=True, blank=True)
+    notes = models.TextField(blank=True)
+    created_at = models.DateTimeField(auto_now_add=True)
+    updated_at = models.DateTimeField(auto_now=True)
+
+    class Meta:
+        verbose_name = "عضو مجموعه"
+        verbose_name_plural = "اعضای مجموعه"
+        constraints = [
+            models.UniqueConstraint(fields=("organization", "user"), name="org_member_user_unique"),
+        ]
+        ordering = ("organization", "joined_on")
+
+    def clean(self):
+        super().clean()
+        if self.ended_on and self.ended_on < self.joined_on:
+            raise ValidationError({"ended_on": "تاریخ پایان همکاری نمی‌تواند قبل از تاریخ شروع باشد."})
+        if self.status == self.Status.ENDED and not self.ended_on:
+            raise ValidationError({"ended_on": "برای همکاری پایان‌یافته، تاریخ پایان لازم است."})
+
+    def __str__(self):
+        return f"{self.user} - {self.organization}"
+
+
+class EquityShare(models.Model):
+    """سهم مالکیت؛ مستقل از حقوق و سهم سود."""
+    public_id = models.UUIDField(default=uuid.uuid4, unique=True, editable=False)
+    organization = models.ForeignKey(Organization, on_delete=models.PROTECT, related_name="equity_shares")
+    member = models.ForeignKey(OrganizationMember, on_delete=models.PROTECT, related_name="equity_shares")
+    percentage = models.DecimalField(
+        max_digits=5, decimal_places=2,
+        validators=(MinValueValidator(Decimal("0.01")), MaxValueValidator(Decimal("100.00"))),
+        verbose_name="درصد مالکیت",
+    )
+    effective_from = models.DateField(verbose_name="تاریخ شروع اعتبار")
+    effective_to = models.DateField(null=True, blank=True, verbose_name="تاریخ پایان اعتبار")
+    agreement_reference = models.CharField(max_length=180, blank=True, verbose_name="مرجع توافق/قرارداد")
+    notes = models.TextField(blank=True)
+    recorded_by = models.ForeignKey(settings.AUTH_USER_MODEL, on_delete=models.PROTECT, related_name="recorded_equity_shares")
+    created_at = models.DateTimeField(auto_now_add=True)
+
+    class Meta:
+        verbose_name = "سهم مالکیت"
+        verbose_name_plural = "سهام مالکیت"
+        ordering = ("organization", "effective_from", "member")
+
+    def clean(self):
+        super().clean()
+        if self.member_id and self.organization_id and self.member.organization_id != self.organization_id:
+            raise ValidationError({"member": "عضو انتخاب‌شده متعلق به این مجموعه نیست."})
+        if self.effective_to and self.effective_to < self.effective_from:
+            raise ValidationError({"effective_to": "تاریخ پایان نمی‌تواند قبل از تاریخ شروع باشد."})
+        if self.organization_id and self.effective_from:
+            overlapping = EquityShare.objects.filter(
+                organization_id=self.organization_id,
+                effective_from__lte=self.effective_from,
+            ).filter(models.Q(effective_to__isnull=True) | models.Q(effective_to__gte=self.effective_from))
+            if self.pk:
+                overlapping = overlapping.exclude(pk=self.pk)
+            total = overlapping.aggregate(value=Sum("percentage"))["value"] or Decimal("0")
+            if total + (self.percentage or Decimal("0")) > Decimal("100"):
+                raise ValidationError({"percentage": "مجموع مالکیت معتبر در این تاریخ نمی‌تواند بیشتر از ۱۰۰ درصد باشد."})
+
+    def __str__(self):
+        return f"{self.member} - {self.percentage}%"
+
+
+class ProfitShareRule(models.Model):
+    """قاعده تقسیم سود؛ می‌تواند برای کل مجموعه یا یک پروژه باشد."""
+    class Scope(models.TextChoices):
+        ORGANIZATION = "organization", "کل مجموعه"
+        PROJECT = "project", "پروژه مشخص"
+
+    public_id = models.UUIDField(default=uuid.uuid4, unique=True, editable=False)
+    organization = models.ForeignKey(Organization, on_delete=models.PROTECT, related_name="profit_share_rules")
+    member = models.ForeignKey(OrganizationMember, on_delete=models.PROTECT, related_name="profit_share_rules")
+    scope = models.CharField(max_length=16, choices=Scope.choices, default=Scope.ORGANIZATION)
+    project_code = models.CharField(max_length=100, blank=True)
+    percentage = models.DecimalField(
+        max_digits=5, decimal_places=2,
+        validators=(MinValueValidator(Decimal("0.01")), MaxValueValidator(Decimal("100.00"))),
+    )
+    effective_from = models.DateField()
+    effective_to = models.DateField(null=True, blank=True)
+    agreement_reference = models.CharField(max_length=180, blank=True)
+    recorded_by = models.ForeignKey(settings.AUTH_USER_MODEL, on_delete=models.PROTECT, related_name="recorded_profit_rules")
+    created_at = models.DateTimeField(auto_now_add=True)
+
+    class Meta:
+        verbose_name = "قاعده سهم سود"
+        verbose_name_plural = "قواعد سهم سود"
+        ordering = ("organization", "scope", "project_code", "effective_from")
+
+    def clean(self):
+        super().clean()
+        if self.member_id and self.organization_id and self.member.organization_id != self.organization_id:
+            raise ValidationError({"member": "عضو انتخاب‌شده متعلق به این مجموعه نیست."})
+        if self.scope == self.Scope.PROJECT and not self.project_code:
+            raise ValidationError({"project_code": "برای سهم سود پروژه‌ای، شناسه پروژه لازم است."})
+        if self.scope == self.Scope.ORGANIZATION and self.project_code:
+            raise ValidationError({"project_code": "سهم سود کل مجموعه نباید شناسه پروژه داشته باشد."})
+        if self.effective_to and self.effective_to < self.effective_from:
+            raise ValidationError({"effective_to": "تاریخ پایان نمی‌تواند قبل از تاریخ شروع باشد."})
+        if self.organization_id and self.effective_from:
+            overlapping = ProfitShareRule.objects.filter(
+                organization_id=self.organization_id, scope=self.scope,
+                project_code=self.project_code, effective_from__lte=self.effective_from,
+            ).filter(models.Q(effective_to__isnull=True) | models.Q(effective_to__gte=self.effective_from))
+            if self.pk:
+                overlapping = overlapping.exclude(pk=self.pk)
+            total = overlapping.aggregate(value=Sum("percentage"))["value"] or Decimal("0")
+            if total + (self.percentage or Decimal("0")) > Decimal("100"):
+                raise ValidationError({"percentage": "مجموع سهم‌های این محدوده نمی‌تواند بیشتر از ۱۰۰ درصد باشد."})
+
+    def __str__(self):
+        return f"{self.member} - {self.percentage}%"
+
+
+class Compensation(models.Model):
+    class PayType(models.TextChoices):
+        MONTHLY = "monthly", "ماهانه"
+        HOURLY = "hourly", "ساعتی"
+        ONE_TIME = "one_time", "مقطوع"
+
+    organization = models.ForeignKey(Organization, on_delete=models.PROTECT, related_name="compensations")
+    member = models.ForeignKey(OrganizationMember, on_delete=models.PROTECT, related_name="compensations")
+    pay_type = models.CharField(max_length=16, choices=PayType.choices)
+    amount = models.PositiveBigIntegerField(validators=(MinValueValidator(1),), verbose_name="مبلغ")
+    currency = models.CharField(max_length=3, default="IRR")
+    effective_from = models.DateField()
+    effective_to = models.DateField(null=True, blank=True)
+    agreement_reference = models.CharField(max_length=180, blank=True)
+    notes = models.TextField(blank=True)
+    recorded_by = models.ForeignKey(settings.AUTH_USER_MODEL, on_delete=models.PROTECT, related_name="recorded_compensations")
+    created_at = models.DateTimeField(auto_now_add=True)
+
+    class Meta:
+        verbose_name = "حقوق و دستمزد"
+        verbose_name_plural = "حقوق و دستمزد"
+        ordering = ("-effective_from",)
+
+    def clean(self):
+        super().clean()
+        if self.member_id and self.organization_id and self.member.organization_id != self.organization_id:
+            raise ValidationError({"member": "عضو انتخاب‌شده متعلق به این مجموعه نیست."})
+        if self.effective_to and self.effective_to < self.effective_from:
+            raise ValidationError({"effective_to": "تاریخ پایان نمی‌تواند قبل از تاریخ شروع باشد."})
+
+
+class InternalServiceUsage(models.Model):
+    class Status(models.TextChoices):
+        RECORDED = "recorded", "ثبت‌شده"
+        APPROVED = "approved", "تأییدشده"
+        CANCELLED = "cancelled", "لغوشده"
+
+    class ChargeType(models.TextChoices):
+        INCLUDED = "included", "رایگان داخلی"
+        AT_COST = "at_cost", "به قیمت تمام‌شده"
+        DISCOUNTED = "discounted", "با تخفیف داخلی"
+        PAID = "paid", "پرداخت‌شده"
+
+    public_id = models.UUIDField(default=uuid.uuid4, unique=True, editable=False)
+    organization = models.ForeignKey(Organization, on_delete=models.PROTECT, related_name="internal_service_usages")
+    beneficiary = models.ForeignKey(settings.AUTH_USER_MODEL, on_delete=models.PROTECT, related_name="internal_service_usages")
+    recorded_by = models.ForeignKey(settings.AUTH_USER_MODEL, on_delete=models.PROTECT, related_name="recorded_internal_usages")
+    service_code = models.CharField(max_length=100, verbose_name="کد خدمت")
+    description = models.CharField(max_length=240, blank=True)
+    reference = models.CharField(max_length=180, blank=True, help_text="شناسه سفارش، پروژه یا منبع استفاده")
+    retail_value = models.PositiveBigIntegerField(default=0, verbose_name="ارزش عادی خدمت")
+    internal_cost = models.PositiveBigIntegerField(default=0, verbose_name="هزینه تمام‌شده داخلی")
+    charged_amount = models.PositiveBigIntegerField(default=0, verbose_name="مبلغ دریافت‌شده")
+    currency = models.CharField(max_length=3, default="IRR")
+    charge_type = models.CharField(max_length=16, choices=ChargeType.choices, default=ChargeType.INCLUDED)
+    status = models.CharField(max_length=16, choices=Status.choices, default=Status.RECORDED)
+    used_at = models.DateTimeField(default=timezone.now)
+    created_at = models.DateTimeField(auto_now_add=True)
+
+    class Meta:
+        verbose_name = "استفاده داخلی از خدمت"
+        verbose_name_plural = "استفاده داخلی از خدمات"
+        ordering = ("-used_at",)
+        indexes = (models.Index(fields=("organization", "service_code", "used_at")),)
+
+    def clean(self):
+        super().clean()
+        if self.charge_type == self.ChargeType.INCLUDED and self.charged_amount:
+            raise ValidationError({"charged_amount": "استفاده رایگان داخلی نباید مبلغ دریافتی داشته باشد."})
+        if self.charged_amount > self.retail_value and self.retail_value:
+            raise ValidationError({"charged_amount": "مبلغ دریافتی نمی‌تواند از ارزش عادی خدمت بیشتر باشد."})
+
+
+class OrganizationFinancialEntry(models.Model):
+    class EntryType(models.TextChoices):
+        INCOME = "income", "درآمد"
+        EXPENSE = "expense", "هزینه"
+
+    organization = models.ForeignKey(Organization, on_delete=models.PROTECT, related_name="financial_entries")
+    entry_type = models.CharField(max_length=8, choices=EntryType.choices)
+    category = models.CharField(max_length=100)
+    description = models.CharField(max_length=240)
+    amount = models.PositiveBigIntegerField(validators=(MinValueValidator(1),))
+    currency = models.CharField(max_length=3, default="IRR")
+    occurred_on = models.DateField(default=timezone.localdate)
+    reference = models.CharField(max_length=180, blank=True)
+    recorded_by = models.ForeignKey(settings.AUTH_USER_MODEL, on_delete=models.PROTECT, related_name="recorded_organization_entries")
+    created_at = models.DateTimeField(auto_now_add=True)
+
+    class Meta:
+        verbose_name = "ثبت مالی مجموعه"
+        verbose_name_plural = "ثبت‌های مالی مجموعه"
+        ordering = ("-occurred_on", "-created_at")
+
+
+class OrganizationAuditEvent(models.Model):
+    organization = models.ForeignKey(Organization, on_delete=models.PROTECT, related_name="audit_events")
+    actor = models.ForeignKey(settings.AUTH_USER_MODEL, on_delete=models.PROTECT, related_name="organization_audit_events")
+    action = models.CharField(max_length=40)
+    model_name = models.CharField(max_length=100)
+    object_id = models.CharField(max_length=100)
+    summary = models.CharField(max_length=240, blank=True)
+    changes = models.JSONField(default=dict, blank=True)
+    created_at = models.DateTimeField(auto_now_add=True)
+
+    class Meta:
+        verbose_name = "رویداد مدیریتی مجموعه"
+        verbose_name_plural = "رویدادهای مدیریتی مجموعه"
+        ordering = ("-created_at",)
+        indexes = (models.Index(fields=("organization", "-created_at")),)
