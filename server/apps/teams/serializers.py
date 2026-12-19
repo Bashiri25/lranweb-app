@@ -108,3 +108,20 @@ class TeamBudgetSerializer(serializers.ModelSerializer):
         if len(value) != 3 or not value.isalpha():
             raise serializers.ValidationError("واحد پول باید کد سه‌حرفی باشد.")
         return value
+
+
+from .models import TeamTask
+
+
+class TeamTaskSerializer(serializers.ModelSerializer):
+    assignee_name = serializers.CharField(source="assignee.display_name", read_only=True)
+    creator_name = serializers.CharField(source="created_by.display_name", read_only=True)
+    subtask_count = serializers.IntegerField(read_only=True)
+
+    class Meta:
+        model = TeamTask
+        fields = ["public_id", "team", "parent", "title", "description", "status", "priority",
+                  "assignee", "assignee_name", "created_by", "creator_name", "due_at",
+                  "completed_at", "subtask_count", "created_at", "updated_at"]
+        read_only_fields = ["public_id", "team", "created_by", "creator_name", "assignee_name",
+                            "completed_at", "subtask_count", "created_at", "updated_at"]
