@@ -5,7 +5,7 @@ from rest_framework.exceptions import PermissionDenied, ValidationError
 from rest_framework.response import Response
 from rest_framework.views import APIView
 from .models import SellerProfile, Product, Order, OrderItem
-from .serializers import SellerProfileSerializer, ProductSerializer, OrderSerializer, PaymentTransactionSerializer
+from .serializers import SellerProfileSerializer, ProductSerializer, OrderSerializer, SellerOrderSerializer, PaymentTransactionSerializer
 
 class MySellerProfileView(generics.RetrieveUpdateAPIView):
     serializer_class = SellerProfileSerializer

@@ -28,6 +28,23 @@ class OrderSerializer(serializers.ModelSerializer):
         fields = ["public_id", "status", "total_amount", "currency", "shipping_name", "shipping_phone", "shipping_address", "shipping_postal_code", "items", "created_at"]
         read_only_fields = ["public_id", "status", "total_amount", "currency", "items", "created_at"]
 
+class SellerOrderSerializer(serializers.ModelSerializer):
+    items = serializers.SerializerMethodField()
+
+    class Meta:
+        model = Order
+        fields = ["public_id", "status", "total_amount", "currency", "shipping_name",
+                  "shipping_phone", "shipping_address", "shipping_postal_code", "items", "created_at"]
+        read_only_fields = fields
+
+    def get_items(self, order):
+        request = self.context.get("request")
+        if request is None or not request.user.is_authenticated:
+            return []
+        seller_items = order.items.filter(seller__user=request.user)
+        return OrderItemSerializer(seller_items, many=True).data
+
+
 class PaymentTransactionSerializer(serializers.ModelSerializer):
     class Meta:
         model = PaymentTransaction
