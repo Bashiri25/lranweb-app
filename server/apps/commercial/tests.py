@@ -124,3 +124,17 @@ class MarketplaceCommercialCheckoutTests(APITestCase):
         response = self._create_order()
         self.assertEqual(response.status_code, 400)
         self.assertEqual(Order.objects.count(), 0)
+
+    def test_cancelling_order_releases_discount_reservation(self):
+        from .models import DiscountRedemption
+        response = self._create_order()
+        self.assertEqual(response.status_code, 201)
+        order_id = response.data["public_id"]
+        redemption = DiscountRedemption.objects.get(target_reference=order_id)
+        self.assertEqual(redemption.status, DiscountRedemption.Status.RESERVED)
+        cancelled = self.client.post(f"/api/v1/marketplace/orders/{order_id}/cancel/", {}, format="json")
+        self.assertEqual(cancelled.status_code, 200)
+        redemption.refresh_from_db()
+        self.assertEqual(redemption.status, DiscountRedemption.Status.RELEASED)
+        second = self._create_order()
+        self.assertEqual(second.status_code, 201)
