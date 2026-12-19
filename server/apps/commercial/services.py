@@ -36,9 +36,9 @@ def validate_and_reserve_discount(code_text, user, scope, amount, currency, targ
         raise ValidationError({"discount_code": "واحد پول کد تخفیف با خرید یکسان نیست."})
     if amount < code.min_order_amount:
         raise ValidationError({"discount_code": "مبلغ خرید به حداقل لازم برای استفاده از کد نرسیده است."})
-    if code.max_redemptions is not None and code.redemptions.count() >= code.max_redemptions:
+    if code.max_redemptions is not None and code.redemptions.exclude(status=DiscountRedemption.Status.RELEASED).count() >= code.max_redemptions:
         raise ValidationError({"discount_code": "ظرفیت استفاده از این کد تکمیل شده است."})
-    user_uses = code.redemptions.filter(user=user).count()
+    user_uses = code.redemptions.filter(user=user).exclude(status=DiscountRedemption.Status.RELEASED).count()
     if user_uses >= code.max_per_user:
         raise ValidationError({"discount_code": "سقف استفاده شما از این کد به پایان رسیده است."})
     if code.discount_type == DiscountCode.DiscountType.PERCENT:
