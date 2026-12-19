@@ -254,6 +254,7 @@ class CommissionRateVersionIsolationTests(APITestCase):
   },format="json")
 
  def test_new_commission_rate_never_reprices_existing_orders(self):
+  from datetime import timedelta
   from django.utils import timezone
   from apps.commercial.models import CommissionRule
   first_response=self.create_order("first")
