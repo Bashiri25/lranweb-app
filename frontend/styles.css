@@ -225,3 +225,7 @@ button,a,input,select{outline-offset:3px}
   .role-card{min-height:145px}
   .product-visual{height:112px}
 }
+
+
+/* Keep controls readable; remove decorative glyph artwork where photography now leads. */
+.hero-art,.help-orb,.brand-mini,.modal-logo{display:none!important}
