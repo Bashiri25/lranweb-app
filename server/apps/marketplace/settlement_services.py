@@ -70,6 +70,9 @@ def create_order_financial_entries(order):
             base_amount=item.line_total - item.discount_amount,
             currency=order.currency,
             assessed_at=assessed_at,
+            rule_snapshot=item.commission_rule,
+            rate_snapshot=item.commission_rate,
+            amount_snapshot=item.commission_amount,
         )
     return len(grouped)
 
