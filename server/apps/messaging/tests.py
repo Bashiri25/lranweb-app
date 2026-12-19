@@ -404,3 +404,119 @@ class CommunityGroupVisibilityAndSyncTests(APITestCase):
         self.assertFalse(Participant.objects.filter(
             conversation=self.approval_conversation, user=self.member, is_active=True
         ).exists())
+
+
+class CommunityGroupMemberLifecycleTests(APITestCase):
+    def setUp(self):
+        self.owner = User.objects.create_user(username="lifecycle-owner", password="Strong-pass-928!")
+        self.member = User.objects.create_user(username="lifecycle-member", password="Strong-pass-928!")
+        self.third = User.objects.create_user(username="lifecycle-third", password="Strong-pass-928!")
+        self.conversation = Conversation.objects.create(
+            created_by=self.owner, title="گروه چرخه اعضا",
+            conversation_type=Conversation.ConversationType.GROUP,
+        )
+        self.group = CommunityGroup.objects.create(
+            conversation=self.conversation, created_by=self.owner,
+        )
+        Participant.objects.create(conversation=self.conversation, user=self.owner)
+        Participant.objects.create(conversation=self.conversation, user=self.member)
+
+    def test_owner_can_remove_member_but_not_self(self):
+        self.client.force_authenticate(self.owner)
+        removed = self.client.post(
+            f"/api/v1/messaging/community/groups/{self.conversation.public_id}/members/remove/",
+            {"user_id": str(self.member.public_id)}, format="json",
+        )
+        self.assertEqual(removed.status_code, 200)
+        self.assertFalse(Participant.objects.get(
+            conversation=self.conversation, user=self.member
+        ).is_active)
+
+        self_remove = self.client.post(
+            f"/api/v1/messaging/community/groups/{self.conversation.public_id}/members/remove/",
+            {"user_id": str(self.owner.public_id)}, format="json",
+        )
+        self.assertEqual(self_remove.status_code, 400)
+        self.assertTrue(Participant.objects.get(
+            conversation=self.conversation, user=self.owner
+        ).is_active)
+
+    def test_member_can_leave_but_owner_must_transfer_first(self):
+        self.client.force_authenticate(self.owner)
+        owner_leave = self.client.post(
+            f"/api/v1/messaging/community/groups/{self.conversation.public_id}/members/leave/",
+            {}, format="json",
+        )
+        self.assertEqual(owner_leave.status_code, 400)
+        self.client.force_authenticate(self.member)
+        leave = self.client.post(
+            f"/api/v1/messaging/community/groups/{self.conversation.public_id}/members/leave/",
+            {}, format="json",
+        )
+        self.assertEqual(leave.status_code, 200)
+        self.assertFalse(Participant.objects.get(
+            conversation=self.conversation, user=self.member
+        ).is_active)
+
+    def test_owner_can_transfer_ownership_only_to_active_member(self):
+        self.client.force_authenticate(self.owner)
+        invalid = self.client.post(
+            f"/api/v1/messaging/community/groups/{self.conversation.public_id}/members/transfer-owner/",
+            {"user_id": str(self.third.public_id)}, format="json",
+        )
+        self.assertEqual(invalid.status_code, 400)
+        valid = self.client.post(
+            f"/api/v1/messaging/community/groups/{self.conversation.public_id}/members/transfer-owner/",
+            {"user_id": str(self.member.public_id)}, format="json",
+        )
+        self.assertEqual(valid.status_code, 200)
+        self.group.refresh_from_db()
+        self.assertEqual(self.group.created_by, self.member)
+
+        self.client.force_authenticate(self.member)
+        leave = self.client.post(
+            f"/api/v1/messaging/community/groups/{self.conversation.public_id}/members/leave/",
+            {}, format="json",
+        )
+        self.assertEqual(leave.status_code, 400)
+
+    def test_non_owner_cannot_remove_or_transfer(self):
+        self.client.force_authenticate(self.member)
+        remove = self.client.post(
+            f"/api/v1/messaging/community/groups/{self.conversation.public_id}/members/remove/",
+            {"user_id": str(self.owner.public_id)}, format="json",
+        )
+        transfer = self.client.post(
+            f"/api/v1/messaging/community/groups/{self.conversation.public_id}/members/transfer-owner/",
+            {"user_id": str(self.member.public_id)}, format="json",
+        )
+        self.assertEqual(remove.status_code, 403)
+        self.assertEqual(transfer.status_code, 403)
+        self.group.refresh_from_db()
+        self.assertEqual(self.group.created_by, self.owner)
+
+    def test_owner_can_cancel_pending_invitation(self):
+        invitation = CommunityGroupInvitation.objects.create(
+            group=self.group, invited_user=self.third, invited_by=self.owner,
+        )
+        self.client.force_authenticate(self.owner)
+        response = self.client.post(
+            f"/api/v1/messaging/community/invitations/{invitation.public_id}/cancel/",
+            {}, format="json",
+        )
+        self.assertEqual(response.status_code, 200)
+        invitation.refresh_from_db()
+        self.assertEqual(invitation.status, CommunityGroupInvitation.Status.CANCELLED)
+
+    def test_non_owner_cannot_cancel_invitation(self):
+        invitation = CommunityGroupInvitation.objects.create(
+            group=self.group, invited_user=self.third, invited_by=self.owner,
+        )
+        self.client.force_authenticate(self.member)
+        response = self.client.post(
+            f"/api/v1/messaging/community/invitations/{invitation.public_id}/cancel/",
+            {}, format="json",
+        )
+        self.assertEqual(response.status_code, 404)
+        invitation.refresh_from_db()
+        self.assertEqual(invitation.status, CommunityGroupInvitation.Status.PENDING)
