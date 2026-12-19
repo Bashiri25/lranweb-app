@@ -86,26 +86,6 @@
       return Array.isArray(value) ? value.filter(item => item && typeof item.content === "string" && typeof item.topic === "string") : [];
     } catch { return []; }
   };
-  const renderCommunityPosts = () => {
-    if (!communityFeed) return;
-    communityFeed.replaceChildren();
-    readCommunityPosts().forEach(post => {
-      const article = document.createElement("article");
-      article.className = "panel-card feed-post community-user-post";
-      const head = document.createElement("div"); head.className = "feed-author";
-      const avatar = safeText("span", "ش", "avatar avatar-purple");
-      const identity = document.createElement("div");
-      identity.append(safeText("b", "پیش‌نمایش محلی"), safeText("small", new Date(post.createdAt).toLocaleString("fa-IR")));
-      head.append(avatar, identity, safeText("span", "ذخیره‌شده در این مرورگر", "community-local-label"));
-      const body = safeText("p", post.content);
-      const topic = safeText("span", post.topic, "community-topic-tag");
-      article.append(head, body, topic);
-      communityFeed.append(article);
-    });
-  };
-  communityText?.addEventListener("input", () => {
-    if (communityCount) communityCount.textContent = new Intl.NumberFormat("fa-IR").format(communityText.value.length) + " از ۶۰۰";
-  });
   const communityInteractionKey = "ideafarin_demo_community_interactions";
   const communityFilter = $("#communityFilter");
   const communityResultCount = $("#communityResultCount");
