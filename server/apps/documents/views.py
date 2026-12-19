@@ -2,7 +2,7 @@ from django.contrib.auth import get_user_model
 from django.db.models import Q
 from django.utils import timezone
 from rest_framework import generics, permissions
-from rest_framework.exceptions import PermissionDenied, NotFound
+from rest_framework.exceptions import PermissionDenied, NotFound, ValidationError
 from rest_framework.response import Response
 from rest_framework.views import APIView
 from .models import SecureDocument, DocumentAccess, DocumentAuditLog
@@ -19,9 +19,11 @@ class DocumentListCreateView(generics.ListCreateAPIView):
     serializer_class = SecureDocumentSerializer
     permission_classes = [permissions.IsAuthenticated]
     def get_queryset(self):
-        return SecureDocument.objects.filter(
+        now = timezone.now()
+        return SecureDocument.objects.filter(is_active=True).filter(
             Q(owner=self.request.user) | Q(classification="public") |
-            Q(access_grants__user=self.request.user, access_grants__revoked_at__isnull=True)
+            Q(access_grants__user=self.request.user, access_grants__revoked_at__isnull=True) &
+            (Q(access_grants__expires_at__isnull=True) | Q(access_grants__expires_at__gt=now))
         ).distinct()
     def perform_create(self, serializer):
         doc = serializer.save(owner=self.request.user)
@@ -33,7 +35,7 @@ class DocumentDetailView(APIView):
         try: doc = SecureDocument.objects.get(public_id=public_id, is_active=True)
         except SecureDocument.DoesNotExist: raise NotFound("سند پیدا نشد.")
         if not can_access_document(request.user, doc):
-            raise PermissionDenied("دسترسی به این سند مجاز نیست.")
+            raise NotFound("سند پیدا نشد.")
         return doc
     def get(self, request, public_id):
         doc = self.get_document(request, public_id)
@@ -62,9 +64,16 @@ class DocumentGrantView(APIView):
         except SecureDocument.DoesNotExist: raise NotFound("سند پیدا نشد.")
         try: user = User.objects.get(public_id=request.data.get("user_id"))
         except (User.DoesNotExist, ValueError, TypeError): raise NotFound("کاربر مقصد پیدا نشد.")
+        raw_expiry = request.data.get("expires_at")
+        if raw_expiry:
+            from django.utils.dateparse import parse_datetime
+            expiry = parse_datetime(raw_expiry)
+            if not expiry or expiry <= timezone.now():
+                raise ValidationError({"expires_at":"تاریخ انقضا باید معتبر و در آینده باشد."})
+        else: expiry = None
         grant, created = DocumentAccess.objects.update_or_create(
             document=doc, user=user,
-            defaults={"granted_by": request.user, "expires_at": request.data.get("expires_at"), "revoked_at": None}
+            defaults={"granted_by": request.user, "expires_at": expiry, "revoked_at": None}
         )
         audit(request, doc, "access_granted")
         return Response(DocumentAccessSerializer(grant).data, status=201 if created else 200)
