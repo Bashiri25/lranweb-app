@@ -1,6 +1,7 @@
 from datetime import timedelta
 
 from django.conf import settings
+from django.db import transaction
 from django.utils import timezone
 from rest_framework_simplejwt.exceptions import InvalidToken
 from rest_framework_simplejwt.serializers import (
@@ -70,16 +71,24 @@ class SessionTokenRefreshSerializer(TokenRefreshSerializer):
         except Exception as exc:
             raise InvalidToken("توکن تمدید معتبر نیست.") from exc
 
-        session = UserSession.objects.filter(
-            id=session_id,
-            user_id=user_id,
-            revoked_at__isnull=True,
-            expires_at__gt=timezone.now(),
-        ).first()
-        if session is None:
-            raise InvalidToken("این نشست پایان یافته یا لغو شده است.")
+        with transaction.atomic():
+            session = UserSession.objects.select_for_update().filter(
+                id=session_id,
+                user_id=user_id,
+                revoked_at__isnull=True,
+                expires_at__gt=timezone.now(),
+            ).first()
+            if session is None:
+                raise InvalidToken("این نشست پایان یافته یا لغو شده است.")
 
-        return super().validate(attrs)
+            data = super().validate(attrs)
+            rotated_refresh = data.get("refresh")
+            if rotated_refresh:
+                new_token = RefreshToken(rotated_refresh)
+                UserSession.objects.filter(
+                    id=session.id, revoked_at__isnull=True
+                ).update(refresh_jti=str(new_token["jti"]))
+            return data
 
 
 class SessionTokenObtainPairView(TokenObtainPairView):
