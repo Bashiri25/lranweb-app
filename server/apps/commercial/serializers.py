@@ -33,12 +33,36 @@ class SubscriptionPlanSerializer(serializers.ModelSerializer):
     created_by_name = serializers.CharField(source="created_by.display_name", read_only=True)
     class Meta:
         model = SubscriptionPlan
-        fields = ["public_id", "code", "title", "description", "amount", "currency", "billing_period_days", "effective_at", "is_active", "created_by_name", "created_at"]
+        fields = [
+            "public_id", "code", "title", "description", "amount", "currency",
+            "billing_period_days", "features", "voting_enabled", "voting_weight",
+            "voting_scopes", "votes_per_period", "vote_period_days",
+            "effective_at", "is_active", "created_by_name", "created_at",
+        ]
         read_only_fields = ["public_id", "created_by_name", "created_at"]
 
     def validate(self, attrs):
         if attrs.get("billing_period_days", 30) < 1:
             raise serializers.ValidationError({"billing_period_days": "مدت اشتراک باید حداقل یک روز باشد."})
+        features = attrs.get("features", {})
+        if not isinstance(features, dict):
+            raise serializers.ValidationError({"features": "امکانات اشتراک باید یک شیء تنظیمات باشد."})
+        if len(features) > 100:
+            raise serializers.ValidationError({"features": "حداکثر ۱۰۰ قابلیت یا محدودیت قابل تعریف است."})
+        for key, value in features.items():
+            if not isinstance(key, str) or not key.strip() or len(key) > 80:
+                raise serializers.ValidationError({"features": "نام هر قابلیت باید متنی و حداکثر ۸۰ نویسه باشد."})
+            if not isinstance(value, (bool, int, float, str, list, dict, type(None))):
+                raise serializers.ValidationError({"features": f"مقدار قابلیت «{key}» معتبر نیست."})
+        weight = attrs.get("voting_weight", 1)
+        if weight < 0 or weight > 1000:
+            raise serializers.ValidationError({"voting_weight": "وزن رأی باید بین صفر تا ۱۰۰۰ باشد."})
+        scopes = attrs.get("voting_scopes", [])
+        allowed_scopes = {"platform", "ideas", "investments", "communities", "teams", "polls"}
+        if not isinstance(scopes, list) or len(scopes) != len(set(scopes)) or any(scope not in allowed_scopes for scope in scopes):
+            raise serializers.ValidationError({"voting_scopes": "حوزه‌های رأی‌گیری انتخاب‌شده معتبر نیستند."})
+        if attrs.get("vote_period_days", 30) < 1:
+            raise serializers.ValidationError({"vote_period_days": "دوره محدودیت رأی باید حداقل یک روز باشد."})
         attrs["code"] = attrs.get("code", "").strip().lower()
         attrs["currency"] = attrs.get("currency", "IRR").upper()
         return attrs
