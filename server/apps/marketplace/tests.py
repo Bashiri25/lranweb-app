@@ -121,3 +121,25 @@ class GuestMarketplaceAccessTests(APITestCase):
   self.client.force_authenticate(self.seller_user)
   response=self.client.get("/api/v1/marketplace/products/"+str(draft.public_id)+"/")
   self.assertEqual(response.status_code,200)
+
+
+class GuestProductSearchPrivacyTests(APITestCase):
+ def setUp(self):
+  self.seller_user=User.objects.create_user(username="product-search-seller",password="Strong-Password-928!")
+  self.seller=SellerProfile.objects.create(user=self.seller_user,store_name="فروشگاه جست‌وجو",is_active=True)
+  Product.objects.create(
+   seller=self.seller,title="محصول عمومی جست‌وجو",description="قابل مشاهده",
+   category="عمومی",price_amount=1000,stock_quantity=5,status=Product.Status.ACTIVE
+  )
+  self.private_product=Product.objects.create(
+   seller=self.seller,title="محصول محرمانه جست‌وجو",description="پیش‌نویس",
+   category="عمومی",price_amount=1000,stock_quantity=5,status=Product.Status.DRAFT
+  )
+
+ def test_guest_product_search_does_not_return_private_drafts(self):
+  public=self.client.get("/api/v1/marketplace/products/?q=عمومی جست‌وجو")
+  private=self.client.get("/api/v1/marketplace/products/?q=محرمانه جست‌وجو")
+  self.assertEqual(public.status_code,200)
+  self.assertEqual(len(public.data.get("results",public.data)),1)
+  self.assertEqual(private.status_code,200)
+  self.assertEqual(len(private.data.get("results",private.data)),0)
