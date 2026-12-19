@@ -93,13 +93,22 @@ class FrontendSmokeTests(unittest.TestCase):
         self.assertEqual(1, len(fetch_calls), "Only the guarded API helper may contain fetch()")
         self.assertLess(self.js.index("if (DEMO_MODE) throw new Error"), self.js.index("fetch(API_BASE"))
 
-    def test_private_chat_preview_has_no_seeded_conversations(self):
-        start = self.html.find('id="messages-page"')
-        self.assertGreaterEqual(start, 0)
-        end = self.html.find("</section>", start)
-        chat_section = self.html[start:end]
-        self.assertIn("هیچ گفت‌وگوی خصوصی نمونه‌ای", chat_section)
-        self.assertNotIn("data-conversation-id", chat_section)
+    def test_live_messaging_assets_are_loaded(self):
+        self.assertIn("./auth-live.js", self.html)
+        self.assertIn("./messaging-live.js", self.html)
+        self.assertIn('id="liveConversationList"', self.html)
+        self.assertIn('id="liveChatMessages"', self.html)
+        self.assertNotIn("هیچ گفت‌وگوی خصوصی نمونه‌ای", self.html)
+
+    def test_live_messaging_uses_protected_backend_endpoints(self):
+        messaging = (ROOT / "messaging-live.js").read_text(encoding="utf-8")
+        auth = (ROOT / "auth-live.js").read_text(encoding="utf-8")
+        self.assertIn("/api/v1/messaging/conversations/", messaging)
+        self.assertIn("/api/v1/messaging/community/groups/create/", messaging)
+        self.assertIn("/api/v1/messaging/community/invitations/mine/", messaging)
+        self.assertIn("/api/v1/auth/token/", auth)
+        self.assertIn("/api/v1/accounts/register/", auth)
+        self.assertIn("Authorization:", messaging)
 
     def test_buttons_declare_explicit_types(self):
         untyped = re.findall(r"<button\b(?![^>]*\btype\s*=)[^>]*>", self.html, re.IGNORECASE)
