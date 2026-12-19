@@ -28,7 +28,7 @@ class IdeaListCreateView(generics.ListCreateAPIView):
         if stage:
             qs = qs.filter(stage=stage)
         if search:
-            qs = qs.filter(Q(title__icontains=search) | Q(summary__icontains=search) | Q(description__icontains=search))
+            qs = qs.filter(Q(title__icontains=search) | Q(summary__icontains=search) | Q(description__icontains=search) | Q(industry__icontains=search) | Q(problem__icontains=search) | Q(solution__icontains=search) | Q(target_audience__icontains=search))
         return qs
 
     def perform_create(self, serializer):
