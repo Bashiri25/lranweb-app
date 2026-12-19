@@ -745,3 +745,68 @@ class TeamTaskTimeReportView(APIView):
         total = entries.aggregate(total_minutes=Sum("duration_minutes"))["total_minutes"] or 0
         return Response({"total_minutes": total, "total_hours": round(total / 60, 2),
                          "by_member": by_member, "by_task": by_task})
+
+
+from django.db.models import Count, Q
+from .models import TeamMilestone
+from .serializers import TeamMilestoneSerializer
+
+
+def _team_manager_or_403(team, user):
+    if team.owner_id != user.id and not TeamMembership.objects.filter(team=team, user=user, role=TeamRole.LEAD).exists():
+        raise PermissionDenied("این عملیات فقط برای مالک یا سرپرست تیم مجاز است.")
+
+
+class TeamMilestoneListCreateView(generics.ListCreateAPIView):
+    serializer_class = TeamMilestoneSerializer
+    permission_classes = [permissions.IsAuthenticated]
+
+    def _team(self):
+        team = Team.objects.filter(public_id=self.kwargs["team_id"]).first()
+        if not team:
+            raise NotFound("تیم پیدا نشد.")
+        _task_member_or_404(type("TaskTeamProxy", (), {"team": team})(), self.request.user)
+        return team
+
+    def get_queryset(self):
+        return TeamMilestone.objects.filter(team=self._team()).annotate(
+            task_count=Count("tasks", distinct=True),
+            completed_task_count=Count("tasks", filter=Q(tasks__status=TeamTask.Status.DONE), distinct=True),
+        )
+
+    def create(self, request, *args, **kwargs):
+        team = self._team()
+        _team_manager_or_403(team, request.user)
+        serializer = self.get_serializer(data=request.data)
+        serializer.is_valid(raise_exception=True)
+        milestone = serializer.save(team=team, created_by=request.user)
+        return Response(self.get_serializer(milestone).data, status=201)
+
+
+class TeamMilestoneDetailView(generics.RetrieveUpdateDestroyAPIView):
+    serializer_class = TeamMilestoneSerializer
+    permission_classes = [permissions.IsAuthenticated]
+    lookup_field = "public_id"
+
+    def get_queryset(self):
+        team = Team.objects.filter(public_id=self.kwargs["team_id"]).first()
+        if not team:
+            raise NotFound("تیم پیدا نشد.")
+        _task_member_or_404(type("TaskTeamProxy", (), {"team": team})(), self.request.user)
+        return TeamMilestone.objects.filter(team=team).annotate(
+            task_count=Count("tasks", distinct=True),
+            completed_task_count=Count("tasks", filter=Q(tasks__status=TeamTask.Status.DONE), distinct=True),
+        )
+
+    def update(self, request, *args, **kwargs):
+        milestone = self.get_object()
+        _team_manager_or_403(milestone.team, request.user)
+        serializer = self.get_serializer(milestone, data=request.data, partial=kwargs.pop("partial", False))
+        serializer.is_valid(raise_exception=True)
+        return Response(serializer.save() and serializer.data)
+
+    def destroy(self, request, *args, **kwargs):
+        milestone = self.get_object()
+        _team_manager_or_403(milestone.team, request.user)
+        milestone.delete()
+        return Response(status=204)
