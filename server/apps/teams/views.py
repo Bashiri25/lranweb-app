@@ -905,3 +905,89 @@ class TeamScheduleView(APIView):
                 "waiting_on_dependencies": blocked_count,
             },
         })
+
+
+from django.contrib.auth import get_user_model
+
+
+class TeamPerformanceDashboardView(APIView):
+    """Manager-only operational overview combining delivery, effort and spending."""
+    permission_classes = [permissions.IsAuthenticated]
+
+    def get(self, request, team_id):
+        from django.db.models import Sum, Count
+        team = Team.objects.filter(public_id=team_id).first()
+        if not team:
+            raise NotFound("تیم پیدا نشد.")
+        is_manager = team.owner_id == request.user.id or TeamMembership.objects.filter(
+            team=team, user=request.user, role=TeamRole.LEAD
+        ).exists()
+        if not is_manager:
+            raise PermissionDenied("داشبورد عملکرد فقط برای مالک و سرپرستان تیم قابل مشاهده است.")
+
+        tasks = TeamTask.objects.filter(team=team)
+        active_tasks = tasks.exclude(status__in=[TeamTask.Status.DONE, TeamTask.Status.CANCELLED])
+        now = timezone.now()
+        task_summary = {
+            "total": tasks.count(),
+            "todo": tasks.filter(status=TeamTask.Status.TODO).count(),
+            "in_progress": tasks.filter(status=TeamTask.Status.IN_PROGRESS).count(),
+            "blocked": tasks.filter(status=TeamTask.Status.BLOCKED).count(),
+            "completed": tasks.filter(status=TeamTask.Status.DONE).count(),
+            "cancelled": tasks.filter(status=TeamTask.Status.CANCELLED).count(),
+            "overdue": active_tasks.filter(due_at__lt=now).count(),
+            "without_deadline": active_tasks.filter(due_at__isnull=True).count(),
+            "completion_percent": round(tasks.filter(status=TeamTask.Status.DONE).count() / tasks.exclude(status=TeamTask.Status.CANCELLED).count() * 100, 1) if tasks.exclude(status=TeamTask.Status.CANCELLED).exists() else 0,
+            "estimated_minutes": tasks.aggregate(value=Sum("estimated_minutes"))["value"] or 0,
+        }
+
+        time_entries = TeamTaskTimeEntry.objects.filter(task__team=team)
+        effort_summary = {
+            "recorded_minutes": time_entries.aggregate(value=Sum("duration_minutes"))["value"] or 0,
+            "recorded_hours": round((time_entries.aggregate(value=Sum("duration_minutes"))["value"] or 0) / 60, 2),
+            "entry_count": time_entries.count(),
+        }
+
+        User = get_user_model()
+        team_users = User.objects.filter(id=team.owner_id) | User.objects.filter(team_memberships__team=team)
+        members = []
+        for member in team_users.distinct():
+            member_tasks = tasks.filter(assignee=member)
+            member_entries = time_entries.filter(user=member)
+            assigned = member_tasks.count()
+            completed = member_tasks.filter(status=TeamTask.Status.DONE).count()
+            minutes = member_entries.aggregate(value=Sum("duration_minutes"))["value"] or 0
+            members.append({
+                "user_id": str(member.public_id),
+                "name": member.display_name,
+                "assigned_tasks": assigned,
+                "completed_tasks": completed,
+                "open_tasks": member_tasks.exclude(status__in=[TeamTask.Status.DONE, TeamTask.Status.CANCELLED]).count(),
+                "overdue_tasks": member_tasks.exclude(status__in=[TeamTask.Status.DONE, TeamTask.Status.CANCELLED]).filter(due_at__lt=now).count(),
+                "recorded_minutes": minutes,
+                "recorded_hours": round(minutes / 60, 2),
+            })
+        members.sort(key=lambda item: (-item["overdue_tasks"], -item["open_tasks"], item["name"]))
+
+        expenses = TeamExpenseRequest.objects.filter(team=team)
+        expense_totals = {}
+        for currency in expenses.values_list("currency", flat=True).distinct():
+            currency_expenses = expenses.filter(currency=currency)
+            expense_totals[currency] = {
+                "requested": currency_expenses.aggregate(value=Sum("amount"))["value"] or 0,
+                "pending": currency_expenses.filter(status=TeamExpenseRequest.Status.PENDING).aggregate(value=Sum("amount"))["value"] or 0,
+                "approved": currency_expenses.filter(status=TeamExpenseRequest.Status.APPROVED).aggregate(value=Sum("amount"))["value"] or 0,
+                "paid_recorded": currency_expenses.filter(status=TeamExpenseRequest.Status.PAID_RECORDED).aggregate(value=Sum("amount"))["value"] or 0,
+            }
+        budget = getattr(team, "budget", None)
+        budget_data = {"limit_amount": budget.limit_amount, "currency": budget.currency} if budget else None
+
+        return Response({
+            "team": {"public_id": str(team.public_id), "title": team.title},
+            "generated_at": now,
+            "tasks": task_summary,
+            "effort": effort_summary,
+            "members": members,
+            "expenses": expense_totals,
+            "budget": budget_data,
+        })
