@@ -78,3 +78,21 @@ button,a,input,select{outline-offset:3px}
 .chat-placeholder p{max-width:390px}
 .chat-placeholder small{margin-top:12px;color:#8f95bc;font-size:10px}
 @media(max-width:720px){.chat-empty-layout{grid-template-columns:1fr}.chat-empty-layout .chat-list,.chat-placeholder{min-height:250px}.chat-placeholder{padding:25px 18px}}
+
+/* Live API-powered project and investment views */
+.api-notice{grid-column:1/-1;margin:0 0 14px;line-height:1.9}
+.api-notice[data-kind="error"]{border-color:rgba(255,104,134,.28);background:rgba(255,72,112,.07)}
+.api-summary{grid-column:1/-1;margin-bottom:12px}
+.api-empty-state{grid-column:1/-1;padding:26px;border:1px dashed rgba(160,150,220,.25);border-radius:16px;color:var(--muted);text-align:center}
+.api-card-owner{display:block;color:var(--muted);margin-top:12px}
+.workspace-live-summary{padding:24px}
+.workspace-live-summary h2{margin:8px 0}
+.workspace-live-summary p{color:var(--muted);font-size:12px}
+.kanban{align-items:start}
+.kanban-column{min-width:0}
+.kanban-task{display:flex;flex-direction:column;gap:8px}
+.kanban-task b{line-height:1.8}
+.kanban-task small{color:var(--muted);font-size:10px}
+.task-status-select{width:100%;margin-top:5px;background:rgba(12,14,39,.8);color:#e9e7ff;border:1px solid rgba(151,133,255,.2);border-radius:9px;padding:8px;font:inherit;font-size:11px}
+.kanban-empty{color:var(--muted);font-size:11px;padding:10px}
+@media(max-width:720px){.kanban{grid-template-columns:1fr}.api-card{min-width:0}}
