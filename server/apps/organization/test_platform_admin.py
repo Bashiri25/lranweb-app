@@ -20,7 +20,7 @@ class PlatformAdminRoleTests(TestCase):
             username="platform-role-staff", password="Strong-Password-928!", is_staff=True
         )
         self.owner = User.objects.create_user(
-            username="platform-role-owner", password="Strong-Password-928!"
+            username="platform-role-owner", email="private-platform@example.test",\n            phone_number="+989121234567", password="Strong-Password-928!"
         )
         self.private_idea = Idea.objects.create(
             owner=self.owner, title="Private administration probe",
