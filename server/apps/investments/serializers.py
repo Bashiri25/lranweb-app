@@ -1,13 +1,29 @@
 from rest_framework import serializers
-from .models import InvestmentProposal, EquityHolder, EquityChange
+from .models import InvestmentProposal, InvestmentCampaign, EquityHolder, EquityChange
+
 
 class InvestmentProposalSerializer(serializers.ModelSerializer):
     amount = serializers.IntegerField(min_value=1)
     equity_percent = serializers.DecimalField(max_digits=7, decimal_places=4, min_value=0, max_value=100, required=False, allow_null=True)
+
     class Meta:
         model = InvestmentProposal
         fields = ["public_id", "idea", "proposer", "amount", "currency", "equity_percent", "terms", "status", "created_at"]
         read_only_fields = ["public_id", "proposer", "status", "created_at"]
+
+
+class EquityHolderSerializer(serializers.ModelSerializer):
+    class Meta:
+        model = EquityHolder
+        fields = ["id", "idea", "holder", "shares", "share_class", "recorded_by", "recorded_at", "note"]
+        read_only_fields = ["id", "recorded_by", "recorded_at"]
+
+
+class EquityChangeSerializer(serializers.ModelSerializer):
+    class Meta:
+        model = EquityChange
+        fields = ["public_id", "idea", "actor", "holder", "change_amount", "reason", "created_at"]
+        read_only_fields = ["public_id", "actor", "created_at"]
 
 
 class InvestmentCampaignSerializer(serializers.ModelSerializer):
@@ -17,7 +33,6 @@ class InvestmentCampaignSerializer(serializers.ModelSerializer):
     progress_percent = serializers.SerializerMethodField()
 
     class Meta:
-        from .models import InvestmentCampaign
         model = InvestmentCampaign
         fields = ["idea", "target_amount", "minimum_contribution", "maximum_contribution",
                   "is_active", "total_committed", "remaining_amount", "progress_percent",
@@ -25,8 +40,19 @@ class InvestmentCampaignSerializer(serializers.ModelSerializer):
         read_only_fields = ["idea", "total_committed", "remaining_amount", "progress_percent",
                             "created_at", "updated_at"]
 
+    def validate(self, attrs):
+        target = attrs.get("target_amount", getattr(self.instance, "target_amount", None))
+        minimum = attrs.get("minimum_contribution", getattr(self.instance, "minimum_contribution", 1))
+        maximum = attrs.get("maximum_contribution", getattr(self.instance, "maximum_contribution", None))
+        if target is None or target < 1:
+            raise serializers.ValidationError({"target_amount": "هدف مالی باید بیشتر از صفر باشد."})
+        if minimum < 1:
+            raise serializers.ValidationError({"minimum_contribution": "حداقل مشارکت باید بیشتر از صفر باشد."})
+        if maximum is not None and maximum < minimum:
+            raise serializers.ValidationError({"maximum_contribution": "حداکثر مشارکت نباید کمتر از حداقل باشد."})
+        return attrs
+
     def get_total_committed(self, obj):
-        from .models import InvestmentProposal
         from django.db.models import Sum
         value = InvestmentProposal.objects.filter(
             idea=obj.idea,
