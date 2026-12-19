@@ -1,4 +1,4 @@
-from django.contrib.admin.views.decorators import staff_member_required
+from django.contrib.auth.decorators import login_required
 from django.core.exceptions import PermissionDenied
 from django.db.models import Count, Sum, Q
 from django.shortcuts import render
@@ -7,6 +7,7 @@ from django.utils import timezone
 from .models import (
     Organization, OrganizationMember, EquityShare, ProfitShareRule,
     InternalServiceUsage, OrganizationFinancialEntry, OrganizationAuditEvent,
+    OrganizationRequest, ShareTransferRequest, DirectorInvestment,
 )
 from django.contrib.auth import get_user_model
 from apps.ideas.models import Idea, IdeaStatus
@@ -50,6 +51,28 @@ def organization_dashboard(request):
         }
     if organization:
         members = OrganizationMember.objects.filter(organization=organization)
+        current_member = members.filter(user=request.user, status=OrganizationMember.Status.ACTIVE).first()
+        if current_member and current_member.is_director:
+            pending_requests = OrganizationRequest.objects.filter(
+                organization=organization, status=OrganizationRequest.Status.PENDING
+            ).select_related("requester__user").order_by("created_at")[:20]
+            pending_transfers = ShareTransferRequest.objects.filter(
+                organization=organization, status=ShareTransferRequest.Status.PENDING
+            ).select_related("requester__user", "recipient").order_by("created_at")[:20]
+            context.update({
+                "is_director": True,
+                "pending_requests": pending_requests,
+                "pending_requests_count": OrganizationRequest.objects.filter(
+                    organization=organization, status=OrganizationRequest.Status.PENDING
+                ).count(),
+                "pending_transfers": pending_transfers,
+                "pending_transfers_count": ShareTransferRequest.objects.filter(
+                    organization=organization, status=ShareTransferRequest.Status.PENDING
+                ).count(),
+                "personal_investment_count": DirectorInvestment.objects.filter(
+                    organization=organization, investor=current_member
+                ).count(),
+            })
         context.update({
             "member_count": members.count(),
             "active_member_count": members.filter(status=OrganizationMember.Status.ACTIVE).count(),
