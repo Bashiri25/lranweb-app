@@ -19,6 +19,40 @@ from .serializers import (
 )
 
 
+def notify_directors(organization, *, actor, title, body, target_type, target_id, exclude_user_id=None):
+    directors = OrganizationMember.objects.filter(
+        organization=organization, is_director=True,
+        status=OrganizationMember.Status.ACTIVE, user__is_active=True,
+    )
+    if exclude_user_id:
+        directors = directors.exclude(user_id=exclude_user_id)
+    Notification.objects.bulk_create([
+        Notification(
+            recipient=member.user, actor=actor,
+            notification_type=Notification.Type.SYSTEM,
+            title=title, body=body,
+            target_type=target_type, target_id=str(target_id),
+        )
+        for member in directors.select_related("user")
+    ])
+
+
+def notify_user(user, *, actor, title, body, target_type, target_id):
+    Notification.objects.create(
+        recipient=user, actor=actor,
+        notification_type=Notification.Type.SYSTEM,
+        title=title, body=body,
+        target_type=target_type, target_id=str(target_id),
+    )
+
+
+def notify_requester(member, *, actor, title, body, target_type, target_id):
+    notify_user(
+        member.user, actor=actor, title=title, body=body,
+        target_type=target_type, target_id=target_id,
+    )
+
+
 def active_membership(user):
     return OrganizationMember.objects.select_related("organization", "user").filter(
         user=user, status=OrganizationMember.Status.ACTIVE,
