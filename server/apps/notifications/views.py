@@ -13,10 +13,19 @@ from .serializers import NotificationSerializer
 def visible_notifications(user):
     from apps.messaging.models import Conversation
 
-    active_conversation_ids = Conversation.objects.filter(
+    active_conversations = Conversation.objects.filter(
         participants__user=user,
         participants__is_active=True,
-    ).annotate(
+    )
+    from apps.teams.models import Team, TeamMembership
+    current_team_ids = Team.objects.filter(
+        Q(owner=user) | Q(memberships__user=user)
+    ).values("public_id")
+    active_conversations = active_conversations.filter(
+        ~Q(conversation_type=Conversation.ConversationType.TEAM)
+        | Q(context_public_id__in=current_team_ids)
+    )
+    active_conversation_ids = active_conversations.annotate(
         public_id_text=Cast("public_id", output_field=CharField())
     ).values("public_id_text")
     return Notification.objects.filter(recipient=user).filter(

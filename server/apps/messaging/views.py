@@ -1023,8 +1023,8 @@ class ConversationNotificationSettingsView(APIView):
             conversation__public_id=public_id,
             user=request.user,
             is_active=True,
-        ).first()
-        if not participant:
+        ).select_related("conversation").first()
+        if not participant or not user_can_access_conversation(request.user, participant.conversation):
             raise NotFound("گفتگو پیدا نشد.")
         return participant
 
@@ -1076,11 +1076,8 @@ class ConversationPresenceView(APIView):
     permission_classes = [permissions.IsAuthenticated]
 
     def get(self, request, public_id):
-        if not Participant.objects.filter(
-            conversation__public_id=public_id,
-            user=request.user,
-            is_active=True,
-        ).exists():
+        conversation = Conversation.objects.filter(public_id=public_id).first()
+        if not conversation or not user_can_access_conversation(request.user, conversation):
             raise NotFound("گفتگو پیدا نشد.")
 
         now = timezone.now()
@@ -1149,8 +1146,11 @@ class ConversationTypingView(APIView):
         if not isinstance(is_typing, bool):
             raise ValidationError({"is_typing": "مقدار is_typing باید درست یا نادرست باشد."})
 
+        conversation = Conversation.objects.filter(public_id=public_id).first()
+        if not conversation or not user_can_access_conversation(request.user, conversation):
+            raise NotFound("گفتگو پیدا نشد.")
         participant = Participant.objects.filter(
-            conversation__public_id=public_id,
+            conversation=conversation,
             user=request.user,
             is_active=True,
         ).first()
