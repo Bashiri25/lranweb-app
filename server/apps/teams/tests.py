@@ -100,3 +100,34 @@ class TeamRequestWorkflowTests(TestCase):
         self.client.force_authenticate(self.member)
         response = self.client.post(self.list_url, {"subject": "دوم", "description": "شرح"}, format="json")
         self.assertEqual(response.status_code, 400)
+
+
+class TeamMembershipManagementTests(TestCase):
+    def setUp(self):
+        from .models import TeamMembership
+        self.owner = User.objects.create_user(username="role-owner", password="StrongPass123!")
+        self.lead = User.objects.create_user(username="role-lead", password="StrongPass123!")
+        self.member = User.objects.create_user(username="role-member", password="StrongPass123!")
+        idea = Idea.objects.create(owner=self.owner, title="Role management", summary="Summary", description="Description")
+        self.team = Team.objects.create(idea=idea, owner=self.owner, title="Role team")
+        self.membership = TeamMembership.objects.create(team=self.team, user=self.member, role="member")
+        self.client = APIClient()
+        self.role_url = f"/api/v1/teams/{self.team.public_id}/members/{self.membership.public_id}/role/"
+
+    def test_only_owner_can_promote_member_to_lead(self):
+        self.client.force_authenticate(self.lead)
+        self.assertEqual(self.client.patch(self.role_url, {"role": "lead"}, format="json").status_code, 403)
+        self.client.force_authenticate(self.owner)
+        response = self.client.patch(self.role_url, {"role": "lead"}, format="json")
+        self.assertEqual(response.status_code, 200)
+        self.assertEqual(response.data["role"], "lead")
+
+    def test_owner_role_cannot_be_assigned_through_role_endpoint(self):
+        self.client.force_authenticate(self.owner)
+        response = self.client.patch(self.role_url, {"role": "owner"}, format="json")
+        self.assertEqual(response.status_code, 400)
+
+    def test_lead_cannot_remove_another_member(self):
+        self.client.force_authenticate(self.lead)
+        remove_url = f"/api/v1/teams/{self.team.public_id}/members/{self.membership.public_id}/"
+        self.assertEqual(self.client.delete(remove_url).status_code, 403)
