@@ -81,3 +81,7 @@ class TeamRequest(models.Model):
     class Meta:
         ordering = ["-created_at"]
         indexes = [models.Index(fields=["team", "status", "created_at"], name="team_req_status_created_idx")]
+        constraints = [
+            models.UniqueConstraint(fields=["team", "requester"], condition=models.Q(status="pending"),
+                                    name="unique_pending_team_requester"),
+        ]
