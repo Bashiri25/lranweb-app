@@ -1,6 +1,4 @@
 from django.contrib import admin
-from django.core.exceptions import PermissionDenied
-
 from .models import (
     Organization, OrganizationMember, EquityShare, ProfitShareRule,
     Compensation, InternalServiceUsage, OrganizationFinancialEntry,
@@ -8,15 +6,52 @@ from .models import (
 )
 
 
+class OrganizationAuditAdminMixin:
+    """ثبت نوع عملیات و نام فیلدهای تغییرکرده، بدون کپی‌کردن مقادیر حساس."""
+    def save_model(self, request, obj, form, change):
+        changed_fields = sorted(form.changed_data)
+        if not change:
+            changed_fields = [
+                field.name for field in obj._meta.concrete_fields
+                if field.name not in ("id", "created_at", "updated_at")
+            ]
+        super().save_model(request, obj, form, change)
+        organization = obj if isinstance(obj, Organization) else getattr(obj, "organization", None)
+        if organization:
+            OrganizationAuditEvent.objects.create(
+                organization=organization,
+                actor=request.user,
+                action="updated" if change else "created",
+                model_name=obj._meta.label,
+                object_id=str(obj.pk),
+                summary="، ".join(changed_fields[:12]),
+                changes={"changed_fields": changed_fields},
+            )
+
+    def delete_model(self, request, obj):
+        organization = obj if isinstance(obj, Organization) else getattr(obj, "organization", None)
+        if organization:
+            OrganizationAuditEvent.objects.create(
+                organization=organization,
+                actor=request.user,
+                action="deleted",
+                model_name=obj._meta.label,
+                object_id=str(obj.pk),
+                summary="حذف از پنل مدیریت",
+                changes={},
+            )
+        super().delete_model(request, obj)
+
+
 @admin.register(Organization)
-class OrganizationAdmin(admin.ModelAdmin):
+class OrganizationAdmin(OrganizationAuditAdminMixin, admin.ModelAdmin):
     list_display = ("name", "slug", "currency", "is_active", "created_at")
     search_fields = ("name", "slug")
     readonly_fields = ("public_id", "created_at", "updated_at")
 
 
 @admin.register(OrganizationMember)
-class OrganizationMemberAdmin(admin.ModelAdmin):
+class OrganizationMemberAdmin(OrganizationAuditAdminMixin, admin.ModelAdmin):
     list_display = ("user", "organization", "member_type", "position", "status", "joined_on")
     list_filter = ("organization", "member_type", "status", "department")
     search_fields = ("user__username", "user__display_name", "position", "department")
@@ -24,7 +59,7 @@ class OrganizationMemberAdmin(admin.ModelAdmin):
     autocomplete_fields = ("user", "organization")
 
 
-class SuperuserFinanceAdmin(admin.ModelAdmin):
+class SuperuserFinanceAdmin(OrganizationAuditAdminMixin, admin.ModelAdmin):
     """اطلاعات مالکیت و مالی فقط برای مدیر ارشد قابل مشاهده و تغییر است."""
     def has_module_permission(self, request):
         return request.user.is_superuser
@@ -47,8 +82,13 @@ class EquityShareAdmin(SuperuserFinanceAdmin):
     list_display = ("organization", "member", "percentage", "effective_from", "effective_to")
     list_filter = ("organization", "effective_from")
     search_fields = ("member__user__username", "member__user__display_name", "agreement_reference")
-    readonly_fields = ("public_id", "created_at")
-    autocomplete_fields = ("organization", "member", "recorded_by")
+    readonly_fields = ("public_id", "created_at", "recorded_by")
+    autocomplete_fields = ("organization", "member")
+
+    def save_model(self, request, obj, form, change):
+        if not change:
+            obj.recorded_by = request.user
+        super().save_model(request, obj, form, change)
 
 
 @admin.register(ProfitShareRule)
@@ -56,8 +96,13 @@ class ProfitShareRuleAdmin(SuperuserFinanceAdmin):
     list_display = ("organization", "member", "scope", "project_code", "percentage", "effective_from")
     list_filter = ("organization", "scope", "effective_from")
     search_fields = ("member__user__username", "project_code", "agreement_reference")
-    readonly_fields = ("public_id", "created_at")
-    autocomplete_fields = ("organization", "member", "recorded_by")
+    readonly_fields = ("public_id", "created_at", "recorded_by")
+    autocomplete_fields = ("organization", "member")
+
+    def save_model(self, request, obj, form, change):
+        if not change:
+            obj.recorded_by = request.user
+        super().save_model(request, obj, form, change)
 
 
 @admin.register(Compensation)
@@ -65,8 +110,13 @@ class CompensationAdmin(SuperuserFinanceAdmin):
     list_display = ("organization", "member", "pay_type", "amount", "currency", "effective_from", "effective_to")
     list_filter = ("organization", "pay_type", "currency")
     search_fields = ("member__user__username", "agreement_reference")
-    readonly_fields = ("created_at",)
-    autocomplete_fields = ("organization", "member", "recorded_by")
+    readonly_fields = ("created_at", "recorded_by")
+    autocomplete_fields = ("organization", "member")
+
+    def save_model(self, request, obj, form, change):
+        if not change:
+            obj.recorded_by = request.user
+        super().save_model(request, obj, form, change)
 
 
 @admin.register(InternalServiceUsage)
@@ -74,8 +124,13 @@ class InternalServiceUsageAdmin(SuperuserFinanceAdmin):
     list_display = ("organization", "beneficiary", "service_code", "charge_type", "charged_amount", "status", "used_at")
     list_filter = ("organization", "service_code", "charge_type", "status")
     search_fields = ("beneficiary__username", "service_code", "reference")
-    readonly_fields = ("public_id", "created_at")
-    autocomplete_fields = ("organization", "beneficiary", "recorded_by")
+    readonly_fields = ("public_id", "created_at", "recorded_by")
+    autocomplete_fields = ("organization", "beneficiary")
+
+    def save_model(self, request, obj, form, change):
+        if not change:
+            obj.recorded_by = request.user
+        super().save_model(request, obj, form, change)
 
 
 @admin.register(OrganizationFinancialEntry)
@@ -83,8 +138,13 @@ class OrganizationFinancialEntryAdmin(SuperuserFinanceAdmin):
     list_display = ("organization", "entry_type", "category", "amount", "currency", "occurred_on")
     list_filter = ("organization", "entry_type", "category", "currency")
     search_fields = ("description", "reference")
-    readonly_fields = ("created_at",)
-    autocomplete_fields = ("organization", "recorded_by")
+    readonly_fields = ("created_at", "recorded_by")
+    autocomplete_fields = ("organization",)
+
+    def save_model(self, request, obj, form, change):
+        if not change:
+            obj.recorded_by = request.user
+        super().save_model(request, obj, form, change)
 
 
 @admin.register(OrganizationAuditEvent)
