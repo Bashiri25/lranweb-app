@@ -547,6 +547,10 @@ class TeamTaskDetailView(generics.RetrieveUpdateDestroyAPIView):
                 event_type=TeamTaskActivity.EventType.DUE_DATE_CHANGED,
                 details={"previous_due_at": old_due_at.isoformat() if old_due_at else None,
                          "new_due_at": task.due_at.isoformat() if task.due_at else None})
+            recipients = {task.created_by_id, task.assignee_id} - {request.user.id, None}
+            due_label = task.due_at.strftime("%Y-%m-%d %H:%M") if task.due_at else "بدون مهلت"
+            _notify_users(recipients, request.user, "مهلت یک وظیفه تغییر کرد",
+                          f"{task.title}: {due_label}", "team_task", task.public_id)
         if old_status != task.status:
             TeamTaskActivity.objects.create(task=task, actor=request.user,
                 event_type=TeamTaskActivity.EventType.STATUS_CHANGED,
@@ -645,6 +649,9 @@ class TeamTaskCommentListCreateView(generics.ListCreateAPIView):
             event_type=TeamTaskActivity.EventType.COMMENTED,
             details={"comment_id": str(comment.public_id)}
         )
+        recipients = {task.created_by_id, task.assignee_id} - {self.request.user.id, None}
+        _notify_users(recipients, self.request.user, "دیدگاه جدید برای وظیفه",
+                      task.title, "team_task", task.public_id)
 
 
 class TeamTaskCommentDeleteView(generics.DestroyAPIView):
