@@ -154,6 +154,10 @@ class SellerSettlementWorkflowTests(APITestCase):
   from apps.notifications.models import Notification
   from apps.commercial.models import CommercialAuditLog
   confirm_payment_success(self.payment,"gateway-ref-003",verified=True)
+  settlement_before_delivery=self.SellerSettlement.objects.get(order=self.order,seller=self.seller)
+  self.client.force_authenticate(self.manager)
+  early_payout=self.client.post(f"/api/v1/marketplace/manager/settlements/{settlement_before_delivery.public_id}/mark-paid/",{"payout_reference":"BANK-EARLY"},format="json")
+  self.assertEqual(early_payout.status_code,400)
   self.client.force_authenticate(self.seller_user)
   processing=self.client.post(f"/api/v1/marketplace/orders/{self.order.public_id}/fulfillment/",{"status":"processing"},format="json")
   self.assertEqual(processing.status_code,200)
