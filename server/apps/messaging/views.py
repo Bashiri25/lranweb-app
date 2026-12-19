@@ -557,3 +557,22 @@ class CommunityGroupJoinRequestRespondView(APIView):
         join_request.responded_at = timezone.now()
         join_request.save(update_fields=["status", "responded_by", "responded_at"])
         return Response({"status": join_request.status, "group_id": str(join_request.group.conversation.public_id)})
+
+
+class MyCommunityGroupInvitationsView(APIView):
+    permission_classes = [permissions.IsAuthenticated]
+
+    def get(self, request):
+        invitations = CommunityGroupInvitation.objects.filter(
+            invited_user=request.user
+        ).select_related("group", "group__conversation", "invited_by")
+        return Response([{
+            "public_id": str(item.public_id),
+            "group_id": str(item.group.conversation.public_id),
+            "group_title": item.group.conversation.title,
+            "invited_by": item.invited_by.display_name or item.invited_by.username,
+            "message": item.message,
+            "status": item.status,
+            "created_at": item.created_at,
+            "responded_at": item.responded_at,
+        } for item in invitations])
