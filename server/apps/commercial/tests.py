@@ -121,6 +121,22 @@ class MarketplaceCommercialCheckoutTests(APITestCase):
         second = self._create_order()
         self.assertEqual(second.status_code, 400)
 
+    def test_order_rejects_mixed_currency_items(self):
+        usd_product = Product.objects.create(
+            seller=self.product.seller, title="محصول دلاری", description="شرح", category="books",
+            price_amount=100, currency="USD", stock_quantity=2, status=Product.Status.ACTIVE,
+        )
+        response = self.client.post("/api/v1/marketplace/orders/", {
+            "items": [
+                {"product_id": str(self.product.public_id), "quantity": 1},
+                {"product_id": str(usd_product.public_id), "quantity": 1},
+            ],
+            "shipping_name": "خریدار", "shipping_phone": "09120000000",
+            "shipping_address": "نشانی آزمایشی",
+        }, format="json")
+        self.assertEqual(response.status_code, 400)
+        self.assertEqual(Order.objects.count(), 0)
+
     def test_expired_or_disabled_discount_is_rejected_without_order(self):
         self.code.is_active = False
         self.code.save(update_fields=["is_active", "updated_at"])
