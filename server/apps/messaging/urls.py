@@ -1,5 +1,5 @@
 from django.urls import path
-from .views import MessageReportCreateView, ConversationListCreateView, MessageListCreateView, MessageDetailView, ConversationReadView, SyncCityCommunityView, CommunityGroupListView, CreateCommunityGroupView, JoinCommunityGroupView, PersonalizedCommunitySuggestionsView, CommunityGroupMemberRoleView, CommunityGroupMemberRemoveView, LeaveCommunityGroupView, InvestmentConversationView, TeamConversationView, ServiceRequestConversationView
+from .views import MessageReportModerationView, MessageReportCreateView, ConversationListCreateView, MessageListCreateView, MessageDetailView, ConversationReadView, SyncCityCommunityView, CommunityGroupListView, CreateCommunityGroupView, JoinCommunityGroupView, PersonalizedCommunitySuggestionsView, CommunityGroupMemberRoleView, CommunityGroupMemberRemoveView, LeaveCommunityGroupView, InvestmentConversationView, TeamConversationView, ServiceRequestConversationView
 
 urlpatterns = [
     path("community/suggestions/", PersonalizedCommunitySuggestionsView.as_view(), name="community-suggestions"),
@@ -18,4 +18,6 @@ urlpatterns = [
     path("conversations/<uuid:public_id>/read/", ConversationReadView.as_view(), name="conversation-read"),
     path("messages/<uuid:public_id>/", MessageDetailView.as_view(), name="message-detail"),
     path("messages/<uuid:public_id>/report/", MessageReportCreateView.as_view(), name="message-report"),
+    path("moderation/message-reports/", MessageReportModerationView.as_view(), name="message-report-list"),
+    path("moderation/message-reports/<int:report_id>/", MessageReportModerationView.as_view(), name="message-report-review"),
 ]

@@ -1,7 +1,7 @@
 from django.contrib.auth import get_user_model
 from rest_framework.test import APITestCase
 
-from .models import CommunityGroup, Conversation, Message, Participant
+from .models import CommunityGroup, Conversation, Message, Participant, MessageReport
 
 User = get_user_model()
 
@@ -218,3 +218,43 @@ class MessageReportTests(APITestCase):
         self.client.force_authenticate(self.sender)
         response = self.client.post(f"/api/v1/messaging/messages/{self.message.public_id}/report/", {"reason": "spam"}, format="json")
         self.assertEqual(response.status_code, 400)
+
+
+class MessageReportModerationTests(APITestCase):
+    def setUp(self):
+        self.staff = User.objects.create_user(username="report-staff", password="Strong-pass-928!", is_staff=True)
+        self.sender = User.objects.create_user(username="review-sender", password="Strong-pass-928!")
+        self.reporter = User.objects.create_user(username="review-reporter", password="Strong-pass-928!")
+        conversation = Conversation.objects.create(
+            created_by=self.sender, title="گفتگو",
+            conversation_type=Conversation.ConversationType.PRIVATE,
+        )
+        Participant.objects.create(conversation=conversation, user=self.sender)
+        Participant.objects.create(conversation=conversation, user=self.reporter)
+        message = Message.objects.create(conversation=conversation, sender=self.sender, body="متن گزارش‌شده")
+        self.report = MessageReport.objects.create(
+            message=message, reporter=self.reporter, reason=MessageReport.Reason.SPAM
+        )
+
+    def test_staff_can_review_report_and_record_reviewer(self):
+        self.client.force_authenticate(self.staff)
+        response = self.client.patch(
+            f"/api/v1/messaging/moderation/message-reports/{self.report.pk}/",
+            {"status": "actioned"}, format="json"
+        )
+        self.assertEqual(response.status_code, 200)
+        self.report.refresh_from_db()
+        self.assertEqual(self.report.status, MessageReport.Status.ACTIONED)
+        self.assertEqual(self.report.reviewed_by, self.staff)
+        self.assertIsNotNone(self.report.reviewed_at)
+
+    def test_non_staff_cannot_list_reports(self):
+        self.client.force_authenticate(self.reporter)
+        response = self.client.get("/api/v1/messaging/moderation/message-reports/")
+        self.assertEqual(response.status_code, 403)
+
+    def test_staff_can_list_pending_reports(self):
+        self.client.force_authenticate(self.staff)
+        response = self.client.get("/api/v1/messaging/moderation/message-reports/")
+        self.assertEqual(response.status_code, 200)
+        self.assertEqual(len(response.data), 1)

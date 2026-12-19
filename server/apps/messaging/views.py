@@ -489,3 +489,51 @@ class MessageReportCreateView(APIView):
             "report_id": report.pk, "status": report.status, "created": created,
             "detail": "گزارش ثبت شد." if created else "این پیام را قبلاً گزارش کرده‌ای.",
         }, status=201 if created else 200)
+
+
+class MessageReportModerationView(APIView):
+    """فهرست و تعیین تکلیف گزارش‌ها؛ فقط کارکنان مجاز به رسیدگی هستند."""
+    permission_classes = [permissions.IsAdminUser]
+
+    def get(self, request):
+        status_filter = request.query_params.get("status", MessageReport.Status.PENDING)
+        allowed = {choice[0] for choice in MessageReport.Status.choices}
+        if status_filter not in allowed:
+            raise ValidationError({"status": "وضعیت گزارش معتبر نیست."})
+        reports = MessageReport.objects.filter(status=status_filter).select_related(
+            "message", "message__sender", "reporter"
+        )[:100]
+        return Response([{
+            "id": report.pk,
+            "message_id": str(report.message.public_id),
+            "message_preview": report.message.body[:300],
+            "sender_id": str(report.message.sender.public_id),
+            "reporter_id": str(report.reporter.public_id),
+            "reason": report.reason,
+            "details": report.details,
+            "status": report.status,
+            "created_at": report.created_at,
+        } for report in reports])
+
+    @transaction.atomic
+    def patch(self, request, report_id):
+        report = MessageReport.objects.select_for_update().filter(pk=report_id).first()
+        if not report:
+            raise NotFound("گزارش پیدا نشد.")
+        new_status = request.data.get("status")
+        allowed = {
+            MessageReport.Status.REVIEWED,
+            MessageReport.Status.DISMISSED,
+            MessageReport.Status.ACTIONED,
+        }
+        if new_status not in allowed:
+            raise ValidationError({"status": "وضعیت نهایی گزارش معتبر نیست."})
+        report.status = new_status
+        report.reviewed_by = request.user
+        report.reviewed_at = timezone.now()
+        report.save(update_fields=["status", "reviewed_by", "reviewed_at"])
+        return Response({
+            "id": report.pk,
+            "status": report.status,
+            "reviewed_at": report.reviewed_at,
+        })
