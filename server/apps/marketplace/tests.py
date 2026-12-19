@@ -1,6 +1,6 @@
 from django.contrib.auth import get_user_model
 from rest_framework.test import APITestCase
-from .models import Order, PaymentTransaction
+from .models import Order, PaymentTransaction, SellerProfile, Product, OrderItem
 User = get_user_model()
 
 class PaymentIntentTests(APITestCase):
@@ -27,3 +27,25 @@ class PaymentIntentTests(APITestCase):
   self.client.force_authenticate(other)
   response=self.client.post("/api/v1/marketplace/orders/"+str(self.order.public_id)+"/payment-intent/",{"idempotency_key":"payment-attempt-003"},format="json")
   self.assertEqual(response.status_code,400)
+
+
+class SellerOrderPrivacyTests(APITestCase):
+ def test_seller_only_receives_own_order_items(self):
+  buyer=User.objects.create_user(username="privacy-buyer",password="Strong-Password-928!")
+  seller_user=User.objects.create_user(username="privacy-seller",password="Strong-Password-928!")
+  other_seller_user=User.objects.create_user(username="privacy-other-seller",password="Strong-Password-928!")
+  seller=SellerProfile.objects.create(user=seller_user,store_name="فروشگاه اول",is_active=True)
+  other_seller=SellerProfile.objects.create(user=other_seller_user,store_name="فروشگاه دوم",is_active=True)
+  own_product=Product.objects.create(seller=seller,title="محصول اول",description="شرح",category="عمومی",price_amount=1000,stock_quantity=1,status=Product.Status.ACTIVE)
+  other_product=Product.objects.create(seller=other_seller,title="محصول محرمانه",description="شرح",category="عمومی",price_amount=2000,stock_quantity=1,status=Product.Status.ACTIVE)
+  order=Order.objects.create(buyer=buyer,total_amount=3000,shipping_name="گیرنده",shipping_phone="09120000000",shipping_address="آدرس")
+  OrderItem.objects.create(order=order,product=own_product,seller=seller,product_title=own_product.title,unit_price=1000,quantity=1,line_total=1000)
+  OrderItem.objects.create(order=order,product=other_product,seller=other_seller,product_title=other_product.title,unit_price=2000,quantity=1,line_total=2000)
+  self.client.force_authenticate(seller_user)
+  response=self.client.get("/api/v1/marketplace/orders/seller/")
+  self.assertEqual(response.status_code,200)
+  rows=response.data["results"]
+  self.assertEqual(len(rows),1)
+  self.assertEqual(len(rows[0]["items"]),1)
+  self.assertEqual(rows[0]["items"][0]["product_title"],"محصول اول")
+  self.assertNotContains(response,"محصول محرمانه")
