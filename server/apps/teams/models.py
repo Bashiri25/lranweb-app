@@ -118,3 +118,15 @@ class TeamExpenseRequest(models.Model):
         constraints = [
             models.CheckConstraint(condition=models.Q(amount__gt=0), name="team_expense_amount_positive"),
         ]
+
+
+class TeamBudget(models.Model):
+    team = models.OneToOneField(Team, on_delete=models.CASCADE, related_name="budget")
+    limit_amount = models.DecimalField(max_digits=14, decimal_places=2)
+    currency = models.CharField(max_length=3, default="IRR")
+    updated_by = models.ForeignKey(settings.AUTH_USER_MODEL, on_delete=models.PROTECT, related_name="team_budgets_updated")
+    created_at = models.DateTimeField(auto_now_add=True)
+    updated_at = models.DateTimeField(auto_now=True)
+
+    class Meta:
+        constraints = [models.CheckConstraint(condition=models.Q(limit_amount__gt=0), name="team_budget_limit_positive")]
