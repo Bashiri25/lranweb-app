@@ -347,6 +347,7 @@
     }
   });
   renderCommunityPosts();
+  renderCommunityDirectory();
 
   const menuToggle = $("#menuToggle");
   menuToggle?.addEventListener("click", () => {
