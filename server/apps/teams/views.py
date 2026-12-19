@@ -91,3 +91,67 @@ class InvitationRespondView(APIView):
         else:
             raise ValidationError({"decision": "مقدار accept یا decline مجاز است."})
         return Response(InvitationSerializer(invitation).data)
+
+
+from django.db import transaction
+from .models import TeamRequest, TeamRole
+from .serializers import TeamRequestSerializer
+
+
+class TeamRequestListCreateView(generics.ListCreateAPIView):
+    serializer_class = TeamRequestSerializer
+    permission_classes = [permissions.IsAuthenticated]
+
+    def _team(self):
+        try:
+            return Team.objects.get(public_id=self.kwargs["team_id"])
+        except Team.DoesNotExist:
+            raise NotFound("تیم پیدا نشد.")
+
+    def get_queryset(self):
+        team = self._team()
+        is_manager = team.owner_id == self.request.user.id or TeamMembership.objects.filter(
+            team=team, user=self.request.user, role__in=[TeamRole.OWNER, TeamRole.LEAD]
+        ).exists()
+        if is_manager:
+            return TeamRequest.objects.filter(team=team).select_related("requester", "reviewed_by")
+        return TeamRequest.objects.filter(team=team, requester=self.request.user).select_related("requester")
+
+    def create(self, request, *args, **kwargs):
+        team = self._team()
+        if not TeamMembership.objects.filter(team=team, user=request.user).exists():
+            raise PermissionDenied("ثبت درخواست فقط برای اعضای تیم امکان‌پذیر است.")
+        serializer = self.get_serializer(data=request.data)
+        serializer.is_valid(raise_exception=True)
+        if TeamRequest.objects.filter(team=team, requester=request.user, status=TeamRequest.Status.PENDING).exists():
+            raise ValidationError("یک درخواست در انتظار بررسی داری؛ ابتدا نتیجه آن مشخص شود.")
+        instance = serializer.save(team=team, requester=request.user)
+        return Response(self.get_serializer(instance).data, status=201)
+
+
+class TeamRequestReviewView(APIView):
+    permission_classes = [permissions.IsAuthenticated]
+
+    @transaction.atomic
+    def post(self, request, public_id):
+        initial = TeamRequest.objects.filter(public_id=public_id).only("team_id").first()
+        if not initial:
+            raise NotFound("درخواست پیدا نشد.")
+        team = Team.objects.select_for_update().get(pk=initial.team_id)
+        item = TeamRequest.objects.select_for_update().select_related("requester").get(public_id=public_id)
+        is_manager = team.owner_id == request.user.id or TeamMembership.objects.filter(
+            team=team, user=request.user, role__in=[TeamRole.OWNER, TeamRole.LEAD]
+        ).exists()
+        if not is_manager:
+            raise PermissionDenied("فقط مالک یا سرپرست تیم می‌تواند درخواست را بررسی کند.")
+        if item.status != TeamRequest.Status.PENDING:
+            raise ValidationError("این درخواست قبلاً بررسی شده است.")
+        decision = request.data.get("decision")
+        if decision not in ("approve", "reject"):
+            raise ValidationError({"decision": "مقدار approve یا reject مجاز است."})
+        item.status = TeamRequest.Status.APPROVED if decision == "approve" else TeamRequest.Status.REJECTED
+        item.reviewed_by = request.user
+        item.decision_note = str(request.data.get("note", "")).strip()[:500]
+        item.reviewed_at = timezone.now()
+        item.save(update_fields=["status", "reviewed_by", "decision_note", "reviewed_at", "updated_at"])
+        return Response(TeamRequestSerializer(item).data)
