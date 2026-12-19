@@ -149,6 +149,23 @@ class SellerSettlementWorkflowTests(APITestCase):
   self.assertEqual(settlement.status,self.SellerSettlement.Status.ON_HOLD)
   self.assertEqual(self.PlatformRevenueEntry.objects.get(order=self.order).commission_amount,900)
 
+ def test_provider_reference_cannot_be_replayed_for_another_payment(self):
+  from .settlement_services import confirm_payment_success
+  from rest_framework.exceptions import ValidationError
+  confirm_payment_success(self.payment,"gateway-unique-001",verified=True)
+  other_order=Order.objects.create(
+   buyer=self.buyer,total_amount=1000,subtotal_amount=1000,currency="IRR",
+   shipping_name="گیرنده",shipping_phone="09120000000",shipping_address="آدرس",
+  )
+  other_payment=PaymentTransaction.objects.create(
+   order=other_order,buyer=self.buyer,amount=1000,currency="IRR",
+   provider="test-provider",idempotency_key="settlement-payment-duplicate-ref",
+  )
+  with self.assertRaises(ValidationError):
+   confirm_payment_success(other_payment,"gateway-unique-001",verified=True)
+  other_payment.refresh_from_db()
+  self.assertEqual(other_payment.status,PaymentTransaction.Status.CREATED)
+
  def test_multi_seller_order_creates_independent_reconciled_balances(self):
   from .settlement_services import confirm_payment_success
   second_user=User.objects.create_user(username="settlement-seller-two",password="Strong-Password-928!")
