@@ -144,3 +144,42 @@ class GuestAccessPolicyTests(APITestCase):
             "/api/v1/messaging/conversations/" + str(private_conversation.public_id) + "/messages/"
         )
         self.assertEqual(response.status_code, 401)
+
+from apps.ideas.models import Idea
+from apps.teams.models import Team, TeamMembership
+
+
+class TeamConversationMembershipSyncTests(APITestCase):
+    def test_removed_team_member_is_deactivated_in_team_conversation(self):
+        owner = User.objects.create_user(username="team-chat-owner", password="Strong-pass-928!")
+        active_member = User.objects.create_user(username="team-chat-active", password="Strong-pass-928!")
+        former_member = User.objects.create_user(username="team-chat-former", password="Strong-pass-928!")
+        idea = Idea.objects.create(
+            owner=owner, title="Team chat idea", summary="Summary", description="Description"
+        )
+        team = Team.objects.create(idea=idea, owner=owner, title="Team chat")
+        TeamMembership.objects.create(team=team, user=active_member)
+        conversation = Conversation.objects.create(
+            created_by=owner,
+            title="Team conversation",
+            conversation_type=Conversation.ConversationType.TEAM,
+            context_public_id=team.public_id,
+        )
+        Participant.objects.create(conversation=conversation, user=owner)
+        Participant.objects.create(conversation=conversation, user=active_member)
+        former_participant = Participant.objects.create(
+            conversation=conversation, user=former_member, is_active=True
+        )
+
+        self.client.force_authenticate(owner)
+        response = self.client.post(
+            "/api/v1/messaging/conversations/team/" + str(team.public_id) + "/",
+            {}, format="json"
+        )
+
+        self.assertEqual(response.status_code, 200)
+        former_participant.refresh_from_db()
+        self.assertFalse(former_participant.is_active)
+        self.assertTrue(
+            Participant.objects.get(conversation=conversation, user=active_member).is_active
+        )
