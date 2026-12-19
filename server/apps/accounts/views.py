@@ -168,7 +168,6 @@ class LoginOTPRequestView(APIView):
         if user:
             now = timezone.now()
             if PhoneVerification.objects.filter(user=user, purpose="login", created_at__gte=now-timedelta(minutes=10)).count() < 3:
-                PhoneVerification.objects.filter(user=user, purpose="login", consumed_at__isnull=True).update(consumed_at=now)
                 code = f"{secrets.randbelow(1_000_000):06d}"
                 challenge = PhoneVerification.objects.create(user=user, phone_number=phone,
                     code_digest=_phone_digest(code), purpose="login", expires_at=now+timedelta(minutes=3))
@@ -177,6 +176,10 @@ class LoginOTPRequestView(APIView):
                 except Exception:
                     challenge.delete()
                     raise
+                # Keep the previous code valid unless the new SMS was sent successfully.
+                PhoneVerification.objects.filter(
+                    user=user, purpose="login", consumed_at__isnull=True
+                ).exclude(pk=challenge.pk).update(consumed_at=now)
         return Response({"detail": "اگر حساب فعال و تأییدشده‌ای با این شماره وجود داشته باشد، کد ورود ارسال می‌شود."})
 
 class LoginOTPConfirmView(APIView):
