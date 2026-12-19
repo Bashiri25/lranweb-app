@@ -83,3 +83,16 @@ class OrderCancellationTests(APITestCase):
   self.assertEqual(response.status_code,400)
   self.product.refresh_from_db()
   self.assertEqual(self.product.stock_quantity,1)
+
+class PaymentLedgerAdminSafetyTests(APITestCase):
+ def test_payment_records_are_read_only_in_admin(self):
+  from django.contrib import admin
+  from .admin import PaymentTransactionAdmin
+  model_admin=admin.site._registry[PaymentTransaction]
+  self.assertIsInstance(model_admin,PaymentTransactionAdmin)
+  self.assertFalse(model_admin.has_add_permission(None))
+  self.assertFalse(model_admin.has_delete_permission(None))
+  self.assertEqual(set(model_admin.readonly_fields),{
+   "public_id","order","buyer","amount","currency","provider","status",
+   "idempotency_key","provider_reference","failure_reason","created_at","updated_at"
+  })
