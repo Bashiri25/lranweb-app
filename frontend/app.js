@@ -119,7 +119,6 @@
     chat.messages.push({id:"msg-"+Date.now(),from:"me",text:textValue,createdAt:new Date().toISOString()});
     if(writeDemoChats(chats)){input.value="";renderDemoChats();toast("پیام در پیش‌نمایش محلی ثبت شد؛ برای طرف مقابل ارسال نشده است.");}
   });
-  renderDemoChats();
 
   // Community posts are intentionally local-only while the frontend is in demo mode.
   const communityForm = $("#communityPostForm");
@@ -408,6 +407,7 @@
   });
   renderCommunityPosts();
   renderCommunityDirectory();
+  renderDemoChats();
 
   const menuToggle = $("#menuToggle");
   menuToggle?.addEventListener("click", () => {
