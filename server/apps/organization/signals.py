@@ -25,7 +25,7 @@ def create_organization_management_groups(sender, **kwargs):
             "view_order", "view_orderitem", "view_paymenttransaction",
         },
         "مدیر سرمایه‌گذاری": {
-            "view_idea", "view_investmentcampaign",
+            "view_idea", "view_investmentcampaign", "view_investmentproposal", "view_investmentproposalevent",
             "add_investmentcampaign", "change_investmentcampaign",
         },
         "مدیر منابع انسانی مجموعه": {
