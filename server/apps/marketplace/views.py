@@ -274,7 +274,7 @@ class SellerFulfillmentUpdateView(APIView):
         if len(reference) > 160:
             raise ValidationError({"shipment_reference": "شناسه مرسوله بیش از حد طولانی است."})
         for item in seller_items:
-            if new_status == "processing" and item.fulfillment_status != "unfulfilled":
+            if new_status == "processing" and item.fulfillment_status not in ("unfulfilled", "processing"):
                 raise ValidationError("فقط اقلام آماده‌نشده را می‌توان وارد مرحله آماده‌سازی کرد.")
             if new_status == "shipped" and item.fulfillment_status not in ("processing", "shipped"):
                 raise ValidationError("ابتدا باید اقلام را در حال آماده‌سازی ثبت کنید.")
