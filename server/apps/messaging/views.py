@@ -175,3 +175,65 @@ class InvestmentConversationView(APIView):
             Participant.objects.get_or_create(conversation=conversation, user=investor)
 
         return Response(ConversationSerializer(conversation).data, status=200)
+
+
+class TeamConversationView(APIView):
+    """گفتگوی اعضای تأییدشده یک تیم."""
+    permission_classes = [permissions.IsAuthenticated]
+
+    @transaction.atomic
+    def post(self, request, team_id):
+        from apps.teams.models import Team, TeamMembership
+        team = Team.objects.filter(public_id=team_id).first()
+        if not team:
+            raise NotFound("تیم پیدا نشد.")
+        member_ids = list(TeamMembership.objects.filter(team=team).values_list("user_id", flat=True))
+        allowed_ids = set(member_ids + [team.owner_id])
+        if request.user.id not in allowed_ids:
+            raise NotFound("گفتگو پیدا نشد.")
+
+        conversation, created = Conversation.objects.get_or_create(
+            conversation_type=Conversation.ConversationType.TEAM,
+            context_public_id=team.public_id,
+            defaults={
+                "created_by": request.user,
+                "title": "گفتگوی تیم: " + team.title[:130],
+            },
+        )
+        for user_id in allowed_ids:
+            Participant.objects.get_or_create(
+                conversation=conversation, user_id=user_id,
+                defaults={"is_active": True},
+            )
+        return Response(ConversationSerializer(conversation).data, status=201 if created else 200)
+
+
+class ServiceRequestConversationView(APIView):
+    """گفتگوی خصوصی بین ثبت‌کننده درخواست خدمت و ارائه‌دهنده."""
+    permission_classes = [permissions.IsAuthenticated]
+
+    @transaction.atomic
+    def post(self, request, request_id):
+        from apps.experts.models import ServiceRequest
+        service_request = ServiceRequest.objects.select_related(
+            "customer", "listing", "listing__provider"
+        ).filter(public_id=request_id).first()
+        if not service_request:
+            raise NotFound("درخواست خدمت پیدا نشد.")
+
+        customer = service_request.customer
+        provider = service_request.listing.provider
+        if request.user.id not in [customer.id, provider.id]:
+            raise NotFound("گفتگو پیدا نشد.")
+
+        conversation, created = Conversation.objects.get_or_create(
+            conversation_type=Conversation.ConversationType.SERVICE,
+            context_public_id=service_request.public_id,
+            defaults={
+                "created_by": request.user,
+                "title": "گفتگوی خدمت: " + service_request.listing.title[:130],
+            },
+        )
+        Participant.objects.get_or_create(conversation=conversation, user=customer)
+        Participant.objects.get_or_create(conversation=conversation, user=provider)
+        return Response(ConversationSerializer(conversation).data, status=201 if created else 200)

@@ -8,6 +8,8 @@ class Conversation(models.Model):
         GROUP = "group", "گروهی"
         IDEA = "idea", "ایده"
         INVESTMENT = "investment", "سرمایه‌گذاری"
+        TEAM = "team", "تیم"
+        SERVICE = "service", "خدمات"
 
     conversation_type = models.CharField(max_length=16, choices=ConversationType.choices, default=ConversationType.PRIVATE)
     context_public_id = models.UUIDField(null=True, blank=True)
