@@ -29,6 +29,13 @@ def _notify_other_managers(actor, title, body, entity_id):
     ])
 
 
+def _require_two_active_managers():
+    managers = list(PlatformManagerAccount.objects.filter(is_active=True).select_related("user").order_by("slot"))
+    if len(managers) != 2:
+        raise ValidationError("برای تصمیم‌گیری و انتقال سهام، هر دو حساب مدیر کل باید فعال باشند.")
+    return managers
+
+
 class PlatformManagerMeView(APIView):
     permission_classes = [IsPlatformManager]
 
@@ -151,6 +158,7 @@ class ManagerDecisionListCreateView(generics.ListCreateAPIView):
     queryset = ManagerDecision.objects.select_related("created_by", "created_by__user").prefetch_related("votes", "votes__manager")
 
     def perform_create(self, serializer):
+        _require_two_active_managers()
         manager = PlatformManagerAccount.objects.get(user=self.request.user, is_active=True)
         decision = serializer.save(created_by=manager)
         _audit(self.request.user, "manager_decision.created", "manager_decision", decision.public_id,
@@ -208,7 +216,7 @@ class ManagerDecisionFinalizeView(APIView):
                 raise ValidationError("موضوع رأی‌گیری پیدا نشد.")
             if decision.status != ManagerDecision.Status.OPEN:
                 return Response(ManagerDecisionSerializer(decision).data)
-            active = list(PlatformManagerAccount.objects.filter(is_active=True))
+            active = _require_two_active_managers()
             votes = list(decision.votes.select_related("manager"))
             all_voted = len({vote.manager_id for vote in votes}) >= len(active)
             if timezone.now() < decision.closes_at and not all_voted:
@@ -257,6 +265,7 @@ class ManagerEquityTransferRequestListCreateView(generics.ListCreateAPIView):
     ).all()
 
     def perform_create(self, serializer):
+        _require_two_active_managers()
         manager = PlatformManagerAccount.objects.get(user=self.request.user, is_active=True)
         request_obj = serializer.save(from_manager=manager)
         _audit(self.request.user, "manager_equity_transfer.requested", "manager_equity_transfer",
