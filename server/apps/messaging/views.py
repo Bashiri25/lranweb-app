@@ -128,6 +128,7 @@ class CommunityGroupListView(APIView):
                 "title": group.conversation.title,
                 "group_type": group.group_type,
                 "group_type_label": group.get_group_type_display(),
+                "join_policy": group.join_policy,
                 "city": group.city or None,
                 "member_count": Participant.objects.filter(
                     conversation=group.conversation, is_active=True
@@ -249,11 +250,15 @@ class CreateCommunityGroupView(APIView):
         description = str(request.data.get("description", "")).strip()
         group_type = request.data.get("group_type", CommunityGroup.GroupType.TOPIC)
         city = str(request.data.get("city", "")).strip()
+        join_policy = request.data.get("join_policy", CommunityGroup.JoinPolicy.APPROVAL)
+        allowed_policies = {choice[0] for choice in CommunityGroup.JoinPolicy.choices}
         allowed_types = {choice[0] for choice in CommunityGroup.GroupType.choices}
         if len(title) < 3 or len(title) > 160:
             raise ValidationError({"title": "عنوان گروه باید بین ۳ تا ۱۶۰ نویسه باشد."})
         if group_type not in allowed_types:
             raise ValidationError({"group_type": "نوع گروه معتبر نیست."})
+        if join_policy not in allowed_policies:
+            raise ValidationError({"join_policy": "سیاست عضویت گروه معتبر نیست."})
         if len(description) > 2000 or len(city) > 100:
             raise ValidationError("توضیحات یا نام شهر بیش از حد مجاز است.")
 
@@ -269,12 +274,14 @@ class CreateCommunityGroupView(APIView):
             group_type=group_type,
             city=city,
             description=description,
+            join_policy=join_policy,
         )
         return Response({
             "public_id": str(conversation.public_id),
             "title": conversation.title,
             "description": group.description,
             "group_type": group.group_type,
+            "join_policy": group.join_policy,
             "city": group.city or None,
             "created_by": str(request.user.public_id),
             "detail": "گروه ساخته شد.",
@@ -282,15 +289,46 @@ class CreateCommunityGroupView(APIView):
 
 
 class JoinCommunityGroupView(APIView):
-    """عضویت کاربر در گروه عمومی فعال."""
+    """عضویت مستقیم فقط در گروه‌های آزاد؛ سایر سیاست‌ها مسیر امن خود را دارند."""
     permission_classes = [permissions.IsAuthenticated]
 
+    @transaction.atomic
     def post(self, request, public_id):
-        group = CommunityGroup.objects.filter(
+        group = CommunityGroup.objects.select_for_update().filter(
             conversation__public_id=public_id, is_active=True
         ).select_related("conversation").first()
         if not group:
             raise NotFound("گروه پیدا نشد.")
+        if Participant.objects.filter(
+            conversation=group.conversation, user=request.user, is_active=True
+        ).exists():
+            return Response({"joined": True, "already_member": True,
+                             "group_id": str(group.conversation.public_id)})
+
+        if group.join_policy == CommunityGroup.JoinPolicy.INVITE_ONLY:
+            raise PermissionDenied("عضویت در این گروه فقط با دعوت مالک امکان‌پذیر است.")
+
+        if group.join_policy == CommunityGroup.JoinPolicy.APPROVAL:
+            join_request, created = CommunityGroupJoinRequest.objects.get_or_create(
+                group=group, user=request.user,
+                defaults={"message": str(request.data.get("message", "")).strip()[:500]},
+            )
+            if not created and join_request.status != CommunityGroupJoinRequest.Status.PENDING:
+                join_request.status = CommunityGroupJoinRequest.Status.PENDING
+                join_request.message = str(request.data.get("message", "")).strip()[:500]
+                join_request.responded_by = None
+                join_request.responded_at = None
+                join_request.created_at = timezone.now()
+                join_request.save(update_fields=[
+                    "status", "message", "responded_by", "responded_at", "created_at"
+                ])
+            return Response({
+                "joined": False,
+                "request_id": str(join_request.public_id),
+                "request_status": join_request.status,
+                "detail": "درخواست عضویت برای بررسی مالک ثبت شد.",
+            }, status=202 if created else 200)
+
         participant, created = Participant.objects.get_or_create(
             conversation=group.conversation,
             user=request.user,
