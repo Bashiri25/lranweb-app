@@ -156,6 +156,7 @@ class MessageDetailView(APIView):
         message.edited_at = timezone.now()
         message.save(update_fields=["body", "edited_at"])
         return Response(MessageSerializer(message, context={"request": request}).data)
+    @transaction.atomic
     def delete(self, request, public_id):
         try: message = Message.objects.select_for_update().select_related("conversation").get(public_id=public_id, deleted_at__isnull=True)
         except Message.DoesNotExist: raise NotFound("پیام پیدا نشد.")
