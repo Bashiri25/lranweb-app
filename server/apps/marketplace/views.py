@@ -5,7 +5,7 @@ from rest_framework.exceptions import PermissionDenied, ValidationError
 from rest_framework.response import Response
 from rest_framework.views import APIView
 from .models import SellerProfile, Product, Order, OrderItem
-from .serializers import SellerProfileSerializer, ProductSerializer, OrderSerializer
+from .serializers import SellerProfileSerializer, ProductSerializer, OrderSerializer, PaymentTransactionSerializer
 
 class MySellerProfileView(generics.RetrieveUpdateAPIView):
     serializer_class = SellerProfileSerializer
@@ -119,7 +119,6 @@ class OrderPaymentIntentView(APIView):
     @transaction.atomic
     def post(self, request, public_id):
         from .models import PaymentTransaction
-        from .serializers import PaymentTransactionSerializer
         key = str(request.data.get("idempotency_key", "")).strip()
         if not key or len(key) > 100:
             raise ValidationError({"idempotency_key": "شناسه یکتای درخواست با حداکثر ۱۰۰ نویسه لازم است."})
@@ -143,7 +142,7 @@ class OrderPaymentIntentView(APIView):
 
 class MyPaymentTransactionsView(generics.ListAPIView):
     permission_classes = [permissions.IsAuthenticated]
-    serializer_class = __import__("apps.marketplace.serializers", fromlist=["PaymentTransactionSerializer"]).PaymentTransactionSerializer
+    serializer_class = PaymentTransactionSerializer
     def get_queryset(self):
         from .models import PaymentTransaction
         return PaymentTransaction.objects.filter(buyer=self.request.user).select_related("order")
