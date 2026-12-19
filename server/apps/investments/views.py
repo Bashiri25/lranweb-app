@@ -1,4 +1,5 @@
 from django.db import transaction
+from django.db.models import OuterRef, Subquery
 from rest_framework import generics, permissions
 from rest_framework.exceptions import PermissionDenied, ValidationError
 from rest_framework.response import Response
@@ -7,11 +8,14 @@ from apps.ideas.models import Idea
 from .models import InvestmentProposal, InvestmentCampaign, InvestmentProposalEvent, EquityHolder, EquityChange
 from .serializers import InvestmentProposalSerializer, InvestmentCampaignSerializer, InvestmentProposalEventSerializer, EquityHolderSerializer, EquityChangeSerializer
 
+
 class InvestmentProposalListCreateView(generics.ListCreateAPIView):
     serializer_class = InvestmentProposalSerializer
     permission_classes = [permissions.IsAuthenticated]
+
     def get_queryset(self):
         return InvestmentProposal.objects.filter(proposer=self.request.user) | InvestmentProposal.objects.filter(idea__owner=self.request.user)
+
     def perform_create(self, serializer):
         idea = serializer.validated_data["idea"]
         if idea.owner_id == self.request.user.id:
@@ -20,12 +24,15 @@ class InvestmentProposalListCreateView(generics.ListCreateAPIView):
             raise ValidationError("فقط ایده‌های منتشرشده و عمومی که سرمایه‌پذیری را فعال کرده‌اند، پیشنهاد می‌پذیرند.")
         serializer.save(proposer=self.request.user)
 
+
 class InvestmentProposalDetailView(generics.RetrieveUpdateAPIView):
     serializer_class = InvestmentProposalSerializer
     permission_classes = [permissions.IsAuthenticated]
     lookup_field = "public_id"
+
     def get_queryset(self):
         return InvestmentProposal.objects.filter(proposer=self.request.user) | InvestmentProposal.objects.filter(idea__owner=self.request.user)
+
     def perform_update(self, serializer):
         proposal = self.get_object()
         if proposal.idea.owner_id != self.request.user.id and proposal.proposer_id != self.request.user.id:
@@ -34,29 +41,43 @@ class InvestmentProposalDetailView(generics.RetrieveUpdateAPIView):
             raise ValidationError("این پیشنهاد دیگر قابل ویرایش نیست.")
         serializer.save()
 
+
 class EquityHolderListView(generics.ListAPIView):
     serializer_class = EquityHolderSerializer
     permission_classes = [permissions.IsAuthenticated]
+
     def get_queryset(self):
-        return EquityHolder.objects.filter(idea__owner=self.request.user).select_related("holder")
+        latest_record = EquityHolder.objects.filter(
+            idea_id=OuterRef("idea_id"), holder_id=OuterRef("holder_id")
+        ).order_by("-recorded_at", "-pk").values("pk")[:1]
+        return EquityHolder.objects.filter(
+            idea__owner=self.request.user, pk=Subquery(latest_record)
+        ).select_related("idea", "holder", "recorded_by")
+
 
 class EquityChangeCreateView(APIView):
     permission_classes = [permissions.IsAuthenticated]
+
     @transaction.atomic
     def post(self, request):
         idea_id = request.data.get("idea")
-        try: idea = Idea.objects.select_for_update().get(id=idea_id, owner=request.user)
-        except (Idea.DoesNotExist, ValueError, TypeError): raise PermissionDenied("فقط مالک ایده می‌تواند جدول سهام را ثبت کند.")
+        try:
+            idea = Idea.objects.select_for_update().get(id=idea_id, owner=request.user)
+        except (Idea.DoesNotExist, ValueError, TypeError):
+            raise PermissionDenied("فقط مالک ایده می‌تواند جدول سهام را ثبت کند.")
         serializer = EquityChangeSerializer(data=request.data)
         serializer.is_valid(raise_exception=True)
         holder = serializer.validated_data["holder"]
         amount = serializer.validated_data["change_amount"]
         reason = serializer.validated_data["reason"]
-        current = EquityHolder.objects.filter(idea=idea, holder=holder).order_by("-recorded_at").first()
+        current = EquityHolder.objects.filter(idea=idea, holder=holder).order_by("-recorded_at", "-pk").first()
         new_total = (current.shares if current else 0) + amount
-        if new_total < 0: raise ValidationError("تعداد سهام نمی‌تواند منفی شود.")
-        change = EquityChange.objects.create(idea=idea, actor=request.user, holder=holder, change_amount=amount, reason=reason)
-        EquityHolder.objects.create(idea=idea, holder=holder, shares=new_total, recorded_by=request.user, note=reason)
+        if new_total < 0:
+            raise ValidationError("تعداد سهام نمی‌تواند منفی شود.")
+        change = EquityChange.objects.create(idea=idea, actor=request.user, holder=holder,
+                                             change_amount=amount, reason=reason)
+        EquityHolder.objects.create(idea=idea, holder=holder, shares=new_total,
+                                    recorded_by=request.user, note=reason)
         return Response(EquityChangeSerializer(change).data, status=201)
 
 
@@ -120,13 +141,15 @@ class InvestmentProposalSubmitView(APIView):
             raise ValidationError("این ایده کمپین فعال سرمایه‌پذیری ندارد.")
         if proposal.idea.status != "published" or proposal.idea.visibility != "public":
             raise ValidationError("این ایده در حال حاضر برای سرمایه‌گذاری عمومی نیست.")
+        if proposal.currency != "IRR":
+            raise ValidationError("واحد پول کمپین در نسخه فعلی ریال ایران است.")
         if proposal.amount < campaign.minimum_contribution:
             raise ValidationError("مبلغ پیشنهاد کمتر از حداقل مشارکت کمپین است.")
         if campaign.maximum_contribution is not None and proposal.amount > campaign.maximum_contribution:
             raise ValidationError("مبلغ پیشنهاد بیشتر از حداکثر مشارکت کمپین است.")
         from django.db.models import Sum
         total = InvestmentProposal.objects.filter(
-            idea=proposal.idea,
+            idea=proposal.idea, currency="IRR",
             status__in=[InvestmentProposal.Status.SUBMITTED, InvestmentProposal.Status.UNDER_REVIEW,
                         InvestmentProposal.Status.ACCEPTED]
         ).aggregate(total=Sum("amount"))["total"] or 0
@@ -147,12 +170,10 @@ class InvestmentProposalTransitionView(APIView):
         ).first()
         if not proposal:
             raise ValidationError("پیشنهاد پیدا نشد.")
-
         action = request.data.get("action")
         note = str(request.data.get("note", "")).strip()
         if len(note) > 500:
             raise ValidationError({"note": "یادداشت نباید بیشتر از ۵۰۰ نویسه باشد."})
-
         old_status = proposal.status
         if request.user.id == proposal.proposer_id:
             if action != "withdraw" or old_status not in [InvestmentProposal.Status.SUBMITTED, InvestmentProposal.Status.UNDER_REVIEW]:
@@ -167,22 +188,14 @@ class InvestmentProposalTransitionView(APIView):
             if action not in transitions:
                 raise ValidationError("عملیات وضعیت معتبر نیست.")
             allowed_from, new_status = transitions[action]
-            if isinstance(allowed_from, tuple):
-                valid = old_status in allowed_from
-            else:
-                valid = old_status == allowed_from
+            valid = old_status in allowed_from if isinstance(allowed_from, tuple) else old_status == allowed_from
             if not valid:
                 raise ValidationError("تغییر وضعیت از این مرحله مجاز نیست.")
         else:
             raise PermissionDenied("فقط سرمایه‌گذار پیشنهاد یا مالک ایده می‌تواند وضعیت آن را تغییر دهد.")
-
         proposal.status = new_status
         proposal.save(update_fields=["status", "updated_at"])
-        event = InvestmentProposalEvent.objects.create(
-            proposal=proposal, actor=request.user, from_status=old_status,
-            to_status=new_status, note=note
-        )
-        return Response({
-            "proposal": InvestmentProposalSerializer(proposal).data,
-            "event": InvestmentProposalEventSerializer(event).data,
-        })
+        event = InvestmentProposalEvent.objects.create(proposal=proposal, actor=request.user,
+            from_status=old_status, to_status=new_status, note=note)
+        return Response({"proposal": InvestmentProposalSerializer(proposal).data,
+                         "event": InvestmentProposalEventSerializer(event).data})

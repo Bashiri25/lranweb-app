@@ -11,6 +11,11 @@ class InvestmentProposalSerializer(serializers.ModelSerializer):
         fields = ["public_id", "idea", "proposer", "amount", "currency", "equity_percent", "terms", "status", "created_at"]
         read_only_fields = ["public_id", "proposer", "status", "created_at"]
 
+    def validate_currency(self, value):
+        if value != "IRR":
+            raise serializers.ValidationError("در نسخه فعلی، مبالغ سرمایه‌گذاری فقط باید به ریال ایران باشند.")
+        return value
+
 
 class EquityHolderSerializer(serializers.ModelSerializer):
     class Meta:
@@ -55,7 +60,7 @@ class InvestmentCampaignSerializer(serializers.ModelSerializer):
     def get_total_committed(self, obj):
         from django.db.models import Sum
         value = InvestmentProposal.objects.filter(
-            idea=obj.idea,
+            idea=obj.idea, currency="IRR",
             status__in=[InvestmentProposal.Status.SUBMITTED, InvestmentProposal.Status.UNDER_REVIEW,
                         InvestmentProposal.Status.ACCEPTED]
         ).aggregate(total=Sum("amount"))["total"]

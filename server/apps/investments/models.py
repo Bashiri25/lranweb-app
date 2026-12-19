@@ -4,6 +4,7 @@ from django.db import models
 from apps.ideas.models import Idea
 
 class InvestmentProposal(models.Model):
+    """مدل‌های سرمایه‌گذاری؛ تغییر این بخش، گردش ساخت migration را فعال نگه می‌دارد."""
     class Status(models.TextChoices):
         DRAFT = "draft", "پیش‌نویس"
         SUBMITTED = "submitted", "ارسال‌شده"
