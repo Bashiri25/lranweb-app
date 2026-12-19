@@ -83,3 +83,27 @@ class OrderCancellationTests(APITestCase):
   self.assertEqual(response.status_code,400)
   self.product.refresh_from_db()
   self.assertEqual(self.product.stock_quantity,1)
+
+
+class GuestMarketplaceAccessTests(APITestCase):
+ def setUp(self):
+  self.seller_user=User.objects.create_user(username="guest-view-seller",password="Strong-Password-928!")
+  self.seller=SellerProfile.objects.create(user=self.seller_user,store_name="فروشگاه عمومی",is_active=True)
+  self.product=Product.objects.create(seller=self.seller,title="محصول قابل مشاهده",description="شرح عمومی",category="عمومی",price_amount=12000,stock_quantity=5,status=Product.Status.ACTIVE)
+
+ def test_guest_can_browse_products_and_open_product_details(self):
+  listing=self.client.get("/api/v1/marketplace/products/")
+  detail=self.client.get("/api/v1/marketplace/products/"+str(self.product.public_id)+"/")
+  self.assertEqual(listing.status_code,200)
+  self.assertEqual(detail.status_code,200)
+  self.assertEqual(detail.data["public_id"],str(self.product.public_id))
+
+ def test_guest_cannot_create_order(self):
+  response=self.client.post("/api/v1/marketplace/orders/",{
+   "items":[{"product_id":str(self.product.public_id),"quantity":1}],
+   "shipping_name":"مهمان","shipping_phone":"09120000000","shipping_address":"نشانی آزمایشی"
+  },format="json")
+  self.assertEqual(response.status_code,401)
+  self.assertEqual(Order.objects.count(),0)
+  self.product.refresh_from_db()
+  self.assertEqual(self.product.stock_quantity,5)
