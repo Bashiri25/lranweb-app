@@ -3,7 +3,8 @@ from django.test import TestCase
 from rest_framework.test import APIClient
 from rest_framework_simplejwt.tokens import RefreshToken
 
-from .models import UserSession
+from .models import PhoneVerification, UserSession
+from .views import _phone_digest
 from .token_views import create_session_tokens
 
 User = get_user_model()
@@ -79,3 +80,36 @@ class SessionAwareJWTEndpointTests(TestCase):
         other_device = APIClient()
         other_device.credentials(HTTP_AUTHORIZATION=f"Bearer {second['access']}")
         self.assertEqual(other_device.get("/api/v1/accounts/me/").status_code, 200)
+
+
+class OneTimeLoginCodeConsumptionTests(TestCase):
+    def test_login_code_cannot_create_two_sessions(self):
+        user = User.objects.create_user(
+            username="one-time-code-user",
+            password="Strong-Password-928!",
+            phone_number="+989121234567",
+            phone_verified=True,
+        )
+        PhoneVerification.objects.create(
+            user=user,
+            phone_number=user.phone_number,
+            purpose="login",
+            code_digest=_phone_digest("246810"),
+            expires_at=__import__("django.utils.timezone", fromlist=["now"]).now()
+            + __import__("datetime").timedelta(minutes=3),
+        )
+        client = APIClient()
+        first = client.post(
+            "/api/v1/accounts/login/otp/confirm/",
+            {"phone_number": user.phone_number, "code": "246810"},
+            format="json",
+        )
+        second = client.post(
+            "/api/v1/accounts/login/otp/confirm/",
+            {"phone_number": user.phone_number, "code": "246810"},
+            format="json",
+        )
+
+        self.assertEqual(first.status_code, 200)
+        self.assertEqual(second.status_code, 400)
+        self.assertEqual(UserSession.objects.filter(user=user).count(), 1)
