@@ -219,3 +219,88 @@ class TeamMembershipRemoveView(APIView):
             raise NotFound("عضویت پیدا نشد.")
         membership.delete()
         return Response(status=204)
+
+
+from .models import TeamExpenseRequest
+from .serializers import TeamExpenseRequestSerializer
+
+
+class TeamExpenseRequestListCreateView(generics.ListCreateAPIView):
+    serializer_class = TeamExpenseRequestSerializer
+    permission_classes = [permissions.IsAuthenticated]
+
+    def _team(self):
+        team = Team.objects.filter(public_id=self.kwargs["team_id"]).first()
+        if not team:
+            raise NotFound("تیم پیدا نشد.")
+        return team
+
+    def get_queryset(self):
+        team = self._team()
+        if team.owner_id == self.request.user.id:
+            return TeamExpenseRequest.objects.filter(team=team).select_related(
+                "requester", "reviewed_by", "payment_recorded_by"
+            )
+        return TeamExpenseRequest.objects.filter(team=team, requester=self.request.user).select_related(
+            "requester", "reviewed_by", "payment_recorded_by"
+        )
+
+    @transaction.atomic
+    def create(self, request, *args, **kwargs):
+        team = Team.objects.select_for_update().get(pk=self._team().pk)
+        if not TeamMembership.objects.filter(team=team, user=request.user).exists():
+            raise PermissionDenied("ثبت درخواست هزینه فقط برای اعضای تیم امکان‌پذیر است.")
+        serializer = self.get_serializer(data=request.data)
+        serializer.is_valid(raise_exception=True)
+        item = serializer.save(team=team, requester=request.user)
+        return Response(self.get_serializer(item).data, status=201)
+
+
+class TeamExpenseDecisionView(APIView):
+    permission_classes = [permissions.IsAuthenticated]
+
+    @transaction.atomic
+    def post(self, request, public_id):
+        initial = TeamExpenseRequest.objects.filter(public_id=public_id).only("team_id").first()
+        if not initial:
+            raise NotFound("درخواست هزینه پیدا نشد.")
+        team = Team.objects.select_for_update().get(pk=initial.team_id)
+        item = TeamExpenseRequest.objects.select_for_update().get(public_id=public_id)
+        if team.owner_id != request.user.id:
+            raise PermissionDenied("تأیید یا رد درخواست هزینه فقط با مالک تیم است.")
+        if item.status != TeamExpenseRequest.Status.PENDING:
+            raise ValidationError("این درخواست قبلاً بررسی شده است.")
+        decision = request.data.get("decision")
+        if decision not in ("approve", "reject"):
+            raise ValidationError({"decision": "مقدار approve یا reject مجاز است."})
+        item.status = TeamExpenseRequest.Status.APPROVED if decision == "approve" else TeamExpenseRequest.Status.REJECTED
+        item.reviewed_by = request.user
+        item.decision_note = str(request.data.get("note", "")).strip()[:500]
+        item.reviewed_at = timezone.now()
+        item.save(update_fields=["status", "reviewed_by", "decision_note", "reviewed_at", "updated_at"])
+        return Response(TeamExpenseRequestSerializer(item).data)
+
+
+class TeamExpensePaymentRecordView(APIView):
+    permission_classes = [permissions.IsAuthenticated]
+
+    @transaction.atomic
+    def post(self, request, public_id):
+        initial = TeamExpenseRequest.objects.filter(public_id=public_id).only("team_id").first()
+        if not initial:
+            raise NotFound("درخواست هزینه پیدا نشد.")
+        team = Team.objects.select_for_update().get(pk=initial.team_id)
+        item = TeamExpenseRequest.objects.select_for_update().get(public_id=public_id)
+        if team.owner_id != request.user.id:
+            raise PermissionDenied("ثبت سابقه پرداخت فقط با مالک تیم است.")
+        if item.status != TeamExpenseRequest.Status.APPROVED:
+            raise ValidationError("فقط درخواست تأییدشده را می‌توان به‌عنوان پرداخت ثبت کرد.")
+        reference = str(request.data.get("payment_reference", "")).strip()
+        if not reference:
+            raise ValidationError({"payment_reference": "شناسه یا توضیح مستند پرداخت الزامی است."})
+        item.status = TeamExpenseRequest.Status.PAID_RECORDED
+        item.payment_reference = reference[:160]
+        item.payment_recorded_by = request.user
+        item.payment_recorded_at = timezone.now()
+        item.save(update_fields=["status", "payment_reference", "payment_recorded_by", "payment_recorded_at", "updated_at"])
+        return Response(TeamExpenseRequestSerializer(item).data)
