@@ -94,7 +94,7 @@ class MessageAttachment(models.Model):
     class Meta:
         ordering = ["created_at"]
         indexes = [
-            models.Index(fields=["message", "scan_status", "deleted_at"]),
+            models.Index(fields=["message", "scan_status", "deleted_at"], name="msg_attach_scan_idx"),
         ]
 
     def __str__(self):
