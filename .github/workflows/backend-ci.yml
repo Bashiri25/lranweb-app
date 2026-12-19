@@ -43,9 +43,9 @@ jobs:
       - name: Install dependencies
         working-directory: server
         run: pip install -r requirements.txt
-      - name: Create development migrations
+      - name: Check migration files are committed
         working-directory: server
-        run: python manage.py makemigrations accounts ideas teams experts marketplace workspace notifications documents messaging ai_gateway investments legal
+        run: python manage.py makemigrations --check --dry-run
       - name: Apply migrations
         working-directory: server
         run: python manage.py migrate --noinput
