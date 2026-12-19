@@ -107,3 +107,18 @@ button,a,input,select{outline-offset:3px}
 .idea-card-actions button{font:inherit;background:none;border:0;cursor:pointer}
 #liveIdeaDetail .detail-main{min-width:0}
 #liveIdeaDetail .detail-main>p{line-height:2;color:var(--muted)}
+
+/* Live directories, account profile, notifications and order form */
+#liveExperts .expert-card,#liveMarket .catalog-card{min-width:0}
+.profile-edit-form{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:14px;padding:20px 0}
+.profile-edit-form label,.idea-modal label{display:flex;flex-direction:column;gap:7px;color:var(--muted);font-size:12px}
+.profile-edit-form input,.idea-modal input,.idea-modal select{width:100%;background:rgba(9,12,35,.72);border:1px solid rgba(151,133,255,.2);border-radius:12px;padding:12px;color:#fff;font:inherit}
+.profile-edit-form .inline-check{display:flex;flex-direction:row;align-items:center}
+.profile-edit-form .inline-check input{width:auto}
+.notification-toolbar{display:flex;align-items:center;justify-content:space-between;gap:12px;margin-bottom:16px}
+.notification-item{padding:18px;border:1px solid rgba(151,133,255,.16);border-radius:15px;margin-bottom:10px;background:rgba(255,255,255,.025)}
+.notification-item.unread{border-color:rgba(153,120,255,.5);background:rgba(125,93,255,.08)}
+.notification-item p{color:var(--muted);line-height:1.8}
+.notification-item small{display:block;color:var(--muted);margin:8px 0}
+#notificationsList{display:grid;gap:10px}
+@media(max-width:650px){.profile-edit-form{grid-template-columns:1fr}}
