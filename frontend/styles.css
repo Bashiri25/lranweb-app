@@ -621,3 +621,10 @@ input::placeholder,textarea::placeholder{color:#8192a7}
 #demoGroupAddForm{display:flex;align-items:end;gap:8px;margin-top:10px}
 #demoGroupAddForm label{flex:1}
 @media(max-width:520px){#demoGroupAddForm{align-items:stretch;flex-direction:column}.demo-chat-header-actions{width:100%}}
+
+.demo-invite-code-row{display:flex;align-items:center;flex-wrap:wrap;gap:8px;padding:9px;border:1px dashed var(--line);border-radius:9px;margin-bottom:12px;font-size:10px}
+.demo-invite-code-row code{font-size:12px;color:#c8c2ff;letter-spacing:1px}
+.demo-invite-code-row span{color:var(--muted)}
+.demo-group-request-row{display:flex;align-items:center;justify-content:space-between;gap:8px;padding:9px 0;border-bottom:1px solid var(--line);font-size:10px}
+.demo-group-request-row button{border:1px solid var(--line);border-radius:7px;padding:5px 8px;background:transparent;color:var(--text);font-size:9px;cursor:pointer}
+.demo-group-request-row button[data-decision=approve]{color:#9fe0c6}
