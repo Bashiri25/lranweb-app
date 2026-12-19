@@ -77,10 +77,15 @@
     if(!conversations.length){root.append(node("p","هنوز گفتگویی نداری.","muted"));return;}
     conversations.forEach(c=>{
       const b=node("button","","demo-conversation-item");b.type="button";b.dataset.liveConversation=c.public_id;
-      b.append(node("span",isGroup(c)?"گ":"◉","avatar avatar-purple"));
-      const details=node("span","");details.append(node("b",displayTitle(c)),node("small",c.last_message?.body||"هنوز پیامی ارسال نشده"));
-      if(Number(c.unread_count||0)>0)details.append(node("small",Number(c.unread_count)+" پیام خوانده‌نشده","status status-open"));
-      b.append(details);if(c.public_id===activeId)b.classList.add("active");root.append(b);
+      const avatar=node("span",isGroup(c)?"گ":(displayTitle(c).trim()[0]||"؟"),"chat-list-avatar"+(isGroup(c)?" group":""));
+      const details=node("span","");details.className="chat-list-details";
+      const top=node("span","");top.className="chat-list-top";
+      top.append(node("b",displayTitle(c)));
+      if(c.last_message?.created_at){const time=new Date(c.last_message.created_at);top.append(node("time",time.toLocaleTimeString("fa-IR",{hour:"2-digit",minute:"2-digit"})));}
+      const preview=c.last_message?.body||"هنوز پیامی ارسال نشده";
+      details.append(top,node("small",preview));
+      if(Number(c.unread_count||0)>0)details.append(node("i",String(c.unread_count),"chat-unread"));
+      b.append(avatar,details);if(c.public_id===activeId)b.classList.add("active");root.append(b);
     });
   }
   function renderInvitations(items){
