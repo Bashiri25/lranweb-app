@@ -1,7 +1,10 @@
 from django.urls import path
-from .views import ConversationListCreateView, MessageListCreateView, MessageDetailView, ConversationReadView, SyncCityCommunityView, CommunityGroupListView, CreateCommunityGroupView, JoinCommunityGroupView, PersonalizedCommunitySuggestionsView, InvestmentConversationView, TeamConversationView, ServiceRequestConversationView
+from .views import MessageAttachmentListCreateView, MessageAttachmentDownloadView, MessageAttachmentDeleteView, ConversationListCreateView, MessageListCreateView, MessageDetailView, ConversationReadView, SyncCityCommunityView, CommunityGroupListView, CreateCommunityGroupView, JoinCommunityGroupView, PersonalizedCommunitySuggestionsView, InvestmentConversationView, TeamConversationView, ServiceRequestConversationView
 
 urlpatterns = [
+    path("conversations/<uuid:conversation_id>/messages/<uuid:message_id>/attachments/", MessageAttachmentListCreateView.as_view(), name="message-attachment-list-create"),
+    path("attachments/<uuid:public_id>/download/", MessageAttachmentDownloadView.as_view(), name="message-attachment-download"),
+    path("attachments/<uuid:public_id>/", MessageAttachmentDeleteView.as_view(), name="message-attachment-delete"),
     path("community/suggestions/", PersonalizedCommunitySuggestionsView.as_view(), name="community-suggestions"),
     path("community/groups/create/", CreateCommunityGroupView.as_view(), name="community-group-create"),
     path("community/groups/<uuid:public_id>/join/", JoinCommunityGroupView.as_view(), name="community-group-join"),
