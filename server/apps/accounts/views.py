@@ -279,9 +279,12 @@ class UserConnectionsView(APIView):
         target = User.objects.filter(public_id=target_id, is_active=True).first()
         if target is None or target.pk == request.user.pk:
             raise NotFound("کاربر پیدا نشد.")
-        if UserConnection.objects.filter(
-            requester=target, recipient=request.user, status=UserConnection.Status.PENDING
-        ).exists():
+        reverse_request = UserConnection.objects.filter(
+            requester=target, recipient=request.user
+        ).first()
+        if reverse_request and reverse_request.status == UserConnection.Status.ACCEPTED:
+            raise ValidationError({"detail": "شما از قبل با این کاربر ارتباط دارید."})
+        if reverse_request and reverse_request.status == UserConnection.Status.PENDING:
             raise ValidationError({"detail": "این کاربر قبلاً برایت درخواست ارتباط فرستاده است؛ درخواست دریافتی را بررسی کن."})
         connection, created = UserConnection.objects.get_or_create(
             requester=request.user, recipient=target,
