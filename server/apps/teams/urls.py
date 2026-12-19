@@ -1,5 +1,5 @@
 from django.urls import path
-from .views import TeamListCreateView, TeamDetailView, TeamInvitationListCreateView, InvitationRespondView, TeamRequestListCreateView, TeamRequestReviewView, TeamMembershipListView, TeamMembershipRoleView, TeamMembershipRemoveView
+from .views import TeamListCreateView, TeamDetailView, TeamInvitationListCreateView, InvitationRespondView, TeamRequestListCreateView, TeamRequestReviewView, TeamMembershipListView, TeamMembershipRoleView, TeamMembershipRemoveView, TeamExpenseRequestListCreateView, TeamExpenseDecisionView, TeamExpensePaymentRecordView
 
 urlpatterns = [
     path("", TeamListCreateView.as_view(), name="team-list-create"),
@@ -11,4 +11,7 @@ urlpatterns = [
     path("<uuid:team_id>/members/", TeamMembershipListView.as_view(), name="team-members"),
     path("<uuid:team_id>/members/<uuid:membership_id>/role/", TeamMembershipRoleView.as_view(), name="team-member-role"),
     path("<uuid:team_id>/members/<uuid:membership_id>/", TeamMembershipRemoveView.as_view(), name="team-member-remove"),
+    path("<uuid:team_id>/expenses/", TeamExpenseRequestListCreateView.as_view(), name="team-expense-requests"),
+    path("expenses/<uuid:public_id>/decision/", TeamExpenseDecisionView.as_view(), name="team-expense-decision"),
+    path("expenses/<uuid:public_id>/record-payment/", TeamExpensePaymentRecordView.as_view(), name="team-expense-payment-record"),
 ]
