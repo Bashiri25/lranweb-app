@@ -144,3 +144,55 @@ class OTPPurposeIsolationTests(APITestCase):
         response = self.client.post("/api/v1/accounts/phone/verify/",
             {"code": "112233"}, format="json")
         self.assertEqual(response.status_code, 400)
+
+
+class ProfessionalProfileAPITests(APITestCase):
+    def setUp(self):
+        self.owner = User.objects.create_user(
+            username="profile-owner", password="Strong-Password-928!",
+            display_name="صاحب پروفایل", headline="توسعه‌دهنده نرم‌افزار",
+            bio="علاقه‌مند به ساخت محصولات دیجیتال", skills="Python، Django",
+            city="کرج",
+        )
+        self.viewer = User.objects.create_user(
+            username="profile-viewer", password="Strong-Password-928!",
+        )
+
+    def test_owner_can_update_professional_profile_fields(self):
+        self.client.force_authenticate(self.owner)
+        response = self.client.patch("/api/v1/accounts/me/", {
+            "headline": "مهندس نرم‌افزار",
+            "bio": "ساخت سامانه‌های مقیاس‌پذیر",
+            "skills": "Python، Django، PostgreSQL",
+            "profile_visibility": "public",
+        }, format="json")
+        self.assertEqual(response.status_code, 200)
+        self.owner.refresh_from_db()
+        self.assertEqual(self.owner.headline, "مهندس نرم‌افزار")
+        self.assertEqual(self.owner.skills, "Python، Django، PostgreSQL")
+
+    def test_public_profile_returns_only_safe_profile_fields(self):
+        self.client.force_authenticate(self.viewer)
+        response = self.client.get(f"/api/v1/accounts/profiles/{self.owner.public_id}/")
+        self.assertEqual(response.status_code, 200)
+        self.assertEqual(response.data["display_name"], "صاحب پروفایل")
+        self.assertEqual(response.data["headline"], "توسعه‌دهنده نرم‌افزار")
+        self.assertNotIn("email", response.data)
+        self.assertNotIn("phone_number", response.data)
+        self.assertNotIn("password", response.data)
+
+    def test_private_profile_is_not_disclosed_to_other_members(self):
+        self.owner.profile_visibility = User.ProfileVisibility.PRIVATE
+        self.owner.save(update_fields=["profile_visibility"])
+        self.client.force_authenticate(self.viewer)
+        response = self.client.get(f"/api/v1/accounts/profiles/{self.owner.public_id}/")
+        self.assertEqual(response.status_code, 404)
+        self.assertNotIn("headline", response.data)
+
+    def test_owner_can_view_own_private_profile(self):
+        self.owner.profile_visibility = User.ProfileVisibility.PRIVATE
+        self.owner.save(update_fields=["profile_visibility"])
+        self.client.force_authenticate(self.owner)
+        response = self.client.get(f"/api/v1/accounts/profiles/{self.owner.public_id}/")
+        self.assertEqual(response.status_code, 200)
+        self.assertTrue(response.data["is_me"])
