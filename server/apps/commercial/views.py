@@ -73,8 +73,13 @@ class SubscriptionPlanListCreateView(generics.ListCreateAPIView):
         instance = serializer.save(created_by=self.request.user)
         _audit(self.request.user, "subscription_plan.created", "subscription_plan", instance.public_id,
                SubscriptionPlanSerializer(instance).data)
-        _notify_other_managers(self.request.user, "تغییر قیمت اشتراک",
-                               f"{instance.title}: {instance.amount} {instance.currency}", instance.public_id)
+        voting_summary = (
+            f"رأی: {'فعال' if instance.voting_enabled else 'غیرفعال'}، "
+            f"وزن: {instance.voting_weight}، حوزه‌ها: {', '.join(instance.voting_scopes) or 'بدون حق رأی'}، "
+            f"سقف: {instance.votes_per_period} رأی در هر {instance.vote_period_days} روز"
+        )
+        _notify_other_managers(self.request.user, "نسخه جدید تنظیمات اشتراک",
+                               f"{instance.title}: {instance.amount} {instance.currency}؛ {voting_summary}", instance.public_id)
 
 
 class DiscountCodeListCreateView(generics.ListCreateAPIView):
