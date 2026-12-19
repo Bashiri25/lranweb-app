@@ -11,10 +11,11 @@ class ParticipantSerializer(serializers.ModelSerializer):
         return obj.user.display_name or obj.user.username
 
 class MessageSerializer(serializers.ModelSerializer):
+    sender_id = serializers.UUIDField(source="sender.public_id", read_only=True)
     sender_name = serializers.SerializerMethodField()
     class Meta:
         model = Message
-        fields = ["public_id", "sender_name", "body", "created_at", "edited_at"]
+        fields = ["public_id", "sender_id", "sender_name", "body", "created_at", "edited_at"]
         read_only_fields = ["public_id", "sender_name", "created_at", "edited_at"]
     def get_sender_name(self, obj):
         return obj.sender.display_name or obj.sender.username
