@@ -746,10 +746,10 @@ class TeamTaskTimeReportView(APIView):
         if not allowed:
             raise PermissionDenied("گزارش زمان فقط برای مالک و سرپرستان تیم قابل مشاهده است.")
         entries = TeamTaskTimeEntry.objects.filter(task__team=team)
-        by_member = list(entries.values("user_id", "user__display_name").annotate(
+        by_member = list(entries.values("user__public_id", "user__display_name").annotate(
             total_minutes=Sum("duration_minutes"), entry_count=Count("id")
         ).order_by("-total_minutes"))
-        by_task = list(entries.values("task_id", "task__title").annotate(
+        by_task = list(entries.values("task__public_id", "task__title").annotate(
             total_minutes=Sum("duration_minutes"), entry_count=Count("id")
         ).order_by("-total_minutes"))
         total = entries.aggregate(total_minutes=Sum("duration_minutes"))["total_minutes"] or 0
@@ -775,7 +775,8 @@ class TeamMilestoneListCreateView(generics.ListCreateAPIView):
         team = Team.objects.filter(public_id=self.kwargs["team_id"]).first()
         if not team:
             raise NotFound("تیم پیدا نشد.")
-        _task_member_or_404(type("TaskTeamProxy", (), {"team": team})(), self.request.user)
+        if team.owner_id != self.request.user.id and not TeamMembership.objects.filter(team=team, user=self.request.user).exists():
+            raise NotFound("تیم پیدا نشد.")
         return team
 
     def get_queryset(self):
