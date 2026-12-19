@@ -660,3 +660,40 @@ class MessagingUserSearchTests(APITestCase):
         self.assertFalse(Conversation.objects.filter(
             participants__user=self.viewer
         ).exists())
+
+
+class CommunityGroupMetadataTests(APITestCase):
+    def setUp(self):
+        self.owner = User.objects.create_user(username="metadata-owner", password="Strong-pass-928!")
+        self.member = User.objects.create_user(username="metadata-member", password="Strong-pass-928!")
+        self.conversation = Conversation.objects.create(
+            created_by=self.owner,
+            title="گروه اطلاعات",
+            conversation_type=Conversation.ConversationType.GROUP,
+        )
+        self.group = CommunityGroup.objects.create(
+            conversation=self.conversation,
+            created_by=self.owner,
+            join_policy=CommunityGroup.JoinPolicy.APPROVAL,
+            group_type=CommunityGroup.GroupType.PROFESSIONAL,
+            description="گروه آزمایشی",
+        )
+        Participant.objects.create(conversation=self.conversation, user=self.owner)
+        Participant.objects.create(conversation=self.conversation, user=self.member)
+
+    def test_owner_receives_group_metadata_and_owner_permission(self):
+        self.client.force_authenticate(self.owner)
+        response = self.client.get("/api/v1/messaging/conversations/")
+        row = next(item for item in response.data["results"] if item["public_id"] == str(self.conversation.public_id))
+        self.assertEqual(row["group"]["owner_id"], str(self.owner.public_id))
+        self.assertEqual(row["group"]["owner_name"], self.owner.username)
+        self.assertTrue(row["group"]["is_owner"])
+        self.assertEqual(row["group"]["join_policy"], CommunityGroup.JoinPolicy.APPROVAL)
+        self.assertEqual(row["group"]["group_type"], CommunityGroup.GroupType.PROFESSIONAL)
+
+    def test_member_receives_metadata_but_not_owner_permissions(self):
+        self.client.force_authenticate(self.member)
+        response = self.client.get("/api/v1/messaging/conversations/")
+        row = next(item for item in response.data["results"] if item["public_id"] == str(self.conversation.public_id))
+        self.assertEqual(row["group"]["owner_id"], str(self.owner.public_id))
+        self.assertFalse(row["group"]["is_owner"])
