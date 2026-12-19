@@ -635,3 +635,11 @@ input::placeholder,textarea::placeholder{color:#8192a7}
 .user-search-choice{width:100%;text-align:right;padding:9px 11px;border:1px solid var(--line);border-radius:9px;background:rgba(255,255,255,.035);color:var(--text);font:inherit;font-size:11px;cursor:pointer;transition:border-color .18s,background .18s}
 .user-search-choice:hover,.user-search-choice:focus-visible{border-color:var(--accent);background:rgba(110,120,255,.1);outline:none}
 .user-search-results small{font-size:10px;color:var(--muted);padding:4px 2px}
+
+
+.community-directory{margin:12px 0}
+.community-directory-item{display:flex;flex-direction:column;align-items:flex-start;gap:6px;padding:10px;margin:7px 0;border:1px solid var(--line);border-radius:10px;background:rgba(255,255,255,.025)}
+.community-directory-item>b{font-size:11px;color:var(--text)}
+.community-directory-item>small{font-size:9px;line-height:1.7;color:var(--muted)}
+.community-join-button{border:1px solid var(--line);border-radius:8px;padding:6px 10px;background:rgba(124,111,245,.12);color:var(--text);font:inherit;font-size:10px;cursor:pointer}
+.community-join-button:disabled{opacity:.55;cursor:wait}
