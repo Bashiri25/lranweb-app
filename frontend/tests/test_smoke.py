@@ -136,6 +136,16 @@ class FrontendSmokeTests(unittest.TestCase):
         self.assertIn('/join/', messaging)
         self.assertIn("درخواست عضویت برای بررسی مالک ارسال شد", messaging)
 
+    def test_professional_profile_fields_are_connected_to_live_account_api(self):
+        app = (ROOT / "app.js").read_text(encoding="utf-8")
+        self.assertIn('name="headline"', self.html)
+        self.assertIn('name="bio"', self.html)
+        self.assertIn('name="skills"', self.html)
+        self.assertIn('name="profile_visibility"', self.html)
+        self.assertIn('form.elements.headline.value=u.headline||""', app)
+        self.assertIn('form.elements.profile_visibility.value=u.profile_visibility||"public"', app)
+        self.assertIn('/api/v1/accounts/me/', app)
+
     def test_buttons_declare_explicit_types(self):
         untyped = re.findall(r"<button\b(?![^>]*\btype\s*=)[^>]*>", self.html, re.IGNORECASE)
         self.assertEqual([], untyped, f"Buttons without explicit type: {untyped}")
