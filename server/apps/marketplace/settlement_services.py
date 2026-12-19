@@ -30,7 +30,14 @@ def create_order_financial_entries(order):
         row["commission"] += item.commission_amount
         row["net"] += item.line_total - item.discount_amount - item.commission_amount
 
+    total_gross = sum(row["gross"] for row in grouped.values())
+    total_discount = sum(row["discount"] for row in grouped.values())
     total_commission = sum(row["commission"] for row in grouped.values())
+    total_net = sum(row["net"] for row in grouped.values())
+    if total_gross != order.subtotal_amount or total_discount != order.discount_amount:
+        raise ValidationError("جمع اقلام سفارش با جمع مالی سفارش تطابق ندارد.")
+    if total_commission != order.commission_amount or total_net + total_commission != order.total_amount:
+        raise ValidationError("محاسبات سهم فروشندگان و پورسانت با مبلغ سفارش تطابق ندارد.")
     for row in grouped.values():
         SellerSettlement.objects.get_or_create(
             order=order,
@@ -117,6 +124,16 @@ def mark_seller_settlement_paid(settlement, payout_reference, actor):
             "net_amount": settlement.net_amount,
             "currency": settlement.currency,
         },
+    )
+    from apps.notifications.models import Notification
+    Notification.objects.create(
+        recipient=settlement.seller.user,
+        actor=actor,
+        notification_type=Notification.Type.ORDER,
+        title="تسویه فروش شما ثبت شد",
+        body=f"مبلغ {settlement.net_amount} {settlement.currency} با شناسه پیگیری {reference} ثبت شد.",
+        target_type="seller_settlement",
+        target_id=str(settlement.public_id),
     )
     return settlement
 
