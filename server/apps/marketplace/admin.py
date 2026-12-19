@@ -8,7 +8,8 @@ class SellerProfileAdmin(admin.ModelAdmin):
     list_filter = ("seller_type", "is_active", "created_at")
     search_fields = ("store_name",)
     readonly_fields = ("created_at",)
-    fields = ("store_name", "seller_type", "description", "is_active", "created_at")
+    autocomplete_fields = ("user",)
+    fields = ("user", "store_name", "seller_type", "description", "is_active", "created_at")
 
 
 @admin.register(Product)
