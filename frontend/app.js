@@ -427,6 +427,7 @@
         body.append(safeText("span",item.kind==="product"?"محصول":"خدمت تخصصی","status status-open"),safeText("h3",item.title),safeText("p",item.description));
         const foot=document.createElement("div");foot.className="catalog-foot";foot.append(safeText("span",item.store_name||item.provider_name||"ارائه‌دهنده"));
         foot.append(safeText("b",item.kind==="product"?moneyIRR(item.price_amount):(item.pricing_type==="negotiable"?"قیمت توافقی":(item.price_amount?moneyIRR(item.price_amount):"قیمت توافقی"))));body.append(foot);
+        if(item.kind==="service"&&accessToken()&&item.status==="draft"){const publish=safeText("button","انتشار خدمت","btn btn-outline btn-card");publish.type="button";publish.addEventListener("click",async()=>{publish.disabled=true;try{await apiRequest("/api/v1/experts/services/"+encodeURIComponent(item.public_id)+"/publish/",{method:"POST",body:"{}"});toast("خدمت منتشر شد.");await loadMarketplace();}catch(error){toast(error.message);publish.disabled=false;}});body.append(publish);}
         if(item.kind==="product"&&accessToken()){const btn=safeText("button","ثبت سفارش","btn btn-outline btn-card");btn.type="button";btn.addEventListener("click",()=>openOrderDialog(item));body.append(btn);}
         card.append(art,body);root.append(card);});
     }catch(e){apiNotice(root,"بارگذاری بازار ناموفق بود: "+e.message,"error");}
