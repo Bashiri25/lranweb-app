@@ -433,3 +433,14 @@ class DirectorGovernanceAPITests(TestCase):
             recipient=self.director_one, target_type="director_investment",
             title="نتیجه پیشنهاد سرمایه‌گذاری",
         ).exists())
+
+
+    def test_two_directors_have_independent_username_password_logins(self):
+        for username in ("director-one", "director-two"):
+            response = self.client.post("/api/v1/auth/token/", {
+                "username": username,
+                "password": "Strong-Password-928!",
+            }, format="json")
+            self.assertEqual(response.status_code, 200)
+            self.assertIn("access", response.data)
+            self.assertIn("refresh", response.data)
