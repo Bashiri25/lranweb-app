@@ -6,7 +6,7 @@ from rest_framework import generics, permissions
 from rest_framework.exceptions import NotFound, ValidationError, PermissionDenied
 from rest_framework.response import Response
 from rest_framework.views import APIView
-from .models import Conversation, Participant, Message, CommunityGroup
+from .models import Conversation, Participant, Message, CommunityGroup, CommunityGroupInvitation, CommunityGroupJoinRequest
 from .serializers import ConversationSerializer, MessageSerializer
 
 User = get_user_model()
@@ -364,3 +364,196 @@ class PersonalizedCommunitySuggestionsView(APIView):
             "groups": group_results,
             "experts": expert_results,
         })
+
+
+class CommunityGroupInvitationListCreateView(APIView):
+    """مدیریت دعوت اعضا توسط مالک گروه و مشاهده دعوت‌های دریافتی."""
+    permission_classes = [permissions.IsAuthenticated]
+
+    def get(self, request):
+        invitations = CommunityGroupInvitation.objects.filter(
+            invited_user=request.user
+        ).select_related("group", "group__conversation", "invited_by")
+        return Response([{
+            "public_id": str(item.public_id),
+            "group_id": str(item.group.conversation.public_id),
+            "group_title": item.group.conversation.title,
+            "invited_by": item.invited_by.display_name or item.invited_by.username,
+            "message": item.message,
+            "status": item.status,
+            "created_at": item.created_at,
+            "responded_at": item.responded_at,
+        } for item in invitations])
+
+    @transaction.atomic
+    def post(self, request, public_id):
+        group = CommunityGroup.objects.select_for_update().select_related("conversation").filter(
+            conversation__public_id=public_id, is_active=True
+        ).first()
+        if not group:
+            raise NotFound("گروه پیدا نشد.")
+        if group.created_by_id != request.user.id:
+            raise PermissionDenied("فقط مالک گروه می‌تواند اعضا را دعوت کند.")
+
+        target_id = request.data.get("user_id")
+        message = str(request.data.get("message", "")).strip()
+        if len(message) > 500:
+            raise ValidationError({"message": "متن دعوت حداکثر ۵۰۰ نویسه است."})
+        try:
+            target = User.objects.get(public_id=target_id, is_active=True)
+        except (User.DoesNotExist, ValueError, TypeError):
+            raise ValidationError({"user_id": "کاربر معتبر پیدا نشد."})
+        if target.id == request.user.id:
+            raise ValidationError({"user_id": "نمی‌توانی خودت را دعوت کنی."})
+        if Participant.objects.filter(conversation=group.conversation, user=target, is_active=True).exists():
+            raise ValidationError("این کاربر هم‌اکنون عضو گروه است.")
+
+        invitation, created = CommunityGroupInvitation.objects.get_or_create(
+            group=group, invited_user=target,
+            defaults={"invited_by": request.user, "message": message},
+        )
+        if not created:
+            if invitation.status == CommunityGroupInvitation.Status.PENDING:
+                return Response({"public_id": str(invitation.public_id), "status": invitation.status}, status=200)
+            invitation.invited_by = request.user
+            invitation.message = message
+            invitation.status = CommunityGroupInvitation.Status.PENDING
+            invitation.created_at = timezone.now()
+            invitation.responded_at = None
+            invitation.save(update_fields=["invited_by", "message", "status", "created_at", "responded_at"])
+
+        return Response({
+            "public_id": str(invitation.public_id),
+            "group_id": str(group.conversation.public_id),
+            "invited_user_id": str(target.public_id),
+            "status": invitation.status,
+        }, status=201 if created else 200)
+
+
+class CommunityGroupInvitationRespondView(APIView):
+    permission_classes = [permissions.IsAuthenticated]
+
+    @transaction.atomic
+    def post(self, request, public_id):
+        invitation = CommunityGroupInvitation.objects.select_for_update().select_related(
+            "group", "group__conversation"
+        ).filter(public_id=public_id, invited_user=request.user).first()
+        if not invitation:
+            raise NotFound("دعوت‌نامه پیدا نشد.")
+        if invitation.status != CommunityGroupInvitation.Status.PENDING:
+            raise ValidationError("این دعوت‌نامه قبلاً پاسخ داده شده است.")
+        decision = request.data.get("decision")
+        if decision not in ["accept", "decline"]:
+            raise ValidationError({"decision": "مقدار accept یا decline مجاز است."})
+
+        if decision == "accept":
+            if not invitation.group.is_active:
+                raise ValidationError("این گروه دیگر فعال نیست.")
+            participant, _ = Participant.objects.get_or_create(
+                conversation=invitation.group.conversation,
+                user=request.user,
+                defaults={"is_active": True},
+            )
+            if not participant.is_active:
+                participant.is_active = True
+                participant.save(update_fields=["is_active"])
+            invitation.status = CommunityGroupInvitation.Status.ACCEPTED
+        else:
+            invitation.status = CommunityGroupInvitation.Status.DECLINED
+        invitation.responded_at = timezone.now()
+        invitation.save(update_fields=["status", "responded_at"])
+        return Response({"status": invitation.status, "group_id": str(invitation.group.conversation.public_id)})
+
+
+class CommunityGroupJoinRequestListCreateView(APIView):
+    """ثبت درخواست عضویت و مشاهده درخواست‌ها توسط مالک گروه."""
+    permission_classes = [permissions.IsAuthenticated]
+
+    @transaction.atomic
+    def post(self, request, public_id):
+        group = CommunityGroup.objects.select_for_update().select_related("conversation").filter(
+            conversation__public_id=public_id, is_active=True
+        ).first()
+        if not group:
+            raise NotFound("گروه پیدا نشد.")
+        if group.created_by_id == request.user.id:
+            raise ValidationError("مالک گروه از قبل عضو است.")
+        if Participant.objects.filter(conversation=group.conversation, user=request.user, is_active=True).exists():
+            raise ValidationError("شما هم‌اکنون عضو گروه هستید.")
+        message = str(request.data.get("message", "")).strip()
+        if len(message) > 500:
+            raise ValidationError({"message": "متن درخواست حداکثر ۵۰۰ نویسه است."})
+
+        join_request, created = CommunityGroupJoinRequest.objects.get_or_create(
+            group=group, user=request.user, defaults={"message": message}
+        )
+        if not created:
+            if join_request.status == CommunityGroupJoinRequest.Status.PENDING:
+                return Response({"public_id": str(join_request.public_id), "status": join_request.status}, status=200)
+            join_request.message = message
+            join_request.status = CommunityGroupJoinRequest.Status.PENDING
+            join_request.responded_by = None
+            join_request.responded_at = None
+            join_request.created_at = timezone.now()
+            join_request.save(update_fields=["message", "status", "responded_by", "responded_at", "created_at"])
+        return Response({
+            "public_id": str(join_request.public_id),
+            "group_id": str(group.conversation.public_id),
+            "status": join_request.status,
+        }, status=201 if created else 200)
+
+    def get(self, request, public_id):
+        group = CommunityGroup.objects.filter(
+            conversation__public_id=public_id, is_active=True
+        ).select_related("conversation").first()
+        if not group:
+            raise NotFound("گروه پیدا نشد.")
+        if group.created_by_id != request.user.id:
+            raise PermissionDenied("فقط مالک گروه می‌تواند درخواست‌های عضویت را ببیند.")
+        requests = CommunityGroupJoinRequest.objects.filter(group=group).select_related("user")
+        return Response([{
+            "public_id": str(item.public_id),
+            "user_id": str(item.user.public_id),
+            "display_name": item.user.display_name or item.user.username,
+            "message": item.message,
+            "status": item.status,
+            "created_at": item.created_at,
+        } for item in requests])
+
+
+class CommunityGroupJoinRequestRespondView(APIView):
+    permission_classes = [permissions.IsAuthenticated]
+
+    @transaction.atomic
+    def post(self, request, public_id):
+        join_request = CommunityGroupJoinRequest.objects.select_for_update().select_related(
+            "group", "group__conversation"
+        ).filter(public_id=public_id).first()
+        if not join_request:
+            raise NotFound("درخواست عضویت پیدا نشد.")
+        if join_request.group.created_by_id != request.user.id:
+            raise PermissionDenied("فقط مالک گروه می‌تواند درخواست عضویت را بررسی کند.")
+        if join_request.status != CommunityGroupJoinRequest.Status.PENDING:
+            raise ValidationError("این درخواست قبلاً بررسی شده است.")
+        decision = request.data.get("decision")
+        if decision not in ["approve", "reject"]:
+            raise ValidationError({"decision": "مقدار approve یا reject مجاز است."})
+
+        if decision == "approve":
+            if not join_request.group.is_active:
+                raise ValidationError("این گروه دیگر فعال نیست.")
+            participant, _ = Participant.objects.get_or_create(
+                conversation=join_request.group.conversation,
+                user=join_request.user,
+                defaults={"is_active": True},
+            )
+            if not participant.is_active:
+                participant.is_active = True
+                participant.save(update_fields=["is_active"])
+            join_request.status = CommunityGroupJoinRequest.Status.APPROVED
+        else:
+            join_request.status = CommunityGroupJoinRequest.Status.REJECTED
+        join_request.responded_by = request.user
+        join_request.responded_at = timezone.now()
+        join_request.save(update_fields=["status", "responded_by", "responded_at"])
+        return Response({"status": join_request.status, "group_id": str(join_request.group.conversation.public_id)})
