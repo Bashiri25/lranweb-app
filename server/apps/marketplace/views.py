@@ -108,7 +108,8 @@ class MyOrdersView(generics.ListAPIView):
         return Order.objects.filter(buyer=self.request.user).prefetch_related("items").order_by("-created_at")
 
 class SellerOrdersView(generics.ListAPIView):
-    serializer_class = OrderSerializer
+    # هر فروشنده فقط اقلام متعلق به فروشگاه خودش را در سفارش مشترک می‌بیند.
+    serializer_class = SellerOrderSerializer
     permission_classes = [permissions.IsAuthenticated]
     def get_queryset(self):
         return Order.objects.filter(items__seller__user=self.request.user).distinct().prefetch_related("items").order_by("-created_at")
