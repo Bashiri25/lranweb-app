@@ -90,8 +90,11 @@ class DocumentGrantView(APIView):
         if raw_expiry:
             from django.utils.dateparse import parse_datetime
             expiry = parse_datetime(raw_expiry)
-            if not expiry or expiry <= timezone.now():
-                raise ValidationError({"expires_at":"تاریخ انقضا باید معتبر و در آینده باشد."})
+            # تاریخ باید همراه منطقه زمانی باشد تا مقایسه آن با زمان سرور امن باشد.
+            if not expiry or timezone.is_naive(expiry):
+                raise ValidationError({"expires_at": "تاریخ باید معتبر و همراه منطقه زمانی باشد."})
+            if expiry <= timezone.now():
+                raise ValidationError({"expires_at": "تاریخ انقضا باید در آینده باشد."})
         else: expiry = None
         grant, created = DocumentAccess.objects.update_or_create(
             document=doc, user=user,

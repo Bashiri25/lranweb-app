@@ -68,3 +68,57 @@ class PrivateDocumentStorageTests(TestCase):
             storage.url("private.txt")
         self.assertNotEqual(private_root, media_root)
         self.assertFalse(private_root.is_relative_to(media_root))
+
+
+class DocumentAccessListPrivacyTests(TestCase):
+    def setUp(self):
+        self.owner = User.objects.create_user(username="access-owner", password="StrongPass123!")
+        self.reader = User.objects.create_user(username="access-reader", password="StrongPass123!")
+        self.document = SecureDocument.objects.create(
+            owner=self.owner, title="Shared document", classification="limited"
+        )
+        self.grant = DocumentAccess.objects.create(
+            document=self.document, user=self.reader, granted_by=self.owner
+        )
+        self.client = APIClient()
+        self.url = f"/api/v1/documents/{self.document.public_id}/access/"
+
+    def test_only_document_owner_can_list_access_grants(self):
+        self.client.force_authenticate(self.reader)
+        response = self.client.get(self.url)
+        self.assertEqual(response.status_code, 200)
+        results = response.data.get("results", response.data)
+        self.assertEqual(len(results), 0)
+
+    def test_owner_can_list_access_grants(self):
+        self.client.force_authenticate(self.owner)
+        response = self.client.get(self.url)
+        self.assertEqual(response.status_code, 200)
+        results = response.data.get("results", response.data)
+        self.assertEqual(len(results), 1)
+
+
+class DocumentGrantExpiryValidationTests(TestCase):
+    def setUp(self):
+        self.owner = User.objects.create_user(username="expiry-owner", password="StrongPass123!")
+        self.reader = User.objects.create_user(username="expiry-reader", password="StrongPass123!")
+        self.document = SecureDocument.objects.create(
+            owner=self.owner, title="Expiry document", classification="limited"
+        )
+        self.client = APIClient()
+        self.client.force_authenticate(self.owner)
+        self.url = f"/api/v1/documents/{self.document.public_id}/grant/"
+
+    def test_rejects_expiry_without_timezone(self):
+        response = self.client.post(self.url, {
+            "user_id": str(self.reader.public_id),
+            "expires_at": "2030-01-01T10:00:00"
+        }, format="json")
+        self.assertEqual(response.status_code, 400)
+
+    def test_accepts_future_timezone_aware_expiry(self):
+        response = self.client.post(self.url, {
+            "user_id": str(self.reader.public_id),
+            "expires_at": "2030-01-01T10:00:00+03:30"
+        }, format="json")
+        self.assertEqual(response.status_code, 201)
