@@ -1,5 +1,6 @@
 from django.db import transaction
 from django.db.models import Q
+from django.utils import timezone
 from rest_framework import generics, permissions, status
 from rest_framework.exceptions import PermissionDenied, ValidationError
 from rest_framework.response import Response
@@ -108,6 +109,7 @@ class OrderCreateView(APIView):
             )
             from decimal import Decimal, ROUND_HALF_UP
             commission_amount = 0
+            commission_pricing_at = timezone.now()
             remaining_discount = discount_amount
             order_items = list(order.items.select_related("product").all())
             for index, order_item in enumerate(order_items):
@@ -118,13 +120,15 @@ class OrderCreateView(APIView):
                     item_discount = min(item_discount, remaining_discount)
                 remaining_discount -= item_discount
                 net_line_amount = order_item.line_total - item_discount
-                _, item_rate, item_commission = calculate_commission(
-                    net_line_amount, scope="marketplace", category=order_item.product.category.strip().lower()
+                commission_rule, item_rate, item_commission = calculate_commission(
+                    net_line_amount, scope="marketplace", category=order_item.product.category.strip().lower(),
+                    at=commission_pricing_at,
                 )
                 order_item.discount_amount = item_discount
                 order_item.commission_rate = item_rate
                 order_item.commission_amount = item_commission
-                order_item.save(update_fields=["discount_amount", "commission_rate", "commission_amount"])
+                order_item.commission_rule = commission_rule
+                order_item.save(update_fields=["discount_amount", "commission_rate", "commission_amount", "commission_rule"])
                 commission_amount += item_commission
             effective_rate = (Decimal(commission_amount) * Decimal("100") / Decimal(final_amount)).quantize(Decimal("0.01"), rounding=ROUND_HALF_UP) if final_amount else Decimal("0.00")
             order.subtotal_amount = total
@@ -132,6 +136,7 @@ class OrderCreateView(APIView):
             order.total_amount = final_amount
             order.commission_rate = effective_rate
             order.commission_amount = commission_amount
+            order.commission_pricing_at = commission_pricing_at
             order.discount_code = redemption.discount_code if redemption else None
             if final_amount == 0:
                 order.status = Order.Status.PAID
@@ -140,7 +145,7 @@ class OrderCreateView(APIView):
                     redemption.save(update_fields=["status"])
             order.save(update_fields=[
                 "subtotal_amount", "discount_amount", "total_amount", "commission_rate",
-                "commission_amount", "discount_code", "status", "updated_at"
+                "commission_amount", "commission_pricing_at", "discount_code", "status", "updated_at"
             ])
             if final_amount == 0:
                 from .settlement_services import create_order_financial_entries
