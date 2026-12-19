@@ -63,6 +63,7 @@ class CommunityGroup(models.Model):
     group_type = models.CharField(max_length=24, choices=GroupType.choices, default=GroupType.CITY)
     city = models.CharField(max_length=100, blank=True, default="")
     is_active = models.BooleanField(default=True)
+    is_private = models.BooleanField(default=False)
     created_at = models.DateTimeField(auto_now_add=True)
 
     class Meta:
@@ -72,6 +73,29 @@ class CommunityGroup(models.Model):
     def __str__(self):
         return self.conversation.title or self.get_group_type_display()
 
+
+
+
+class CommunityGroupInvite(models.Model):
+    """دعوت محرمانه گروه؛ توکن خام ذخیره نمی‌شود و فقط هش آن نگهداری می‌شود."""
+    group = models.ForeignKey(CommunityGroup, on_delete=models.CASCADE, related_name="invites")
+    created_by = models.ForeignKey(
+        settings.AUTH_USER_MODEL,
+        on_delete=models.PROTECT,
+        related_name="created_community_group_invites",
+    )
+    token_hash = models.CharField(max_length=64, unique=True)
+    expires_at = models.DateTimeField()
+    max_uses = models.PositiveSmallIntegerField(default=1)
+    use_count = models.PositiveSmallIntegerField(default=0)
+    revoked_at = models.DateTimeField(null=True, blank=True)
+    created_at = models.DateTimeField(auto_now_add=True)
+
+    class Meta:
+        ordering = ["-created_at"]
+        indexes = [
+            models.Index(fields=["group", "expires_at"], name="group_invite_expiry_idx"),
+        ]
 
 class MessageReport(models.Model):
     class Reason(models.TextChoices):

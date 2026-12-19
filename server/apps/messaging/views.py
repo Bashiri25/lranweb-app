@@ -1,3 +1,7 @@
+import hashlib
+import secrets
+from datetime import timedelta
+
 from django.contrib.auth import get_user_model
 from django.db import transaction
 from django.db.models import Q, Max
@@ -6,7 +10,7 @@ from rest_framework import generics, permissions
 from rest_framework.exceptions import NotFound, ValidationError, PermissionDenied, Throttled
 from rest_framework.response import Response
 from rest_framework.views import APIView
-from .models import Conversation, Participant, Message, CommunityGroup, MessageReport
+from .models import Conversation, Participant, Message, CommunityGroup, CommunityGroupInvite, MessageReport
 from .serializers import ConversationSerializer, MessageSerializer
 
 User = get_user_model()
@@ -125,7 +129,7 @@ class SyncCityCommunityView(APIView):
         if not city:
             raise ValidationError({"city": "ابتدا شهر خود را در پروفایل ثبت کن."})
 
-        groups = CommunityGroup.objects.filter(is_active=True, city__iexact=city).select_related("conversation")
+        groups = CommunityGroup.objects.filter(is_active=True, is_private=False, city__iexact=city).select_related("conversation")
         joined = 0
         for group in groups:
             participant, created = Participant.objects.get_or_create(
@@ -148,7 +152,7 @@ class CommunityGroupListView(APIView):
 
     def get(self, request):
         groups = CommunityGroup.objects.filter(
-            is_active=True
+            is_active=True, is_private=False
         ).select_related("conversation").order_by("group_type", "city")
         results = []
         for group in groups:
@@ -278,6 +282,9 @@ class CreateCommunityGroupView(APIView):
         description = str(request.data.get("description", "")).strip()
         group_type = request.data.get("group_type", CommunityGroup.GroupType.TOPIC)
         city = str(request.data.get("city", "")).strip()
+        is_private = request.data.get("is_private", False)
+        if not isinstance(is_private, bool):
+            raise ValidationError({"is_private": "مقدار خصوصی بودن گروه باید درست یا نادرست باشد."})
         allowed_types = {choice[0] for choice in CommunityGroup.GroupType.choices}
         if len(title) < 3 or len(title) > 160:
             raise ValidationError({"title": "عنوان گروه باید بین ۳ تا ۱۶۰ نویسه باشد."})
@@ -300,6 +307,7 @@ class CreateCommunityGroupView(APIView):
             group_type=group_type,
             city=city,
             description=description,
+            is_private=is_private,
         )
         return Response({
             "public_id": str(conversation.public_id),
@@ -307,6 +315,7 @@ class CreateCommunityGroupView(APIView):
             "description": group.description,
             "group_type": group.group_type,
             "city": group.city or None,
+            "is_private": group.is_private,
             "created_by": str(request.user.public_id),
             "detail": "گروه ساخته شد.",
         }, status=201)
@@ -320,8 +329,8 @@ class JoinCommunityGroupView(APIView):
         group = CommunityGroup.objects.filter(
             conversation__public_id=public_id, is_active=True
         ).select_related("conversation").first()
-        if not group:
-            raise NotFound("گروه پیدا نشد.")
+        if not group or group.is_private:
+            raise NotFound("گروه عمومی پیدا نشد.")
         participant, created = Participant.objects.get_or_create(
             conversation=group.conversation,
             user=request.user,
@@ -351,7 +360,7 @@ class PersonalizedCommunitySuggestionsView(APIView):
                 "experts": [],
             })
 
-        groups = CommunityGroup.objects.filter(is_active=True).select_related(
+        groups = CommunityGroup.objects.filter(is_active=True, is_private=False).select_related(
             "conversation"
         )
         if user.city:
@@ -607,3 +616,125 @@ class TransferCommunityGroupOwnershipView(APIView):
             "new_owner_id": str(target.user.public_id),
             "detail": "مدیریت گروه با موفقیت منتقل شد.",
         })
+
+
+class CommunityGroupInviteCreateView(APIView):
+    """ساخت لینک دعوت محدود و زمان‌دار؛ فقط مدیر اصلی گروه."""
+    permission_classes = [permissions.IsAuthenticated]
+
+    @transaction.atomic
+    def post(self, request, public_id):
+        group = CommunityGroup.objects.select_for_update().filter(
+            conversation__public_id=public_id, is_active=True
+        ).select_related("conversation").first()
+        if not group:
+            raise NotFound("گروه پیدا نشد.")
+        actor = Participant.objects.filter(
+            conversation=group.conversation, user=request.user, is_active=True
+        ).first()
+        if not actor or actor.role != Participant.Role.ADMIN or group.created_by_id != request.user.id:
+            raise PermissionDenied("فقط مدیر اصلی گروه می‌تواند دعوت‌نامه بسازد.")
+
+        expires_in_hours = request.data.get("expires_in_hours", 72)
+        max_uses = request.data.get("max_uses", 1)
+        if isinstance(expires_in_hours, bool) or not isinstance(expires_in_hours, int) or not 1 <= expires_in_hours <= 720:
+            raise ValidationError({"expires_in_hours": "مدت اعتبار باید عددی بین ۱ تا ۷۲۰ ساعت باشد."})
+        if isinstance(max_uses, bool) or not isinstance(max_uses, int) or not 1 <= max_uses <= 100:
+            raise ValidationError({"max_uses": "تعداد استفاده باید عددی بین ۱ تا ۱۰۰ باشد."})
+
+        raw_token = secrets.token_urlsafe(32)
+        invite = CommunityGroupInvite.objects.create(
+            group=group,
+            created_by=request.user,
+            token_hash=hashlib.sha256(raw_token.encode("utf-8")).hexdigest(),
+            expires_at=timezone.now() + timedelta(hours=expires_in_hours),
+            max_uses=max_uses,
+        )
+        return Response({
+            "token": raw_token,
+            "expires_at": invite.expires_at,
+            "max_uses": invite.max_uses,
+            "detail": "دعوت‌نامه ساخته شد؛ توکن فقط همین بار نمایش داده می‌شود.",
+        }, status=201)
+
+
+class JoinCommunityGroupInviteView(APIView):
+    """پذیرش دعوت‌نامه با توکن یک‌بارنمایش و مصرف کنترل‌شده."""
+    permission_classes = [permissions.IsAuthenticated]
+
+    @transaction.atomic
+    def post(self, request):
+        raw_token = request.data.get("token")
+        if not isinstance(raw_token, str) or not 20 <= len(raw_token) <= 128:
+            raise ValidationError({"token": "توکن دعوت‌نامه معتبر نیست."})
+        token_hash = hashlib.sha256(raw_token.encode("utf-8")).hexdigest()
+        invite = CommunityGroupInvite.objects.select_for_update().select_related(
+            "group", "group__conversation"
+        ).filter(token_hash=token_hash).first()
+        if not invite or not invite.group.is_active:
+            raise NotFound("دعوت‌نامه معتبر نیست.")
+
+        participant = Participant.objects.select_for_update().filter(
+            conversation=invite.group.conversation,
+            user=request.user,
+        ).first()
+        if participant and participant.is_active:
+            return Response({
+                "joined": True,
+                "already_member": True,
+                "group_id": str(invite.group.conversation.public_id),
+            })
+
+        now = timezone.now()
+        if invite.revoked_at is not None:
+            raise ValidationError({"token": "این دعوت‌نامه لغو شده است."})
+        if invite.expires_at <= now:
+            raise ValidationError({"token": "اعتبار دعوت‌نامه تمام شده است."})
+        if invite.use_count >= invite.max_uses:
+            raise ValidationError({"token": "ظرفیت دعوت‌نامه تکمیل شده است."})
+
+        if participant:
+            participant.is_active = True
+            participant.save(update_fields=["is_active"])
+        else:
+            Participant.objects.create(
+                conversation=invite.group.conversation,
+                user=request.user,
+                role=Participant.Role.MEMBER,
+            )
+
+        invite.use_count += 1
+        invite.save(update_fields=["use_count"])
+        return Response({
+            "joined": True,
+            "already_member": False,
+            "group_id": str(invite.group.conversation.public_id),
+            "uses_remaining": invite.max_uses - invite.use_count,
+        }, status=200)
+
+
+class CommunityGroupInviteRevokeView(APIView):
+    """لغو دعوت‌نامه توسط مدیر اصلی گروه."""
+    permission_classes = [permissions.IsAuthenticated]
+
+    @transaction.atomic
+    def post(self, request, public_id, invite_id):
+        group = CommunityGroup.objects.select_for_update().filter(
+            conversation__public_id=public_id
+        ).first()
+        if not group:
+            raise NotFound("گروه پیدا نشد.")
+        actor = Participant.objects.filter(
+            conversation=group.conversation, user=request.user, is_active=True
+        ).first()
+        if not actor or actor.role != Participant.Role.ADMIN or group.created_by_id != request.user.id:
+            raise PermissionDenied("فقط مدیر اصلی گروه می‌تواند دعوت‌نامه را لغو کند.")
+        invite = CommunityGroupInvite.objects.select_for_update().filter(
+            pk=invite_id, group=group
+        ).first()
+        if not invite:
+            raise NotFound("دعوت‌نامه پیدا نشد.")
+        if invite.revoked_at is None:
+            invite.revoked_at = timezone.now()
+            invite.save(update_fields=["revoked_at"])
+        return Response({"revoked": True, "invite_id": invite.pk})

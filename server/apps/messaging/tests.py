@@ -352,3 +352,113 @@ class CommunityGroupOwnershipTransferTests(APITestCase):
         )
         self.assertEqual(response.status_code, 200)
         self.assertFalse(Participant.objects.get(conversation=self.group.conversation, user=self.owner).is_active)
+
+
+class PrivateCommunityGroupInviteTests(APITestCase):
+    def setUp(self):
+        self.owner = User.objects.create_user(username="private-group-owner", password="Strong-pass-928!")
+        self.first = User.objects.create_user(username="private-group-first", password="Strong-pass-928!")
+        self.second = User.objects.create_user(username="private-group-second", password="Strong-pass-928!")
+        conversation = Conversation.objects.create(
+            created_by=self.owner,
+            title="گروه خصوصی",
+            conversation_type=Conversation.ConversationType.GROUP,
+        )
+        self.group = CommunityGroup.objects.create(
+            conversation=conversation,
+            created_by=self.owner,
+            group_type=CommunityGroup.GroupType.TOPIC,
+            is_private=True,
+        )
+        Participant.objects.create(conversation=conversation, user=self.owner, role=Participant.Role.ADMIN)
+        self.invite_create_url = f"/api/v1/messaging/community/groups/{conversation.public_id}/invites/"
+
+    def test_private_group_is_not_listed_or_open_joinable(self):
+        self.client.force_authenticate(self.first)
+        listing = self.client.get("/api/v1/messaging/community/groups/")
+        self.assertEqual(listing.status_code, 200)
+        self.assertNotIn(str(self.group.conversation.public_id), [g["public_id"] for g in listing.data])
+        join = self.client.post(
+            f"/api/v1/messaging/community/groups/{self.group.conversation.public_id}/join/",
+            {},
+            format="json",
+        )
+        self.assertEqual(join.status_code, 404)
+        self.assertFalse(Participant.objects.filter(conversation=self.group.conversation, user=self.first).exists())
+
+    def test_owner_can_create_invite_and_member_can_join(self):
+        self.client.force_authenticate(self.owner)
+        created = self.client.post(self.invite_create_url, {"max_uses": 2}, format="json")
+        self.assertEqual(created.status_code, 201)
+        token = created.data["token"]
+        invite = CommunityGroupInvite.objects.get(group=self.group)
+        self.assertNotEqual(invite.token_hash, token)
+        self.assertEqual(len(invite.token_hash), 64)
+
+        self.client.force_authenticate(self.first)
+        joined = self.client.post(
+            "/api/v1/messaging/community/invites/join/",
+            {"token": token},
+            format="json",
+        )
+        self.assertEqual(joined.status_code, 200)
+        self.assertTrue(Participant.objects.get(conversation=self.group.conversation, user=self.first).is_active)
+        invite.refresh_from_db()
+        self.assertEqual(invite.use_count, 1)
+
+    def test_invite_use_limit_is_enforced(self):
+        self.client.force_authenticate(self.owner)
+        created = self.client.post(self.invite_create_url, {"max_uses": 1}, format="json")
+        token = created.data["token"]
+
+        self.client.force_authenticate(self.first)
+        first_join = self.client.post("/api/v1/messaging/community/invites/join/", {"token": token}, format="json")
+        self.assertEqual(first_join.status_code, 200)
+
+        self.client.force_authenticate(self.second)
+        second_join = self.client.post("/api/v1/messaging/community/invites/join/", {"token": token}, format="json")
+        self.assertEqual(second_join.status_code, 400)
+        self.assertFalse(Participant.objects.filter(conversation=self.group.conversation, user=self.second).exists())
+
+    def test_non_admin_cannot_create_invite(self):
+        Participant.objects.create(conversation=self.group.conversation, user=self.first)
+        self.client.force_authenticate(self.first)
+        response = self.client.post(self.invite_create_url, {}, format="json")
+        self.assertEqual(response.status_code, 403)
+
+    def test_revoked_invite_cannot_be_used(self):
+        self.client.force_authenticate(self.owner)
+        created = self.client.post(self.invite_create_url, {}, format="json")
+        invite = CommunityGroupInvite.objects.get(group=self.group)
+        revoked = self.client.post(
+            f"/api/v1/messaging/community/groups/{self.group.conversation.public_id}/invites/{invite.pk}/revoke/",
+            {},
+            format="json",
+        )
+        self.assertEqual(revoked.status_code, 200)
+
+        self.client.force_authenticate(self.first)
+        joined = self.client.post(
+            "/api/v1/messaging/community/invites/join/",
+            {"token": created.data["token"]},
+            format="json",
+        )
+        self.assertEqual(joined.status_code, 400)
+        self.assertFalse(Participant.objects.filter(conversation=self.group.conversation, user=self.first).exists())
+
+    def test_expired_invite_cannot_be_used(self):
+        self.client.force_authenticate(self.owner)
+        created = self.client.post(self.invite_create_url, {}, format="json")
+        invite = CommunityGroupInvite.objects.get(group=self.group)
+        from django.utils import timezone
+        from datetime import timedelta
+        invite.expires_at = timezone.now() - timedelta(seconds=1)
+        invite.save(update_fields=["expires_at"])
+
+        self.client.force_authenticate(self.first)
+        joined = self.client.post(
+            "/api/v1/messaging/community/invites/join/",
+            {"token": created.data["token"]},
+            format="json",
+        )
+        self.assertEqual(joined.status_code, 400)
