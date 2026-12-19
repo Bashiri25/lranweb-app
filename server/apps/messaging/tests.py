@@ -544,3 +544,24 @@ class CommunityGroupMemberLifecycleTests(APITestCase):
         self.assertEqual(response.status_code, 404)
         invitation.refresh_from_db()
         self.assertEqual(invitation.status, CommunityGroupInvitation.Status.PENDING)
+
+
+class ConversationParticipantVisibilityTests(APITestCase):
+    def test_conversation_payload_contains_only_active_participants(self):
+        owner = User.objects.create_user(username="visibility-owner", password="Strong-pass-928!")
+        former_member = User.objects.create_user(username="visibility-former", password="Strong-pass-928!")
+        conversation = Conversation.objects.create(
+            created_by=owner,
+            title="گفتگوی اعضای فعال",
+            conversation_type=Conversation.ConversationType.GROUP,
+        )
+        Participant.objects.create(conversation=conversation, user=owner, is_active=True)
+        Participant.objects.create(conversation=conversation, user=former_member, is_active=False)
+        self.client.force_authenticate(owner)
+
+        response = self.client.get("/api/v1/messaging/conversations/")
+
+        self.assertEqual(response.status_code, 200)
+        payload = next(item for item in response.data if item["public_id"] == str(conversation.public_id))
+        participant_ids = {item["user_id"] for item in payload["participants"]}
+        self.assertEqual(participant_ids, {str(owner.public_id)})
