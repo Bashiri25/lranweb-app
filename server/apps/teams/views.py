@@ -791,6 +791,7 @@ class TeamMilestoneListCreateView(generics.ListCreateAPIView):
         serializer = self.get_serializer(data=request.data)
         serializer.is_valid(raise_exception=True)
         milestone = serializer.save(team=team, created_by=request.user)
+        milestone = self.get_queryset().get(pk=milestone.pk)
         return Response(self.get_serializer(milestone).data, status=201)
 
 
