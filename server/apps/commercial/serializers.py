@@ -46,11 +46,14 @@ class SubscriptionPlanSerializer(serializers.ModelSerializer):
 
 class DiscountCodeSerializer(serializers.ModelSerializer):
     created_by_name = serializers.CharField(source="created_by.display_name", read_only=True)
-    redemption_count = serializers.IntegerField(source="redemptions.count", read_only=True)
+    redemption_count = serializers.SerializerMethodField()
     class Meta:
         model = DiscountCode
         fields = ["public_id", "code", "title", "scope", "discount_type", "value", "currency", "min_order_amount", "starts_at", "expires_at", "max_redemptions", "max_per_user", "is_active", "redemption_count", "created_by_name", "created_at", "updated_at"]
         read_only_fields = ["public_id", "redemption_count", "created_by_name", "created_at", "updated_at"]
+
+    def get_redemption_count(self, obj):
+        return obj.redemptions.count()
 
     def validate_code(self, value):
         value = value.strip().upper()
@@ -61,6 +64,8 @@ class DiscountCodeSerializer(serializers.ModelSerializer):
     def validate(self, attrs):
         discount_type = attrs.get("discount_type", getattr(self.instance, "discount_type", None))
         value = attrs.get("value", getattr(self.instance, "value", None))
+        if value is not None and value <= 0:
+            raise serializers.ValidationError({"value": "مقدار تخفیف باید بیشتر از صفر باشد."})
         if discount_type == DiscountCode.DiscountType.PERCENT and value is not None and value > 100:
             raise serializers.ValidationError({"value": "تخفیف درصدی نمی‌تواند بیشتر از ۱۰۰ باشد."})
         starts = attrs.get("starts_at", getattr(self.instance, "starts_at", None))
