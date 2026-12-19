@@ -53,3 +53,13 @@ button,a,input,select{outline-offset:3px}
 @media(max-width:900px){.sidebar{z-index:40}.menu-open:after{z-index:35}.menu-toggle{position:relative;z-index:45}}
 @media(max-width:640px){.page-heading{margin-top:5px}.page-heading h1{font-size:25px}.page-heading p{font-size:12px}.page-toolbar{grid-template-columns:1fr 1fr}.catalog-card:hover,.idea-card:hover,.expert-card:hover,.product-card:hover{transform:none}.mobile-dock{padding-bottom:calc(10px + env(safe-area-inset-bottom))}.toast{left:15px;right:15px;bottom:92px;text-align:center}}
 @media(prefers-reduced-motion:reduce){.page-view.active{animation:none}.btn,.panel-card,.catalog-card,.idea-card,.expert-card,.product-card{transition:none}}
+
+/* Functional screen refinements */
+.saved-items-grid{margin-top:22px}
+.saved-items-grid[hidden],#savedEmpty[hidden]{display:none!important}
+.saved-copy{position:relative}
+.local-draft-note{display:block;color:#9da4d4;font-size:10px;margin-top:12px}
+.local-message{border:1px dashed rgba(102,206,255,.35)}
+.page-toolbar .page-search{min-width:0}
+.page-view [hidden]{display:none!important}
+@media(max-width:720px){.saved-items-grid{grid-template-columns:1fr}.chat-layout{min-width:0}.chat-window{min-width:0}.chat-messages{max-height:52vh;overflow-y:auto}}
