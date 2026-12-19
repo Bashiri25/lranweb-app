@@ -36,6 +36,12 @@ class InvestmentCampaignAdmin(admin.ModelAdmin):
     readonly_fields = ("created_at", "updated_at")
     autocomplete_fields = ("idea",)
 
+    def get_queryset(self, request):
+        queryset = super().get_queryset(request).select_related("idea")
+        if request.user.is_superuser:
+            return queryset
+        return queryset.filter(idea__visibility="public", idea__status="published")
+
 
 @admin.register(EquityHolder)
 class EquityHolderAdmin(SuperuserReadOnlyAdmin):
