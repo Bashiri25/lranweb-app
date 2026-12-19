@@ -16,7 +16,7 @@ class TeamListCreateView(generics.ListCreateAPIView):
     def get_queryset(self):
         return Team.objects.filter(
             Q(is_open=True) | Q(owner=self.request.user) | Q(memberships__user=self.request.user)
-        ).annotate(member_count=Count("memberships", distinct=True)).distinct()
+        ).annotate(member_count=Count("memberships", distinct=True)).distinct().order_by("-updated_at", "-pk")
     @transaction.atomic
     def perform_create(self, serializer):
         idea_id = self.request.data.get("idea")

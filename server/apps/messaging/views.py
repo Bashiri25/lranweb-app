@@ -39,7 +39,7 @@ class ConversationListCreateView(generics.ListCreateAPIView):
                 ),
                 distinct=True,
             )
-        ).distinct().prefetch_related(
+        ).distinct().order_by("-updated_at", "-pk").prefetch_related(
             "participants__user",
             Prefetch(
                 "messages",
