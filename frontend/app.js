@@ -434,18 +434,30 @@
   renderDemoChats();
 
   const menuToggle = $("#menuToggle");
-  menuToggle?.addEventListener("click", () => {
-    const open = $("#sidebar").classList.toggle("open");
+  const sidebar = $("#sidebar");
+  const closeMenu = () => {
+    sidebar?.classList.remove("open");
+    document.body.classList.remove("menu-open");
+    menuToggle?.setAttribute("aria-expanded", "false");
+    menuToggle?.setAttribute("aria-label", "باز کردن منو");
+  };
+  const toggleMenu = () => {
+    const open = !sidebar?.classList.contains("open");
+    sidebar?.classList.toggle("open", open);
     document.body.classList.toggle("menu-open", open);
-    menuToggle.setAttribute("aria-expanded", String(open));
+    menuToggle?.setAttribute("aria-expanded", String(open));
+    menuToggle?.setAttribute("aria-label", open ? "بستن منو" : "باز کردن منو");
+  };
+  menuToggle?.addEventListener("click", toggleMenu);
+  sidebar?.querySelectorAll(".side-nav [data-route], .brand[data-route]").forEach(link => {
+    link.addEventListener("click", closeMenu);
   });
   document.addEventListener("click", event => {
     if (document.body.classList.contains("menu-open") &&
-        !event.target.closest("#sidebar") && !event.target.closest("#menuToggle")) {
-      $("#sidebar").classList.remove("open");
-      document.body.classList.remove("menu-open");
-      menuToggle?.setAttribute("aria-expanded", "false");
-    }
+        !event.target.closest("#sidebar") && !event.target.closest("#menuToggle")) closeMenu();
+  });
+  document.addEventListener("keydown", event => {
+    if (event.key === "Escape") closeMenu();
   });
 
   const modal = $("#loginModal");
