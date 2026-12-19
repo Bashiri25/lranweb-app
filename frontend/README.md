@@ -38,6 +38,7 @@ Decorative photography is loaded from the original hosts (not copied into this r
 - [Student working online](https://unsplash.com/photos/man-working-on-a-laptop-at-a-desk-l_pGKO3rVx4/)
 - [Online learning workspace](https://unsplash.com/photos/laptop-displaying-a-profile-page-with-a-plant-CAAFsWZT9cY)
 - [Student note-taking](https://unsplash.com/photos/a-young-woman-studying-and-writing-notes-at-a-desk-Juj-Mi2b0DA)
+- [Solar farm in green field](https://unsplash.com/photos/solar-panels-in-green-field-HGBCAbRBIME)
 - [Prototype electronics lab](https://geomiq.com/blog/what-is-rapid-prototyping/)
 
 Images are used as decorative section backgrounds; the interface remains usable if a third-party image host is unavailable. Product-specific and individual expert portraits are intentionally not fabricated.
