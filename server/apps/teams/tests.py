@@ -361,3 +361,21 @@ class TeamTaskDiscussionTests(TestCase):
         delete_url = self.comments_url + comment_id + "/"
         self.client.force_authenticate(self.owner)
         self.assertEqual(self.client.delete(delete_url).status_code, 204)
+
+
+    def test_task_creation_and_status_changes_are_audited(self):
+        from .models import TeamTask, TeamTaskActivity
+        self.client.force_authenticate(self.owner)
+        created = self.client.post(self.list_url, {"title": "وظیفه دارای سابقه"}, format="json")
+        self.assertEqual(created.status_code, 201)
+        task = TeamTask.objects.get(public_id=created.data["public_id"])
+        self.client.post(f"/api/v1/teams/tasks/{task.public_id}/status/", {"status": "in_progress"}, format="json")
+        events = list(TeamTaskActivity.objects.filter(task=task).values_list("event_type", flat=True))
+        self.assertIn("created", events)
+        self.assertIn("status_changed", events)
+
+    def test_comment_delete_route_uses_comment_public_id(self):
+        self.client.force_authenticate(self.member)
+        created = self.client.post(self.comments_url, {"body": "دیدگاه"}, format="json")
+        delete_url = self.comments_url + created.data["public_id"] + "/"
+        self.assertEqual(self.client.delete(delete_url).status_code, 204)
