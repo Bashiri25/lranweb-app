@@ -44,10 +44,23 @@
     if(!chat){activeDemoChatId=null;return;}
     const user=users.find(item=>item.id===chat.userId);$("#demoChatTitle").textContent=user?.name||"گفت‌وگو";
     const messages=$("#demoChatMessages");messages.replaceChildren();
-    chat.messages.forEach(message=>{
-      const bubble=communityNode("article",message.text,"demo-chat-bubble"+(message.from==="me"?" mine":""));
-      bubble.append(communityNode("small",new Date(message.createdAt).toLocaleString("fa-IR")));messages.append(bubble);
+    const search=($("#demoChatSearch")?.value||"").trim().toLocaleLowerCase("fa");
+    const pinned=$("#demoChatPinned"),pinnedMessage=chat.messages.find(item=>item.id===chat.pinnedMessageId);
+    pinned.replaceChildren();pinned.hidden=!pinnedMessage;
+    if(pinnedMessage){pinned.append(communityNode("b","پیام سنجاق‌شده"),communityNode("span",pinnedMessage.text));}
+    chat.messages.filter(message=>!search||message.text.toLocaleLowerCase("fa").includes(search)).forEach(message=>{
+      const bubble=document.createElement("article");bubble.className="demo-chat-bubble"+(message.from==="me"?" mine":"");bubble.dataset.messageId=message.id;
+      if(message.replyTo){const original=chat.messages.find(item=>item.id===message.replyTo);if(original)bubble.append(communityNode("blockquote","پاسخ به: "+original.text.slice(0,100),"demo-chat-reply-preview"));}
+      bubble.append(communityNode("p",message.text));
+      if(message.reaction)bubble.append(communityNode("span",message.reaction,"demo-chat-reaction"));
+      bubble.append(communityNode("small",new Date(message.createdAt).toLocaleString("fa-IR")));
+      const controls=document.createElement("div");controls.className="demo-chat-message-actions";
+      const addAction=(label,action)=>{const button=communityNode("button",label);button.type="button";button.dataset.chatAction=action;button.dataset.messageId=message.id;controls.append(button);};
+      addAction("پاسخ","reply");addAction("واکنش","react");addAction(chat.pinnedMessageId===message.id?"برداشتن سنجاق":"سنجاق","pin");
+      if(message.from==="me"){addAction("ویرایش","edit");addAction("حذف","delete");}
+      bubble.append(controls);messages.append(bubble);
     });
+    if(search&&!messages.children.length)messages.append(communityNode("p","پیامی با این عبارت پیدا نشد.","muted"));
     messages.scrollTop=messages.scrollHeight;
   }
   function navigate(route, push = false) {
@@ -113,11 +126,36 @@
     }
   });
 
+  let demoReplyToId=null,demoEditMessageId=null;
+  $("#demoChatSearch")?.addEventListener("input",renderDemoChats);
+  $("#demoChatMessages")?.addEventListener("click",event=>{
+    const button=event.target.closest("[data-chat-action]");if(!button||!activeDemoChatId)return;
+    const chats=readDemoChats(),chat=chats.find(item=>item.id===activeDemoChatId);if(!chat)return;
+    const message=chat.messages.find(item=>item.id===button.dataset.messageId);if(!message)return;
+    const action=button.dataset.chatAction,input=$("#demoChatInput");
+    if(action==="reply"){demoReplyToId=message.id;demoEditMessageId=null;input.focus();input.placeholder="در حال پاسخ به: "+message.text.slice(0,45);toast("پاسخ به پیام انتخاب‌شده ثبت می‌شود.");return;}
+    if(action==="edit"){
+      demoEditMessageId=message.id;demoReplyToId=null;input.value=message.text;input.focus();input.placeholder="متن پیام را ویرایش کن...";return;
+    }
+    if(action==="delete"){
+      if(!confirm("این پیام از پیش‌نمایش محلی حذف شود؟"))return;
+      chat.messages=chat.messages.filter(item=>item.id!==message.id);if(chat.pinnedMessageId===message.id)chat.pinnedMessageId=null;
+    }else if(action==="pin"){chat.pinnedMessageId=chat.pinnedMessageId===message.id?null:message.id;}
+    else if(action==="react"){message.reaction=message.reaction?"":"❤️";}
+    if(writeDemoChats(chats))renderDemoChats();
+  });
   $("#demoChatForm")?.addEventListener("submit",event=>{
     event.preventDefault();const input=$("#demoChatInput"),textValue=input?.value.trim();if(!textValue||!activeDemoChatId)return;
     const chats=readDemoChats(),chat=chats.find(item=>item.id===activeDemoChatId);if(!chat)return;
-    chat.messages.push({id:"msg-"+Date.now(),from:"me",text:textValue,createdAt:new Date().toISOString()});
-    if(writeDemoChats(chats)){input.value="";renderDemoChats();toast("پیام در پیش‌نمایش محلی ثبت شد؛ برای طرف مقابل ارسال نشده است.");}
+    if(demoEditMessageId){
+      const target=chat.messages.find(item=>item.id===demoEditMessageId);
+      if(!target||target.from!=="me")return;
+      target.text=textValue;target.editedAt=new Date().toISOString();demoEditMessageId=null;
+    }else{
+      chat.messages.push({id:"msg-"+Date.now()+"-"+Math.random().toString(36).slice(2,7),from:"me",text:textValue,createdAt:new Date().toISOString(),replyTo:demoReplyToId});
+      demoReplyToId=null;
+    }
+    if(writeDemoChats(chats)){input.value="";input.placeholder="پیامت را بنویس...";renderDemoChats();toast("تغییر در پیش‌نمایش محلی ذخیره شد؛ برای طرف مقابل ارسال نشده است.");}
   });
 
   // Community posts are intentionally local-only while the frontend is in demo mode.
