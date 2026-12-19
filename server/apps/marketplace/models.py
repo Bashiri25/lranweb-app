@@ -144,3 +144,8 @@ class PaymentTransaction(models.Model):
     class Meta:
         ordering = ["-created_at"]
         indexes = [models.Index(fields=["order", "status"])]
+        constraints = [models.UniqueConstraint(
+            fields=["provider", "provider_reference"],
+            condition=~models.Q(provider_reference=""),
+            name="marketplace_provider_reference_uniq",
+        )]
