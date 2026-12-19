@@ -570,3 +570,24 @@ input::placeholder,textarea::placeholder{color:#8192a7}
 .community-person-details[hidden]{display:none}
 .community-user-actions .community-profile-view{color:#c4c9f3}
 #profileConnectionsList .profile-following-row{justify-content:flex-start}
+
+
+.chat-privacy-note,.chat-demo-warning{display:block;color:var(--muted);font-size:10px;line-height:1.9;padding:0 12px}
+.demo-conversation-list{display:grid;gap:6px;padding:8px}
+.demo-conversation-item{display:flex;align-items:center;gap:10px;width:100%;text-align:right;padding:10px;border:1px solid transparent;border-radius:12px;background:transparent;color:inherit;cursor:pointer}
+.demo-conversation-item.active,.demo-conversation-item:hover{background:rgba(124,111,245,.1);border-color:var(--line)}
+.demo-conversation-item>span:last-child{display:grid;gap:4px;min-width:0}
+.demo-conversation-item small{font-size:9px;color:var(--muted);overflow:hidden;text-overflow:ellipsis;white-space:nowrap;max-width:180px}
+.demo-chat-active{display:flex;flex-direction:column;gap:12px;height:100%;min-height:320px}
+.demo-chat-active[hidden]{display:none}
+.demo-chat-header{display:flex;justify-content:space-between;align-items:center;gap:12px;border-bottom:1px solid var(--line);padding-bottom:12px}
+.demo-chat-header h2{margin:0 0 4px;font-size:16px}
+.demo-chat-header small{color:var(--muted);font-size:10px}
+.demo-chat-messages{display:flex;flex:1;flex-direction:column;gap:9px;min-height:180px;max-height:420px;overflow:auto;padding:8px}
+.demo-chat-bubble{align-self:flex-start;max-width:82%;padding:10px 12px;border-radius:14px 14px 14px 4px;background:rgba(124,111,245,.12);overflow-wrap:anywhere}
+.demo-chat-bubble.mine{align-self:flex-end;background:rgba(44,160,130,.13);border-radius:14px 14px 4px 14px}
+.demo-chat-bubble small{display:block;margin-top:6px;color:var(--muted);font-size:9px}
+.demo-chat-form{display:flex;align-items:end;gap:8px}
+.demo-chat-form textarea{flex:1;min-width:0;resize:vertical}
+.community-user-actions .community-start-chat{background:rgba(124,111,245,.12);border-color:var(--line)}
+@media(max-width:700px){.demo-chat-form{flex-direction:column;align-items:stretch}.demo-chat-form button{width:100%}.demo-chat-header{align-items:flex-start;flex-direction:column}}
