@@ -58,3 +58,28 @@ class TeamInvitationPrivacyTests(TestCase):
             {"decision": "accept"}, format="json"
         )
         self.assertEqual(response.status_code, 200)
+
+
+class GuestPublicTeamBrowsingTests(TestCase):
+    def setUp(self):
+        self.owner = User.objects.create_user(username="public-team-owner", password="StrongPass123!")
+        self.idea = Idea.objects.create(
+            owner=self.owner, title="ایده تیم عمومی",
+            summary="خلاصه", description="شرح",
+        )
+        self.open_team = Team.objects.create(
+            idea=self.idea, owner=self.owner, title="تیم باز", is_open=True,
+        )
+        self.client = APIClient()
+
+    def test_guest_can_list_and_view_open_teams(self):
+        listing = self.client.get("/api/v1/teams/")
+        detail = self.client.get(f"/api/v1/teams/{self.open_team.public_id}/")
+        self.assertEqual(listing.status_code, 200)
+        self.assertEqual(detail.status_code, 200)
+
+    def test_guest_cannot_create_team(self):
+        response = self.client.post("/api/v1/teams/", {
+            "title": "تیم مهمان", "idea": self.idea.id,
+        }, format="json")
+        self.assertEqual(response.status_code, 401)
