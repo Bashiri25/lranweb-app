@@ -4,9 +4,9 @@ from rest_framework import generics, permissions
 from rest_framework.exceptions import PermissionDenied, ValidationError
 from rest_framework.response import Response
 from rest_framework.views import APIView
-from .models import PlatformManagerAccount, CommissionRule, CommissionCharge, SubscriptionPlan, DiscountCode, CommercialAuditLog, ManagerDecision, ManagerDecisionVote
+from .models import PlatformManagerAccount, CommissionRule, CommissionCharge, SubscriptionPlan, DiscountCode, CommercialAuditLog, ManagerDecision, ManagerDecisionVote, ManagerEquityTransferRequest
 from .permissions import IsPlatformManager
-from .serializers import PlatformManagerAccountSerializer, CommissionRuleSerializer, CommissionChargeSerializer, SubscriptionPlanSerializer, DiscountCodeSerializer, ManagerDecisionSerializer
+from .serializers import PlatformManagerAccountSerializer, CommissionRuleSerializer, CommissionChargeSerializer, SubscriptionPlanSerializer, DiscountCodeSerializer, ManagerDecisionSerializer, ManagerEquityTransferRequestSerializer
 
 
 def _audit(actor, action, entity_type, entity_id, after_data, before_data=None):
@@ -246,3 +246,61 @@ class ManagerDecisionFinalizeView(APIView):
         _notify_other_managers(request.user, "نتیجه رأی‌گیری مدیران",
                                f"{decision.title}: {decision.get_status_display()}", decision.public_id)
         return Response(ManagerDecisionSerializer(decision).data)
+
+
+
+class ManagerEquityTransferRequestListCreateView(generics.ListCreateAPIView):
+    serializer_class = ManagerEquityTransferRequestSerializer
+    permission_classes = [IsPlatformManager]
+    queryset = ManagerEquityTransferRequest.objects.select_related(
+        "from_manager", "from_manager__user", "reviewed_by", "reviewed_by__user"
+    ).all()
+
+    def perform_create(self, serializer):
+        manager = PlatformManagerAccount.objects.get(user=self.request.user, is_active=True)
+        request_obj = serializer.save(from_manager=manager)
+        _audit(self.request.user, "manager_equity_transfer.requested", "manager_equity_transfer",
+               request_obj.public_id, ManagerEquityTransferRequestSerializer(request_obj).data)
+        _notify_other_managers(self.request.user, "درخواست انتقال سهام مدیر",
+                               f"{request_obj.recipient_name} - {request_obj.equity_percent}٪", request_obj.public_id)
+
+
+class ManagerEquityTransferReviewView(APIView):
+    permission_classes = [IsPlatformManager]
+
+    def post(self, request, public_id):
+        manager = PlatformManagerAccount.objects.get(user=request.user, is_active=True)
+        decision = str(request.data.get("decision", "")).strip().lower()
+        note = str(request.data.get("review_note", "")).strip()
+        if decision not in ("approve", "reject"):
+            raise ValidationError({"decision": "تصمیم باید approve یا reject باشد."})
+        if len(note) > 1000:
+            raise ValidationError({"review_note": "توضیح حداکثر ۱۰۰۰ نویسه است."})
+        from django.db import transaction
+        with transaction.atomic():
+            transfer = ManagerEquityTransferRequest.objects.select_for_update().filter(public_id=public_id).first()
+            if not transfer:
+                raise ValidationError("درخواست انتقال سهام پیدا نشد.")
+            if transfer.from_manager_id == manager.pk:
+                raise PermissionDenied("مدیر درخواست‌دهنده نمی‌تواند درخواست خودش را تأیید یا رد کند.")
+            if transfer.status != ManagerEquityTransferRequest.Status.PENDING:
+                raise ValidationError("این درخواست قبلاً بررسی شده است.")
+            transfer.status = (
+                ManagerEquityTransferRequest.Status.APPROVED if decision == "approve"
+                else ManagerEquityTransferRequest.Status.REJECTED
+            )
+            transfer.reviewed_by = manager
+            transfer.review_note = note
+            transfer.reviewed_at = timezone.now()
+            transfer.save(update_fields=["status", "reviewed_by", "review_note", "reviewed_at"])
+            _audit(request.user, "manager_equity_transfer.reviewed", "manager_equity_transfer",
+                   transfer.public_id, ManagerEquityTransferRequestSerializer(transfer).data)
+        from apps.notifications.models import Notification
+        Notification.objects.create(
+            recipient=transfer.from_manager.user, actor=request.user,
+            notification_type=Notification.Type.SYSTEM,
+            title="نتیجه بررسی درخواست انتقال سهام",
+            body=f"{transfer.recipient_name}: {transfer.get_status_display()}",
+            target_type="manager_equity_transfer", target_id=str(transfer.public_id),
+        )
+        return Response(ManagerEquityTransferRequestSerializer(transfer).data)
