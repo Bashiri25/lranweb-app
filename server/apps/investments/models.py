@@ -62,3 +62,15 @@ class InvestmentCampaign(models.Model):
             raise ValidationError({"minimum_contribution": "حداقل مشارکت باید بیشتر از صفر باشد."})
         if self.maximum_contribution is not None and self.maximum_contribution < self.minimum_contribution:
             raise ValidationError({"maximum_contribution": "حداکثر مشارکت نباید کمتر از حداقل باشد."})
+
+
+class InvestmentProposalEvent(models.Model):
+    proposal = models.ForeignKey(InvestmentProposal, on_delete=models.CASCADE, related_name="events")
+    actor = models.ForeignKey(settings.AUTH_USER_MODEL, on_delete=models.PROTECT)
+    from_status = models.CharField(max_length=14, choices=InvestmentProposal.Status.choices)
+    to_status = models.CharField(max_length=14, choices=InvestmentProposal.Status.choices)
+    note = models.CharField(max_length=500, blank=True)
+    created_at = models.DateTimeField(auto_now_add=True)
+
+    class Meta:
+        ordering = ["-created_at"]

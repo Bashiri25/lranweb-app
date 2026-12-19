@@ -4,8 +4,8 @@ from rest_framework.exceptions import PermissionDenied, ValidationError
 from rest_framework.response import Response
 from rest_framework.views import APIView
 from apps.ideas.models import Idea
-from .models import InvestmentProposal, InvestmentCampaign, EquityHolder, EquityChange
-from .serializers import InvestmentProposalSerializer, InvestmentCampaignSerializer, EquityHolderSerializer, EquityChangeSerializer
+from .models import InvestmentProposal, InvestmentCampaign, InvestmentProposalEvent, EquityHolder, EquityChange
+from .serializers import InvestmentProposalSerializer, InvestmentCampaignSerializer, InvestmentProposalEventSerializer, EquityHolderSerializer, EquityChangeSerializer
 
 class InvestmentProposalListCreateView(generics.ListCreateAPIView):
     serializer_class = InvestmentProposalSerializer
@@ -134,3 +134,54 @@ class InvestmentProposalSubmitView(APIView):
         proposal.status = InvestmentProposal.Status.SUBMITTED
         proposal.save(update_fields=["status", "updated_at"])
         return Response(InvestmentProposalSerializer(proposal).data)
+
+
+class InvestmentProposalTransitionView(APIView):
+    permission_classes = [permissions.IsAuthenticated]
+
+    @transaction.atomic
+    def post(self, request, public_id):
+        proposal = InvestmentProposal.objects.select_for_update().select_related("idea", "proposer").filter(
+            public_id=public_id
+        ).first()
+        if not proposal:
+            raise ValidationError("پیشنهاد پیدا نشد.")
+
+        action = request.data.get("action")
+        note = str(request.data.get("note", "")).strip()
+        if len(note) > 500:
+            raise ValidationError({"note": "یادداشت نباید بیشتر از ۵۰۰ نویسه باشد."})
+
+        old_status = proposal.status
+        if request.user.id == proposal.proposer_id:
+            if action != "withdraw" or old_status not in [InvestmentProposal.Status.SUBMITTED, InvestmentProposal.Status.UNDER_REVIEW]:
+                raise PermissionDenied("سرمایه‌گذار فقط می‌تواند پیشنهاد ارسال‌شده یا در حال بررسی خودش را پس بگیرد.")
+            new_status = InvestmentProposal.Status.WITHDRAWN
+        elif request.user.id == proposal.idea.owner_id:
+            transitions = {
+                "review": (InvestmentProposal.Status.SUBMITTED, InvestmentProposal.Status.UNDER_REVIEW),
+                "accept": (InvestmentProposal.Status.UNDER_REVIEW, InvestmentProposal.Status.ACCEPTED),
+                "reject": ((InvestmentProposal.Status.SUBMITTED, InvestmentProposal.Status.UNDER_REVIEW), InvestmentProposal.Status.REJECTED),
+            }
+            if action not in transitions:
+                raise ValidationError("عملیات وضعیت معتبر نیست.")
+            allowed_from, new_status = transitions[action]
+            if isinstance(allowed_from, tuple):
+                valid = old_status in allowed_from
+            else:
+                valid = old_status == allowed_from
+            if not valid:
+                raise ValidationError("تغییر وضعیت از این مرحله مجاز نیست.")
+        else:
+            raise PermissionDenied("فقط سرمایه‌گذار پیشنهاد یا مالک ایده می‌تواند وضعیت آن را تغییر دهد.")
+
+        proposal.status = new_status
+        proposal.save(update_fields=["status", "updated_at"])
+        event = InvestmentProposalEvent.objects.create(
+            proposal=proposal, actor=request.user, from_status=old_status,
+            to_status=new_status, note=note
+        )
+        return Response({
+            "proposal": InvestmentProposalSerializer(proposal).data,
+            "event": InvestmentProposalEventSerializer(event).data,
+        })

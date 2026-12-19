@@ -38,3 +38,42 @@ class SmallInvestmentProposalTests(APITestCase):
             "idea": self.idea.id, "amount": 1000, "currency": "IRR"
         }, format="json")
         self.assertEqual(response.status_code, 400)
+
+
+from .models import InvestmentCampaign, InvestmentProposalEvent
+
+class InvestmentProposalTransitionTests(APITestCase):
+    def setUp(self):
+        self.owner = User.objects.create_user(username="transition-owner", password="Strong-Password-928!")
+        self.investor = User.objects.create_user(username="transition-investor", password="Strong-Password-928!")
+        self.other = User.objects.create_user(username="transition-other", password="Strong-Password-928!")
+        self.idea = Idea.objects.create(owner=self.owner, title="ایده وضعیت", summary="خلاصه",
+            description="شرح", status=IdeaStatus.PUBLISHED, visibility=Visibility.PUBLIC,
+            seeking_investment=True)
+        self.proposal = InvestmentProposal.objects.create(
+            idea=self.idea, proposer=self.investor, amount=1000,
+            status=InvestmentProposal.Status.SUBMITTED
+        )
+
+    def test_owner_can_move_submitted_proposal_to_review_and_accept(self):
+        self.client.force_authenticate(self.owner)
+        url = "/api/v1/investments/proposals/" + str(self.proposal.public_id) + "/transition/"
+        first = self.client.post(url, {"action": "review"}, format="json")
+        self.assertEqual(first.status_code, 200)
+        second = self.client.post(url, {"action": "accept"}, format="json")
+        self.assertEqual(second.status_code, 200)
+        self.assertEqual(second.data["proposal"]["status"], "accepted")
+        self.assertEqual(InvestmentProposalEvent.objects.filter(proposal=self.proposal).count(), 2)
+
+    def test_unrelated_user_cannot_change_proposal(self):
+        self.client.force_authenticate(self.other)
+        url = "/api/v1/investments/proposals/" + str(self.proposal.public_id) + "/transition/"
+        response = self.client.post(url, {"action": "reject"}, format="json")
+        self.assertEqual(response.status_code, 403)
+
+    def test_investor_can_withdraw_own_submitted_proposal(self):
+        self.client.force_authenticate(self.investor)
+        url = "/api/v1/investments/proposals/" + str(self.proposal.public_id) + "/transition/"
+        response = self.client.post(url, {"action": "withdraw"}, format="json")
+        self.assertEqual(response.status_code, 200)
+        self.assertEqual(response.data["proposal"]["status"], "withdrawn")

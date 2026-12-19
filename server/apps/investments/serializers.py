@@ -66,3 +66,12 @@ class InvestmentCampaignSerializer(serializers.ModelSerializer):
 
     def get_progress_percent(self, obj):
         return min(100, round(self.get_total_committed(obj) * 100 / obj.target_amount, 2))
+
+
+class InvestmentProposalEventSerializer(serializers.ModelSerializer):
+    actor_display = serializers.CharField(source="actor.display_name", read_only=True)
+
+    class Meta:
+        from .models import InvestmentProposalEvent
+        model = InvestmentProposalEvent
+        fields = ["from_status", "to_status", "note", "actor_display", "created_at"]
