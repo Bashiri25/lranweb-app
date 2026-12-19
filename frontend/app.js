@@ -748,6 +748,11 @@
       $("#profileJoined").textContent="نمایشی";
       let interactions={};
       try{interactions=JSON.parse(localStorage.getItem("ideafarin_demo_community_interactions")||"{}");}catch{}
+      if(!interactions["demo_incoming_initialized"]){
+        interactions["incoming:user-ali"]=true;
+        interactions["demo_incoming_initialized"]=true;
+        try{localStorage.setItem("ideafarin_demo_community_interactions",JSON.stringify(interactions));}catch{}
+      }
       const following=Object.keys(interactions).filter(key=>key.startsWith("follow:")&&interactions[key]).length;
       const savedPosts=Object.keys(interactions).filter(key=>key.startsWith("save:")&&interactions[key]).length;
       $("#profileFollowingCount").textContent=new Intl.NumberFormat("fa-IR").format(following);
