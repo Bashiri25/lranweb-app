@@ -9,6 +9,7 @@ from rest_framework.response import Response
 from rest_framework.views import APIView
 from .models import Conversation, Participant, Message, CommunityGroup, MessageAttachment
 from .serializers import ConversationSerializer, MessageSerializer, MessageAttachmentUploadSerializer, MessageAttachmentSerializer
+from .scanning import scan_message_attachment
 
 User = get_user_model()
 
@@ -435,6 +436,8 @@ class MessageAttachmentListCreateView(APIView):
             size=uploaded_file.size,
             scan_status=MessageAttachment.ScanStatus.PENDING,
         )
+        scan_message_attachment(attachment)
+        attachment.refresh_from_db()
         return Response(MessageAttachmentSerializer(attachment).data, status=201)
 
 
