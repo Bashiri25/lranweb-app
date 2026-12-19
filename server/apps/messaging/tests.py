@@ -648,3 +648,15 @@ class MessagingUserSearchTests(APITestCase):
     def test_search_requires_authentication(self):
         response = self.client.get("/api/v1/messaging/users/search/?q=ali")
         self.assertEqual(response.status_code, 401)
+
+    def test_inactive_accounts_cannot_be_added_to_new_conversations(self):
+        self.client.force_authenticate(self.viewer)
+        response = self.client.post(
+            "/api/v1/messaging/conversations/",
+            {"participant_ids": [str(self.inactive.public_id)]},
+            format="json",
+        )
+        self.assertEqual(response.status_code, 400)
+        self.assertFalse(Conversation.objects.filter(
+            participants__user=self.viewer
+        ).exists())
