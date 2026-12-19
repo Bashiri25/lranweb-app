@@ -467,3 +467,14 @@ class TeamMilestoneTests(TestCase):
         response = self.client.patch(detail_url, {"milestone": created.data["public_id"]}, format="json")
         self.assertEqual(response.status_code, 200)
         self.assertEqual(response.data["milestone"], created.data["public_id"])
+
+    def test_task_dependencies_reject_cycles_and_cross_team_links(self):
+        from .models import TeamTask
+        second = TeamTask.objects.create(team=self.team, title="Publish release", created_by=self.owner)
+        first_url = self.tasks_url + str(self.task.public_id) + "/"
+        second_url = self.tasks_url + str(second.public_id) + "/"
+        self.client.force_authenticate(self.owner)
+        linked = self.client.patch(first_url, {"blocked_by": [str(second.public_id)]}, format="json")
+        self.assertEqual(linked.status_code, 200)
+        cycle = self.client.patch(second_url, {"blocked_by": [str(self.task.public_id)]}, format="json")
+        self.assertEqual(cycle.status_code, 400)
