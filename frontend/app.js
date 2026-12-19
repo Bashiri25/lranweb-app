@@ -281,6 +281,160 @@
   }
   renderSavedItems();
 
+
+  // Authenticated API integration for investment and project workspaces.
+  const accessToken = () => sessionStorage.getItem("ideafarin_access");
+  async function apiRequest(path, options = {}) {
+    const token = accessToken();
+    const response = await fetch(API_BASE + path, {
+      ...options,
+      headers: {
+        "Content-Type":"application/json",
+        ...(token ? {Authorization:"Bearer " + token} : {}),
+        ...(options.headers || {})
+      }
+    });
+    const data = response.status === 204 ? null : await response.json().catch(() => ({}));
+    if (!response.ok) {
+      const error = new Error(data.detail || data.non_field_errors?.[0] || "دریافت اطلاعات از سرور ناموفق بود.");
+      error.status = response.status; throw error;
+    }
+    return data;
+  }
+  const asList = data => Array.isArray(data) ? data : (data?.results || []);
+  const money = value => new Intl.NumberFormat("fa-IR").format(Number(value || 0)) + " ریال";
+  const safeText = (tag, text, className) => {
+    const node = document.createElement(tag);
+    if (className) node.className = className;
+    node.textContent = text == null ? "" : String(text);
+    return node;
+  };
+  function apiNotice(container, message, kind = "info") {
+    if (!container) return;
+    let note = $(".api-notice", container);
+    if (!note) { note = document.createElement("p"); note.className = "api-notice demo-note"; container.prepend(note); }
+    note.dataset.kind = kind; note.textContent = message;
+  }
+
+  async function loadInvestmentHub() {
+    const container = $("#investmentOpportunities");
+    if (!container) return;
+    if (!accessToken()) {
+      apiNotice(container, "برای مشاهده پیشنهادها و کمپین‌های مرتبط با حساب خودت وارد شو. فرصت‌های عمومی پس از اتصال حساب بارگذاری می‌شوند.");
+      return;
+    }
+    try {
+      const [ideasData, proposalsData] = await Promise.all([
+        apiRequest("/api/v1/ideas/"),
+        apiRequest("/api/v1/investments/proposals/")
+      ]);
+      const ideas = asList(ideasData).filter(idea => idea.seeking_investment && idea.status === "published" && idea.visibility === "public");
+      const campaigns = await Promise.all(ideas.map(async idea => {
+        try { return {idea, campaign:await apiRequest("/api/v1/investments/campaigns/" + encodeURIComponent(idea.public_id) + "/")}; }
+        catch (error) { return null; }
+      }));
+      const available = campaigns.filter(item => item && item.campaign.is_active);
+      container.replaceChildren();
+      const proposals = asList(proposalsData);
+      const summary = document.createElement("div"); summary.className = "api-summary demo-note";
+      summary.textContent = "اطلاعات زنده حساب: " + new Intl.NumberFormat("fa-IR").format(available.length) +
+        " کمپین فعال · " + new Intl.NumberFormat("fa-IR").format(proposals.length) + " پیشنهاد مرتبط با حساب";
+      container.append(summary);
+      if (!available.length) {
+        const empty = safeText("p", "در حال حاضر کمپین عمومی و فعالی برای نمایش پیدا نشد.", "api-empty-state");
+        container.append(empty); return;
+      }
+      available.forEach(({idea,campaign}) => {
+        const card = document.createElement("article"); card.className = "catalog-card api-card";
+        const art = safeText("div", "◈", "catalog-art art-purple");
+        art.append(safeText("small", idea.industry || "فرصت سرمایه‌گذاری"));
+        const body = document.createElement("div"); body.className = "catalog-content";
+        body.append(safeText("span", "کمپین فعال", "status status-open"));
+        body.append(safeText("h3", idea.title));
+        body.append(safeText("p", idea.summary));
+        const percent = Math.max(0, Math.min(100, Number(campaign.progress_percent || 0)));
+        const track = document.createElement("div"); track.className = "progress-track";
+        const fill = document.createElement("i"); fill.style.width = percent + "%"; track.append(fill); body.append(track);
+        const foot = document.createElement("div"); foot.className = "catalog-foot";
+        foot.append(safeText("span", new Intl.NumberFormat("fa-IR").format(percent) + "٪ تأمین‌شده"));
+        foot.append(safeText("b", money(campaign.target_amount)));
+        body.append(foot);
+        const owner = safeText("small", "صاحب ایده: " + (idea.owner_name || "کاربر"), "api-card-owner");
+        body.append(owner);
+        card.append(art,body); container.append(card);
+      });
+    } catch (error) {
+      apiNotice(container, error.status === 401 ? "نشستت معتبر نیست؛ دوباره وارد شو." : "دریافت اطلاعات سرمایه‌گذاری ناموفق بود: " + error.message, "error");
+    }
+  }
+
+  async function loadWorkspace() {
+    const overview = $("#workspaceOverview"), board = $("#workspaceKanban");
+    if (!overview || !board) return;
+    if (!accessToken()) {
+      apiNotice(overview, "برای دیدن پروژه‌ها و وظایف اختصاصی خودت وارد حساب شو. داده‌های فعلی صرفاً نمونه طراحی هستند.");
+      return;
+    }
+    try {
+      const [workspaceData, taskData] = await Promise.all([
+        apiRequest("/api/v1/workspace/"),
+        apiRequest("/api/v1/workspace/tasks/")
+      ]);
+      const workspaces = asList(workspaceData), tasks = asList(taskData);
+      overview.replaceChildren();
+      const summary = document.createElement("div"); summary.className = "panel-card workspace-live-summary";
+      summary.append(safeText("span", "YOUR LIVE WORKSPACE", "eyebrow"));
+      summary.append(safeText("h2", "فضاهای کاری تو"));
+      summary.append(safeText("p", "اطلاعات زیر از حساب واردشده دریافت شده است."));
+      const stats = document.createElement("div"); stats.className = "workspace-stats";
+      [[workspaces.length,"فضای کاری"],[tasks.filter(t=>t.status!=="done").length,"وظیفه باز"],[tasks.filter(t=>t.status==="done").length,"انجام‌شده"]].forEach(([value,label]) => {
+        const item = document.createElement("div"); item.append(safeText("b",new Intl.NumberFormat("fa-IR").format(value)),safeText("small",label)); stats.append(item);
+      });
+      summary.append(stats); overview.append(summary);
+      const due = document.createElement("div"); due.className = "panel-card task-card";
+      due.append(safeText("h3","فضاهای کاری"));
+      if (!workspaces.length) due.append(safeText("p","هنوز فضای کاری در دسترس حسابت نیست."));
+      workspaces.forEach(workspace => due.append(safeText("div",workspace.title,"task-row")));
+      overview.append(due);
+      board.replaceChildren();
+      const columns = [
+        {key:"todo",title:"برای انجام"},{key:"in_progress",title:"در حال انجام"},
+        {key:"blocked",title:"متوقف"},{key:"done",title:"انجام‌شده"}
+      ];
+      columns.forEach(column => {
+        const col = document.createElement("div"); col.className = "kanban-column";
+        const items = tasks.filter(task => task.status === column.key);
+        const heading = document.createElement("h3"); heading.append(document.createTextNode(column.title + " "));
+        heading.append(safeText("b",new Intl.NumberFormat("fa-IR").format(items.length))); col.append(heading);
+        if (!items.length) col.append(safeText("p","وظیفه‌ای وجود ندارد.","kanban-empty"));
+        items.forEach(task => {
+          const article = document.createElement("article"); article.className = "kanban-task";
+          article.append(safeText("b",task.title),safeText("small",(task.assigned_name ? "مسئول: "+task.assigned_name+" · " : "") + "اولویت: " + ({low:"کم",normal:"معمولی",high:"زیاد",urgent:"فوری"}[task.priority] || task.priority)));
+          if (task.due_at) article.append(safeText("small","موعد: " + new Date(task.due_at).toLocaleDateString("fa-IR")));
+          const select = document.createElement("select"); select.className = "task-status-select"; select.setAttribute("aria-label","تغییر وضعیت وظیفه");
+          columns.forEach(item => {const option=safeText("option",item.title);option.value=item.key;option.selected=item.key===task.status;select.append(option);});
+          select.addEventListener("change", async () => {
+            select.disabled=true;
+            try { await apiRequest("/api/v1/workspace/tasks/"+encodeURIComponent(task.public_id)+"/",{method:"PATCH",body:JSON.stringify({status:select.value})}); toast("وضعیت وظیفه به‌روزرسانی شد."); await loadWorkspace(); }
+            catch(error){toast(error.message);select.value=task.status;}
+            finally{select.disabled=false;}
+          });
+          article.append(select); col.append(article);
+        });
+        board.append(col);
+      });
+      const heading = $(".board-card .section-heading p");
+      if (heading) heading.textContent = "وظایف واقعی فضای کاری · " + new Intl.NumberFormat("fa-IR").format(tasks.length) + " مورد";
+    } catch (error) {
+      apiNotice(overview, error.status === 401 ? "نشستت معتبر نیست؛ دوباره وارد شو." : "دریافت پروژه‌ها ناموفق بود: " + error.message, "error");
+    }
+  }
+  $("#loginForm")?.addEventListener("submit", () => {
+    window.setTimeout(() => { if (accessToken()) { loadInvestmentHub(); loadWorkspace(); } }, 250);
+  });
+  loadInvestmentHub();
+  loadWorkspace();
+
   const today = $("#todayLabel");
   if (today) today.textContent = new Intl.DateTimeFormat("fa-IR", {weekday:"long", day:"numeric", month:"long"}).format(new Date());
   async function checkApi() {
