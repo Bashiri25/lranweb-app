@@ -97,3 +97,31 @@ class EquityLedgerTests(APITestCase):
             "idea": self.idea.id, "holder": self.holder.id, "change_amount": -1, "reason": "آزمایش"
         }, format="json")
         self.assertEqual(response.status_code, 400)
+
+
+class InvestmentProposalEditPermissionTests(APITestCase):
+    def setUp(self):
+        self.owner = User.objects.create_user(username="edit-owner", password="Strong-Password-928!")
+        self.investor = User.objects.create_user(username="edit-investor", password="Strong-Password-928!")
+        self.idea = Idea.objects.create(owner=self.owner, title="ایده ویرایش", summary="خلاصه",
+            description="شرح", status=IdeaStatus.PUBLISHED, visibility=Visibility.PUBLIC,
+            seeking_investment=True)
+        self.proposal = InvestmentProposal.objects.create(
+            idea=self.idea, proposer=self.investor, amount=1000,
+            status=InvestmentProposal.Status.SUBMITTED
+        )
+        self.url = "/api/v1/investments/proposals/" + str(self.proposal.public_id) + "/"
+
+    def test_owner_cannot_edit_investor_proposal(self):
+        self.client.force_authenticate(self.owner)
+        response = self.client.patch(self.url, {"amount": 500}, format="json")
+        self.assertEqual(response.status_code, 403)
+        self.proposal.refresh_from_db()
+        self.assertEqual(self.proposal.amount, 1000)
+
+    def test_investor_cannot_edit_submitted_proposal(self):
+        self.client.force_authenticate(self.investor)
+        response = self.client.patch(self.url, {"amount": 500}, format="json")
+        self.assertEqual(response.status_code, 400)
+        self.proposal.refresh_from_db()
+        self.assertEqual(self.proposal.amount, 1000)

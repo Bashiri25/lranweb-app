@@ -35,10 +35,11 @@ class InvestmentProposalDetailView(generics.RetrieveUpdateAPIView):
 
     def perform_update(self, serializer):
         proposal = self.get_object()
-        if proposal.idea.owner_id != self.request.user.id and proposal.proposer_id != self.request.user.id:
-            raise PermissionDenied()
-        if proposal.status not in [InvestmentProposal.Status.DRAFT, InvestmentProposal.Status.SUBMITTED]:
-            raise ValidationError("این پیشنهاد دیگر قابل ویرایش نیست.")
+        # فقط سرمایه‌گذارِ ثبت‌کننده می‌تواند پیش‌نویس خودش را ویرایش کند.
+        if proposal.proposer_id != self.request.user.id:
+            raise PermissionDenied("فقط ثبت‌کننده پیشنهاد می‌تواند آن را ویرایش کند.")
+        if proposal.status != InvestmentProposal.Status.DRAFT:
+            raise ValidationError("بعد از ارسال پیشنهاد، ویرایش آن بسته می‌شود.")
         serializer.save()
 
 
