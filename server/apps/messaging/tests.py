@@ -576,23 +576,6 @@ class ConversationUnreadCountTests(APITestCase):
 
 
 
-    def test_existing_reply_hides_original_text_after_soft_delete(self):
-        self.client.force_authenticate(self.member)
-        created = self.client.post(
-            self.url,
-            {"body": "پاسخ محفوظ", "reply_to_id": str(self.original.public_id)},
-            format="json",
-        )
-        self.assertEqual(created.status_code, 201)
-        self.original.deleted_at = timezone.now()
-        self.original.save(update_fields=["deleted_at"])
-        listing = self.client.get(self.url)
-        reply = next(
-            item for item in listing.data["results"]
-            if item["public_id"] == created.data["public_id"]
-        )
-        self.assertTrue(reply["reply_to_preview"]["deleted"])
-        self.assertIsNone(reply["reply_to_preview"]["body"])
 
 
 class MessageReactionTests(APITestCase):
@@ -724,6 +707,25 @@ class MessageReplyTests(APITestCase):
             format="json",
         )
         self.assertEqual(response.status_code, 400)
+
+
+    def test_existing_reply_hides_original_text_after_soft_delete(self):
+        self.client.force_authenticate(self.member)
+        created = self.client.post(
+            self.url,
+            {"body": "پاسخ محفوظ", "reply_to_id": str(self.original.public_id)},
+            format="json",
+        )
+        self.assertEqual(created.status_code, 201)
+        self.original.deleted_at = timezone.now()
+        self.original.save(update_fields=["deleted_at"])
+        listing = self.client.get(self.url)
+        reply = next(
+            item for item in listing.data["results"]
+            if item["public_id"] == created.data["public_id"]
+        )
+        self.assertTrue(reply["reply_to_preview"]["deleted"])
+        self.assertIsNone(reply["reply_to_preview"]["body"])
 
 
 class MessageAttachmentTests(APITestCase):
