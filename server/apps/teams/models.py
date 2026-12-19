@@ -186,3 +186,36 @@ class TeamTask(models.Model):
 
     def __str__(self):
         return self.title
+
+
+class TeamTaskComment(models.Model):
+    """Append-only discussion attached to a team task."""
+    public_id = models.UUIDField(default=uuid.uuid4, unique=True, editable=False)
+    task = models.ForeignKey(TeamTask, on_delete=models.CASCADE, related_name="comments")
+    author = models.ForeignKey(settings.AUTH_USER_MODEL, on_delete=models.PROTECT, related_name="team_task_comments")
+    body = models.TextField(max_length=4000)
+    created_at = models.DateTimeField(auto_now_add=True)
+
+    class Meta:
+        ordering = ["created_at"]
+        indexes = [models.Index(fields=["task", "created_at"], name="task_comment_timeline_idx")]
+
+
+class TeamTaskActivity(models.Model):
+    """Immutable event history for important task changes."""
+    class EventType(models.TextChoices):
+        CREATED = "created", "ایجاد وظیفه"
+        STATUS_CHANGED = "status_changed", "تغییر وضعیت"
+        COMMENTED = "commented", "ثبت دیدگاه"
+        ASSIGNEE_CHANGED = "assignee_changed", "تغییر مسئول"
+        DUE_DATE_CHANGED = "due_date_changed", "تغییر مهلت"
+
+    task = models.ForeignKey(TeamTask, on_delete=models.CASCADE, related_name="activity")
+    actor = models.ForeignKey(settings.AUTH_USER_MODEL, on_delete=models.PROTECT, related_name="team_task_activity")
+    event_type = models.CharField(max_length=24, choices=EventType.choices)
+    details = models.JSONField(default=dict, blank=True)
+    created_at = models.DateTimeField(auto_now_add=True)
+
+    class Meta:
+        ordering = ["-created_at"]
+        indexes = [models.Index(fields=["task", "-created_at"], name="task_activity_timeline_idx")]
