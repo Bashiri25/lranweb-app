@@ -1,0 +1,51 @@
+{% extends "admin/base_site.html" %}
+{% load humanize %}
+{% block title %}مرکز مدیریت مجموعه | ایده‌آفرین{% endblock %}
+{% block content %}
+<div dir="rtl" style="max-width:1200px;margin:0 auto">
+  <h1>مرکز مدیریت مجموعه</h1>
+  {% if dashboard_ready %}
+    <p>نمای کلی داخلی {{ organization.name }} ــ اطلاعات مالی و مالکیت فقط برای مدیر ارشد نمایش داده می‌شود.</p>
+    <div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(190px,1fr));gap:14px;margin:22px 0">
+      <section class="module" style="padding:18px"><h2>اعضای مجموعه</h2><strong style="font-size:28px">{{ member_count|intcomma }}</strong><p>{{ active_member_count|intcomma }} عضو فعال</p></section>
+      <section class="module" style="padding:18px"><h2>جمع مالکیت فعلی</h2><strong style="font-size:28px">{{ equity_total|floatformat:2 }}٪</strong><p>از ۱۰۰ درصد</p></section>
+      <section class="module" style="padding:18px"><h2>درآمد ثبت‌شده این ماه</h2><strong style="font-size:24px">{{ month_income|intcomma }}</strong><p>{{ organization.currency }}</p></section>
+      <section class="module" style="padding:18px"><h2>هزینه ثبت‌شده این ماه</h2><strong style="font-size:24px">{{ month_expenses|intcomma }}</strong><p>{{ organization.currency }}</p></section>
+      <section class="module" style="padding:18px"><h2>استفاده داخلی از خدمات</h2><strong style="font-size:28px">{{ internal_usage_count|intcomma }}</strong><p>هزینه داخلی: {{ internal_usage_cost|intcomma }} {{ organization.currency }}</p></section>
+    </div>
+    <div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(300px,1fr));gap:18px">
+      <section class="module">
+        <h2 style="padding:12px">سهام مالکیت معتبر در {{ today|date:"Y/m/d" }}</h2>
+        {% if equity_shares %}
+          <table style="width:100%"><thead><tr><th>شخص</th><th>سهم</th><th>اعتبار از</th></tr></thead><tbody>
+          {% for item in equity_shares %}<tr><td>{{ item.member.user.display_name|default:item.member.user.username }}</td><td>{{ item.percentage }}٪</td><td>{{ item.effective_from|date:"Y/m/d" }}</td></tr>{% endfor %}
+          </tbody></table>
+        {% else %}<p style="padding:12px">هنوز سهم مالکیتی ثبت نشده است.</p>{% endif %}
+      </section>
+      <section class="module">
+        <h2 style="padding:12px">قواعد تقسیم سود معتبر</h2>
+        {% if profit_rules %}
+          <table style="width:100%"><thead><tr><th>شخص</th><th>محدوده</th><th>سهم</th></tr></thead><tbody>
+          {% for item in profit_rules %}<tr><td>{{ item.member.user.display_name|default:item.member.user.username }}</td><td>{{ item.get_scope_display }}{% if item.project_code %} / {{ item.project_code }}{% endif %}</td><td>{{ item.percentage }}٪</td></tr>{% endfor %}
+          </tbody></table>
+        {% else %}<p style="padding:12px">هنوز قاعده تقسیم سود ثبت نشده است.</p>{% endif %}
+      </section>
+      <section class="module">
+        <h2 style="padding:12px">آخرین استفاده‌های داخلی</h2>
+        {% if recent_usage %}<table style="width:100%"><thead><tr><th>استفاده‌کننده</th><th>خدمت</th><th>وضعیت</th></tr></thead><tbody>
+        {% for item in recent_usage %}<tr><td>{{ item.beneficiary.display_name|default:item.beneficiary.username }}</td><td>{{ item.service_code }}</td><td>{{ item.get_charge_type_display }}</td></tr>{% endfor %}
+        </tbody></table>{% else %}<p style="padding:12px">هنوز استفاده داخلی ثبت نشده است.</p>{% endif %}
+      </section>
+      <section class="module">
+        <h2 style="padding:12px">تاریخچه عملیات مدیریتی</h2>
+        {% if recent_audit %}<table style="width:100%"><thead><tr><th>کاربر</th><th>عملیات</th><th>بخش</th><th>زمان</th></tr></thead><tbody>
+        {% for item in recent_audit %}<tr><td>{{ item.actor.username }}</td><td>{{ item.get_action_display|default:item.action }}</td><td>{{ item.model_name }}</td><td>{{ item.created_at|date:"Y/m/d H:i" }}</td></tr>{% endfor %}
+        </tbody></table>{% else %}<p style="padding:12px">هنوز رویدادی ثبت نشده است.</p>{% endif %}
+      </section>
+    </div>
+    <p style="margin-top:20px"><a class="button" href="{% url 'admin:index' %}">بازگشت به پنل مدیریت</a></p>
+  {% else %}
+    <section class="module"><p>هنوز مجموعه‌ای تعریف نشده است. ابتدا از بخش «مجموعه‌ها» یک مجموعه ایجاد کنید.</p><a href="{% url 'admin:organization_organization_add' %}">ایجاد مجموعه</a></section>
+  {% endif %}
+</div>
+{% endblock %}
