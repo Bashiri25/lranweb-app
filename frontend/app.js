@@ -803,6 +803,18 @@
       const savedPosts=Object.keys(interactions).filter(key=>key.startsWith("save:")&&interactions[key]).length;
       $("#profileFollowingCount").textContent=new Intl.NumberFormat("fa-IR").format(following);
       $("#profileSavedPostsCount").textContent=new Intl.NumberFormat("fa-IR").format(savedPosts);
+      const connectionsList=$("#profileConnectionsList");
+      if(connectionsList){
+        connectionsList.replaceChildren();
+        const connectedIds=Object.keys(interactions).filter(key=>key.startsWith("connection:")&&interactions[key]==="connected").map(key=>key.slice(11));
+        const knownUsers={"user-negar":{name:"نگار محمدی",role:"طراح محصول"},"user-ali":{name:"علی کاظمی",role:"توسعه‌دهنده وب"}};
+        if(!connectedIds.length)connectionsList.append(communityNode("p","هنوز ارتباط پذیرفته‌شده‌ای نداری.","muted"));
+        connectedIds.forEach(id=>{
+          const user=knownUsers[id];if(!user)return;
+          const row=document.createElement("div");row.className="profile-following-row";
+          row.append(communityNode("b",user.name),communityNode("small",user.role));connectionsList.append(row);
+        });
+      }
       const blockedList=$("#profileBlockedList");
       if(blockedList){
         blockedList.replaceChildren();
