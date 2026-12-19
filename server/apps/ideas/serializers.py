@@ -43,7 +43,7 @@ class IdeaCommentSerializer(serializers.ModelSerializer):
     class Meta:
         model = IdeaComment
         fields = ["public_id", "author_id", "author_name", "parent_id", "body", "created_at", "updated_at"]
-        read_only_fields = fields
+        read_only_fields = ["public_id", "author_id", "author_name", "parent_id", "created_at", "updated_at"]
 
     def get_author_name(self, obj):
         return obj.author.display_name or obj.author.username

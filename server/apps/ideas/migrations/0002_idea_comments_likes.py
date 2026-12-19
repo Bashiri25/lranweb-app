@@ -1,3 +1,4 @@
+import uuid
 from django.conf import settings
 from django.db import migrations, models
 import django.db.models.deletion
@@ -14,7 +15,7 @@ class Migration(migrations.Migration):
             name="IdeaComment",
             fields=[
                 ("id", models.BigAutoField(auto_created=True, primary_key=True, serialize=False, verbose_name="ID")),
-                ("public_id", models.UUIDField(default=__import__("uuid").uuid4, editable=False, unique=True)),
+                ("public_id", models.UUIDField(default=uuid.uuid4, editable=False, unique=True)),
                 ("body", models.CharField(max_length=2000)),
                 ("is_deleted", models.BooleanField(default=False)),
                 ("created_at", models.DateTimeField(auto_now_add=True)),
