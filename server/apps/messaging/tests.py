@@ -22,7 +22,7 @@ class CommunityGroupTests(APITestCase):
         group = CommunityGroup.objects.get(conversation__public_id=response.data["public_id"])
         self.assertEqual(group.created_by, self.owner)
         self.assertEqual(group.description, "گفتگو درباره برنامه‌نویسی")
-        self.assertTrue(Participant.objects.filter(conversation=group.conversation, user=self.owner).exists())
+        self.assertEqual(Participant.objects.get(conversation=group.conversation, user=self.owner).role, Participant.Role.ADMIN)
 
     def test_user_can_join_active_group(self):
         conversation = Conversation.objects.create(
@@ -35,7 +35,7 @@ class CommunityGroupTests(APITestCase):
             f"/api/v1/messaging/community/groups/{conversation.public_id}/join/", {}, format="json"
         )
         self.assertEqual(response.status_code, 200)
-        self.assertTrue(Participant.objects.filter(conversation=conversation, user=self.member, is_active=True).exists())
+        self.assertEqual(Participant.objects.get(conversation=conversation, user=self.member, is_active=True).role, Participant.Role.MEMBER)
 
     def test_inactive_group_cannot_be_joined(self):
         conversation = Conversation.objects.create(

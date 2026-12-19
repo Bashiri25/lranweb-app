@@ -20,6 +20,12 @@ class Conversation(models.Model):
     updated_at = models.DateTimeField(auto_now=True)
 
 class Participant(models.Model):
+    class Role(models.TextChoices):
+        MEMBER = "member", "عضو"
+        MODERATOR = "moderator", "ناظر"
+        ADMIN = "admin", "مدیر"
+
+    role = models.CharField(max_length=12, choices=Role.choices, default=Role.MEMBER)
     conversation = models.ForeignKey(Conversation, on_delete=models.CASCADE, related_name="participants")
     user = models.ForeignKey(settings.AUTH_USER_MODEL, on_delete=models.CASCADE, related_name="private_conversations")
     joined_at = models.DateTimeField(auto_now_add=True)

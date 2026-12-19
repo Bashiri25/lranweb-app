@@ -273,7 +273,9 @@ class CreateCommunityGroupView(APIView):
             title=title,
             conversation_type=Conversation.ConversationType.GROUP,
         )
-        Participant.objects.create(conversation=conversation, user=request.user)
+        Participant.objects.create(
+            conversation=conversation, user=request.user, role=Participant.Role.ADMIN
+        )
         group = CommunityGroup.objects.create(
             conversation=conversation,
             created_by=request.user,
@@ -375,3 +377,85 @@ class PersonalizedCommunitySuggestionsView(APIView):
             "groups": group_results,
             "experts": expert_results,
         })
+
+
+class CommunityGroupMemberRoleView(APIView):
+    """مدیر گروه می‌تواند اعضا را به ناظر ارتقا دهد یا نقش ناظر را لغو کند."""
+    permission_classes = [permissions.IsAuthenticated]
+
+    @transaction.atomic
+    def patch(self, request, public_id, user_id):
+        group = CommunityGroup.objects.select_for_update().filter(
+            conversation__public_id=public_id, is_active=True
+        ).select_related("conversation").first()
+        if not group:
+            raise NotFound("گروه پیدا نشد.")
+        actor = Participant.objects.filter(
+            conversation=group.conversation, user=request.user, is_active=True
+        ).first()
+        if not actor or actor.role != Participant.Role.ADMIN:
+            raise PermissionDenied("فقط مدیر گروه می‌تواند نقش اعضا را تغییر دهد.")
+        target = Participant.objects.filter(
+            conversation=group.conversation, user__public_id=user_id, is_active=True
+        ).first()
+        if not target:
+            raise NotFound("عضو فعال پیدا نشد.")
+        if target.user_id == group.created_by_id:
+            raise ValidationError("نقش سازنده اصلی گروه قابل تغییر نیست.")
+        role = request.data.get("role")
+        if role not in [Participant.Role.MEMBER, Participant.Role.MODERATOR]:
+            raise ValidationError({"role": "نقش مجاز فقط عضو یا ناظر است."})
+        target.role = role
+        target.save(update_fields=["role"])
+        return Response({"user_id": str(target.user.public_id), "role": target.role})
+
+
+class CommunityGroupMemberRemoveView(APIView):
+    """مدیر یا ناظر می‌تواند عضو عادی را از گروه خارج کند."""
+    permission_classes = [permissions.IsAuthenticated]
+
+    @transaction.atomic
+    def delete(self, request, public_id, user_id):
+        group = CommunityGroup.objects.filter(
+            conversation__public_id=public_id, is_active=True
+        ).select_related("conversation").first()
+        if not group:
+            raise NotFound("گروه پیدا نشد.")
+        actor = Participant.objects.filter(
+            conversation=group.conversation, user=request.user, is_active=True
+        ).first()
+        if not actor or actor.role not in [Participant.Role.ADMIN, Participant.Role.MODERATOR]:
+            raise PermissionDenied("فقط مدیر یا ناظر گروه می‌تواند عضو را خارج کند.")
+        target = Participant.objects.filter(
+            conversation=group.conversation, user__public_id=user_id, is_active=True
+        ).first()
+        if not target:
+            raise NotFound("عضو فعال پیدا نشد.")
+        if target.role in [Participant.Role.ADMIN, Participant.Role.MODERATOR]:
+            raise PermissionDenied("حذف مدیر یا ناظر فقط با تغییر نقش توسط مدیر اصلی ممکن است.")
+        target.is_active = False
+        target.save(update_fields=["is_active"])
+        return Response(status=204)
+
+
+class LeaveCommunityGroupView(APIView):
+    """عضو می‌تواند از گروه خارج شود؛ سازنده باید ابتدا مدیریت را منتقل کند."""
+    permission_classes = [permissions.IsAuthenticated]
+
+    @transaction.atomic
+    def post(self, request, public_id):
+        group = CommunityGroup.objects.filter(
+            conversation__public_id=public_id, is_active=True
+        ).select_related("conversation").first()
+        if not group:
+            raise NotFound("گروه پیدا نشد.")
+        participant = Participant.objects.filter(
+            conversation=group.conversation, user=request.user, is_active=True
+        ).first()
+        if not participant:
+            raise NotFound("عضویت فعالی در این گروه نداری.")
+        if group.created_by_id == request.user.id:
+            raise ValidationError("سازنده گروه پیش از خروج باید مدیریت را به شخص دیگری منتقل کند.")
+        participant.is_active = False
+        participant.save(update_fields=["is_active"])
+        return Response({"left": True})
