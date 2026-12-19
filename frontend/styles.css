@@ -536,3 +536,13 @@ input::placeholder,textarea::placeholder{color:#8192a7}
 .profile-following-row small{font-size:9px;color:var(--muted)}
 .community-unfollow{border:1px solid var(--line);border-radius:8px;padding:6px 9px;background:transparent;color:#d7b8c2;font-size:9px;cursor:pointer}
 .profile-edit-form select[name="profile_visibility"]{width:100%;border:1px solid var(--line);border-radius:9px;background:#111d2c;color:var(--text);padding:10px}
+
+
+.community-user-actions{display:flex;flex-wrap:wrap;gap:6px;align-items:center}
+.community-user-actions button,.connection-request-actions button{border:1px solid var(--line);border-radius:8px;padding:6px 9px;background:rgba(255,255,255,.025);color:#c6cbe0;font-size:9px;cursor:pointer}
+.community-user-actions button:disabled{opacity:.55;cursor:default}
+.community-user-actions .community-block{color:#d99aa9}
+.connection-request-actions{display:flex;gap:6px}
+.connection-request-actions .connection-accept{color:#9fe0c6;border-color:rgba(120,210,175,.3)}
+.connection-request-actions .connection-reject{color:#e5a7b3}
+@media(max-width:520px){.community-user-actions{width:100%;margin-top:8px}.community-user-actions button{flex:1}.profile-following-row{align-items:flex-start;flex-direction:column}.connection-request-actions{width:100%}}
