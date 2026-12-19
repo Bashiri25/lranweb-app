@@ -14,6 +14,7 @@ class PlatformManagerAccount(models.Model):
     is_active = models.BooleanField(default=True)
     created_at = models.DateTimeField(auto_now_add=True)
     updated_at = models.DateTimeField(auto_now=True)
+    voting_weight = models.DecimalField(max_digits=7, decimal_places=2, default=1)
 
     class Meta:
         verbose_name = "حساب مدیر کل"
@@ -21,6 +22,76 @@ class PlatformManagerAccount(models.Model):
 
     def __str__(self):
         return f"{self.get_slot_display()} - {self.user}"
+
+
+
+class ManagerDecision(models.Model):
+    class Scope(models.TextChoices):
+        PLATFORM = "platform", "امور کلان پلتفرم"
+        FINANCE = "finance", "امور مالی"
+        INVESTMENTS = "investments", "سرمایه‌گذاری"
+        COMMERCIAL = "commercial", "امور تجاری"
+        OPERATIONS = "operations", "عملیات و منابع انسانی"
+        SECURITY = "security", "امنیت و دسترسی"
+        PRODUCT = "product", "محصول و توسعه"
+
+    class ApprovalMode(models.TextChoices):
+        WEIGHTED = "weighted", "رأی‌گیری وزنی"
+        BOTH = "both", "تأیید هر دو مدیر"
+        EITHER = "either", "تأیید حداقل یک مدیر"
+
+    class Status(models.TextChoices):
+        OPEN = "open", "در انتظار رأی"
+        APPROVED = "approved", "تأییدشده"
+        REJECTED = "rejected", "ردشده"
+        EXPIRED = "expired", "منقضی‌شده"
+
+    public_id = models.UUIDField(default=uuid.uuid4, unique=True, editable=False)
+    title = models.CharField(max_length=180)
+    description = models.TextField(max_length=10000, blank=True)
+    scope = models.CharField(max_length=20, choices=Scope.choices, default=Scope.PLATFORM)
+    approval_mode = models.CharField(max_length=12, choices=ApprovalMode.choices, default=ApprovalMode.WEIGHTED)
+    quorum_percent = models.DecimalField(max_digits=5, decimal_places=2, default=50)
+    pass_percent = models.DecimalField(max_digits=5, decimal_places=2, default=50)
+    created_by = models.ForeignKey(PlatformManagerAccount, on_delete=models.PROTECT, related_name="created_decisions")
+    status = models.CharField(max_length=12, choices=Status.choices, default=Status.OPEN)
+    opens_at = models.DateTimeField(default=timezone.now)
+    closes_at = models.DateTimeField()
+    finalized_at = models.DateTimeField(null=True, blank=True)
+    result_summary = models.JSONField(default=dict, blank=True)
+    created_at = models.DateTimeField(auto_now_add=True)
+
+    class Meta:
+        ordering = ["-created_at"]
+        indexes = [models.Index(fields=["status", "closes_at"], name="mgr_decision_status_idx")]
+        constraints = [
+            models.CheckConstraint(condition=Q(quorum_percent__gte=0) & Q(quorum_percent__lte=100), name="mgr_decision_quorum_range"),
+            models.CheckConstraint(condition=Q(pass_percent__gte=0) & Q(pass_percent__lte=100), name="mgr_decision_pass_range"),
+        ]
+
+    def __str__(self):
+        return self.title
+
+
+class ManagerDecisionVote(models.Model):
+    class Choice(models.TextChoices):
+        YES = "yes", "موافق"
+        NO = "no", "مخالف"
+        ABSTAIN = "abstain", "ممتنع"
+
+    decision = models.ForeignKey(ManagerDecision, on_delete=models.PROTECT, related_name="votes")
+    manager = models.ForeignKey(PlatformManagerAccount, on_delete=models.PROTECT, related_name="decision_votes")
+    choice = models.CharField(max_length=8, choices=Choice.choices)
+    weight_snapshot = models.DecimalField(max_digits=7, decimal_places=2)
+    comment = models.CharField(max_length=1000, blank=True)
+    cast_at = models.DateTimeField(auto_now=True)
+
+    class Meta:
+        ordering = ["cast_at"]
+        constraints = [
+            models.UniqueConstraint(fields=["decision", "manager"], name="mgr_decision_one_vote"),
+            models.CheckConstraint(condition=Q(weight_snapshot__gte=0), name="mgr_vote_weight_nonnegative"),
+        ]
 
 
 class CommissionRule(models.Model):
@@ -66,11 +137,6 @@ class SubscriptionPlan(models.Model):
     billing_period_days = models.PositiveSmallIntegerField(default=30)
     # Flexible capabilities and limits configured by platform managers.
     features = models.JSONField(default=dict, blank=True)
-    voting_enabled = models.BooleanField(default=False)
-    voting_weight = models.DecimalField(max_digits=7, decimal_places=2, default=1)
-    voting_scopes = models.JSONField(default=list, blank=True)
-    votes_per_period = models.PositiveSmallIntegerField(default=0)
-    vote_period_days = models.PositiveSmallIntegerField(default=30)
     effective_at = models.DateTimeField()
     is_active = models.BooleanField(default=True)
     created_by = models.ForeignKey(settings.AUTH_USER_MODEL, on_delete=models.PROTECT, related_name="created_subscription_plans")
