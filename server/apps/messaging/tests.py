@@ -316,6 +316,19 @@ class CommunityGroupJoinPolicyTests(APITestCase):
             conversation=self.conversation, user=self.member, is_active=True
         ).exists())
 
+    def test_invite_only_policy_blocks_join_requests_too(self):
+        self.group.join_policy = CommunityGroup.JoinPolicy.INVITE_ONLY
+        self.group.save(update_fields=["join_policy"])
+        self.client.force_authenticate(self.member)
+        response = self.client.post(
+            f"/api/v1/messaging/community/groups/{self.conversation.public_id}/join-requests/",
+            {"message": "درخواست عضویت"}, format="json",
+        )
+        self.assertEqual(response.status_code, 403)
+        self.assertFalse(CommunityGroupJoinRequest.objects.filter(
+            group=self.group, user=self.member
+        ).exists())
+
     def test_invite_only_policy_blocks_direct_join(self):
         self.group.join_policy = CommunityGroup.JoinPolicy.INVITE_ONLY
         self.group.save(update_fields=["join_policy"])
