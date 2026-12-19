@@ -1,6 +1,6 @@
 (() => {
   "use strict";
-  const DEMO_MODE = true; // فرانت‌اند فعلاً مستقل از بک‌اند اجرا می‌شود.
+  const DEMO_MODE = window.IDEAFARIN_DEMO_MODE !== false; // فقط با تنظیم صریح false به API واقعی متصل شو.
   const API_BASE = (window.IDEAFARIN_API_BASE || "http://localhost:8000").replace(/\/$/, "");
   const $ = (selector, root = document) => root.querySelector(selector);
   const $$ = (selector, root = document) => Array.from(root.querySelectorAll(selector));
