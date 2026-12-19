@@ -1087,3 +1087,80 @@ class CommunityGroupSettingsTests(APITestCase):
         self.client.force_authenticate(self.owner)
         response = self.client.patch(self.url, {"is_active": False}, format="json")
         self.assertEqual(response.status_code, 400)
+
+
+class MessagePinTests(APITestCase):
+    def setUp(self):
+        self.owner = User.objects.create_user(username="pin-owner", password="Strong-pass-928!")
+        self.member = User.objects.create_user(username="pin-member", password="Strong-pass-928!")
+        self.moderator = User.objects.create_user(username="pin-moderator", password="Strong-pass-928!")
+        self.conversation = Conversation.objects.create(
+            created_by=self.owner,
+            title="گروه پیام‌های مهم",
+            conversation_type=Conversation.ConversationType.GROUP,
+        )
+        self.group = CommunityGroup.objects.create(
+            conversation=self.conversation,
+            created_by=self.owner,
+            group_type=CommunityGroup.GroupType.TOPIC,
+        )
+        Participant.objects.create(
+            conversation=self.conversation,
+            user=self.owner,
+            role=Participant.Role.ADMIN,
+        )
+        Participant.objects.create(
+            conversation=self.conversation,
+            user=self.member,
+            role=Participant.Role.MEMBER,
+        )
+        Participant.objects.create(
+            conversation=self.conversation,
+            user=self.moderator,
+            role=Participant.Role.MODERATOR,
+        )
+        self.message = Message.objects.create(
+            conversation=self.conversation,
+            sender=self.owner,
+            body="پیام مهم گروه",
+        )
+        self.pin_url = f"/api/v1/messaging/messages/{self.message.public_id}/pin/"
+        self.list_url = f"/api/v1/messaging/conversations/{self.conversation.public_id}/pinned-messages/"
+
+    def test_group_moderator_can_pin_message(self):
+        self.client.force_authenticate(self.moderator)
+        response = self.client.post(self.pin_url, {}, format="json")
+        self.assertEqual(response.status_code, 201)
+        self.assertTrue(MessagePin.objects.filter(message=self.message).exists())
+
+    def test_regular_group_member_cannot_pin_message(self):
+        self.client.force_authenticate(self.member)
+        response = self.client.post(self.pin_url, {}, format="json")
+        self.assertEqual(response.status_code, 403)
+
+    def test_member_can_list_pinned_messages(self):
+        MessagePin.objects.create(message=self.message, pinned_by=self.owner)
+        self.client.force_authenticate(self.member)
+        response = self.client.get(self.list_url)
+        self.assertEqual(response.status_code, 200)
+        self.assertEqual(len(response.data), 1)
+        self.assertEqual(response.data[0]["message"]["public_id"], str(self.message.public_id))
+
+    def test_pinning_is_idempotent_and_can_be_removed(self):
+        self.client.force_authenticate(self.owner)
+        first = self.client.post(self.pin_url, {}, format="json")
+        second = self.client.post(self.pin_url, {}, format="json")
+        self.assertEqual(first.status_code, 201)
+        self.assertEqual(second.status_code, 200)
+        removed = self.client.delete(self.pin_url)
+        self.assertEqual(removed.status_code, 200)
+        self.assertFalse(MessagePin.objects.filter(message=self.message).exists())
+
+    def test_deleted_message_is_removed_from_pinned_list(self):
+        MessagePin.objects.create(message=self.message, pinned_by=self.owner)
+        self.message.deleted_at = timezone.now()
+        self.message.save(update_fields=["deleted_at"])
+        self.client.force_authenticate(self.member)
+        response = self.client.get(self.list_url)
+        self.assertEqual(response.status_code, 200)
+        self.assertEqual(response.data, [])

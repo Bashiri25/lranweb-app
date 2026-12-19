@@ -87,6 +87,24 @@ class MessageAttachment(models.Model):
         ]
 
 
+
+
+class MessagePin(models.Model):
+    message = models.ForeignKey(Message, on_delete=models.CASCADE, related_name="pin_record")
+    pinned_by = models.ForeignKey(
+        settings.AUTH_USER_MODEL,
+        on_delete=models.PROTECT,
+        related_name="pinned_messages",
+    )
+    pinned_at = models.DateTimeField(auto_now_add=True)
+
+    class Meta:
+        ordering = ["-pinned_at"]
+        constraints = [
+            models.UniqueConstraint(fields=["message"], name="unique_message_pin"),
+        ]
+
+
 class MessageReaction(models.Model):
     class Emoji(models.TextChoices):
         LIKE = "👍", "پسندیدن"

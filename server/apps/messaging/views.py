@@ -12,7 +12,7 @@ from rest_framework import generics, permissions
 from rest_framework.exceptions import NotFound, ValidationError, PermissionDenied, Throttled
 from rest_framework.response import Response
 from rest_framework.views import APIView
-from .models import Conversation, Participant, Message, MessageAttachment, MessageReaction, CommunityGroup, CommunityGroupInvite, MessageReport
+from .models import Conversation, Participant, Message, MessageAttachment, MessagePin, MessageReaction, CommunityGroup, CommunityGroupInvite, MessageReport
 from .serializers import ConversationSerializer, MessageSerializer
 from apps.documents.models import SecureDocument, DocumentAuditLog
 from apps.notifications.models import Notification
@@ -164,6 +164,7 @@ class MessageDetailView(APIView):
         if message.sender_id != request.user.id: raise PermissionDenied("فقط فرستنده می‌تواند پیام را حذف کند.")
         message.deleted_at = timezone.now()
         message.save(update_fields=["deleted_at"])
+        MessagePin.objects.filter(message=message).delete()
         return Response(status=204)
 
 class ConversationReadView(APIView):
@@ -1204,3 +1205,91 @@ class CommunityGroupSettingsView(APIView):
             "city": group.city or None,
             "is_private": group.is_private,
         })
+
+
+class MessagePinView(APIView):
+    """سنجاق یا برداشتن سنجاق پیام با کنترل دسترسی گفتگو."""
+    permission_classes = [permissions.IsAuthenticated]
+
+    def get_message_and_conversation(self, request, public_id):
+        message = Message.objects.select_related("conversation").filter(
+            public_id=public_id,
+            deleted_at__isnull=True,
+        ).first()
+        if not message:
+            raise NotFound("پیام پیدا نشد.")
+        participant = Participant.objects.filter(
+            conversation=message.conversation,
+            user=request.user,
+            is_active=True,
+        ).first()
+        if not participant:
+            raise NotFound("پیام پیدا نشد.")
+
+        group = CommunityGroup.objects.filter(conversation=message.conversation).first()
+        if group and participant.role not in [Participant.Role.ADMIN, Participant.Role.MODERATOR]:
+            raise PermissionDenied("در گروه عمومی فقط مدیر یا ناظر می‌تواند پیام را سنجاق کند.")
+        return message, message.conversation
+
+    @transaction.atomic
+    def post(self, request, public_id):
+        message, conversation = self.get_message_and_conversation(request, public_id)
+        Conversation.objects.select_for_update().get(pk=conversation.pk)
+        pin, created = MessagePin.objects.get_or_create(
+            message=message,
+            defaults={"pinned_by": request.user},
+        )
+        if created:
+            pin_count = MessagePin.objects.filter(
+                message__conversation=conversation,
+                message__deleted_at__isnull=True,
+            ).count()
+            if pin_count > 10:
+                raise ValidationError("هر گفتگو حداکثر می‌تواند ۱۰ پیام سنجاق‌شده داشته باشد.")
+        return Response({
+            "pinned": True,
+            "created": created,
+            "message_id": str(message.public_id),
+            "pinned_at": pin.pinned_at,
+        }, status=201 if created else 200)
+
+    @transaction.atomic
+    def delete(self, request, public_id):
+        message, _ = self.get_message_and_conversation(request, public_id)
+        deleted, _ = MessagePin.objects.filter(message=message).delete()
+        return Response({"pinned": False, "removed": bool(deleted)})
+
+
+class ConversationPinnedMessagesView(APIView):
+    """فهرست پیام‌های سنجاق‌شده برای اعضای فعال گفتگو."""
+    permission_classes = [permissions.IsAuthenticated]
+
+    def get(self, request, public_id):
+        conversation = Conversation.objects.filter(public_id=public_id).first()
+        if not conversation or not Participant.objects.filter(
+            conversation=conversation,
+            user=request.user,
+            is_active=True,
+        ).exists():
+            raise NotFound("گفتگو پیدا نشد.")
+
+        pins = MessagePin.objects.filter(
+            message__conversation=conversation,
+            message__deleted_at__isnull=True,
+        ).select_related(
+            "message", "message__sender", "message__reply_to",
+            "message__reply_to__sender", "pinned_by",
+        ).prefetch_related(
+            "message__reactions", "message__attachments__document"
+        )[:10]
+        return Response([{
+            "pinned_at": pin.pinned_at,
+            "pinned_by": {
+                "user_id": str(pin.pinned_by.public_id),
+                "display_name": pin.pinned_by.display_name or pin.pinned_by.username,
+            },
+            "message": MessageSerializer(
+                pin.message,
+                context={"request": request},
+            ).data,
+        } for pin in pins])

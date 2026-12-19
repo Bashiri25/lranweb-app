@@ -5,6 +5,7 @@ admin.site.register(Participant)
 admin.site.register(Message)
 admin.site.register(MessageReaction)
 admin.site.register(MessageAttachment)
+admin.site.register(MessagePin)
 admin.site.register(CommunityGroup)
 admin.site.register(CommunityGroupInvite)
 
