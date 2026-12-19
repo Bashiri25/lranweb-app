@@ -44,6 +44,16 @@ class CommissionRuleListCreateView(generics.ListCreateAPIView):
     permission_classes = [IsPlatformManager]
     queryset = CommissionRule.objects.select_related("created_by").all()
 
+    def get_queryset(self):
+        queryset = super().get_queryset()
+        scope = self.request.query_params.get("scope")
+        category = self.request.query_params.get("category")
+        if scope:
+            queryset = queryset.filter(scope=scope.strip().lower())
+        if category:
+            queryset = queryset.filter(category=category.strip().lower())
+        return queryset
+
     def perform_create(self, serializer):
         instance = serializer.save(created_by=self.request.user)
         _audit(self.request.user, "commission.created", "commission_rule", instance.public_id,
