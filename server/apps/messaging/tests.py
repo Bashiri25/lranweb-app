@@ -727,21 +727,6 @@ class MessageReplyTests(APITestCase):
         self.assertTrue(reply["reply_to_preview"]["deleted"])
         self.assertIsNone(reply["reply_to_preview"]["body"])
 
-    def test_sender_can_detach_document_from_message(self):
-        attachment = MessageAttachment.objects.create(
-            message=self.message,
-            document=self.document,
-            attached_by=self.sender,
-        )
-        self.client.force_authenticate(self.sender)
-        response = self.client.delete(
-            f"/api/v1/messaging/messages/{self.message.public_id}/"
-            f"attachments/{self.document.public_id}/",
-        )
-        self.assertEqual(response.status_code, 200)
-        self.assertTrue(response.data["removed"])
-        self.assertFalse(MessageAttachment.objects.filter(pk=attachment.pk).exists())
-
 class MessageAttachmentTests(APITestCase):
     def setUp(self):
         self.sender = User.objects.create_user(username="attachment-sender", password="Strong-pass-928!")
@@ -830,3 +815,19 @@ class MessageAttachmentTests(APITestCase):
             format="json",
         )
         self.assertEqual(response.status_code, 404)
+
+    def test_sender_can_detach_document_from_message(self):
+        attachment = MessageAttachment.objects.create(
+            message=self.message,
+            document=self.document,
+            attached_by=self.sender,
+        )
+        self.client.force_authenticate(self.sender)
+        response = self.client.delete(
+            f"/api/v1/messaging/messages/{self.message.public_id}/"
+            f"attachments/{self.document.public_id}/",
+        )
+        self.assertEqual(response.status_code, 200)
+        self.assertTrue(response.data["removed"])
+        self.assertFalse(MessageAttachment.objects.filter(pk=attachment.pk).exists())
+
