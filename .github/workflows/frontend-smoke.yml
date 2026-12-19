@@ -1,0 +1,36 @@
+name: Frontend smoke checks
+
+on:
+  pull_request:
+    paths:
+      - "frontend/**"
+      - ".github/workflows/frontend-smoke.yml"
+  push:
+    branches:
+      - main
+      - frontend/modern-reference-pages
+    paths:
+      - "frontend/**"
+      - ".github/workflows/frontend-smoke.yml"
+
+permissions:
+  contents: read
+
+jobs:
+  smoke:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Check out repository
+        uses: actions/checkout@v4
+      - name: Set up Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: "20"
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - name: Validate JavaScript syntax
+        run: node --check frontend/app.js
+      - name: Run frontend smoke tests
+        run: python -m unittest discover -s frontend/tests -v
