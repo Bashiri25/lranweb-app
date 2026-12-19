@@ -1,5 +1,6 @@
 (() => {
   "use strict";
+  const DEMO_MODE = true; // فرانت‌اند فعلاً مستقل از بک‌اند اجرا می‌شود.
   const API_BASE = (window.IDEAFARIN_API_BASE || "http://localhost:8000").replace(/\/$/, "");
   const $ = (selector, root = document) => root.querySelector(selector);
   const $$ = (selector, root = document) => Array.from(root.querySelectorAll(selector));
@@ -18,7 +19,7 @@
     "experts-page":"متخصصان","investment-page":"سرمایه‌گذاری","workspace-page":"فضای پروژه‌ها",
     "messages-page":"گپ‌ها","profile-page":"پروفایل من","learning-page":"مرکز آموزش",
     "events-page":"رویدادها","saved-page":"ذخیره‌شده‌ها","market-page":"بازار خدمات",
-    "community-page":"جامعه و شبکه‌سازی","team-page":"پیدا کردن هم‌تیمی",
+    "community-page":"جامعه و شبکه‌سازی","team-page":"پیدا کردن هم‌تیمی","notifications-page":"اعلان‌ها",
     "signup-page":"عضویت","role-page":"انتخاب نقش"
   };
   function navigate(route, push = false) {
@@ -30,6 +31,7 @@
       if (active) link.setAttribute("aria-current", "page");
       else link.removeAttribute("aria-current");
     });
+    if (route === "saved-page" && typeof renderSavedItems === "function") renderSavedItems();
     const crumb = $("#breadcrumbCurrent");
     if (crumb) crumb.textContent = pageTitles[route];
     $("#sidebar")?.classList.remove("open");
@@ -99,40 +101,32 @@
   async function logout() {
     const access = sessionStorage.getItem("ideafarin_access");
     const refresh = sessionStorage.getItem("ideafarin_refresh");
-    try {
-      await fetch(API_BASE + "/api/v1/accounts/logout/", {
-        method:"POST", headers:{"Content-Type":"application/json", ...(access ? {Authorization:"Bearer " + access} : {})},
-        body:JSON.stringify({refresh})
-      });
-    } catch (_) { /* local session is still cleared */ }
+    // خروج در حالت پیش‌نمایش فقط نشست محلی را پاک می‌کند.
     sessionStorage.removeItem("ideafarin_access");
     sessionStorage.removeItem("ideafarin_refresh");
+    sessionStorage.removeItem("ideafarin_demo_user");
     $("#profileName") && ($("#profileName").textContent = "مهمان");
     $("#profileStatus") && ($("#profileStatus").textContent = "برای شروع وارد شو");
     $("#loginButton") && ($("#loginButton").textContent = "ورود");
     toast("از حساب خارج شدی.");
+    window.location.reload();
   }
   if (sessionStorage.getItem("ideafarin_access")) setLoggedIn("کاربر");
 
-  $("#loginForm")?.addEventListener("submit", async event => {
+  $("#loginForm")?.addEventListener("submit", event => {
     event.preventDefault();
     const form = new FormData(event.currentTarget);
-    const message = $("#loginMessage"), button = $("button[type=submit]", event.currentTarget);
-    message.textContent = "در حال بررسی اطلاعات...";
-    button.disabled = true;
-    try {
-      const response = await fetch(API_BASE + "/api/v1/auth/token/", {
-        method:"POST", headers:{"Content-Type":"application/json"},
-        body:JSON.stringify({username:form.get("username"), password:form.get("password")})
-      });
-      const data = await response.json();
-      if (!response.ok) throw new Error(data.detail || "نام کاربری یا رمز عبور صحیح نیست.");
-      sessionStorage.setItem("ideafarin_access", data.access);
-      sessionStorage.setItem("ideafarin_refresh", data.refresh);
-      setLoggedIn(form.get("username")); message.textContent = ""; closeLogin();
-      event.currentTarget.reset(); toast("با موفقیت وارد شدی.");
-    } catch (error) { message.textContent = error.message || "ارتباط با سرور برقرار نشد."; }
-    finally { button.disabled = false; }
+    const username = String(form.get("username") || "").trim();
+    const password = String(form.get("password") || "");
+    const message = $("#loginMessage");
+    if (username.length < 3 || !password) {
+      message.textContent = "برای پیش‌نمایش، نام کاربری و رمز عبور را وارد کن.";
+      return;
+    }
+    sessionStorage.setItem("ideafarin_access", "local-demo-session");
+    sessionStorage.setItem("ideafarin_demo_user", username);
+    setLoggedIn(username); message.textContent = ""; closeLogin();
+    event.currentTarget.reset(); toast("ورود نمایشی انجام شد؛ اطلاعات فقط در همین مرورگر است.");
   });
 
   const search = $("#globalSearch");
@@ -177,7 +171,7 @@
       renderSavedItems();
     });
   });
-  $(".feed-compose").forEach(compose => {
+  $$(".feed-compose").forEach(compose => {
     const input = $("input", compose), publish = $("button", compose);
     publish?.addEventListener("click", () => {
       const value = input?.value.trim();
@@ -193,7 +187,7 @@
       toast("پیش‌نمایش مطلب اضافه شد؛ برای انتشار واقعی باید API وصل شود.");
     });
   });
-  $(".feed-actions button").forEach(button => button.addEventListener("click", () => {
+  $$(".feed-actions button").forEach(button => button.addEventListener("click", () => {
     if (button.textContent.includes("پسند")) {
       const liked = button.dataset.liked === "true";
       button.dataset.liked = String(!liked);
@@ -214,7 +208,7 @@
   $$(".auth-form").forEach(form => form.addEventListener("submit", event => {
     event.preventDefault(); toast("فرم آماده است؛ اتصال ثبت‌نام و کد تأیید باید در بک‌اند تکمیل شود.");
   }));
-  $(".chat-compose").forEach(form => form.addEventListener("submit", event => {
+  $$(".chat-compose").forEach(form => form.addEventListener("submit", event => {
     event.preventDefault();
     const input = $("input", form), messages = $(".chat-messages", form.closest(".chat-window"));
     const value = input?.value.trim();
@@ -238,12 +232,12 @@
 
 
   // Search and filtering are scoped to the current screen.
-  $(".page-view").forEach(view => {
+  $$(".page-view").forEach(view => {
     const input = $(".page-toolbar input[type=search], .page-search input", view);
     if (!input) return;
     input.addEventListener("input", () => {
       const query = input.value.trim().toLocaleLowerCase("fa");
-      const cards = $(".catalog-card,.expert-card,.idea-card,.product-card,.chat-person", view);
+      const cards = $$( ".catalog-card,.expert-card,.idea-card,.product-card,.chat-person", view );
       cards.forEach(card => { card.hidden = query && !card.textContent.toLocaleLowerCase("fa").includes(query); });
     });
   });
@@ -254,7 +248,7 @@
     if (!savedContainer) return;
     savedContainer.replaceChildren();
     const savedIds = readSaved();
-    const allCards = $(".idea-card,.catalog-card[data-saveable='true']");
+    const allCards = $$( ".idea-card,.catalog-card[data-saveable='true']" );
     let count = 0;
     savedIds.forEach(key => {
       const source = allCards.find((card,index) => (card.dataset.savedId || (card.dataset.savedId = "idea-" + index)) === key);
@@ -265,9 +259,9 @@
       if (bookmark) { bookmark.textContent = "♥"; bookmark.classList.add("saved"); bookmark.setAttribute("aria-label","حذف از ذخیره‌شده‌ها"); }
       clone.querySelectorAll("button").forEach(button => {
         if (button.classList.contains("bookmark")) button.addEventListener("click", () => {
-          saved.delete(key);
-          localStorage.setItem(savedKey, JSON.stringify([...saved]));
-          const original = $("[data-saved-id]").find(card => card.dataset.savedId === key);
+          const next = readSaved().filter(item => item !== key);
+          localStorage.setItem(savedKey, JSON.stringify(next));
+          const original = $$("[data-saved-id]").find(card => card.dataset.savedId === key);
           const originalButton = original && $(".bookmark", original);
           if (originalButton) { originalButton.textContent = "♡"; originalButton.classList.remove("saved"); }
           renderSavedItems();
@@ -280,15 +274,396 @@
   }
   renderSavedItems();
 
+
+
+  $("#closeOrderCreate")?.addEventListener("click",()=>{ $("#orderCreateModal").hidden=true; });
+  $("#orderCreateModal")?.addEventListener("click",e=>{if(e.target.id==="orderCreateModal")e.target.hidden=true;});
+  $("#orderCreateForm")?.addEventListener("submit",async e=>{e.preventDefault();if(!orderProduct)return;const f=e.currentTarget,d=new FormData(f),btn=$("button[type=submit]",f);btn.disabled=true;$("#orderCreateMessage").textContent="در حال ایجاد سفارش...";try{const order=await apiRequest("/api/v1/marketplace/orders/",{method:"POST",body:JSON.stringify({items:[{product_id:orderProduct.public_id,quantity:Number(d.get("quantity"))}],shipping_name:d.get("shipping_name"),shipping_phone:d.get("shipping_phone"),shipping_address:d.get("shipping_address"),shipping_postal_code:d.get("shipping_postal_code")})});$("#orderCreateMessage").textContent="سفارش با موفقیت ایجاد شد. شناسه: "+order.public_id+" · پرداخت هنوز از طریق درگاه فعال نیست.";toast("سفارش ایجاد شد.");}catch(error){$("#orderCreateMessage").textContent=error.message;}finally{btn.disabled=false;}});
+  // Live idea discovery, details, bookmarking and draft publishing.
+  let activeIdeaId = null;
+  const ideaList = $("#liveIdeas");
+  const ideaModal = $("#ideaCreateModal");
+  $("#openIdeaCreate")?.addEventListener("click", () => {
+    if (!accessToken()) { openLogin(); toast("برای ثبت ایده ابتدا وارد حساب شو."); return; }
+    ideaModal.hidden = false; $("input[name=title]",ideaModal)?.focus();
+  });
+  $("#closeIdeaCreate")?.addEventListener("click", () => { ideaModal.hidden = true; });
+  ideaModal?.addEventListener("click", event => { if(event.target===ideaModal) ideaModal.hidden=true; });
+
+  function renderIdeaCard(idea) {
+    const card=document.createElement("article");card.className="catalog-card live-idea-card";
+    card.dataset.publicId=idea.public_id;
+    const art=safeText("div","✧","catalog-art art-purple");
+    art.append(safeText("small",idea.industry || "ایده و نوآوری"));
+    const body=document.createElement("div");body.className="catalog-content";
+    const meta=document.createElement("div");meta.className="card-meta";
+    meta.append(safeText("span",idea.seeking_investment?"پذیرای سرمایه":"ایده منتشرشده","status status-open"));
+    meta.append(safeText("span",new Date(idea.created_at).toLocaleDateString("fa-IR")));
+    body.append(meta,safeText("h3",idea.title),safeText("p",idea.summary));
+    const tags=document.createElement("div");tags.className="tag-row";
+    (idea.tags||[]).slice(0,5).forEach(tag=>tags.append(safeText("span",tag)));
+    if(tags.childElementCount)body.append(tags);
+    const foot=document.createElement("div");foot.className="catalog-foot";
+    foot.append(safeText("span","نویسنده: "+(idea.owner_name||"کاربر")));
+    const actions=document.createElement("div");actions.className="idea-card-actions";
+    const detail=safeText("button","مشاهده جزئیات ←","text-link");detail.type="button";
+    detail.addEventListener("click",()=>loadIdeaDetail(idea.public_id));
+    actions.append(detail);
+    if(accessToken()){
+      const bookmark=safeText("button","ذخیره","text-link");bookmark.type="button";
+      bookmark.addEventListener("click",async()=>{
+        try{const result=await apiRequest("/api/v1/ideas/"+idea.public_id+"/bookmark/",{method:"POST"});toast(result.bookmarked?"ایده ذخیره شد.":"از ذخیره‌ها حذف شد.");}
+        catch(error){toast(error.message);}
+      });actions.append(bookmark);
+    }
+    foot.append(actions);body.append(foot);card.append(art,body);return card;
+  }
+  async function loadIdeas() {
+    if(!ideaList || DEMO_MODE)return;
+    try{
+      const data=await apiRequest("/api/v1/ideas/");
+      const ideas=asList(data);
+      ideaList.replaceChildren();
+      if(!ideas.length){ideaList.append(safeText("p","هنوز ایده منتشرشده‌ای برای نمایش وجود ندارد.","api-empty-state"));return;}
+      ideas.forEach(idea=>ideaList.append(renderIdeaCard(idea)));
+    }catch(error){apiNotice(ideaList,"بارگذاری ایده‌ها ممکن نشد: "+error.message,"error");}
+  }
+  async function loadIdeaDetail(publicId) {
+    try{
+      const idea=await apiRequest("/api/v1/ideas/"+encodeURIComponent(publicId)+"/");
+      activeIdeaId=idea.public_id;
+      const root=$("#liveIdeaDetail");if(!root)return;
+      root.replaceChildren();
+      const main=document.createElement("article");main.className="detail-main panel-card";
+      main.append(safeText("div","✧ · "+(idea.industry||"ایده و نوآوری"),"detail-cover art-ai"));
+      main.append(safeText("div",idea.status==="published"?"منتشرشده":"پیش‌نویس","status status-open"));
+      main.append(safeText("h2",idea.title),safeText("p",idea.summary),safeText("h3","توضیحات"),safeText("p",idea.description));
+      if(idea.problem)main.append(safeText("h3","مسئله"),safeText("p",idea.problem));
+      if(idea.solution)main.append(safeText("h3","راهکار"),safeText("p",idea.solution));
+      main.append(safeText("small","ایجادکننده: "+(idea.owner_name||"کاربر")));
+      const actions=document.createElement("div");actions.className="detail-actions";
+      if(accessToken() && idea.status!=="published"){
+        const publish=safeText("button","انتشار ایده","btn btn-glow");publish.type="button";
+        publish.addEventListener("click",async()=>{
+          publish.disabled=true;
+          try{await apiRequest("/api/v1/ideas/"+idea.public_id+"/publish/",{method:"POST",body:"{}"});toast("ایده منتشر شد.");await loadIdeaDetail(idea.public_id);await loadIdeas();}
+          catch(error){toast(error.message);publish.disabled=false;}
+        });actions.append(publish);
+      }
+      const back=safeText("button","بازگشت به فهرست","btn btn-outline");back.type="button";back.addEventListener("click",()=>navigate("ideas-page",true));
+      actions.append(back);main.append(actions);root.append(main);
+      navigate("idea-detail",true);
+    }catch(error){toast("دریافت جزئیات ایده ناموفق بود: "+error.message);}
+  }
+  $("#ideaCreateForm")?.addEventListener("submit",async event=>{
+    event.preventDefault();
+    const form=event.currentTarget,data=new FormData(form),message=$("#ideaCreateMessage"),button=$("button[type=submit]",form);
+    const payload={title:data.get("title").trim(),summary:data.get("summary").trim(),description:data.get("description").trim(),industry:data.get("industry").trim(),stage:data.get("stage"),seeking_team:data.has("seeking_team"),seeking_investment:data.has("seeking_investment"),tags:[]};
+    button.disabled=true;message.textContent="در حال ذخیره...";
+    try{
+      if(DEMO_MODE){
+        const ideas=JSON.parse(localStorage.getItem("ideafarin_demo_ideas")||"[]");
+        const idea={...payload,local_id:"local-"+Date.now(),created_at:new Date().toISOString(),status:"draft"};
+        ideas.unshift(idea);localStorage.setItem("ideafarin_demo_ideas",JSON.stringify(ideas));
+        const card=document.createElement("article");card.className="catalog-card live-idea-card";
+        const art=safeText("div","✧","catalog-art art-purple");art.append(safeText("small",idea.industry||"ایده نمایشی"));
+        const body=document.createElement("div");body.className="catalog-content";
+        body.append(safeText("span","پیش‌نویس محلی","status status-review"),safeText("h3",idea.title),safeText("p",idea.summary),safeText("small","فقط در مرورگر تو ذخیره شده است."));
+        card.append(art,body);ideaList?.prepend(card);
+        form.reset();ideaModal.hidden=true;message.textContent="";toast("پیش‌نویس ایده در همین مرورگر ذخیره شد.");
+        return;
+      }
+      const idea=await apiRequest("/api/v1/ideas/",{method:"POST",body:JSON.stringify(payload)});
+      form.reset();ideaModal.hidden=true;message.textContent="";toast("پیش‌نویس ایده ثبت شد.");
+      await loadIdeas();await loadIdeaDetail(idea.public_id);
+    }catch(error){message.textContent=error.message||"ثبت ایده انجام نشد.";}
+    finally{button.disabled=false;}
+  });
+  loadIdeas();
+
+
+  // Authenticated API integration for investment and project workspaces.
+  const accessToken = () => sessionStorage.getItem("ideafarin_access");
+  async function apiRequest(path, options = {}) {
+    if (DEMO_MODE) throw new Error("این بخش در پیش‌نمایش محلی نمایشی است و هنوز به سرور متصل نیست.");
+    const token = accessToken();
+    const response = await fetch(API_BASE + path, {
+      ...options,
+      headers: {
+        "Content-Type":"application/json",
+        ...(token ? {Authorization:"Bearer " + token} : {}),
+        ...(options.headers || {})
+      }
+    });
+    const data = response.status === 204 ? null : await response.json().catch(() => ({}));
+    if (!response.ok) {
+      const error = new Error(data.detail || data.non_field_errors?.[0] || "دریافت اطلاعات از سرور ناموفق بود.");
+      error.status = response.status; throw error;
+    }
+    return data;
+  }
+  const asList = data => Array.isArray(data) ? data : (data?.results || []);
+  const money = value => new Intl.NumberFormat("fa-IR").format(Number(value || 0)) + " ریال";
+  const safeText = (tag, text, className) => {
+    const node = document.createElement(tag);
+    if (className) node.className = className;
+    node.textContent = text == null ? "" : String(text);
+    return node;
+  };
+  // Live expert directory, marketplace, account profile and notifications.
+  async function loadExperts(){
+    const root=$("#liveExperts");if(!root || DEMO_MODE)return;
+    try{const rows=asList(await apiRequest("/api/v1/experts/profiles/"));root.replaceChildren();
+      if(!rows.length)root.append(safeText("p","متخصص فعالی برای نمایش وجود ندارد.","api-empty-state"));
+      rows.forEach(p=>{const card=document.createElement("article");card.className="expert-card";
+        card.append(safeText("div",(p.display_name||"م").slice(0,2),"expert-avatar expert-one"),safeText("h3",p.display_name),safeText("span",p.headline,"expert-role"));
+        const tags=document.createElement("div");tags.className="skill-tags";(p.skills||[]).slice(0,6).forEach(s=>tags.append(safeText("span",s)));card.append(tags);
+        card.append(safeText("small",(p.city||"")+" "+(p.remote_available?"· دورکاری":"")));root.append(card);});
+    }catch(e){apiNotice(root,"بارگذاری متخصصان ناموفق بود: "+e.message,"error");}
+  }
+  async function loadMarketplace(){
+    const root=$("#liveMarket");if(!root || DEMO_MODE)return;
+    try{const [products,services]=await Promise.all([apiRequest("/api/v1/marketplace/products/"),apiRequest("/api/v1/experts/services/")]);
+      root.replaceChildren();const rows=[...asList(products).map(x=>({...x,kind:"product"})),...asList(services).map(x=>({...x,kind:"service"}))];
+      if(!rows.length)root.append(safeText("p","محصول یا خدمت فعالی ثبت نشده است.","api-empty-state"));
+      rows.forEach(item=>{const card=document.createElement("article");card.className="catalog-card";const art=safeText("div",item.kind==="product"?"▣":"✧","catalog-art art-purple");
+        art.append(safeText("small",item.kind==="product"?"PRODUCT":"SERVICE"));const body=document.createElement("div");body.className="catalog-content";
+        body.append(safeText("span",item.kind==="product"?"محصول":"خدمت تخصصی","status status-open"),safeText("h3",item.title),safeText("p",item.description));
+        const foot=document.createElement("div");foot.className="catalog-foot";foot.append(safeText("span",item.store_name||item.provider_name||"ارائه‌دهنده"));
+        foot.append(safeText("b",item.kind==="product"?moneyIRR(item.price_amount):(item.pricing_type==="negotiable"?"قیمت توافقی":(item.price_amount?moneyIRR(item.price_amount):"قیمت توافقی"))));body.append(foot);
+        if(item.kind==="service"&&accessToken()&&item.status==="draft"){const publish=safeText("button","انتشار خدمت","btn btn-outline btn-card");publish.type="button";publish.addEventListener("click",async()=>{publish.disabled=true;try{await apiRequest("/api/v1/experts/services/"+encodeURIComponent(item.public_id)+"/publish/",{method:"POST",body:"{}"});toast("خدمت منتشر شد.");await loadMarketplace();}catch(error){toast(error.message);publish.disabled=false;}});body.append(publish);}
+        if(item.kind==="product"&&accessToken()){const btn=safeText("button","ثبت سفارش","btn btn-outline btn-card");btn.type="button";btn.addEventListener("click",()=>openOrderDialog(item));body.append(btn);}
+        card.append(art,body);root.append(card);});
+    }catch(e){apiNotice(root,"بارگذاری بازار ناموفق بود: "+e.message,"error");}
+  }
+  const moneyIRR=value=>new Intl.NumberFormat("fa-IR").format(Number(value||0))+" ریال";
+  async function loadProfile(){
+    const form=$("#profileForm");if(!form)return;
+    if(DEMO_MODE){
+      const profile=JSON.parse(localStorage.getItem("ideafarin_demo_profile")||"{}");
+      const account=JSON.parse(localStorage.getItem("ideafarin_demo_account")||"{}");
+      form.elements.display_name.value=profile.display_name||account.display_name||"";
+      form.elements.city.value=profile.city||"";
+      form.elements.auto_join_city_groups.checked=!!profile.auto_join_city_groups;
+      form.elements.allow_personalized_recommendations.checked=!!profile.allow_personalized_recommendations;
+      if(account.username){
+        $("#profileDisplayName").textContent=profile.display_name||account.display_name||account.username;
+        $("#profileUsername").textContent="@"+account.username;
+        $("#profileInitial").textContent=(profile.display_name||account.display_name||account.username).slice(0,1);
+        $("#profileEmail").textContent="ایمیل: "+(account.email||"ثبت نشده");
+        $("#profilePhone").textContent="موبایل: "+(account.phone_number||"ثبت نشده");
+        $("#profileRoles").textContent="نقش‌ها: "+((JSON.parse(sessionStorage.getItem("ideafarin_roles")||"[]")).join("، ")||"ثبت نشده");
+        $("#profileJoined").textContent="نمایشی";
+      }
+      return;
+    }
+    if(!accessToken()){ $("#profileMessage").textContent="برای مشاهده پروفایل وارد حساب شو.";return;}
+    try{const u=await apiRequest("/api/v1/accounts/me/");form.elements.display_name.value=u.display_name||"";form.elements.city.value=u.city||"";
+      form.elements.auto_join_city_groups.checked=!!u.auto_join_city_groups;form.elements.allow_personalized_recommendations.checked=!!u.allow_personalized_recommendations;
+      $("#profileDisplayName").textContent=u.display_name||u.username;$("#profileUsername").textContent="@"+u.username;
+      $("#profileInitial").textContent=(u.display_name||u.username||"؟").slice(0,1);$("#profileEmail").textContent="ایمیل: "+(u.email||"ثبت نشده");
+      $("#profilePhone").textContent="موبایل: "+(u.phone_number||"ثبت نشده")+(u.phone_verified?" · تأییدشده":"");
+      $("#profileRoles").textContent="نقش‌ها: "+((u.roles||[]).join("، ")||"ثبت نشده");$("#profileJoined").textContent=u.date_joined?new Date(u.date_joined).toLocaleDateString("fa-IR"):"—";
+      $("#profileMessage").textContent="";
+    }catch(e){$("#profileMessage").textContent="بارگذاری پروفایل ناموفق بود: "+e.message;}
+  }
+  $("#profileForm")?.addEventListener("submit",async e=>{
+    e.preventDefault();const f=e.currentTarget,b=$("#saveProfile");b.disabled=true;
+    const profile={display_name:f.elements.display_name.value.trim(),city:f.elements.city.value.trim(),auto_join_city_groups:f.elements.auto_join_city_groups.checked,allow_personalized_recommendations:f.elements.allow_personalized_recommendations.checked};
+    if(DEMO_MODE){localStorage.setItem("ideafarin_demo_profile",JSON.stringify(profile));$("#profileDisplayName").textContent=profile.display_name||"پروفایل کاربری";$("#profileInitial").textContent=(profile.display_name||"؟").slice(0,1);$("#profileMessage").textContent="تغییرات فقط در همین مرورگر ذخیره شد.";toast("پروفایل نمایشی ذخیره شد.");b.disabled=false;return;}
+    $("#profileMessage").textContent="در حال ذخیره...";
+    try{await apiRequest("/api/v1/accounts/me/",{method:"PATCH",body:JSON.stringify(profile)});await loadProfile();$("#profileMessage").textContent="تغییرات ذخیره شد.";}
+    catch(err){$("#profileMessage").textContent=err.message;}finally{b.disabled=false;}
+  });
+  $("#saveProfile")?.addEventListener("click",()=>$("#profileForm")?.requestSubmit());
+  async function loadNotifications(){
+    const root=$("#notificationsList");if(!root || DEMO_MODE)return;if(!accessToken()){apiNotice(root,"برای دیدن اعلان‌ها وارد حساب شو.");return;}
+    try{const [data,count]=await Promise.all([apiRequest("/api/v1/notifications/"),apiRequest("/api/v1/notifications/unread-count/")]);root.replaceChildren();
+      const bar=document.createElement("div");bar.className="notification-toolbar";bar.append(safeText("span",new Intl.NumberFormat("fa-IR").format(count.unread_count||0)+" اعلان خوانده‌نشده"));
+      const all=safeText("button","خواندن همه","btn btn-outline");all.type="button";all.addEventListener("click",async()=>{try{await apiRequest("/api/v1/notifications/read-all/",{method:"POST",body:"{}"});loadNotifications();}catch(e){toast(e.message);}});bar.append(all);root.append(bar);
+      const rows=asList(data);if(!rows.length)root.append(safeText("p","اعلان تازه‌ای نداری.","api-empty-state"));
+      rows.forEach(n=>{const row=document.createElement("article");row.className="notification-item"+(n.is_read?"":" unread");row.append(safeText("b",n.title||"اعلان"),safeText("p",n.body||n.message||""),safeText("small",n.created_at?new Date(n.created_at).toLocaleString("fa-IR"):""));
+        if(!n.is_read){const read=safeText("button","خواندم","text-link");read.type="button";read.addEventListener("click",async()=>{try{await apiRequest("/api/v1/notifications/"+n.public_id+"/read/",{method:"POST",body:"{}"});loadNotifications();}catch(e){toast(e.message);}});row.append(read);}root.append(row);});
+    }catch(e){apiNotice(root,"بارگذاری اعلان‌ها ناموفق بود: "+e.message,"error");}
+  }
+
+  $("#registrationForm")?.addEventListener("submit",async e=>{
+    e.preventDefault();const f=e.currentTarget,d=new FormData(f),button=$("button[type=submit]",f),message=$("#registrationMessage");
+    const account={username:d.get("username").trim(),email:d.get("email").trim(),display_name:d.get("display_name").trim(),phone_number:d.get("phone_number").trim()};
+    if(account.username.length<3 || String(d.get("password")||"").length<8){message.textContent="نام کاربری باید حداقل ۳ و رمز عبور حداقل ۸ نویسه داشته باشد.";return;}
+    if(DEMO_MODE){
+      localStorage.setItem("ideafarin_demo_account",JSON.stringify(account));
+      sessionStorage.setItem("ideafarin_access","local-demo-session");sessionStorage.setItem("ideafarin_demo_user",account.username);
+      setLoggedIn(account.display_name||account.username);f.reset();
+      message.textContent="حساب نمایشی ساخته شد؛ اطلاعات فقط در همین مرورگر ذخیره شده‌اند و رمز عبور نگهداری نمی‌شود.";
+      toast("ثبت‌نام نمایشی انجام شد.");return;
+    }
+    button.disabled=true;message.textContent="در حال ساخت حساب...";
+    try{await apiRequest("/api/v1/accounts/register/",{method:"POST",body:JSON.stringify({...account,password:d.get("password")})});f.reset();message.textContent="حساب ساخته شد. اکنون می‌توانی وارد شوی.";toast("ثبت‌نام موفق بود.");}
+    catch(error){message.textContent=error.message;}finally{button.disabled=false;}
+  });
+  const serviceModal=$("#serviceCreateModal");
+  $("#openServiceCreate")?.addEventListener("click",()=>{if(!accessToken()){openLogin();toast("برای ثبت خدمت ابتدا وارد حساب شو.");return;}serviceModal.hidden=false;});
+  $("#closeServiceCreate")?.addEventListener("click",()=>{serviceModal.hidden=true;});
+  serviceModal?.addEventListener("click",e=>{if(e.target===serviceModal)serviceModal.hidden=true;});
+  $("#serviceCreateForm")?.addEventListener("submit",async e=>{
+    e.preventDefault();const f=e.currentTarget,d=new FormData(f),button=$("button[type=submit]",f),message=$("#serviceCreateMessage");button.disabled=true;message.textContent="در حال ثبت...";
+    const pricing=d.get("pricing_type"),amount=d.get("price_amount");
+    const payload={title:d.get("title").trim(),description:d.get("description").trim(),category:d.get("category").trim(),skills:d.get("skills").split(",").map(x=>x.trim()).filter(Boolean),pricing_type:pricing,price_amount:amount?Number(amount):null};
+    if(DEMO_MODE){
+      const rows=JSON.parse(localStorage.getItem("ideafarin_demo_services")||"[]");rows.unshift(payload);localStorage.setItem("ideafarin_demo_services",JSON.stringify(rows));
+      const root=$("#liveMarket");
+      if(root){const card=document.createElement("article");card.className="catalog-card";const art=safeText("div","✧","catalog-art art-purple");art.append(safeText("small","خدمت نمایشی"));const body=document.createElement("div");body.className="catalog-content";body.append(safeText("span","پیش‌نویس محلی","status status-review"),safeText("h3",payload.title),safeText("p",payload.description));const foot=document.createElement("div");foot.className="catalog-foot";foot.append(safeText("span",payload.category),safeText("b",payload.pricing_type==="negotiable"?"قیمت توافقی":moneyIRR(payload.price_amount)));body.append(foot);card.append(art,body);root.prepend(card);}
+      f.reset();message.textContent="خدمت به‌صورت پیش‌نویس محلی ذخیره شد؛ فقط در همین مرورگر قابل مشاهده است.";toast("پیش‌نویس خدمت ساخته شد.");return;
+    }
+    try{await apiRequest("/api/v1/experts/services/",{method:"POST",body:JSON.stringify(payload)});message.textContent="پیش‌نویس خدمت ثبت شد.";f.reset();await loadMarketplace();}
+    catch(error){message.textContent=error.message;}finally{button.disabled=false;}
+  });
+
+  $("#notificationButton")?.addEventListener("click",()=>navigate("notifications-page",true));
+  const liveLoaders={"experts-page":loadExperts,"market-page":loadMarketplace,"profile-page":loadProfile,"notifications-page":loadNotifications};
+  document.addEventListener("click",e=>{const link=e.target.closest("[data-route]");if(link&&liveLoaders[link.dataset.route])liveLoaders[link.dataset.route]();});
+  loadExperts();loadMarketplace();loadProfile();loadNotifications();
+  // Event registration is a local preview interaction; no booking is sent to a server.
+  const eventKey="ideafarin_demo_events";
+  const joinedEvents=new Set(JSON.parse(localStorage.getItem(eventKey)||"[]"));
+  $$("#events-page .events-calendar .event-card").forEach(card=>{
+    const button=$("button",card), title=$("h3",card)?.textContent.trim();
+    if(!button||!title)return;
+    const sync=()=>{button.textContent=joinedEvents.has(title)?"لغو ثبت‌نام نمایشی":"ثبت‌نام نمایشی";button.classList.toggle("btn-glow",joinedEvents.has(title));};
+    sync();
+    button.addEventListener("click",()=>{
+      if(joinedEvents.has(title)){joinedEvents.delete(title);toast("ثبت‌نام نمایشی لغو شد.");}
+      else{joinedEvents.add(title);toast("در فهرست شرکت‌کنندگان نمایشی قرار گرفتی.");}
+      localStorage.setItem(eventKey,JSON.stringify([...joinedEvents]));sync();
+    });
+  });
+
+
+  function apiNotice(container, message, kind = "info") {
+    if (!container) return;
+    let note = $(".api-notice", container);
+    if (!note) { note = document.createElement("p"); note.className = "api-notice demo-note"; container.prepend(note); }
+    note.dataset.kind = kind; note.textContent = message;
+  }
+
+  async function loadInvestmentHub() {
+    const container = $("#investmentOpportunities");
+    if (!container || DEMO_MODE) return;
+    if (!accessToken()) {
+      apiNotice(container, "برای مشاهده پیشنهادها و کمپین‌های مرتبط با حساب خودت وارد شو. فرصت‌های عمومی پس از اتصال حساب بارگذاری می‌شوند.");
+      return;
+    }
+    try {
+      const [ideasData, proposalsData] = await Promise.all([
+        apiRequest("/api/v1/ideas/"),
+        apiRequest("/api/v1/investments/proposals/")
+      ]);
+      const ideas = asList(ideasData).filter(idea => idea.seeking_investment && idea.status === "published" && idea.visibility === "public");
+      const campaigns = await Promise.all(ideas.map(async idea => {
+        try { return {idea, campaign:await apiRequest("/api/v1/investments/campaigns/" + encodeURIComponent(idea.public_id) + "/")}; }
+        catch (error) { return null; }
+      }));
+      const available = campaigns.filter(item => item && item.campaign.is_active);
+      container.replaceChildren();
+      const proposals = asList(proposalsData);
+      const summary = document.createElement("div"); summary.className = "api-summary demo-note";
+      summary.textContent = "اطلاعات زنده حساب: " + new Intl.NumberFormat("fa-IR").format(available.length) +
+        " کمپین فعال · " + new Intl.NumberFormat("fa-IR").format(proposals.length) + " پیشنهاد مرتبط با حساب";
+      container.append(summary);
+      if (!available.length) {
+        const empty = safeText("p", "در حال حاضر کمپین عمومی و فعالی برای نمایش پیدا نشد.", "api-empty-state");
+        container.append(empty); return;
+      }
+      available.forEach(({idea,campaign}) => {
+        const card = document.createElement("article"); card.className = "catalog-card api-card";
+        const art = safeText("div", "◈", "catalog-art art-purple");
+        art.append(safeText("small", idea.industry || "فرصت سرمایه‌گذاری"));
+        const body = document.createElement("div"); body.className = "catalog-content";
+        body.append(safeText("span", "کمپین فعال", "status status-open"));
+        body.append(safeText("h3", idea.title));
+        body.append(safeText("p", idea.summary));
+        const percent = Math.max(0, Math.min(100, Number(campaign.progress_percent || 0)));
+        const track = document.createElement("div"); track.className = "progress-track";
+        const fill = document.createElement("i"); fill.style.width = percent + "%"; track.append(fill); body.append(track);
+        const foot = document.createElement("div"); foot.className = "catalog-foot";
+        foot.append(safeText("span", new Intl.NumberFormat("fa-IR").format(percent) + "٪ تأمین‌شده"));
+        foot.append(safeText("b", money(campaign.target_amount)));
+        body.append(foot);
+        const owner = safeText("small", "صاحب ایده: " + (idea.owner_name || "کاربر"), "api-card-owner");
+        body.append(owner);
+        card.append(art,body); container.append(card);
+      });
+    } catch (error) {
+      apiNotice(container, error.status === 401 ? "نشستت معتبر نیست؛ دوباره وارد شو." : "دریافت اطلاعات سرمایه‌گذاری ناموفق بود: " + error.message, "error");
+    }
+  }
+
+  async function loadWorkspace() {
+    const overview = $("#workspaceOverview"), board = $("#workspaceKanban");
+    if (!overview || !board || DEMO_MODE) return;
+    if (!accessToken()) {
+      apiNotice(overview, "برای دیدن پروژه‌ها و وظایف اختصاصی خودت وارد حساب شو. داده‌های فعلی صرفاً نمونه طراحی هستند.");
+      return;
+    }
+    try {
+      const [workspaceData, taskData] = await Promise.all([
+        apiRequest("/api/v1/workspace/"),
+        apiRequest("/api/v1/workspace/tasks/")
+      ]);
+      const workspaces = asList(workspaceData), tasks = asList(taskData);
+      overview.replaceChildren();
+      const summary = document.createElement("div"); summary.className = "panel-card workspace-live-summary";
+      summary.append(safeText("span", "YOUR LIVE WORKSPACE", "eyebrow"));
+      summary.append(safeText("h2", "فضاهای کاری تو"));
+      summary.append(safeText("p", "اطلاعات زیر از حساب واردشده دریافت شده است."));
+      const stats = document.createElement("div"); stats.className = "workspace-stats";
+      [[workspaces.length,"فضای کاری"],[tasks.filter(t=>t.status!=="done").length,"وظیفه باز"],[tasks.filter(t=>t.status==="done").length,"انجام‌شده"]].forEach(([value,label]) => {
+        const item = document.createElement("div"); item.append(safeText("b",new Intl.NumberFormat("fa-IR").format(value)),safeText("small",label)); stats.append(item);
+      });
+      summary.append(stats); overview.append(summary);
+      const due = document.createElement("div"); due.className = "panel-card task-card";
+      due.append(safeText("h3","فضاهای کاری"));
+      if (!workspaces.length) due.append(safeText("p","هنوز فضای کاری در دسترس حسابت نیست."));
+      workspaces.forEach(workspace => due.append(safeText("div",workspace.title,"task-row")));
+      overview.append(due);
+      board.replaceChildren();
+      const columns = [
+        {key:"todo",title:"برای انجام"},{key:"in_progress",title:"در حال انجام"},
+        {key:"blocked",title:"متوقف"},{key:"done",title:"انجام‌شده"}
+      ];
+      columns.forEach(column => {
+        const col = document.createElement("div"); col.className = "kanban-column";
+        const items = tasks.filter(task => task.status === column.key);
+        const heading = document.createElement("h3"); heading.append(document.createTextNode(column.title + " "));
+        heading.append(safeText("b",new Intl.NumberFormat("fa-IR").format(items.length))); col.append(heading);
+        if (!items.length) col.append(safeText("p","وظیفه‌ای وجود ندارد.","kanban-empty"));
+        items.forEach(task => {
+          const article = document.createElement("article"); article.className = "kanban-task";
+          article.append(safeText("b",task.title),safeText("small",(task.assigned_name ? "مسئول: "+task.assigned_name+" · " : "") + "اولویت: " + ({low:"کم",normal:"معمولی",high:"زیاد",urgent:"فوری"}[task.priority] || task.priority)));
+          if (task.due_at) article.append(safeText("small","موعد: " + new Date(task.due_at).toLocaleDateString("fa-IR")));
+          const select = document.createElement("select"); select.className = "task-status-select"; select.setAttribute("aria-label","تغییر وضعیت وظیفه");
+          columns.forEach(item => {const option=safeText("option",item.title);option.value=item.key;option.selected=item.key===task.status;select.append(option);});
+          select.addEventListener("change", async () => {
+            select.disabled=true;
+            try { await apiRequest("/api/v1/workspace/tasks/"+encodeURIComponent(task.public_id)+"/",{method:"PATCH",body:JSON.stringify({status:select.value})}); toast("وضعیت وظیفه به‌روزرسانی شد."); await loadWorkspace(); }
+            catch(error){toast(error.message);select.value=task.status;}
+            finally{select.disabled=false;}
+          });
+          article.append(select); col.append(article);
+        });
+        board.append(col);
+      });
+      const heading = $(".board-card .section-heading p");
+      if (heading) heading.textContent = "وظایف واقعی فضای کاری · " + new Intl.NumberFormat("fa-IR").format(tasks.length) + " مورد";
+    } catch (error) {
+      apiNotice(overview, error.status === 401 ? "نشستت معتبر نیست؛ دوباره وارد شو." : "دریافت پروژه‌ها ناموفق بود: " + error.message, "error");
+    }
+  }
+  loadInvestmentHub();
+  loadWorkspace();
+
   const today = $("#todayLabel");
   if (today) today.textContent = new Intl.DateTimeFormat("fa-IR", {weekday:"long", day:"numeric", month:"long"}).format(new Date());
-  async function checkApi() {
-    const endpoints = ["/api/v1/ideas/", "/api/v1/experts/profiles/"];
-    const results = await Promise.all(endpoints.map(async endpoint => {
-      try { const response = await fetch(API_BASE + endpoint, {headers: sessionStorage.getItem("ideafarin_access") ? {Authorization:"Bearer " + sessionStorage.getItem("ideafarin_access")} : {} }); return response.ok; }
-      catch (_) { return false; }
-    }));
-    document.documentElement.dataset.api = results.some(Boolean) ? "connected" : "demo";
-  }
-  checkApi();
+  document.documentElement.dataset.api = "demo";
 })();
