@@ -291,7 +291,7 @@ class DirectorGovernanceAPITests(TestCase):
         )
         self.client.force_authenticate(self.director_one)
         created = self.client.post("/api/v1/organization/share-transfers/", {
-            "source_share": source.pk, "recipient": self.member_two.pk,
+            "source_share": source.pk, "recipient": self.director_two.pk,
             "percentage": "10.00", "reason": "انتقال بخشی از سهم",
         }, format="json")
         self.assertEqual(created.status_code, 201)
