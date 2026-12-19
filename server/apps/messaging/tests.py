@@ -248,3 +248,39 @@ class CommunityGroupJoinRequestTests(APITestCase):
         self.assertFalse(Participant.objects.filter(
             conversation=self.conversation, user=self.applicant, is_active=True
         ).exists())
+
+
+class CommunityGroupInvitationListingTests(APITestCase):
+    def setUp(self):
+        self.owner = User.objects.create_user(username="listing-owner", password="Strong-pass-928!")
+        self.invited = User.objects.create_user(username="listing-invited", password="Strong-pass-928!")
+        self.other = User.objects.create_user(username="listing-other", password="Strong-pass-928!")
+        self.conversation = Conversation.objects.create(
+            created_by=self.owner, title="گروه فهرست دعوت‌ها",
+            conversation_type=Conversation.ConversationType.GROUP,
+        )
+        self.group = CommunityGroup.objects.create(
+            conversation=self.conversation, created_by=self.owner,
+        )
+        Participant.objects.create(conversation=self.conversation, user=self.owner)
+
+    def test_owner_can_list_group_invitations(self):
+        self.client.force_authenticate(self.owner)
+        created = self.client.post(
+            f"/api/v1/messaging/community/groups/{self.conversation.public_id}/invitations/",
+            {"user_id": str(self.invited.public_id)}, format="json",
+        )
+        self.assertEqual(created.status_code, 201)
+        listed = self.client.get(
+            f"/api/v1/messaging/community/groups/{self.conversation.public_id}/invitations/"
+        )
+        self.assertEqual(listed.status_code, 200)
+        self.assertEqual(len(listed.data), 1)
+        self.assertEqual(listed.data[0]["user_id"], str(self.invited.public_id))
+
+    def test_non_owner_cannot_list_group_invitations(self):
+        self.client.force_authenticate(self.other)
+        response = self.client.get(
+            f"/api/v1/messaging/community/groups/{self.conversation.public_id}/invitations/"
+        )
+        self.assertEqual(response.status_code, 403)
