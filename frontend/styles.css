@@ -140,7 +140,7 @@ button,a,input,select{outline-offset:3px}
 .idea-cover .cover-symbol,.idea-cover .cover-label,.idea-cover .bookmark{z-index:2}
 .idea-cover .cover-symbol{opacity:.88}
 .cover-green{
-  background-image:linear-gradient(135deg,rgba(10,36,43,.35),rgba(15,24,53,.28)),url("https://images.unsplash.com/photo-1758873268631-fa944fc5cad2?auto=format&fit=crop&w=900&q=78");
+  background-image:linear-gradient(135deg,rgba(10,36,43,.35),rgba(15,24,53,.28)),url("https://images.unsplash.com/photo-1723133371535-1412bc2e412e?auto=format&fit=crop&w=900&q=78");
 }
 .cover-tech{
   background-image:linear-gradient(135deg,rgba(10,20,52,.35),rgba(34,18,65,.35)),url("https://images.unsplash.com/photo-1758611971270-89ce7ed506e1?auto=format&fit=crop&w=900&q=78");
