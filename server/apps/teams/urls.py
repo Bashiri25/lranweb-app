@@ -1,7 +1,11 @@
 from django.urls import path
-from .views import TeamListCreateView, TeamDetailView, TeamInvitationListCreateView, InvitationRespondView, TeamRequestListCreateView, TeamRequestReviewView, TeamMembershipListView, TeamMembershipRoleView, TeamMembershipRemoveView, TeamExpenseRequestListCreateView, TeamExpenseDecisionView, TeamExpensePaymentRecordView, TeamBudgetView, TeamBudgetHistoryView, TeamExpenseReportView
+from .views import TeamTaskListCreateView, TeamTaskDetailView, TeamTaskStatusView, TeamTaskSubtaskListView, TeamListCreateView, TeamDetailView, TeamInvitationListCreateView, InvitationRespondView, TeamRequestListCreateView, TeamRequestReviewView, TeamMembershipListView, TeamMembershipRoleView, TeamMembershipRemoveView, TeamExpenseRequestListCreateView, TeamExpenseDecisionView, TeamExpensePaymentRecordView, TeamBudgetView, TeamBudgetHistoryView, TeamExpenseReportView
 
 urlpatterns = [
+    path("<uuid:team_id>/tasks/", TeamTaskListCreateView.as_view(), name="team-task-list"),
+    path("<uuid:team_id>/tasks/<uuid:public_id>/", TeamTaskDetailView.as_view(), name="team-task-detail"),
+    path("tasks/<uuid:public_id>/status/", TeamTaskStatusView.as_view(), name="team-task-status"),
+    path("tasks/<uuid:public_id>/subtasks/", TeamTaskSubtaskListView.as_view(), name="team-task-subtasks"),
     path("", TeamListCreateView.as_view(), name="team-list-create"),
     path("<uuid:public_id>/", TeamDetailView.as_view(), name="team-detail"),
     path("<uuid:team_id>/invitations/", TeamInvitationListCreateView.as_view(), name="team-invitations"),
