@@ -20,9 +20,13 @@ from apps.messaging.models import CommunityGroup
 User = get_user_model()
 
 
-@staff_member_required
+@login_required
 def organization_dashboard(request):
-    if not (request.user.is_superuser or request.user.has_perm("organization.view_organization")):
+    director_membership = OrganizationMember.objects.filter(
+        user=request.user, status=OrganizationMember.Status.ACTIVE,
+        organization__is_active=True, is_director=True,
+    ).select_related("organization").first()
+    if not (request.user.is_superuser or request.user.has_perm("organization.view_organization") or director_membership):
         raise PermissionDenied
     today = timezone.localdate()
     month_start = today.replace(day=1)
