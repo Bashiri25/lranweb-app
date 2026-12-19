@@ -73,6 +73,10 @@ class FrontendSmokeTests(unittest.TestCase):
         self.assertIn("هیچ گفت‌وگوی خصوصی نمونه‌ای", chat_section)
         self.assertNotIn("data-conversation-id", chat_section)
 
+    def test_buttons_declare_explicit_types(self):
+        untyped = re.findall(r"<button\\b(?![^>]*\\btype\\s*=)[^>]*>", self.html, re.IGNORECASE)
+        self.assertEqual([], untyped, f"Buttons without explicit type: {untyped}")
+
     def test_css_braces_are_balanced(self):
         self.assertEqual(self.css.count("{"), self.css.count("}"))
 
