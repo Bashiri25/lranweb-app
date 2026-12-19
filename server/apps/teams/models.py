@@ -163,6 +163,7 @@ class TeamTask(models.Model):
     public_id = models.UUIDField(default=uuid.uuid4, unique=True, editable=False)
     team = models.ForeignKey(Team, on_delete=models.CASCADE, related_name="tasks")
     parent = models.ForeignKey("self", on_delete=models.CASCADE, null=True, blank=True, related_name="subtasks")
+    milestone = models.ForeignKey("TeamMilestone", on_delete=models.SET_NULL, null=True, blank=True, related_name="tasks")
     title = models.CharField(max_length=180)
     description = models.TextField(blank=True)
     status = models.CharField(max_length=16, choices=Status.choices, default=Status.TODO)
@@ -235,3 +236,28 @@ class TeamTaskTimeEntry(models.Model):
         ordering = ["-created_at"]
         indexes = [models.Index(fields=["task", "created_at"], name="task_time_entry_idx")]
         constraints = [models.CheckConstraint(condition=models.Q(duration_minutes__gt=0), name="task_time_duration_positive")]
+
+
+class TeamMilestone(models.Model):
+    class Status(models.TextChoices):
+        PLANNED = "planned", "برنامه‌ریزی‌شده"
+        IN_PROGRESS = "in_progress", "در حال انجام"
+        COMPLETED = "completed", "تکمیل‌شده"
+        CANCELLED = "cancelled", "لغوشده"
+
+    public_id = models.UUIDField(default=uuid.uuid4, unique=True, editable=False)
+    team = models.ForeignKey(Team, on_delete=models.CASCADE, related_name="milestones")
+    title = models.CharField(max_length=160)
+    description = models.TextField(blank=True)
+    due_at = models.DateTimeField(null=True, blank=True)
+    status = models.CharField(max_length=16, choices=Status.choices, default=Status.PLANNED)
+    created_by = models.ForeignKey(settings.AUTH_USER_MODEL, on_delete=models.PROTECT, related_name="created_team_milestones")
+    created_at = models.DateTimeField(auto_now_add=True)
+    updated_at = models.DateTimeField(auto_now=True)
+
+    class Meta:
+        ordering = ["due_at", "created_at"]
+        indexes = [models.Index(fields=["team", "status", "due_at"], name="team_milestone_board_idx")]
+
+    def __str__(self):
+        return self.title
