@@ -8,6 +8,15 @@ from .models import (
     Organization, OrganizationMember, EquityShare, ProfitShareRule,
     InternalServiceUsage, OrganizationFinancialEntry, OrganizationAuditEvent,
 )
+from django.contrib.auth import get_user_model
+from apps.ideas.models import Idea, IdeaStatus
+from apps.teams.models import Team
+from apps.experts.models import ExpertProfile, ServiceListing
+from apps.marketplace.models import Product, Order
+from apps.investments.models import InvestmentProposal
+from apps.messaging.models import CommunityGroup
+
+User = get_user_model()
 
 
 @staff_member_required
@@ -24,6 +33,21 @@ def organization_dashboard(request):
         "dashboard_ready": bool(organization),
         "can_view_finance": can_view_finance,
     }
+    if request.user.is_superuser:
+        context["platform_metrics"] = {
+            "users": User.objects.count(),
+            "active_users": User.objects.filter(is_active=True).count(),
+            "public_ideas": Idea.objects.filter(status=IdeaStatus.PUBLISHED, visibility="public").count(),
+            "open_teams": Team.objects.filter(is_open=True, idea__status=IdeaStatus.PUBLISHED, idea__visibility="public").count(),
+            "available_experts": ExpertProfile.objects.filter(is_available=True, user__is_active=True).count(),
+            "active_services": ServiceListing.objects.filter(status=ServiceListing.Status.ACTIVE).count(),
+            "active_products": Product.objects.filter(status=Product.Status.ACTIVE, seller__is_active=True, stock_quantity__gt=0).count(),
+            "pending_orders": Order.objects.filter(status=Order.Status.PENDING).count(),
+            "proposals_under_review": InvestmentProposal.objects.filter(status__in=[
+                InvestmentProposal.Status.SUBMITTED, InvestmentProposal.Status.UNDER_REVIEW,
+            ]).count(),
+            "active_public_groups": CommunityGroup.objects.filter(is_active=True).count(),
+        }
     if organization:
         members = OrganizationMember.objects.filter(organization=organization)
         context.update({
