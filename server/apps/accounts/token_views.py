@@ -28,6 +28,8 @@ def create_session_tokens(user, request=None):
         user_agent=(request.META.get("HTTP_USER_AGENT", "")[:512] if request else ""),
     )
     refresh = RefreshToken.for_user(user)
+    session.refresh_jti = str(refresh["jti"])
+    session.save(update_fields=["refresh_jti"])
     refresh["sid"] = str(session.id)
     return {
         "refresh": str(refresh),
