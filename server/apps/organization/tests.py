@@ -139,3 +139,36 @@ class OrganizationDashboardTests(TestCase):
         self.client.force_login(self.staff)
         response = self.client.get(self.dashboard_url)
         self.assertIn(response.status_code, (302, 403))
+
+
+class InternalServiceUsageRecorderTests(TestCase):
+    def setUp(self):
+        self.member = User.objects.create_user(username="internal-service-member", password="Strong-Password-928!")
+        self.outsider = User.objects.create_user(username="external-service-user", password="Strong-Password-928!")
+        self.organization = Organization.objects.create(name="ایده‌آفرین", slug="internal-usage-test")
+        OrganizationMember.objects.create(
+            organization=self.organization, user=self.member,
+            member_type=OrganizationMember.MemberType.FOUNDER,
+        )
+
+    def test_records_usage_for_active_internal_member_without_inventing_cost(self):
+        from .services import record_internal_service_usage
+        rows = record_internal_service_usage(
+            beneficiary=self.member,
+            service_code="ai.idea_analysis",
+            description="استفاده داخلی از تحلیل ایده",
+            reference="usage-reference-001",
+        )
+        self.assertEqual(len(rows), 1)
+        self.assertEqual(rows[0].beneficiary_id, self.member.id)
+        self.assertIsNone(rows[0].internal_cost)
+        self.assertIsNone(rows[0].retail_value)
+        self.assertEqual(rows[0].charged_amount, 0)
+
+    def test_does_not_create_internal_usage_for_non_member(self):
+        from .services import record_internal_service_usage
+        rows = record_internal_service_usage(
+            beneficiary=self.outsider,
+            service_code="ai.idea_analysis",
+        )
+        self.assertEqual(rows, [])
