@@ -407,3 +407,152 @@ class TeamExpenseReportView(APIView):
         summary = expenses.values("currency", "status").annotate(total_amount=Sum("amount"), count=Count("id")).order_by("currency", "status")
         return Response({"summary": list(summary), "expenses": TeamExpenseRequestSerializer(
             expenses.select_related("requester", "reviewed_by", "payment_recorded_by"), many=True).data})
+
+
+from django.db.models import Count
+from .models import TeamTask
+from .serializers import TeamTaskSerializer
+
+
+class TeamTaskListCreateView(generics.ListCreateAPIView):
+    serializer_class = TeamTaskSerializer
+    permission_classes = [permissions.IsAuthenticated]
+
+    def _team(self):
+        team = Team.objects.filter(public_id=self.kwargs["team_id"]).first()
+        if not team:
+            raise NotFound("تیم پیدا نشد.")
+        if team.owner_id != self.request.user.id and not TeamMembership.objects.filter(
+            team=team, user=self.request.user
+        ).exists():
+            raise PermissionDenied("فقط اعضای تیم به وظایف دسترسی دارند.")
+        return team
+
+    def get_queryset(self):
+        team = self._team()
+        queryset = TeamTask.objects.filter(team=team, parent__isnull=True).select_related(
+            "assignee", "created_by"
+        ).annotate(subtask_count=Count("subtasks"))
+        status_filter = self.request.query_params.get("status")
+        if status_filter:
+            if status_filter not in [choice[0] for choice in TeamTask.Status.choices]:
+                raise ValidationError({"status": "وضعیت وظیفه معتبر نیست."})
+            queryset = queryset.filter(status=status_filter)
+        priority_filter = self.request.query_params.get("priority")
+        if priority_filter:
+            if priority_filter not in [choice[0] for choice in TeamTask.Priority.choices]:
+                raise ValidationError({"priority": "اولویت وظیفه معتبر نیست."})
+            queryset = queryset.filter(priority=priority_filter)
+        assignee_filter = self.request.query_params.get("assignee")
+        if assignee_filter:
+            queryset = queryset.filter(assignee__public_id=assignee_filter)
+        return queryset
+
+    @transaction.atomic
+    def create(self, request, *args, **kwargs):
+        team = Team.objects.select_for_update().get(pk=self._team().pk)
+        is_manager = team.owner_id == request.user.id or TeamMembership.objects.filter(
+            team=team, user=request.user, role=TeamRole.LEAD
+        ).exists()
+        if not is_manager:
+            raise PermissionDenied("فقط مالک یا سرپرست تیم می‌تواند وظیفه جدید بسازد.")
+        serializer = self.get_serializer(data=request.data)
+        serializer.is_valid(raise_exception=True)
+        assignee = serializer.validated_data.get("assignee")
+        if assignee and assignee.id != team.owner_id and not TeamMembership.objects.filter(
+            team=team, user=assignee
+        ).exists():
+            raise ValidationError({"assignee": "مسئول وظیفه باید عضو همین تیم باشد."})
+        parent = serializer.validated_data.get("parent")
+        if parent and (parent.team_id != team.id or parent.parent_id is not None):
+            raise ValidationError({"parent": "زیروظیفه باید به یک وظیفه اصلی از همین تیم متصل باشد."})
+        task = serializer.save(team=team, created_by=request.user)
+        return Response(self.get_serializer(task).data, status=201)
+
+
+class TeamTaskDetailView(generics.RetrieveUpdateDestroyAPIView):
+    serializer_class = TeamTaskSerializer
+    permission_classes = [permissions.IsAuthenticated]
+    lookup_field = "public_id"
+
+    def get_queryset(self):
+        team = Team.objects.filter(public_id=self.kwargs["team_id"]).first()
+        if not team:
+            raise NotFound("تیم پیدا نشد.")
+        if team.owner_id != self.request.user.id and not TeamMembership.objects.filter(
+            team=team, user=self.request.user
+        ).exists():
+            raise NotFound("وظیفه پیدا نشد.")
+        return TeamTask.objects.filter(team=team).select_related("assignee", "created_by").annotate(
+            subtask_count=Count("subtasks")
+        )
+
+    def _can_manage(self, task):
+        team = task.team
+        return team.owner_id == self.request.user.id or TeamMembership.objects.filter(
+            team=team, user=self.request.user, role=TeamRole.LEAD
+        ).exists() or task.created_by_id == self.request.user.id
+
+    def update(self, request, *args, **kwargs):
+        task = self.get_object()
+        if not self._can_manage(task):
+            raise PermissionDenied("فقط مالک، سرپرست یا ایجادکننده وظیفه می‌تواند جزئیات آن را ویرایش کند.")
+        serializer = self.get_serializer(task, data=request.data, partial=kwargs.pop("partial", False))
+        serializer.is_valid(raise_exception=True)
+        assignee = serializer.validated_data.get("assignee", task.assignee)
+        if assignee and assignee.id != task.team.owner_id and not TeamMembership.objects.filter(
+            team=task.team, user=assignee
+        ).exists():
+            raise ValidationError({"assignee": "مسئول وظیفه باید عضو همین تیم باشد."})
+        parent = serializer.validated_data.get("parent", task.parent)
+        if parent and (parent.team_id != task.team_id or parent.parent_id is not None or parent.pk == task.pk):
+            raise ValidationError({"parent": "ساختار زیروظیفه معتبر نیست."})
+        serializer.save()
+        return Response(serializer.data)
+
+    def destroy(self, request, *args, **kwargs):
+        task = self.get_object()
+        if not self._can_manage(task):
+            raise PermissionDenied("حذف وظیفه فقط با مالک، سرپرست یا ایجادکننده آن است.")
+        task.delete()
+        return Response(status=204)
+
+
+class TeamTaskStatusView(APIView):
+    permission_classes = [permissions.IsAuthenticated]
+
+    @transaction.atomic
+    def post(self, request, public_id):
+        task = TeamTask.objects.select_for_update().filter(public_id=public_id).select_related("team").first()
+        if not task:
+            raise NotFound("وظیفه پیدا نشد.")
+        user = request.user
+        is_manager = task.team.owner_id == user.id or TeamMembership.objects.filter(
+            team=task.team, user=user, role=TeamRole.LEAD
+        ).exists()
+        if not is_manager and task.assignee_id != user.id:
+            raise PermissionDenied("فقط مسئول وظیفه یا مدیر تیم می‌تواند وضعیت آن را تغییر دهد.")
+        status = request.data.get("status")
+        if status not in [choice[0] for choice in TeamTask.Status.choices]:
+            raise ValidationError({"status": "وضعیت وظیفه معتبر نیست."})
+        task.status = status
+        task.completed_at = timezone.now() if status == TeamTask.Status.DONE else None
+        task.save(update_fields=["status", "completed_at", "updated_at"])
+        return Response(TeamTaskSerializer(task).data)
+
+
+class TeamTaskSubtaskListView(generics.ListAPIView):
+    serializer_class = TeamTaskSerializer
+    permission_classes = [permissions.IsAuthenticated]
+
+    def get_queryset(self):
+        task = TeamTask.objects.filter(public_id=self.kwargs["public_id"]).select_related("team").first()
+        if not task:
+            raise NotFound("وظیفه پیدا نشد.")
+        if task.team.owner_id != self.request.user.id and not TeamMembership.objects.filter(
+            team=task.team, user=self.request.user
+        ).exists():
+            raise NotFound("وظیفه پیدا نشد.")
+        return TeamTask.objects.filter(parent=task).select_related("assignee", "created_by").annotate(
+            subtask_count=Count("subtasks")
+        )
