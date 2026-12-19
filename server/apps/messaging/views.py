@@ -81,3 +81,33 @@ class ConversationReadView(APIView):
         participant.last_read_at = timezone.now()
         participant.save(update_fields=["last_read_at"])
         return Response({"detail": "گفتگو خوانده‌شده علامت خورد."})
+
+
+class SyncCityCommunityView(APIView):
+    """با اجازه کاربر، عضویت او را با شهر ثبت‌شده هماهنگ می‌کند."""
+    permission_classes = [permissions.IsAuthenticated]
+
+    @transaction.atomic
+    def post(self, request):
+        user = request.user
+        if not user.auto_join_city_groups:
+            return Response({"joined": 0, "detail": "عضویت خودکار گپ‌های شهری فعال نیست."})
+        city = (user.city or "").strip()
+        if not city:
+            raise ValidationError({"city": "ابتدا شهر خود را در پروفایل ثبت کن."})
+
+        groups = CommunityGroup.objects.filter(is_active=True, city__iexact=city).select_related("conversation")
+        joined = 0
+        for group in groups:
+            participant, created = Participant.objects.get_or_create(
+                conversation=group.conversation, user=user,
+                defaults={"is_active": True}
+            )
+            if not participant.is_active:
+                participant.is_active = True
+                participant.save(update_fields=["is_active"])
+                created = True
+            if created:
+                joined += 1
+        return Response({"joined": joined, "city": city,
+                         "detail": "گپ‌های فعال شهر با عضویت شما هماهنگ شدند."})

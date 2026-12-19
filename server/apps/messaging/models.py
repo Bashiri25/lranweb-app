@@ -27,3 +27,18 @@ class Message(models.Model):
     edited_at = models.DateTimeField(null=True, blank=True)
     deleted_at = models.DateTimeField(null=True, blank=True)
     class Meta: ordering = ["created_at"]
+
+
+class CommunityGroup(models.Model):
+    """گروه عمومی شهر؛ مدیریت و ساخت گروه از پنل مدیر انجام می‌شود."""
+    conversation = models.OneToOneField(Conversation, on_delete=models.CASCADE, related_name="community_group")
+    city = models.CharField(max_length=100)
+    is_active = models.BooleanField(default=True)
+    created_at = models.DateTimeField(auto_now_add=True)
+
+    class Meta:
+        verbose_name = "گروه شهری"
+        verbose_name_plural = "گروه‌های شهری"
+
+    def __str__(self):
+        return "گپ شهر " + self.city

@@ -18,6 +18,8 @@ class User(AbstractUser):
     phone_number = models.CharField(max_length=16, blank=True, null=True, unique=True, validators=[phone_validator])
     phone_verified = models.BooleanField(default=False)
     display_name = models.CharField(max_length=120, blank=True)
+    city = models.CharField(max_length=100, blank=True)
+    auto_join_city_groups = models.BooleanField(default=False)
     roles = models.JSONField(default=list, blank=True)
     is_profile_complete = models.BooleanField(default=False)
     created_at = models.DateTimeField(auto_now_add=True)
