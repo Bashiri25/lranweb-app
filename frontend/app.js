@@ -335,6 +335,7 @@
     const connect = event.target.closest(".community-connect");
     const block = event.target.closest(".community-block");
     const requestDecision = event.target.closest(".connection-accept, .connection-reject");
+    if(!DEMO_MODE && ((connect && connect.dataset.userId) || (requestDecision && requestDecision.dataset.connectionId))) return;
     const profileView = event.target.closest(".community-profile-view");
     if(profileView){
       const card=profileView.closest(".community-person-card"),panel=card?.querySelector(".community-person-details");
