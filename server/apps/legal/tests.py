@@ -26,8 +26,9 @@ class GuestAgreementTemplateTests(APITestCase):
     def test_guest_can_view_active_templates_only(self):
         response = self.client.get("/api/v1/agreements/templates/")
         self.assertEqual(response.status_code, 200)
-        self.assertEqual(len(response.data), 1)
-        self.assertEqual(response.data[0]["id"], self.template.id)
+        self.assertEqual(len(response.data.get("results", response.data)), 1)
+        results = response.data.get("results", response.data)
+        self.assertEqual(results[0]["id"], self.template.id)
 
     def test_guest_cannot_create_or_list_private_agreements(self):
         response = self.client.get("/api/v1/agreements/")
