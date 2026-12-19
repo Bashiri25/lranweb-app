@@ -65,12 +65,17 @@ class MessageSerializer(serializers.ModelSerializer):
         ]
 
 class ConversationSerializer(serializers.ModelSerializer):
-    participants = ParticipantSerializer(many=True, read_only=True)
+    participants = serializers.SerializerMethodField()
     last_message = serializers.SerializerMethodField()
     unread_count = serializers.SerializerMethodField()
     class Meta:
         model = Conversation
         fields = ["public_id", "title", "conversation_type", "context_public_id", "participants", "last_message", "unread_count", "created_at", "updated_at"]
+    def get_participants(self, obj):
+        # اعضای خارج‌شده یا غیرفعال نباید در خروجی گفت‌وگو نمایش داده شوند.
+        active_participants = obj.participants.filter(is_active=True).select_related("user")
+        return ParticipantSerializer(active_participants, many=True).data
+
     def get_last_message(self, obj):
         # فهرست گفتگوها آخرین پیام را prefetch می‌کند تا برای هر ردیف query جدا اجرا نشود.
         latest_messages = getattr(obj, "latest_messages", None)
