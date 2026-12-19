@@ -1701,3 +1701,69 @@ class StaleContextConversationAccessTests(APITestCase):
             f"/api/v1/messaging/messages/{self.message.public_id}/attachments/{document.public_id}/download/"
         )
         self.assertEqual(response.status_code, 404)
+
+
+class MessageEditHistoryTests(APITestCase):
+    def setUp(self):
+        self.owner = User.objects.create_user(
+            username="edit-owner",
+            password="Strong-pass-928!",
+        )
+        self.member = User.objects.create_user(
+            username="edit-member",
+            password="Strong-pass-928!",
+        )
+        self.outsider = User.objects.create_user(
+            username="edit-outsider",
+            password="Strong-pass-928!",
+        )
+        self.conversation = Conversation.objects.create(
+            created_by=self.owner,
+            title="تاریخچه پیام",
+            conversation_type=Conversation.ConversationType.GROUP,
+        )
+        Participant.objects.create(conversation=self.conversation, user=self.owner)
+        Participant.objects.create(conversation=self.conversation, user=self.member)
+        self.message = Message.objects.create(
+            conversation=self.conversation,
+            sender=self.owner,
+            body="نسخه اول",
+        )
+
+    def test_edit_preserves_previous_body_and_exposes_history_to_members(self):
+        self.client.force_authenticate(self.owner)
+        response = self.client.post(
+            f"/api/v1/messaging/messages/{self.message.public_id}/",
+            {"body": "نسخه دوم"},
+            format="json",
+        )
+        self.assertEqual(response.status_code, 200)
+        self.message.refresh_from_db()
+        self.assertEqual(self.message.body, "نسخه دوم")
+        self.assertEqual(self.message.edit_history.count(), 1)
+        self.assertEqual(self.message.edit_history.first().previous_body, "نسخه اول")
+
+        self.client.force_authenticate(self.member)
+        history = self.client.get(
+            f"/api/v1/messaging/messages/{self.message.public_id}/edit-history/"
+        )
+        self.assertEqual(history.status_code, 200)
+        self.assertEqual(len(history.data), 1)
+        self.assertEqual(history.data[0]["previous_body"], "نسخه اول")
+
+    def test_unchanged_message_does_not_create_empty_history_entry(self):
+        self.client.force_authenticate(self.owner)
+        response = self.client.post(
+            f"/api/v1/messaging/messages/{self.message.public_id}/",
+            {"body": "نسخه اول"},
+            format="json",
+        )
+        self.assertEqual(response.status_code, 200)
+        self.assertEqual(self.message.edit_history.count(), 0)
+
+    def test_non_member_cannot_read_edit_history(self):
+        self.client.force_authenticate(self.outsider)
+        response = self.client.get(
+            f"/api/v1/messaging/messages/{self.message.public_id}/edit-history/"
+        )
+        self.assertEqual(response.status_code, 404)
