@@ -65,12 +65,13 @@ class PasswordResetRequestView(APIView):
 class PasswordResetConfirmView(APIView):
     permission_classes = [permissions.AllowAny]
     throttle_classes = [PasswordResetRequestThrottle]
+    @transaction.atomic
     def post(self, request):
         uid, token, new_password = request.data.get("uid"), request.data.get("token"), request.data.get("new_password")
         if not all(isinstance(value, str) and value for value in (uid, token, new_password)):
             raise serializers.ValidationError({"detail": "اطلاعات بازیابی کامل نیست."})
         try:
-            user = User.objects.get(pk=force_str(urlsafe_base64_decode(uid)), is_active=True)
+            user = User.objects.select_for_update().get(pk=force_str(urlsafe_base64_decode(uid)), is_active=True)
         except (ValueError, TypeError, OverflowError, User.DoesNotExist):
             raise serializers.ValidationError({"detail": "پیوند بازیابی معتبر نیست یا منقضی شده است."})
         if not default_token_generator.check_token(user, token):
