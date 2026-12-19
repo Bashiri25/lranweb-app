@@ -358,3 +358,109 @@ input::placeholder,textarea::placeholder{color:#8192a7}
   .sidebar{background:#101a29}
   .hero-panel{background:#17263a}
 }
+
+
+/* Consistent page rhythm and responsive component treatment across all 17 views. */
+.page-view{width:100%;max-width:1440px;margin:0 auto;padding-bottom:42px}
+.page-view.active{animation:page-enter .24s ease both}
+@keyframes page-enter{from{opacity:.55;transform:translateY(5px)}to{opacity:1;transform:translateY(0)}}
+.page-heading{
+  display:flex;align-items:flex-end;justify-content:space-between;gap:22px;
+  padding:25px 0 20px;margin:0 0 18px;border-bottom:1px solid var(--line)
+}
+.page-heading h1{font-size:clamp(21px,2.1vw,29px);line-height:1.45;letter-spacing:-.45px;margin:0}
+.page-heading p{font-size:12px;line-height:1.9;max-width:660px;margin:5px 0 0;color:var(--muted)}
+.page-heading .eyebrow{font-size:9px;letter-spacing:1.1px}
+.page-toolbar{
+  display:flex;align-items:center;gap:10px;flex-wrap:wrap;
+  padding:12px;margin:0 0 17px;border:1px solid var(--line);
+  border-radius:14px;background:rgba(20,32,49,.62)
+}
+.page-toolbar .page-search{flex:1 1 260px;min-width:180px}
+.page-toolbar select{min-width:140px;max-width:100%;border-radius:9px;padding:9px 11px}
+.page-search{display:flex;align-items:center;gap:8px;padding:0 11px;min-height:40px;border:1px solid var(--line);border-radius:9px}
+.page-search input{border:0!important;outline:0;box-shadow:none!important;background:transparent!important;width:100%;min-width:0}
+.chip-row{display:flex;gap:8px;flex-wrap:wrap;margin:0 0 17px}
+.chip{border:1px solid var(--line);border-radius:30px;background:#172437;color:#b9c6d5;padding:7px 13px;font-size:11px;cursor:pointer}
+.chip.active,.chip:hover{background:#263b53;border-color:#7899ba;color:#f5f8fc}
+.idea-grid,.expert-grid,.product-grid,.catalog-grid,.role-grid{align-items:stretch}
+.idea-card,.expert-card,.product-card,.catalog-card{height:100%;border-radius:15px}
+.idea-body,.product-info,.catalog-content{padding:15px}
+.idea-body h3,.catalog-content h3,.product-info h3{font-size:13px;line-height:1.7}
+.idea-body p,.catalog-content p,.product-info p{font-size:10px;line-height:1.9;color:#aab8c8}
+.detail-layout{gap:18px;align-items:start}
+.detail-main,.detail-sidebar,.events-calendar,.notification-panel,.profile-panel,.auth-screen{border-radius:16px}
+.detail-main{padding:18px}
+.detail-main h2{font-size:21px;line-height:1.7}
+.detail-main p{line-height:2;color:#b0bdcc}
+.investment-hero,.learning-hero,.workspace-overview{
+  border-radius:17px;border:1px solid var(--line);overflow:hidden
+}
+.investment-hero{background:linear-gradient(110deg,#1b3045,#1b2a3d)}
+.investment-orb{filter:saturate(.55)}
+.workspace-overview{gap:14px}
+.task-card,.board-card,.feed-compose,.feed-post{border-radius:14px}
+.kanban-column{background:#111d2c;border:1px solid var(--line);border-radius:13px;padding:12px;min-width:0}
+.kanban-task{background:#1b2a3d;border:1px solid var(--line);border-radius:10px;padding:11px;margin-top:9px}
+.chat-layout{gap:14px;min-height:440px}
+.chat-list,.chat-window{border-radius:14px;min-width:0}
+.chat-list-head{padding:16px;border-bottom:1px solid var(--line)}
+.chat-empty-state{padding:35px 20px;text-align:center}
+.chat-empty-state p{max-width:320px;margin:8px auto;color:#a6b5c6;line-height:1.9}
+.profile-cover{border-radius:15px 15px 0 0;min-height:125px}
+.profile-panel{padding:20px}
+.profile-edit-form{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:13px}
+.profile-edit-form label,.auth-form label,.login-modal label{display:grid;gap:6px;color:#c0ccda;font-size:11px}
+.profile-edit-form input,.profile-edit-form textarea,.profile-edit-form select,
+.auth-form input,.login-modal input,.login-modal textarea,.login-modal select{
+  width:100%;min-height:40px;border:1px solid var(--line);border-radius:9px;padding:9px 11px
+}
+.events-calendar{padding:18px}
+.event-card{display:flex;align-items:center;gap:14px;padding:13px 0;border-top:1px solid var(--line)}
+.event-date{flex:none;min-width:58px;border-radius:11px;background:#263b53;text-align:center;padding:7px}
+.event-date b,.event-date span{display:block}
+.notification-panel{padding:12px;min-height:170px}
+.notification-panel:empty:after{content:"اعلان تازه‌ای برای نمایش وجود ندارد.";display:block;text-align:center;padding:48px 10px;color:#9eafc2}
+.empty-state{padding:35px 20px;text-align:center;border-radius:15px}
+.role-card{border:1px solid var(--line);border-radius:15px;min-height:185px}
+.role-card.selected{outline:2px solid #8eafce;outline-offset:2px}
+.auth-screen{max-width:720px;margin:26px auto;padding:30px}
+.auth-screen .auth-form{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:13px}
+.auth-screen .auth-form button,.auth-screen .auth-form .form-message{grid-column:1/-1}
+.page-view .section-block{margin-top:27px}
+.page-view .section-heading{margin-bottom:13px}
+.page-view .section-heading h2{font-size:17px}
+.page-view button:focus-visible,.page-view a:focus-visible,.page-view input:focus-visible,.page-view select:focus-visible{
+  outline:2px solid #9bbbd8;outline-offset:2px
+}
+@media(max-width:980px){
+  .main-content{padding-left:22px;padding-right:22px}
+  .idea-grid{grid-template-columns:repeat(2,minmax(0,1fr))}
+  .expert-grid,.product-grid{grid-template-columns:repeat(2,minmax(0,1fr))}
+}
+@media(max-width:760px){
+  .main-content{padding:0 15px 86px}
+  .page-view{padding-bottom:25px}
+  .page-heading{align-items:flex-start;flex-direction:column;gap:12px;padding:19px 0 15px}
+  .page-heading>.btn{width:100%}
+  .page-heading h1{font-size:22px}
+  .page-heading p{font-size:11px}
+  .page-toolbar{padding:9px;gap:8px}
+  .page-toolbar .page-search{flex-basis:100%}
+  .page-toolbar select{flex:1 1 130px;min-width:0}
+  .idea-grid,.expert-grid,.product-grid,.catalog-grid{grid-template-columns:repeat(2,minmax(0,1fr));gap:9px}
+  .idea-body,.product-info,.catalog-content{padding:11px}
+  .detail-layout,.chat-layout{grid-template-columns:1fr}
+  .profile-edit-form,.auth-screen .auth-form{grid-template-columns:1fr}
+  .auth-screen{margin:15px 0;padding:20px}
+  .events-calendar,.profile-panel{padding:13px}
+  .role-card{min-height:145px}
+}
+@media(max-width:420px){
+  .idea-grid,.expert-grid,.product-grid,.catalog-grid{grid-template-columns:1fr}
+  .page-toolbar select{flex-basis:100%}
+  .profile-top{align-items:flex-start;flex-wrap:wrap}
+}
+@media(prefers-reduced-motion:reduce){
+  .page-view.active{animation:none}
+}
