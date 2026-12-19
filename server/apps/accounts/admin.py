@@ -21,7 +21,7 @@ class CustomUserAdmin(UserAdmin):
             return super().get_fieldsets(request, obj)
         return (
             ("حساب کاربری", {"fields": ("username", "display_name", "is_active")}),
-            ("نقش‌های پلتفرم", {"fields": ("roles", "is_profile_complete")}),
+            ("وضعیت حساب", {"fields": ("is_active", "is_profile_complete")}),
             ("شناسه و سوابق", {"fields": ("public_id", "created_at", "updated_at")}),
         )
 
