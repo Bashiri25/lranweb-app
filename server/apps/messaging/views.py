@@ -96,7 +96,10 @@ class SyncCityCommunityView(APIView):
         if not city:
             raise ValidationError({"city": "ابتدا شهر خود را در پروفایل ثبت کن."})
 
-        groups = CommunityGroup.objects.filter(\n            is_active=True, city__iexact=city,\n            join_policy=CommunityGroup.JoinPolicy.OPEN,\n        ).select_related("conversation")
+        groups = CommunityGroup.objects.filter(
+            is_active=True, city__iexact=city,
+            join_policy=CommunityGroup.JoinPolicy.OPEN,
+        ).select_related("conversation")
         joined = 0
         for group in groups:
             participant, created = Participant.objects.get_or_create(
