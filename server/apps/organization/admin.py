@@ -42,6 +42,11 @@ class OrganizationAuditAdminMixin:
             )
         super().delete_model(request, obj)
 
+    def delete_queryset(self, request, queryset):
+        # حذف گروهی نیز باید برای هر رکورد در تاریخچه ثبت شود.
+        for obj in queryset.select_related("organization"):
+            self.delete_model(request, obj)
+
 
 @admin.register(Organization)
 class OrganizationAdmin(OrganizationAuditAdminMixin, admin.ModelAdmin):
