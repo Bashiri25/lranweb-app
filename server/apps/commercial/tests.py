@@ -27,6 +27,9 @@ class CommercialManagerAccessTests(APITestCase):
             self.assertEqual(response.status_code, 201)
         self.assertEqual(CommissionRule.objects.count(), 2)
         self.assertEqual(CommercialAuditLog.objects.filter(entity_type="commission_rule").count(), 2)
+        from apps.notifications.models import Notification
+        self.assertTrue(Notification.objects.filter(recipient=self.manager_one, target_type="commercial_settings").exists())
+        self.assertTrue(Notification.objects.filter(recipient=self.manager_two, target_type="commercial_settings").exists())
 
     def test_regular_user_cannot_manage_commission_or_discount_codes(self):
         self.client.force_authenticate(self.member)
