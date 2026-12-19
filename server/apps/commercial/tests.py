@@ -108,6 +108,42 @@ class CommercialManagerAccessTests(APITestCase):
         self.assertTrue(CommercialAuditLog.objects.filter(entity_type="discount_code", action="discount_code.updated").exists())
 
 
+    def test_commission_rules_are_independent_per_section_and_category(self):
+        self.client.force_authenticate(self.manager_one)
+        url = "/api/v1/commercial/commissions/"
+        created = []
+        for scope, category, rate in (
+            ("marketplace", "books", "7.00"),
+            ("services", "web_design", "12.00"),
+            ("experts", "legal", "9.50"),
+            ("investments", "startup", "3.00"),
+            ("ideas", "startup", "2.00"),
+            ("communities", "sponsored_post", "5.00"),
+            ("teams", "workspace", "4.00"),
+            ("digital_products", "software", "8.00"),
+            ("advertising", "banner", "15.00"),
+            ("subscriptions", "renewal", "1.00"),
+            ("events", "ticket", "6.00"),
+        ):
+            response = self.client.post(url, {
+                "scope": scope, "category": category, "rate_percent": rate,
+                "effective_at": timezone.now().isoformat(),
+            }, format="json")
+            self.assertEqual(response.status_code, 201, response.data)
+            created.append(response.data)
+
+        self.assertEqual(CommissionRule.objects.count(), len(created))
+        marketplace = self.client.get(url + "?scope=marketplace")
+        self.assertEqual(marketplace.status_code, 200)
+        self.assertEqual(len(marketplace.data["results"]), 1)
+        self.assertEqual(marketplace.data["results"][0]["rate_percent"], "7.00")
+
+        services = self.client.get(url + "?scope=services&category=web_design")
+        self.assertEqual(services.status_code, 200)
+        self.assertEqual(len(services.data["results"]), 1)
+        self.assertEqual(services.data["results"][0]["rate_percent"], "12.00")
+
+
 class MarketplaceCommercialCheckoutTests(APITestCase):
     def setUp(self):
         self.manager = User.objects.create_user(username="checkout-manager", password="StrongPass123!")
