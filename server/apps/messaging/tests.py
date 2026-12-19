@@ -209,3 +209,111 @@ class RevokedParticipantSerializationTests(APITestCase):
         participant_ids = {item["user_id"] for item in conversation_data["participants"]}
         self.assertEqual(participant_ids, {str(self.owner.public_id), str(self.active.public_id)})
         self.assertNotIn(str(self.removed.public_id), participant_ids)
+
+
+import tempfile
+from django.core.files.uploadedfile import SimpleUploadedFile
+from .models import MessageAttachment
+
+
+class MessageAttachmentSecurityTests(APITestCase):
+    def setUp(self):
+        self.sender = User.objects.create_user(username="attachment-sender", password="Strong-pass-928!")
+        self.member = User.objects.create_user(username="attachment-member", password="Strong-pass-928!")
+        self.outsider = User.objects.create_user(username="attachment-outsider", password="Strong-pass-928!")
+        self.conversation = Conversation.objects.create(
+            created_by=self.sender,
+            title="Attachment conversation",
+            conversation_type=Conversation.ConversationType.PRIVATE,
+        )
+        Participant.objects.create(conversation=self.conversation, user=self.sender)
+        Participant.objects.create(conversation=self.conversation, user=self.member)
+        self.message = Message.objects.create(
+            conversation=self.conversation, sender=self.sender, body="پیام دارای پیوست"
+        )
+        self.attachments_url = (
+            f"/api/v1/messaging/conversations/{self.conversation.public_id}"
+            f"/messages/{self.message.public_id}/attachments/"
+        )
+        self.temp_storage = tempfile.TemporaryDirectory()
+        self.storage = MessageAttachment._meta.get_field("file").storage
+        self.storage._location = self.temp_storage.name
+        self.storage.__dict__.pop("location", None)
+
+    def tearDown(self):
+        self.temp_storage.cleanup()
+
+    def test_sender_uploads_valid_file_but_it_stays_pending(self):
+        self.client.force_authenticate(self.sender)
+        response = self.client.post(self.attachments_url, {
+            "file": SimpleUploadedFile("report.pdf", b"%PDF-1.7 safe sample"),
+        }, format="multipart")
+        self.assertEqual(response.status_code, 201)
+        attachment = MessageAttachment.objects.get(public_id=response.data["public_id"])
+        self.assertEqual(attachment.scan_status, MessageAttachment.ScanStatus.PENDING)
+        self.assertTrue(attachment.file.storage.exists(attachment.file.name))
+
+    def test_non_sender_cannot_attach_file_to_another_users_message(self):
+        self.client.force_authenticate(self.member)
+        response = self.client.post(self.attachments_url, {
+            "file": SimpleUploadedFile("report.pdf", b"%PDF-1.7 safe sample"),
+        }, format="multipart")
+        self.assertEqual(response.status_code, 404)
+        self.assertFalse(MessageAttachment.objects.exists())
+
+    def test_spoofed_file_extension_is_rejected(self):
+        self.client.force_authenticate(self.sender)
+        response = self.client.post(self.attachments_url, {
+            "file": SimpleUploadedFile("fake.pdf", b"MZ executable content"),
+        }, format="multipart")
+        self.assertEqual(response.status_code, 400)
+        self.assertFalse(MessageAttachment.objects.exists())
+
+    def test_outsider_cannot_list_or_download_attachment(self):
+        attachment = MessageAttachment.objects.create(
+            message=self.message, uploaded_by=self.sender,
+            original_name="report.pdf", content_type="application/pdf",
+            size=19, scan_status=MessageAttachment.ScanStatus.CLEAN,
+        )
+        attachment.file.save("report.pdf", SimpleUploadedFile("report.pdf", b"%PDF-1.7 safe sample"), save=True)
+        self.client.force_authenticate(self.outsider)
+        listing = self.client.get(self.attachments_url)
+        download = self.client.get(f"/api/v1/messaging/attachments/{attachment.public_id}/download/")
+        self.assertEqual(listing.status_code, 404)
+        self.assertEqual(download.status_code, 404)
+
+    def test_pending_attachment_cannot_be_downloaded_by_member(self):
+        attachment = MessageAttachment.objects.create(
+            message=self.message, uploaded_by=self.sender,
+            original_name="pending.pdf", content_type="application/pdf",
+            size=19, scan_status=MessageAttachment.ScanStatus.PENDING,
+        )
+        self.client.force_authenticate(self.member)
+        response = self.client.get(f"/api/v1/messaging/attachments/{attachment.public_id}/download/")
+        self.assertEqual(response.status_code, 404)
+
+    def test_clean_attachment_can_be_downloaded_by_active_member(self):
+        attachment = MessageAttachment.objects.create(
+            message=self.message, uploaded_by=self.sender,
+            original_name="report.pdf", content_type="application/pdf",
+            size=19, scan_status=MessageAttachment.ScanStatus.CLEAN,
+        )
+        attachment.file.save("report.pdf", SimpleUploadedFile("report.pdf", b"%PDF-1.7 safe sample"), save=True)
+        self.client.force_authenticate(self.member)
+        response = self.client.get(f"/api/v1/messaging/attachments/{attachment.public_id}/download/")
+        self.assertEqual(response.status_code, 200)
+        self.assertEqual(b"".join(response.streaming_content), b"%PDF-1.7 safe sample")
+        self.assertEqual(response["Cache-Control"], "private, no-store")
+        self.assertEqual(response["X-Content-Type-Options"], "nosniff")
+
+    def test_removed_member_cannot_download_clean_attachment(self):
+        attachment = MessageAttachment.objects.create(
+            message=self.message, uploaded_by=self.sender,
+            original_name="report.pdf", content_type="application/pdf",
+            size=19, scan_status=MessageAttachment.ScanStatus.CLEAN,
+        )
+        attachment.file.save("report.pdf", SimpleUploadedFile("report.pdf", b"%PDF-1.7 safe sample"), save=True)
+        Participant.objects.filter(conversation=self.conversation, user=self.member).update(is_active=False)
+        self.client.force_authenticate(self.member)
+        response = self.client.get(f"/api/v1/messaging/attachments/{attachment.public_id}/download/")
+        self.assertEqual(response.status_code, 404)
