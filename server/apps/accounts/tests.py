@@ -91,7 +91,7 @@ class LoginAndLogoutTests(APITestCase):
     def test_login_otp_returns_jwt_tokens(self):
         code = "246810"
         PhoneVerification.objects.create(user=self.user, phone_number=self.user.phone_number,
-            code_digest=_phone_digest(code), expires_at=timezone.now()+timedelta(minutes=3))
+            purpose="login", code_digest=_phone_digest(code), expires_at=timezone.now()+timedelta(minutes=3))
         response = self.client.post("/api/v1/accounts/login/otp/confirm/",
             {"phone_number": self.user.phone_number, "code": code}, format="json")
         self.assertEqual(response.status_code, 200)
@@ -118,4 +118,4 @@ class LoginAndLogoutTests(APITestCase):
         self.assertEqual(len(listing.data["sessions"]), 1)
         revoked = self.client.post(f"/api/v1/accounts/sessions/{refresh['jti']}/revoke/", {}, format="json")
         self.assertEqual(revoked.status_code, 200)
-        self.assertTrue(RefreshToken(str(refresh)).check_blacklist())
+        self.assertTrue(BlacklistedToken.objects.filter(token__jti=refresh["jti"]).exists())

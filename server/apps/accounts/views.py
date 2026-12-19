@@ -15,6 +15,7 @@ from rest_framework.response import Response
 from rest_framework.throttling import AnonRateThrottle, UserRateThrottle
 from rest_framework.views import APIView
 from rest_framework_simplejwt.tokens import RefreshToken
+from rest_framework_simplejwt.exceptions import TokenError
 from rest_framework_simplejwt.token_blacklist.models import BlacklistedToken, OutstandingToken
 from .models import PhoneVerification, phone_validator
 from .serializers import CurrentUserSerializer, RegistrationSerializer
@@ -99,7 +100,7 @@ class PhoneVerificationSendView(APIView):
             return Response({"detail": "تعداد درخواست‌ها بیش از حد مجاز است. بعداً تلاش کنید."}, status=429)
         code = f"{secrets.randbelow(1_000_000):06d}"
         verification = PhoneVerification.objects.create(user=request.user, phone_number=phone,
-            code_digest=_phone_digest(code), expires_at=now+timedelta(minutes=3))
+            code_digest=_phone_digest(code), purpose="verification", expires_at=now+timedelta(minutes=3))
         try:
             send_verification_code(phone, code)
         except Exception:
@@ -114,7 +115,7 @@ class PhoneVerificationConfirmView(APIView):
         code = request.data.get("code")
         if not isinstance(code, str) or len(code) != 6 or not code.isdigit():
             raise serializers.ValidationError({"code": "کد باید یک عدد شش‌رقمی باشد."})
-        verification = PhoneVerification.objects.filter(user=request.user, consumed_at__isnull=True,
+        verification = PhoneVerification.objects.filter(user=request.user, purpose="verification", consumed_at__isnull=True,
             expires_at__gt=timezone.now()).first()
         if not verification:
             raise serializers.ValidationError({"detail": "کد معتبر یا فعالی پیدا نشد."})
@@ -148,11 +149,11 @@ class LoginOTPRequestView(APIView):
         # پاسخ عمومی برای جلوگیری از تشخیص شماره‌های ثبت‌شده.
         if user:
             now = timezone.now()
-            if PhoneVerification.objects.filter(user=user, created_at__gte=now-timedelta(minutes=10)).count() < 3:
-                PhoneVerification.objects.filter(user=user, consumed_at__isnull=True).update(consumed_at=now)
+            if PhoneVerification.objects.filter(user=user, purpose="login", created_at__gte=now-timedelta(minutes=10)).count() < 3:
+                PhoneVerification.objects.filter(user=user, purpose="login", consumed_at__isnull=True).update(consumed_at=now)
                 code = f"{secrets.randbelow(1_000_000):06d}"
                 challenge = PhoneVerification.objects.create(user=user, phone_number=phone,
-                    code_digest=_phone_digest(code), expires_at=now+timedelta(minutes=3))
+                    code_digest=_phone_digest(code), purpose="login", expires_at=now+timedelta(minutes=3))
                 try:
                     send_verification_code(phone, code)
                 except Exception:
@@ -168,7 +169,7 @@ class LoginOTPConfirmView(APIView):
         if not isinstance(phone, str) or not isinstance(code, str) or len(code) != 6 or not code.isdigit():
             raise serializers.ValidationError({"detail": "شماره یا کد واردشده معتبر نیست."})
         user = User.objects.filter(phone_number=phone, phone_verified=True, is_active=True).first()
-        challenge = PhoneVerification.objects.filter(user=user, phone_number=phone,
+        challenge = PhoneVerification.objects.filter(user=user, phone_number=phone, purpose="login",
             consumed_at__isnull=True, expires_at__gt=timezone.now()).first() if user else None
         if not challenge or challenge.attempts >= 5:
             raise serializers.ValidationError({"detail": "کد ورود معتبر یا فعال نیست."})
@@ -193,7 +194,7 @@ class LogoutView(APIView):
             if str(token["user_id"]) != str(request.user.pk):
                 raise serializers.ValidationError({"refresh": "این توکن متعلق به حساب فعلی نیست."})
             token.blacklist()
-        except (ValueError, TypeError, KeyError):
+        except (ValueError, TypeError, KeyError, TokenError):
             raise serializers.ValidationError({"refresh": "توکن معتبر نیست."})
         return Response({"detail": "از این نشست خارج شدید."})
 

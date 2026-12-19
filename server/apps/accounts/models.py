@@ -38,6 +38,7 @@ class PhoneVerification(models.Model):
     user = models.ForeignKey(User, on_delete=models.CASCADE, related_name="phone_verifications")
     phone_number = models.CharField(max_length=16, validators=[phone_validator])
     code_digest = models.CharField(max_length=64)
+    purpose = models.CharField(max_length=20, default="verification")
     created_at = models.DateTimeField(auto_now_add=True)
     expires_at = models.DateTimeField()
     attempts = models.PositiveSmallIntegerField(default=0)
