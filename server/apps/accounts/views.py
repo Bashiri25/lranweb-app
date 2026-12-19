@@ -14,6 +14,8 @@ from rest_framework import generics, permissions, serializers
 from rest_framework.response import Response
 from rest_framework.throttling import AnonRateThrottle, UserRateThrottle
 from rest_framework.views import APIView
+from rest_framework_simplejwt.tokens import RefreshToken
+from rest_framework_simplejwt.token_blacklist.models import BlacklistedToken, OutstandingToken
 from .models import PhoneVerification, phone_validator
 from .serializers import CurrentUserSerializer, RegistrationSerializer
 from .sms import send_verification_code
@@ -22,15 +24,16 @@ User = get_user_model()
 
 class RegistrationThrottle(AnonRateThrottle):
     scope = "registration"
-
 class PasswordResetRequestThrottle(AnonRateThrottle):
     scope = "password_reset"
-
 class PhoneSendThrottle(UserRateThrottle):
     scope = "phone_send"
-
 class PhoneVerifyThrottle(UserRateThrottle):
     scope = "phone_verify"
+class LoginOTPRequestThrottle(AnonRateThrottle):
+    scope = "login_otp_request"
+class LoginOTPVerifyThrottle(AnonRateThrottle):
+    scope = "login_otp_verify"
 
 def _phone_digest(code):
     return hmac.new(settings.SECRET_KEY.encode(), code.encode(), hashlib.sha256).hexdigest()
@@ -129,6 +132,78 @@ class PhoneVerificationConfirmView(APIView):
         request.user.phone_verified = True
         request.user.save(update_fields=["phone_number", "phone_verified", "updated_at"])
         return Response({"detail": "شماره موبایل با موفقیت تأیید شد."})
+
+class LoginOTPRequestView(APIView):
+    permission_classes = [permissions.AllowAny]
+    throttle_classes = [LoginOTPRequestThrottle]
+    def post(self, request):
+        phone = request.data.get("phone_number")
+        if not isinstance(phone, str) or not phone:
+            raise serializers.ValidationError({"phone_number": "شماره موبایل الزامی است."})
+        try:
+            phone_validator(phone)
+        except DjangoValidationError as exc:
+            raise serializers.ValidationError({"phone_number": list(exc.messages)})
+        user = User.objects.filter(phone_number=phone, phone_verified=True, is_active=True).first()
+        # پاسخ عمومی برای جلوگیری از تشخیص شماره‌های ثبت‌شده.
+        if user:
+            now = timezone.now()
+            if PhoneVerification.objects.filter(user=user, created_at__gte=now-timedelta(minutes=10)).count() < 3:
+                PhoneVerification.objects.filter(user=user, consumed_at__isnull=True).update(consumed_at=now)
+                code = f"{secrets.randbelow(1_000_000):06d}"
+                challenge = PhoneVerification.objects.create(user=user, phone_number=phone,
+                    code_digest=_phone_digest(code), expires_at=now+timedelta(minutes=3))
+                try:
+                    send_verification_code(phone, code)
+                except Exception:
+                    challenge.delete()
+                    raise
+        return Response({"detail": "اگر حساب فعال و تأییدشده‌ای با این شماره وجود داشته باشد، کد ورود ارسال می‌شود."})
+
+class LoginOTPConfirmView(APIView):
+    permission_classes = [permissions.AllowAny]
+    throttle_classes = [LoginOTPVerifyThrottle]
+    def post(self, request):
+        phone, code = request.data.get("phone_number"), request.data.get("code")
+        if not isinstance(phone, str) or not isinstance(code, str) or len(code) != 6 or not code.isdigit():
+            raise serializers.ValidationError({"detail": "شماره یا کد واردشده معتبر نیست."})
+        user = User.objects.filter(phone_number=phone, phone_verified=True, is_active=True).first()
+        challenge = PhoneVerification.objects.filter(user=user, phone_number=phone,
+            consumed_at__isnull=True, expires_at__gt=timezone.now()).first() if user else None
+        if not challenge or challenge.attempts >= 5:
+            raise serializers.ValidationError({"detail": "کد ورود معتبر یا فعال نیست."})
+        challenge.attempts += 1
+        challenge.save(update_fields=["attempts"])
+        if not hmac.compare_digest(challenge.code_digest, _phone_digest(code)):
+            raise serializers.ValidationError({"code": "کد ورود صحیح نیست."})
+        challenge.consumed_at = timezone.now()
+        challenge.save(update_fields=["consumed_at"])
+        refresh = RefreshToken.for_user(user)
+        return Response({"refresh": str(refresh), "access": str(refresh.access_token),
+                         "user": CurrentUserSerializer(user).data})
+
+class LogoutView(APIView):
+    permission_classes = [permissions.IsAuthenticated]
+    def post(self, request):
+        token_value = request.data.get("refresh")
+        if not isinstance(token_value, str) or not token_value:
+            raise serializers.ValidationError({"refresh": "توکن تمدید الزامی است."})
+        try:
+            token = RefreshToken(token_value)
+            if str(token["user_id"]) != str(request.user.pk):
+                raise serializers.ValidationError({"refresh": "این توکن متعلق به حساب فعلی نیست."})
+            token.blacklist()
+        except (ValueError, TypeError, KeyError):
+            raise serializers.ValidationError({"refresh": "توکن معتبر نیست."})
+        return Response({"detail": "از این نشست خارج شدید."})
+
+class LogoutAllView(APIView):
+    permission_classes = [permissions.IsAuthenticated]
+    def post(self, request):
+        # همه توکن‌های تمدید صادرشده برای این حساب باطل می‌شوند.
+        for outstanding in OutstandingToken.objects.filter(user=request.user):
+            BlacklistedToken.objects.get_or_create(token=outstanding)
+        return Response({"detail": "همه نشست‌های مبتنی بر توکن تمدید باطل شدند."})
 
 class CurrentUserView(generics.RetrieveUpdateAPIView):
     serializer_class = CurrentUserSerializer

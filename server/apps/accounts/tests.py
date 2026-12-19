@@ -4,6 +4,7 @@ from django.core import mail
 from django.test import override_settings
 from django.utils import timezone
 from rest_framework.test import APITestCase
+from rest_framework_simplejwt.tokens import RefreshToken
 from .models import PhoneVerification
 from .views import _phone_digest
 
@@ -80,3 +81,30 @@ class PhoneVerificationTests(APITestCase):
             code_digest=_phone_digest("123456"), expires_at=timezone.now()-timedelta(seconds=1))
         response = self.client.post("/api/v1/accounts/phone/verify/", {"code": "123456"}, format="json")
         self.assertEqual(response.status_code, 400)
+
+@override_settings(SMS_BACKEND="console", DEBUG=True)
+class LoginAndLogoutTests(APITestCase):
+    def setUp(self):
+        self.user = User.objects.create_user(username="otp-login", password="Strong-Password-928!",
+            phone_number="+989121234567", phone_verified=True)
+    def test_login_otp_returns_jwt_tokens(self):
+        code = "246810"
+        PhoneVerification.objects.create(user=self.user, phone_number=self.user.phone_number,
+            code_digest=_phone_digest(code), expires_at=timezone.now()+timedelta(minutes=3))
+        response = self.client.post("/api/v1/accounts/login/otp/confirm/",
+            {"phone_number": self.user.phone_number, "code": code}, format="json")
+        self.assertEqual(response.status_code, 200)
+        self.assertIn("access", response.data)
+        self.assertIn("refresh", response.data)
+    def test_logout_blacklists_refresh_token(self):
+        refresh = RefreshToken.for_user(self.user)
+        self.client.force_authenticate(self.user)
+        response = self.client.post("/api/v1/accounts/logout/", {"refresh": str(refresh)}, format="json")
+        self.assertEqual(response.status_code, 200)
+        self.assertTrue(RefreshToken(str(refresh)).check_blacklist())
+    def test_logout_all_blacklists_all_refresh_tokens(self):
+        refresh = RefreshToken.for_user(self.user)
+        self.client.force_authenticate(self.user)
+        response = self.client.post("/api/v1/accounts/logout-all/", {}, format="json")
+        self.assertEqual(response.status_code, 200)
+        self.assertTrue(RefreshToken(str(refresh)).check_blacklist())

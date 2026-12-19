@@ -66,14 +66,15 @@ REST_FRAMEWORK = {
     "DEFAULT_PAGINATION_CLASS": "rest_framework.pagination.PageNumberPagination",
     "PAGE_SIZE": 20,
     "DEFAULT_THROTTLE_RATES": {
-        "ai_request": "5/minute", "registration": "3/hour", "password_reset": "5/hour"
+        "ai_request": "5/minute", "registration": "3/hour", "password_reset": "5/hour",
+        "phone_send": "5/hour", "phone_verify": "10/hour",
+        "login_otp_request": "5/hour", "login_otp_verify": "10/hour",
     },
 }
 SIMPLE_JWT = {
     "ACCESS_TOKEN_LIFETIME": timedelta(minutes=20), "REFRESH_TOKEN_LIFETIME": timedelta(days=7),
     "ROTATE_REFRESH_TOKENS": True, "BLACKLIST_AFTER_ROTATION": True,
 }
-# تنظیمات ایمیل از متغیرهای محیطی خوانده می‌شوند؛ هیچ رمز ایمیلی در Git قرار نمی‌گیرد.
 EMAIL_BACKEND = config("EMAIL_BACKEND", default="django.core.mail.backends.console.EmailBackend")
 EMAIL_HOST = config("EMAIL_HOST", default="")
 EMAIL_PORT = config("EMAIL_PORT", default=587, cast=int)
@@ -82,7 +83,6 @@ EMAIL_HOST_PASSWORD = config("EMAIL_HOST_PASSWORD", default="")
 EMAIL_USE_TLS = config("EMAIL_USE_TLS", default=True, cast=bool)
 DEFAULT_FROM_EMAIL = config("DEFAULT_FROM_EMAIL", default="no-reply@ideafarin.local")
 PASSWORD_RESET_FRONTEND_URL = config("PASSWORD_RESET_FRONTEND_URL", default="http://localhost:3000/reset-password")
-# کلیدهای ارائه‌دهندگان فقط از محیط خوانده می‌شوند و در Git ذخیره نمی‌شوند.
 AI_PROVIDER_KEYS = {
     "openai": config("AI_OPENAI_API_KEY", default=""),
     "compatible": config("AI_COMPATIBLE_API_KEY", default=""),
