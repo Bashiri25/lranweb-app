@@ -51,8 +51,26 @@
     if (event.target.closest("[data-open-detail]")) {
       event.preventDefault(); navigate("idea-detail", true);
     }
-    if (event.target.closest("[data-action='primary']")) {
-      toast("این فرم پس از اتصال سرویس مربوطه فعال می‌شود.");
+    const primaryAction = event.target.closest("[data-action='primary']");
+    if (primaryAction) {
+      const activePage = document.querySelector(".page-view.active");
+      const route = activePage?.dataset.page;
+      const targets = {
+        "experts-page": { selector: ".page-toolbar input", message: "جست‌وجوی متخصصان آماده است." },
+        "investment-page": { selector: "#investmentOpportunities", message: "فرصت‌های سرمایه‌گذاری نمایشی را بررسی کن؛ اطلاعات مالی هنوز داده واقعی نیست." },
+        "workspace-page": { selector: "#workspaceKanban", message: "تابلوی وظایف فضای کار در دسترس است." },
+        "community-page": { selector: ".feed-compose input", message: "می‌توانی متن مطلبت را در کادر انتشار بنویسی؛ انتشار واقعی هنوز فعال نیست." },
+        "idea-detail": { selector: ".detail-main", message: "جزئیات ایده را بررسی کن." }
+      };
+      const target = targets[route];
+      const element = target && activePage?.querySelector(target.selector);
+      if (element) {
+        element.scrollIntoView({ behavior: "smooth", block: "center" });
+        if (element.matches("input,textarea,select")) element.focus({ preventScroll: true });
+        toast(target.message);
+      } else {
+        toast("این بخش هنوز به سرویس عملیاتی متصل نشده است.");
+      }
     }
   });
   window.addEventListener("popstate", () => navigate(location.hash.slice(1) || "home"));
