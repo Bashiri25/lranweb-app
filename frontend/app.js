@@ -135,8 +135,10 @@
       article.dataset.topic = post.topic;
       const head = document.createElement("div"); head.className = "feed-author";
       const identity = document.createElement("div");
-      identity.append(communityNode("b", "پیش‌نمایش محلی"), communityNode("small", new Date(post.createdAt).toLocaleString("fa-IR")));
-      head.append(communityNode("span", "ش", "avatar avatar-purple"), identity, communityNode("span", "فقط در این مرورگر", "community-local-label"));
+      let localProfile={};try{localProfile=JSON.parse(localStorage.getItem("ideafarin_demo_profile")||"{}");}catch{}
+      const authorName=localProfile.display_name||"کاربر محلی";
+      identity.append(communityNode("b", authorName), communityNode("small", new Date(post.createdAt).toLocaleString("fa-IR")));
+      head.append(communityNode("span", authorName.slice(0,1), "avatar avatar-purple"), identity, communityNode("span", "فقط در این مرورگر", "community-local-label"));
       const body = communityNode("p", post.content);
       const topic = communityNode("span", post.topic, "community-topic-tag");
       const actions = document.createElement("div"); actions.className = "feed-actions";
@@ -243,6 +245,7 @@
       if (writeCommunityInteractions(state)) {
         renderCommunityState();
         if (save) toast(state["save:" + save.dataset.postId] ? "مطلب در ذخیره‌شده‌های محلی قرار گرفت." : "مطلب از ذخیره‌شده‌های محلی برداشته شد.");
+        if (follow || save) loadProfile();
       }
       return;
     }
@@ -705,6 +708,9 @@
       $("#profileDisplayName").textContent=displayName;
       $("#profileUsername").textContent=profile.headline||profile.city||(account.username?"@"+account.username:"حساب نمایشی");
       $("#profileInitial").textContent=displayName.slice(0,1);
+      $("#profileHeadlineView").textContent=profile.headline||"";
+      $("#profileBioView").textContent=profile.bio||"";
+      $("#profileSkillsView").textContent=profile.skills?"مهارت‌ها: "+profile.skills:"";
       $("#profileEmail").textContent="ایمیل: "+(account.email||"ثبت نشده");
       $("#profilePhone").textContent="موبایل: "+(account.phone_number||"ثبت نشده");
       $("#profileRoles").textContent="نقش‌ها: "+((JSON.parse(sessionStorage.getItem("ideafarin_roles")||"[]")).join("، ")||"ثبت نشده");
@@ -730,7 +736,7 @@
   $("#profileForm")?.addEventListener("submit",async e=>{
     e.preventDefault();const f=e.currentTarget,b=$("#saveProfile");b.disabled=true;
     const profile={display_name:f.elements.display_name.value.trim(),city:f.elements.city.value.trim(),headline:f.elements.headline.value.trim(),bio:f.elements.bio.value.trim(),skills:f.elements.skills.value.trim(),auto_join_city_groups:f.elements.auto_join_city_groups.checked,allow_personalized_recommendations:f.elements.allow_personalized_recommendations.checked};
-    if(DEMO_MODE){localStorage.setItem("ideafarin_demo_profile",JSON.stringify(profile));$("#profileDisplayName").textContent=profile.display_name||"پروفایل کاربری";$("#profileUsername").textContent=profile.headline||profile.city||"حساب نمایشی";$("#profileInitial").textContent=(profile.display_name||"؟").slice(0,1);$("#profileMessage").textContent="تغییرات فقط در همین مرورگر ذخیره شد.";toast("پروفایل نمایشی ذخیره شد.");b.disabled=false;return;}
+    if(DEMO_MODE){localStorage.setItem("ideafarin_demo_profile",JSON.stringify(profile));$("#profileDisplayName").textContent=profile.display_name||"پروفایل کاربری";$("#profileUsername").textContent=profile.headline||profile.city||"حساب نمایشی";$("#profileInitial").textContent=(profile.display_name||"؟").slice(0,1);$("#profileHeadlineView").textContent=profile.headline||"";$("#profileBioView").textContent=profile.bio||"";$("#profileSkillsView").textContent=profile.skills?"مهارت‌ها: "+profile.skills:"";$("#profileMessage").textContent="تغییرات فقط در همین مرورگر ذخیره شد.";toast("پروفایل نمایشی ذخیره شد.");b.disabled=false;return;}
     $("#profileMessage").textContent="در حال ذخیره...";
     try{await apiRequest("/api/v1/accounts/me/",{method:"PATCH",body:JSON.stringify(profile)});await loadProfile();$("#profileMessage").textContent="تغییرات ذخیره شد.";}
     catch(err){$("#profileMessage").textContent=err.message;}finally{b.disabled=false;}
