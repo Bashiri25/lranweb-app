@@ -16,6 +16,6 @@ urlpatterns = [
     path("logout/", LogoutView.as_view(), name="logout"),
     path("logout-all/", LogoutAllView.as_view(), name="logout-all"),
     path("sessions/", SessionListView.as_view(), name="session-list"),
-    path("sessions/<str:jti>/revoke/", SessionRevokeView.as_view(), name="session-revoke"),
+    path("sessions/<uuid:session_id>/revoke/", SessionRevokeView.as_view(), name="session-revoke"),
     path("me/", CurrentUserView.as_view(), name="current-user"),
 ]

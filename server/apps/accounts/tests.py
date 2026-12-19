@@ -6,7 +6,8 @@ from django.utils import timezone
 from rest_framework.test import APITestCase
 from rest_framework_simplejwt.tokens import RefreshToken
 from rest_framework_simplejwt.token_blacklist.models import BlacklistedToken, OutstandingToken
-from .models import PhoneVerification
+from .models import PhoneVerification, UserSession
+from .token_views import create_session_tokens
 from .views import _phone_digest
 
 User = get_user_model()
@@ -100,25 +101,28 @@ class LoginAndLogoutTests(APITestCase):
         self.assertIn("access", response.data)
         self.assertIn("refresh", response.data)
     def test_logout_blacklists_refresh_token(self):
-        refresh = RefreshToken.for_user(self.user)
-        self.client.force_authenticate(self.user)
+        tokens = create_session_tokens(self.user)
+        refresh = RefreshToken(tokens["refresh"])
+        self.client.credentials(HTTP_AUTHORIZATION=f"Bearer {tokens['access']}")
         response = self.client.post("/api/v1/accounts/logout/", {"refresh": str(refresh)}, format="json")
         self.assertEqual(response.status_code, 200)
         self.assertTrue(BlacklistedToken.objects.filter(token__jti=refresh["jti"]).exists())
     def test_logout_all_blacklists_all_refresh_tokens(self):
-        refresh = RefreshToken.for_user(self.user)
+        tokens = create_session_tokens(self.user)
+        refresh = RefreshToken(tokens["refresh"])
         self.client.force_authenticate(self.user)
         response = self.client.post("/api/v1/accounts/logout-all/", {}, format="json")
         self.assertEqual(response.status_code, 200)
         self.assertTrue(BlacklistedToken.objects.filter(token__jti=refresh["jti"]).exists())
 
     def test_user_can_list_and_revoke_one_session(self):
-        refresh = RefreshToken.for_user(self.user)
+        tokens = create_session_tokens(self.user)
+        refresh = RefreshToken(tokens["refresh"])
         self.client.force_authenticate(self.user)
         listing = self.client.get("/api/v1/accounts/sessions/")
         self.assertEqual(listing.status_code, 200)
         self.assertEqual(len(listing.data["sessions"]), 1)
-        revoked = self.client.post(f"/api/v1/accounts/sessions/{refresh['jti']}/revoke/", {}, format="json")
+        revoked = self.client.post(f"/api/v1/accounts/sessions/{tokens['session_id']}/revoke/", {}, format="json")
         self.assertEqual(revoked.status_code, 200)
         self.assertTrue(BlacklistedToken.objects.filter(token__jti=refresh["jti"]).exists())
 
@@ -144,3 +148,71 @@ class OTPPurposeIsolationTests(APITestCase):
         response = self.client.post("/api/v1/accounts/phone/verify/",
             {"code": "112233"}, format="json")
         self.assertEqual(response.status_code, 400)
+
+
+class SessionSecurityBoundaryTests(APITestCase):
+    def setUp(self):
+        self.owner = User.objects.create_user(username="session-owner", password="Strong-Password-928!")
+        self.other = User.objects.create_user(username="session-other", password="Strong-Password-928!")
+        self.owner_tokens = create_session_tokens(self.owner)
+        self.other_tokens = create_session_tokens(self.other)
+        self.owner_refresh = RefreshToken(self.owner_tokens["refresh"])
+        self.other_refresh = RefreshToken(self.other_tokens["refresh"])
+        self.owner_session = UserSession.objects.get(id=self.owner_tokens["session_id"])
+        self.other_session = UserSession.objects.get(id=self.other_tokens["session_id"])
+
+    def test_user_cannot_revoke_another_users_session(self):
+        self.client.force_authenticate(self.owner)
+        response = self.client.post(
+            f"/api/v1/accounts/sessions/{self.other_session.id}/revoke/",
+            {},
+            format="json",
+        )
+        self.assertEqual(response.status_code, 400)
+        self.assertIsNone(self.other_session.revoked_at)
+
+    def test_revoked_session_is_not_listed(self):
+        self.owner_session.revoked_at = timezone.now()
+        self.owner_session.save(update_fields=["revoked_at"])
+        self.client.force_authenticate(self.owner)
+        response = self.client.get("/api/v1/accounts/sessions/")
+        self.assertEqual(response.status_code, 200)
+        self.assertEqual(response.data["sessions"], [])
+
+    def test_expired_session_is_not_listed(self):
+        self.owner_session.expires_at = timezone.now() - timedelta(seconds=1)
+        self.owner_session.save(update_fields=["expires_at"])
+        self.client.force_authenticate(self.owner)
+        response = self.client.get("/api/v1/accounts/sessions/")
+        self.assertEqual(response.status_code, 200)
+        self.assertEqual(response.data["sessions"], [])
+
+    def test_already_revoked_session_cannot_be_revoked_again(self):
+        self.owner_session.revoked_at = timezone.now()
+        self.owner_session.save(update_fields=["revoked_at"])
+        self.client.force_authenticate(self.owner)
+        response = self.client.post(
+            f"/api/v1/accounts/sessions/{self.owner_session.id}/revoke/",
+            {},
+            format="json",
+        )
+        self.assertEqual(response.status_code, 400)
+
+    def test_revoked_access_token_is_rejected_immediately(self):
+        self.client.credentials(HTTP_AUTHORIZATION=f"Bearer {self.owner_tokens['access']}")
+        active_response = self.client.get("/api/v1/accounts/me/")
+        self.assertEqual(active_response.status_code, 200)
+        self.owner_session.revoked_at = timezone.now()
+        self.owner_session.save(update_fields=["revoked_at"])
+        revoked_response = self.client.get("/api/v1/accounts/me/")
+        self.assertEqual(revoked_response.status_code, 401)
+
+    def test_revoked_refresh_token_cannot_be_rotated(self):
+        self.owner_session.revoked_at = timezone.now()
+        self.owner_session.save(update_fields=["revoked_at"])
+        response = self.client.post(
+            "/api/v1/auth/token/refresh/",
+            {"refresh": self.owner_tokens["refresh"]},
+            format="json",
+        )
+        self.assertEqual(response.status_code, 401)

@@ -228,7 +228,7 @@ class MessageDetailView(APIView):
     def post(self, request, public_id):
         try: message = Message.objects.select_related("conversation").prefetch_related("reactions").get(public_id=public_id, deleted_at__isnull=True)
         except Message.DoesNotExist: raise NotFound("پیام پیدا نشد.")
-        if not Participant.objects.filter(conversation=message.conversation, user=request.user, is_active=True).exists():
+        if not user_can_access_conversation(request.user, message.conversation):
             raise NotFound("پیام پیدا نشد.")
         if message.sender_id != request.user.id: raise PermissionDenied("فقط فرستنده می‌تواند پیام را ویرایش کند.")
         body = str(request.data.get("body", "")).strip()
@@ -241,7 +241,7 @@ class MessageDetailView(APIView):
     def delete(self, request, public_id):
         try: message = Message.objects.select_for_update().select_related("conversation").get(public_id=public_id, deleted_at__isnull=True)
         except Message.DoesNotExist: raise NotFound("پیام پیدا نشد.")
-        if not Participant.objects.filter(conversation=message.conversation, user=request.user, is_active=True).exists():
+        if not user_can_access_conversation(request.user, message.conversation):
             raise NotFound("پیام پیدا نشد.")
         if message.sender_id != request.user.id: raise PermissionDenied("فقط فرستنده می‌تواند پیام را حذف کند.")
         message.deleted_at = timezone.now()
@@ -252,8 +252,14 @@ class MessageDetailView(APIView):
 class ConversationReadView(APIView):
     permission_classes = [permissions.IsAuthenticated]
     def post(self, request, public_id):
-        try: participant = Participant.objects.get(conversation__public_id=public_id, user=request.user, is_active=True)
-        except Participant.DoesNotExist: raise NotFound("گفتگو پیدا نشد.")
+        conversation = Conversation.objects.filter(public_id=public_id).first()
+        if not conversation or not user_can_access_conversation(request.user, conversation):
+            raise NotFound("گفتگو پیدا نشد.")
+        participant = Participant.objects.get(
+            conversation=conversation,
+            user=request.user,
+            is_active=True,
+        )
         participant.last_read_at = timezone.now()
         participant.last_active_at = participant.last_read_at
         participant.save(update_fields=["last_read_at", "last_active_at"])
@@ -950,11 +956,7 @@ class MessageAttachmentView(APIView):
             public_id=public_id,
             deleted_at__isnull=True,
         ).select_related("conversation").first()
-        if not message or not Participant.objects.filter(
-            conversation=message.conversation,
-            user=request.user,
-            is_active=True,
-        ).exists():
+        if not message or not user_can_access_conversation(request.user, message.conversation):
             raise NotFound("پیام پیدا نشد.")
         if message.sender_id != request.user.id:
             raise PermissionDenied("فقط فرستنده پیام می‌تواند برای آن فایل پیوست کند.")

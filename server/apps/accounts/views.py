@@ -4,6 +4,7 @@ import secrets
 from datetime import timedelta
 from django.conf import settings
 from django.contrib.auth import get_user_model, password_validation
+from django.db import transaction
 from django.contrib.auth.tokens import default_token_generator
 from django.core.exceptions import ValidationError as DjangoValidationError
 from django.core.mail import send_mail
@@ -17,7 +18,8 @@ from rest_framework.views import APIView
 from rest_framework_simplejwt.tokens import RefreshToken
 from rest_framework_simplejwt.exceptions import TokenError
 from rest_framework_simplejwt.token_blacklist.models import BlacklistedToken, OutstandingToken
-from .models import PhoneVerification, SecurityAuditEvent, phone_validator
+from .models import PhoneVerification, SecurityAuditEvent, UserSession, phone_validator
+from .token_views import create_session_tokens
 from .audit import record_security_event
 from .serializers import CurrentUserSerializer, RegistrationSerializer
 from .sms import send_verification_code
@@ -36,6 +38,9 @@ class LoginOTPRequestThrottle(AnonRateThrottle):
     scope = "login_otp_request"
 class LoginOTPVerifyThrottle(AnonRateThrottle):
     scope = "login_otp_verify"
+
+class SessionManagementThrottle(UserRateThrottle):
+    scope = "session_management"
 
 def _phone_digest(code):
     return hmac.new(settings.SECRET_KEY.encode(), code.encode(), hashlib.sha256).hexdigest()
@@ -63,12 +68,13 @@ class PasswordResetRequestView(APIView):
 class PasswordResetConfirmView(APIView):
     permission_classes = [permissions.AllowAny]
     throttle_classes = [PasswordResetRequestThrottle]
+    @transaction.atomic
     def post(self, request):
         uid, token, new_password = request.data.get("uid"), request.data.get("token"), request.data.get("new_password")
         if not all(isinstance(value, str) and value for value in (uid, token, new_password)):
             raise serializers.ValidationError({"detail": "اطلاعات بازیابی کامل نیست."})
         try:
-            user = User.objects.get(pk=force_str(urlsafe_base64_decode(uid)), is_active=True)
+            user = User.objects.select_for_update().get(pk=force_str(urlsafe_base64_decode(uid)), is_active=True)
         except (ValueError, TypeError, OverflowError, User.DoesNotExist):
             raise serializers.ValidationError({"detail": "پیوند بازیابی معتبر نیست یا منقضی شده است."})
         if not default_token_generator.check_token(user, token):
@@ -82,6 +88,7 @@ class PasswordResetConfirmView(APIView):
         user.save(update_fields=["password"])
         for outstanding in OutstandingToken.objects.filter(user=user):
             BlacklistedToken.objects.get_or_create(token=outstanding)
+        UserSession.objects.filter(user=user, revoked_at__isnull=True).update(revoked_at=timezone.now())
         record_security_event(request, SecurityAuditEvent.EventType.PASSWORD_RESET, user=user)
         return Response({"detail": "رمز عبور با موفقیت تغییر کرد."})
 
@@ -116,11 +123,12 @@ class PhoneVerificationSendView(APIView):
 class PhoneVerificationConfirmView(APIView):
     permission_classes = [permissions.IsAuthenticated]
     throttle_classes = [PhoneVerifyThrottle]
+    @transaction.atomic
     def post(self, request):
         code = request.data.get("code")
         if not isinstance(code, str) or len(code) != 6 or not code.isdigit():
             raise serializers.ValidationError({"code": "کد باید یک عدد شش‌رقمی باشد."})
-        verification = PhoneVerification.objects.filter(user=request.user, purpose="verification", consumed_at__isnull=True,
+        verification = PhoneVerification.objects.select_for_update().filter(user=request.user, purpose="verification", consumed_at__isnull=True,
             expires_at__gt=timezone.now()).first()
         if not verification:
             raise serializers.ValidationError({"detail": "کد معتبر یا فعالی پیدا نشد."})
@@ -170,12 +178,13 @@ class LoginOTPRequestView(APIView):
 class LoginOTPConfirmView(APIView):
     permission_classes = [permissions.AllowAny]
     throttle_classes = [LoginOTPVerifyThrottle]
+    @transaction.atomic
     def post(self, request):
         phone, code = request.data.get("phone_number"), request.data.get("code")
         if not isinstance(phone, str) or not isinstance(code, str) or len(code) != 6 or not code.isdigit():
             raise serializers.ValidationError({"detail": "شماره یا کد واردشده معتبر نیست."})
         user = User.objects.filter(phone_number=phone, phone_verified=True, is_active=True).first()
-        challenge = PhoneVerification.objects.filter(user=user, phone_number=phone, purpose="login",
+        challenge = PhoneVerification.objects.select_for_update().filter(user=user, phone_number=phone, purpose="login",
             consumed_at__isnull=True, expires_at__gt=timezone.now()).first() if user else None
         if not challenge or challenge.attempts >= 5:
             raise serializers.ValidationError({"detail": "کد ورود معتبر یا فعال نیست."})
@@ -185,13 +194,15 @@ class LoginOTPConfirmView(APIView):
             raise serializers.ValidationError({"code": "کد ورود صحیح نیست."})
         challenge.consumed_at = timezone.now()
         challenge.save(update_fields=["consumed_at"])
-        refresh = RefreshToken.for_user(user)
+        tokens = create_session_tokens(user, request)
         record_security_event(request, SecurityAuditEvent.EventType.OTP_LOGIN, user=user)
-        return Response({"refresh": str(refresh), "access": str(refresh.access_token),
-                         "user": CurrentUserSerializer(user).data})
+        return Response({**tokens, "user": CurrentUserSerializer(user).data})
 
 class LogoutView(APIView):
     permission_classes = [permissions.IsAuthenticated]
+    throttle_classes = [SessionManagementThrottle]
+
+    @transaction.atomic
     def post(self, request):
         token_value = request.data.get("refresh")
         if not isinstance(token_value, str) or not token_value:
@@ -200,48 +211,87 @@ class LogoutView(APIView):
             token = RefreshToken(token_value)
             if str(token["user_id"]) != str(request.user.pk):
                 raise serializers.ValidationError({"refresh": "این توکن متعلق به حساب فعلی نیست."})
+            access_session_id = request.auth.get("sid") if request.auth else None
+            if not access_session_id or str(token.get("sid")) != str(access_session_id):
+                raise serializers.ValidationError({"refresh": "توکن تمدید متعلق به نشست فعلی نیست."})
+            session = UserSession.objects.select_for_update().filter(
+                id=token.get("sid"), user=request.user, revoked_at__isnull=True
+            ).first()
+            if session is None or not session.refresh_jti or str(session.refresh_jti) != str(token.get("jti")):
+                raise serializers.ValidationError({"refresh": "نشست معتبر نیست یا توکن تمدید قدیمی است."})
             token.blacklist()
+            session.revoked_at = timezone.now()
+            session.save(update_fields=["revoked_at"])
             record_security_event(request, SecurityAuditEvent.EventType.LOGOUT, user=request.user)
         except (ValueError, TypeError, KeyError, TokenError):
             raise serializers.ValidationError({"refresh": "توکن معتبر نیست."})
-        return Response({"detail": "از این نشست خارج شدید."})
+        return Response({"detail": "نشست باطل شد."})
+
 
 class LogoutAllView(APIView):
     permission_classes = [permissions.IsAuthenticated]
+    throttle_classes = [SessionManagementThrottle]
+
     def post(self, request):
-        # همه توکن‌های تمدید صادرشده برای این حساب باطل می‌شوند.
+        now = timezone.now()
+        UserSession.objects.filter(user=request.user, revoked_at__isnull=True).update(revoked_at=now)
         for outstanding in OutstandingToken.objects.filter(user=request.user):
             BlacklistedToken.objects.get_or_create(token=outstanding)
         record_security_event(request, SecurityAuditEvent.EventType.LOGOUT_ALL, user=request.user)
-        return Response({"detail": "همه نشست‌های مبتنی بر توکن تمدید باطل شدند."})
+        return Response({"detail": "تمام نشست‌های حساب باطل شدند."})
 
 
 class SessionListView(APIView):
     permission_classes = [permissions.IsAuthenticated]
+    throttle_classes = [SessionManagementThrottle]
+
     def get(self, request):
-        sessions = OutstandingToken.objects.filter(user=request.user).order_by("-created_at")
-        results = []
-        for item in sessions:
-            revoked = BlacklistedToken.objects.filter(token=item).exists()
-            if item.expires_at <= timezone.now() or revoked:
-                continue
-            results.append({
-                "jti": item.jti,
+        now = timezone.now()
+        sessions = UserSession.objects.filter(
+            user=request.user, revoked_at__isnull=True, expires_at__gt=now
+        ).order_by("-created_at")
+        return Response({"sessions": [
+            {
+                "session_id": str(item.id),
+                "ip_address": item.ip_address,
+                "user_agent": item.user_agent,
                 "created_at": item.created_at,
+                "last_seen_at": item.last_seen_at,
                 "expires_at": item.expires_at,
-            })
-        return Response({"sessions": results})
+            }
+            for item in sessions
+        ]})
+
 
 class SessionRevokeView(APIView):
     permission_classes = [permissions.IsAuthenticated]
-    def post(self, request, jti):
-        outstanding = OutstandingToken.objects.filter(user=request.user, jti=jti).first()
-        if not outstanding:
+    throttle_classes = [SessionManagementThrottle]
+
+    def post(self, request, session_id):
+        session = UserSession.objects.filter(
+            id=session_id,
+            user=request.user,
+            revoked_at__isnull=True,
+            expires_at__gt=timezone.now(),
+        ).first()
+        if session is None:
             raise serializers.ValidationError({"detail": "نشست موردنظر پیدا نشد."})
-        BlacklistedToken.objects.get_or_create(token=outstanding)
-        record_security_event(request, SecurityAuditEvent.EventType.SESSION_REVOKED, user=request.user,
-                              details={"session_jti": jti})
-        return Response({"detail": "نشست انتخاب‌شده باطل شد."})
+
+        session.revoked_at = timezone.now()
+        session.save(update_fields=["revoked_at"])
+        outstanding = OutstandingToken.objects.filter(
+            user=request.user, jti=session.refresh_jti
+        ).first()
+        if outstanding is not None:
+            BlacklistedToken.objects.get_or_create(token=outstanding)
+
+        record_security_event(
+            request,
+            SecurityAuditEvent.EventType.SESSION_REVOKED,
+            user=request.user,
+            details={"session_id": str(session.id)},
+        )
+        return Response({"detail": "نشست انتخاب‌شده فوراً باطل شد."})
 
 class CurrentUserView(generics.RetrieveUpdateAPIView):
     serializer_class = CurrentUserSerializer
