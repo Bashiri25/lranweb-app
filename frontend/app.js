@@ -361,6 +361,18 @@
     const payload={title:data.get("title").trim(),summary:data.get("summary").trim(),description:data.get("description").trim(),industry:data.get("industry").trim(),stage:data.get("stage"),seeking_team:data.has("seeking_team"),seeking_investment:data.has("seeking_investment"),tags:[]};
     button.disabled=true;message.textContent="در حال ذخیره...";
     try{
+      if(DEMO_MODE){
+        const ideas=JSON.parse(localStorage.getItem("ideafarin_demo_ideas")||"[]");
+        const idea={...payload,local_id:"local-"+Date.now(),created_at:new Date().toISOString(),status:"draft"};
+        ideas.unshift(idea);localStorage.setItem("ideafarin_demo_ideas",JSON.stringify(ideas));
+        const card=document.createElement("article");card.className="catalog-card live-idea-card";
+        const art=safeText("div","✧","catalog-art art-purple");art.append(safeText("small",idea.industry||"ایده نمایشی"));
+        const body=document.createElement("div");body.className="catalog-content";
+        body.append(safeText("span","پیش‌نویس محلی","status status-review"),safeText("h3",idea.title),safeText("p",idea.summary),safeText("small","فقط در مرورگر تو ذخیره شده است."));
+        card.append(art,body);ideaList?.prepend(card);
+        form.reset();ideaModal.hidden=true;message.textContent="";toast("پیش‌نویس ایده در همین مرورگر ذخیره شد.");
+        return;
+      }
       const idea=await apiRequest("/api/v1/ideas/",{method:"POST",body:JSON.stringify(payload)});
       form.reset();ideaModal.hidden=true;message.textContent="";toast("پیش‌نویس ایده ثبت شد.");
       await loadIdeas();await loadIdeaDetail(idea.public_id);
@@ -498,7 +510,13 @@
     e.preventDefault();const f=e.currentTarget,d=new FormData(f),button=$("button[type=submit]",f),message=$("#serviceCreateMessage");button.disabled=true;message.textContent="در حال ثبت...";
     const pricing=d.get("pricing_type"),amount=d.get("price_amount");
     const payload={title:d.get("title").trim(),description:d.get("description").trim(),category:d.get("category").trim(),skills:d.get("skills").split(",").map(x=>x.trim()).filter(Boolean),pricing_type:pricing,price_amount:amount?Number(amount):null};
-    try{const item=await apiRequest("/api/v1/experts/services/",{method:"POST",body:JSON.stringify(payload)});message.textContent="پیش‌نویس خدمت ثبت شد. برای انتشار آن، جزئیات خدمت باید تکمیل و منتشر شود.";f.reset();await loadMarketplace();}
+    if(DEMO_MODE){
+      const rows=JSON.parse(localStorage.getItem("ideafarin_demo_services")||"[]");rows.unshift(payload);localStorage.setItem("ideafarin_demo_services",JSON.stringify(rows));
+      const root=$("#liveMarket");
+      if(root){const card=document.createElement("article");card.className="catalog-card";const art=safeText("div","✧","catalog-art art-purple");art.append(safeText("small","خدمت نمایشی"));const body=document.createElement("div");body.className="catalog-content";body.append(safeText("span","پیش‌نویس محلی","status status-review"),safeText("h3",payload.title),safeText("p",payload.description));const foot=document.createElement("div");foot.className="catalog-foot";foot.append(safeText("span",payload.category),safeText("b",payload.pricing_type==="negotiable"?"قیمت توافقی":moneyIRR(payload.price_amount)));body.append(foot);card.append(art,body);root.prepend(card);}
+      f.reset();message.textContent="خدمت به‌صورت پیش‌نویس محلی ذخیره شد؛ فقط در همین مرورگر قابل مشاهده است.";toast("پیش‌نویس خدمت ساخته شد.");return;
+    }
+    try{await apiRequest("/api/v1/experts/services/",{method:"POST",body:JSON.stringify(payload)});message.textContent="پیش‌نویس خدمت ثبت شد.";f.reset();await loadMarketplace();}
     catch(error){message.textContent=error.message;}finally{button.disabled=false;}
   });
 
