@@ -149,6 +149,30 @@ class SellerSettlementWorkflowTests(APITestCase):
   self.assertEqual(settlement.status,self.SellerSettlement.Status.ON_HOLD)
   self.assertEqual(self.PlatformRevenueEntry.objects.get(order=self.order).commission_amount,900)
 
+ def test_multi_seller_order_creates_independent_reconciled_balances(self):
+  from .settlement_services import confirm_payment_success
+  second_user=User.objects.create_user(username="settlement-seller-two",password="Strong-Password-928!")
+  second_seller=SellerProfile.objects.create(user=second_user,store_name="فروشگاه دوم",is_active=True)
+  second_product=Product.objects.create(seller=second_seller,title="کالای دوم",description="شرح",category="عمومی",price_amount=5000,stock_quantity=2,status=Product.Status.ACTIVE)
+  OrderItem.objects.create(
+   order=self.order,product=second_product,seller=second_seller,product_title=second_product.title,
+   unit_price=5000,quantity=1,line_total=5000,discount_amount=500,commission_rate="10.00",commission_amount=450,
+  )
+  self.order.subtotal_amount=15000
+  self.order.discount_amount=1500
+  self.order.total_amount=13500
+  self.order.commission_amount=1350
+  self.order.save(update_fields=["subtotal_amount","discount_amount","total_amount","commission_amount"])
+  self.payment.amount=13500
+  self.payment.save(update_fields=["amount"])
+  confirm_payment_success(self.payment,"gateway-multi-001",verified=True)
+  first_balance=self.SellerSettlement.objects.get(order=self.order,seller=self.seller)
+  second_balance=self.SellerSettlement.objects.get(order=self.order,seller=second_seller)
+  self.assertEqual(first_balance.net_amount,8100)
+  self.assertEqual(second_balance.net_amount,4050)
+  self.assertEqual(self.PlatformRevenueEntry.objects.get(order=self.order).commission_amount,1350)
+  self.assertEqual(self.SellerSettlement.objects.filter(order=self.order).count(),2)
+
  def test_delivery_confirmation_releases_seller_balance_and_manager_records_payout(self):
   from .settlement_services import confirm_payment_success
   from apps.notifications.models import Notification
@@ -180,7 +204,9 @@ class SellerSettlementWorkflowTests(APITestCase):
   paid=self.client.post(f"/api/v1/marketplace/manager/settlements/{settlement.public_id}/mark-paid/",{"payout_reference":"BANK-001"},format="json")
   self.assertEqual(paid.status_code,200)
   self.assertEqual(paid.data["status"],self.SellerSettlement.Status.PAID)
-  self.assertTrue(CommercialAuditLog.objects.filter(entity_type="seller_settlement",action="seller_settlement.paid").exists())
+  repeated=self.client.post(f"/api/v1/marketplace/manager/settlements/{settlement.public_id}/mark-paid/",{"payout_reference":"BANK-001"},format="json")
+  self.assertEqual(repeated.status_code,200)
+  self.assertEqual(CommercialAuditLog.objects.filter(entity_type="seller_settlement",action="seller_settlement.paid").count(),1)
   self.assertTrue(Notification.objects.filter(recipient=self.seller_user,target_type="seller_settlement").exists())
   summary=self.client.get("/api/v1/marketplace/manager/finance-summary/")
   self.assertEqual(summary.status_code,200)
