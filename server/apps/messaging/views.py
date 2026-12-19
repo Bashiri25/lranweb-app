@@ -11,6 +11,28 @@ from .serializers import ConversationSerializer, MessageSerializer
 
 User = get_user_model()
 
+class UserSearchView(APIView):
+    """جست‌وجوی محدود کاربران برای انتخاب عضو در گفتگوها و گروه‌ها."""
+    permission_classes = [permissions.IsAuthenticated]
+
+    def get(self, request):
+        query = str(request.query_params.get("q", "")).strip()
+        if len(query) < 2:
+            raise ValidationError({"q": "برای جست‌وجو حداقل دو نویسه وارد کن."})
+        if len(query) > 80:
+            raise ValidationError({"q": "عبارت جست‌وجو بیش از حد طولانی است."})
+
+        users = User.objects.filter(is_active=True).exclude(pk=request.user.pk).filter(
+            Q(username__icontains=query) | Q(display_name__icontains=query)
+        ).only("public_id", "username", "display_name").order_by("display_name", "username")[:15]
+
+        return Response([{
+            "public_id": str(user.public_id),
+            "username": user.username,
+            "display_name": user.display_name or user.username,
+        } for user in users])
+
+
 class ConversationListCreateView(generics.ListCreateAPIView):
     serializer_class = ConversationSerializer
     permission_classes = [permissions.IsAuthenticated]
