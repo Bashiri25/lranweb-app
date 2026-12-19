@@ -166,6 +166,9 @@ class CommunityGroupListView(APIView):
                 "member_count": Participant.objects.filter(
                     conversation=group.conversation, is_active=True
                 ).count(),
+                "is_member": Participant.objects.filter(
+                    conversation=group.conversation, user=request.user, is_active=True
+                ).exists(),
             })
         return Response(results)
 
