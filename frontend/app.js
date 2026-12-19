@@ -457,6 +457,24 @@
         if(!n.is_read){const read=safeText("button","خواندم","text-link");read.type="button";read.addEventListener("click",async()=>{try{await apiRequest("/api/v1/notifications/"+n.public_id+"/read/",{method:"POST",body:"{}"});loadNotifications();}catch(e){toast(e.message);}});row.append(read);}root.append(row);});
     }catch(e){apiNotice(root,"بارگذاری اعلان‌ها ناموفق بود: "+e.message,"error");}
   }
+
+  $("#registrationForm")?.addEventListener("submit",async e=>{
+    e.preventDefault();const f=e.currentTarget,d=new FormData(f),button=$("button[type=submit]",f),message=$("#registrationMessage");button.disabled=true;message.textContent="در حال ساخت حساب...";
+    try{await apiRequest("/api/v1/accounts/register/",{method:"POST",body:JSON.stringify({username:d.get("username").trim(),password:d.get("password"),email:d.get("email").trim(),display_name:d.get("display_name").trim(),phone_number:d.get("phone_number").trim()})});f.reset();message.textContent="حساب ساخته شد. اکنون می‌توانی وارد شوی.";toast("ثبت‌نام موفق بود.");}
+    catch(error){message.textContent=error.message;}finally{button.disabled=false;}
+  });
+  const serviceModal=$("#serviceCreateModal");
+  $("#openServiceCreate")?.addEventListener("click",()=>{if(!accessToken()){openLogin();toast("برای ثبت خدمت ابتدا وارد حساب شو.");return;}serviceModal.hidden=false;});
+  $("#closeServiceCreate")?.addEventListener("click",()=>{serviceModal.hidden=true;});
+  serviceModal?.addEventListener("click",e=>{if(e.target===serviceModal)serviceModal.hidden=true;});
+  $("#serviceCreateForm")?.addEventListener("submit",async e=>{
+    e.preventDefault();const f=e.currentTarget,d=new FormData(f),button=$("button[type=submit]",f),message=$("#serviceCreateMessage");button.disabled=true;message.textContent="در حال ثبت...";
+    const pricing=d.get("pricing_type"),amount=d.get("price_amount");
+    const payload={title:d.get("title").trim(),description:d.get("description").trim(),category:d.get("category").trim(),skills:d.get("skills").split(",").map(x=>x.trim()).filter(Boolean),pricing_type:pricing,price_amount:amount?Number(amount):null};
+    try{const item=await apiRequest("/api/v1/experts/services/",{method:"POST",body:JSON.stringify(payload)});message.textContent="پیش‌نویس خدمت ثبت شد. برای انتشار آن، جزئیات خدمت باید تکمیل و منتشر شود.";f.reset();await loadMarketplace();}
+    catch(error){message.textContent=error.message;}finally{button.disabled=false;}
+  });
+
   $("#notificationButton")?.addEventListener("click",()=>navigate("notifications-page",true));
   const liveLoaders={"experts-page":loadExperts,"market-page":loadMarketplace,"profile-page":loadProfile,"notifications-page":loadNotifications};
   document.addEventListener("click",e=>{const link=e.target.closest("[data-route]");if(link&&liveLoaders[link.dataset.route])liveLoaders[link.dataset.route]();});
