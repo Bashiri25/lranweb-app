@@ -44,7 +44,7 @@ class OrganizationAuditAdminMixin:
 
     def delete_queryset(self, request, queryset):
         # حذف گروهی نیز باید برای هر رکورد در تاریخچه ثبت شود.
-        for obj in queryset.select_related("organization"):
+        for obj in queryset.iterator():
             self.delete_model(request, obj)
 
 
