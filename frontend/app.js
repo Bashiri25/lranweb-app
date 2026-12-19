@@ -156,10 +156,20 @@
       if (count) count.textContent = new Intl.NumberFormat("fa-IR").format(base + (liked ? 1 : 0));
       if (button.firstChild) button.firstChild.textContent = liked ? "♥ " : "♡ ";
     });
-    $$(".community-follow").forEach(button => {
+    $(".community-follow").forEach(button => {
       const followed = Boolean(state["follow:" + button.dataset.userId]);
       button.setAttribute("aria-pressed", String(followed));
       button.textContent = followed ? "دنبال می‌کنی" : "دنبال‌کردن";
+    });
+    $(".community-connect").forEach(button=>{
+      const status=state["connection:"+button.dataset.userId];
+      button.textContent=status==="connected"?"متصل هستید":status==="pending"?"درخواست ارسال شد":status==="rejected"?"ارسال دوباره":"درخواست ارتباط";
+      button.disabled=status==="connected"||status==="pending"||state["blocked:"+button.dataset.userId];
+    });
+    $(".community-block").forEach(button=>{
+      const blocked=Boolean(state["blocked:"+button.dataset.userId]);
+      button.textContent=blocked?"مسدودشده":"مسدودسازی";
+      button.disabled=blocked;
     });
     $$(".community-save").forEach(button => {
       const saved = Boolean(state["save:" + button.dataset.postId]);
@@ -222,6 +232,27 @@
     const follow = event.target.closest(".community-follow");
     const save = event.target.closest(".community-save");
     const unfollow = event.target.closest(".community-unfollow");
+    const connect = event.target.closest(".community-connect");
+    const block = event.target.closest(".community-block");
+    const requestDecision = event.target.closest(".connection-accept, .connection-reject");
+    if(connect || block || requestDecision){
+      const state=readCommunityInteractions();
+      const id=(connect||block||requestDecision).dataset.userId;
+      if(connect){
+        if(state["blocked:"+id]){toast("ابتدا باید این کاربر را از فهرست مسدودشده‌ها خارج کنی.");return;}
+        state["connection:"+id]="pending";
+        toast("درخواست ارتباط در پیش‌نمایش ثبت شد.");
+      }else if(block){
+        state["blocked:"+id]=true;state["connection:"+id]="blocked";state["follow:"+id]=false;
+        toast("کاربر در فهرست مسدودشده‌های محلی قرار گرفت.");
+      }else{
+        state["incoming:"+id]=false;
+        state["connection:"+id]=requestDecision.dataset.decision==="accept"?"connected":"rejected";
+        toast(requestDecision.dataset.decision==="accept"?"درخواست ارتباط پذیرفته شد.":"درخواست ارتباط رد شد.");
+      }
+      if(writeCommunityInteractions(state)){renderCommunityState();loadProfile();}
+      return;
+    }
     if (unfollow) {
       const state=readCommunityInteractions();
       state["follow:"+unfollow.dataset.userId]=false;
@@ -721,6 +752,21 @@
       const savedPosts=Object.keys(interactions).filter(key=>key.startsWith("save:")&&interactions[key]).length;
       $("#profileFollowingCount").textContent=new Intl.NumberFormat("fa-IR").format(following);
       $("#profileSavedPostsCount").textContent=new Intl.NumberFormat("fa-IR").format(savedPosts);
+      const requestList=$("#profileConnectionRequests");
+      if(requestList){
+        requestList.replaceChildren();
+        const incomingIds=Object.keys(interactions).filter(key=>key.startsWith("incoming:")&&interactions[key]).map(key=>key.slice(9));
+        const knownUsers={"user-negar":{name:"نگار محمدی",role:"طراح محصول"},"user-ali":{name:"علی کاظمی",role:"توسعه‌دهنده وب"}};
+        if(!incomingIds.length) requestList.append(communityNode("p","درخواست دریافتی جدیدی وجود ندارد.","muted"));
+        incomingIds.forEach(id=>{
+          const user=knownUsers[id];if(!user)return;
+          const row=document.createElement("div");row.className="profile-following-row";
+          const identity=document.createElement("div");identity.append(communityNode("b",user.name),communityNode("small",user.role+" · درخواست نمایشی"));
+          const actions=document.createElement("div");actions.className="connection-request-actions";
+          ["پذیرفتن","رد"].forEach((label,index)=>{const button=communityNode("button",label,index===0?"connection-accept":"connection-reject");button.type="button";button.dataset.userId=id;button.dataset.decision=index===0?"accept":"reject";actions.append(button);});
+          row.append(identity,actions);requestList.append(row);
+        });
+      }
       const followingList=$("#profileFollowingList");
       if(followingList){
         followingList.replaceChildren();
