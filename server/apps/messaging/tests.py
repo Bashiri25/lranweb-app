@@ -50,6 +50,31 @@ class CommunityGroupTests(APITestCase):
         self.assertEqual(response.status_code, 404)
         self.assertFalse(Participant.objects.filter(conversation=conversation, user=self.member).exists())
 
+    def test_rejoining_public_group_resets_old_moderator_role(self):
+        conversation = Conversation.objects.create(
+            created_by=self.owner,
+            title="گروه بازگشت عضو",
+            conversation_type=Conversation.ConversationType.GROUP,
+        )
+        CommunityGroup.objects.create(conversation=conversation, created_by=self.owner)
+        Participant.objects.create(
+            conversation=conversation,
+            user=self.member,
+            role=Participant.Role.MODERATOR,
+            is_active=False,
+        )
+        self.client.force_authenticate(self.member)
+        response = self.client.post(
+            f"/api/v1/messaging/community/groups/{conversation.public_id}/join/",
+            {},
+            format="json",
+        )
+        self.assertEqual(response.status_code, 200)
+        self.assertFalse(response.data["already_member"])
+        participant = Participant.objects.get(conversation=conversation, user=self.member)
+        self.assertTrue(participant.is_active)
+        self.assertEqual(participant.role, Participant.Role.MEMBER)
+
 
 class PersonalizedSuggestionsTests(APITestCase):
     def setUp(self):
@@ -385,6 +410,23 @@ class PrivateCommunityGroupInviteTests(APITestCase):
         )
         self.assertEqual(join.status_code, 404)
         self.assertFalse(Participant.objects.filter(conversation=self.group.conversation, user=self.first).exists())
+
+    def test_api_can_create_private_group(self):
+        self.client.force_authenticate(self.owner)
+        response = self.client.post(
+            "/api/v1/messaging/community/groups/create/",
+            {
+                "title": "گروه دعوتی",
+                "description": "فقط با دعوت",
+                "group_type": "topic",
+                "is_private": True,
+            },
+            format="json",
+        )
+        self.assertEqual(response.status_code, 201)
+        self.assertTrue(response.data["is_private"])
+        group = CommunityGroup.objects.get(conversation__public_id=response.data["public_id"])
+        self.assertTrue(group.is_private)
 
     def test_owner_can_create_invite_and_member_can_join(self):
         self.client.force_authenticate(self.owner)

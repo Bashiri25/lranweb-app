@@ -336,12 +336,14 @@ class JoinCommunityGroupView(APIView):
             user=request.user,
             defaults={"is_active": True},
         )
+        already_member = not created and participant.is_active
         if not participant.is_active:
             participant.is_active = True
-            participant.save(update_fields=["is_active"])
+            participant.role = Participant.Role.MEMBER
+            participant.save(update_fields=["is_active", "role"])
         return Response({
             "joined": True,
-            "already_member": not created,
+            "already_member": already_member,
             "group_id": str(group.conversation.public_id),
         }, status=200)
 
@@ -695,7 +697,8 @@ class JoinCommunityGroupInviteView(APIView):
 
         if participant:
             participant.is_active = True
-            participant.save(update_fields=["is_active"])
+            participant.role = Participant.Role.MEMBER
+            participant.save(update_fields=["is_active", "role"])
         else:
             Participant.objects.create(
                 conversation=invite.group.conversation,
