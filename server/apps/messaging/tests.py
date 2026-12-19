@@ -1,7 +1,7 @@
 from django.contrib.auth import get_user_model
 from rest_framework.test import APITestCase
 
-from .models import CommunityGroup, CommunityGroupInvite, Conversation, Message, Participant, MessageReport
+from .models import CommunityGroup, CommunityGroupInvite, Conversation, Message, MessageReaction, Participant, MessageReport
 
 User = get_user_model()
 

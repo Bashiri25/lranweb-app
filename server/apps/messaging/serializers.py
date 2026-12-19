@@ -42,7 +42,7 @@ class ConversationSerializer(serializers.ModelSerializer):
         fields = ["public_id", "title", "conversation_type", "context_public_id", "participants", "last_message", "unread_count", "created_at", "updated_at"]
     def get_last_message(self, obj):
         msg = obj.messages.filter(deleted_at__isnull=True).order_by("-created_at").first()
-        return MessageSerializer(msg).data if msg else None
+        return MessageSerializer(msg, context=self.context).data if msg else None
 
     def get_unread_count(self, obj):
         # فهرست گفتگوها این مقدار را annotate می‌کند؛ برای پاسخ‌های تکی fallback داریم.
