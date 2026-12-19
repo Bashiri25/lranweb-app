@@ -60,8 +60,8 @@ class OrganizationAdmin(OrganizationAuditAdminMixin, admin.ModelAdmin):
 
 @admin.register(OrganizationMember)
 class OrganizationMemberAdmin(OrganizationAuditAdminMixin, admin.ModelAdmin):
-    list_display = ("user", "organization", "member_type", "position", "status", "joined_on")
-    list_filter = ("organization", "member_type", "status", "department")
+    list_display = ("user", "organization", "member_type", "position", "is_director", "status", "joined_on")
+    list_filter = ("organization", "member_type", "is_director", "status", "department")
     search_fields = ("user__username", "user__display_name", "position", "department")
     readonly_fields = ("public_id", "created_at", "updated_at", "is_director")
     autocomplete_fields = ("user", "organization")
