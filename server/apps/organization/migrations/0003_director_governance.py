@@ -51,7 +51,7 @@ class Migration(migrations.Migration):
                 ("created_at", models.DateTimeField(auto_now_add=True)),
                 ("reviewed_at", models.DateTimeField(blank=True, null=True)),
                 ("organization", models.ForeignKey(on_delete=django.db.models.deletion.PROTECT, related_name="share_transfer_requests", to="organization.organization")),
-                ("recipient", models.ForeignKey(on_delete=django.db.models.deletion.PROTECT, related_name="received_share_transfers", to="organization.organizationmember")),
+                ("recipient", models.ForeignKey(on_delete=django.db.models.deletion.PROTECT, related_name="received_share_transfers", to=settings.AUTH_USER_MODEL)),
                 ("requester", models.ForeignKey(on_delete=django.db.models.deletion.PROTECT, related_name="share_transfer_requests", to="organization.organizationmember")),
                 ("reviewed_by", models.ForeignKey(blank=True, null=True, on_delete=django.db.models.deletion.PROTECT, related_name="reviewed_share_transfers", to=settings.AUTH_USER_MODEL)),
                 ("source_share", models.ForeignKey(on_delete=django.db.models.deletion.PROTECT, related_name="transfer_requests", to="organization.equityshare")),
