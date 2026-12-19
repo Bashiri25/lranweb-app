@@ -996,3 +996,50 @@ input,textarea,select,.global-search{border-radius:8px!important;box-shadow:none
 .mobile-dock a small{font-size:10px}
 .mobile-dock a.active{font-weight:700}
 @media(max-width:380px){.mobile-dock{left:7px;right:7px;gap:0}.mobile-dock a{min-width:42px}}
+
+
+/* Practical dashboard: content-first, no decorative AI-style hero or invented metrics */
+#homeView{max-width:1180px;margin:0 auto}
+.dashboard-heading{display:flex;align-items:flex-end;justify-content:space-between;gap:24px;padding:38px 0 27px;border-bottom:1px solid #e8ebf0}
+.dashboard-overline{font-size:11px;font-weight:700;color:#69758a;margin:0 0 8px}
+.dashboard-heading h1{font-size:29px;line-height:1.4;letter-spacing:-.7px;color:#202b3d;margin:0}
+.dashboard-heading>div>p:last-child{font-size:13px;color:#778397;margin:6px 0 0}
+.dashboard-primary{display:inline-flex;align-items:center;gap:12px;padding:10px 15px;border-radius:7px;background:#344f86;color:#fff;font-size:12px;font-weight:700}
+.dashboard-primary:hover{background:#293f6d}
+.dashboard-primary span{font-size:18px;line-height:1}
+.dashboard-start,.dashboard-sections{margin-top:34px}
+.dashboard-section-title{display:flex;align-items:flex-end;justify-content:space-between;margin-bottom:15px}
+.dashboard-section-title h2{font-size:17px;font-weight:750;color:#263348;margin:0}
+.dashboard-section-title p{font-size:11px;color:#8791a2;margin:4px 0 0}
+.dashboard-actions{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));border:1px solid #e5e9ef;border-radius:9px;background:#fff;overflow:hidden}
+.dashboard-actions>a{min-height:84px;display:flex;align-items:center;gap:14px;padding:17px 19px;color:#28364c;border-bottom:1px solid #edf0f4;transition:background .15s}
+.dashboard-actions>a:nth-child(odd){border-left:1px solid #edf0f4}
+.dashboard-actions>a:nth-last-child(-n+2){border-bottom:0}
+.dashboard-actions>a:hover,.dashboard-link-grid>a:hover{background:#f8f9fb}
+.dashboard-action-icon{width:37px;height:37px;display:grid;place-items:center;flex:none;border:1px solid #e5e9f0;border-radius:8px;color:#4d638e;font-size:18px;background:#fafbfc}
+.dashboard-actions b,.dashboard-actions small{display:block}
+.dashboard-actions b{font-size:12px;font-weight:700}
+.dashboard-actions small{font-size:10px;color:#8490a2;margin-top:4px}
+.dashboard-actions i{font-style:normal;margin-right:auto;color:#8b96a8;font-size:15px}
+.dashboard-link-grid{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));border-top:1px solid #e5e9ef;border-right:1px solid #e5e9ef}
+.dashboard-link-grid>a{position:relative;min-height:86px;padding:16px 17px;border-left:1px solid #e5e9ef;border-bottom:1px solid #e5e9ef;background:#fff;color:#2d3a50;transition:background .15s}
+.dashboard-link-grid b,.dashboard-link-grid span{display:block}
+.dashboard-link-grid b{font-size:12px;font-weight:700}
+.dashboard-link-grid span{font-size:10px;color:#8791a2;margin-top:6px}
+.dashboard-link-grid i{position:absolute;left:15px;top:17px;font-style:normal;color:#98a1af}
+.dashboard-note{display:flex;align-items:center;gap:10px;margin:27px 0 35px;padding:12px 14px;border-right:2px solid #aebbd0;background:#f1f3f6;color:#68758a}
+.dashboard-note>span{width:18px;height:18px;display:grid;place-items:center;border:1px solid #cbd3df;border-radius:50%;font-size:11px;flex:none}
+.dashboard-note p{font-size:10px;margin:0;line-height:1.8}
+@media(max-width:700px){
+ #homeView{padding:0 2px}
+ .dashboard-heading{align-items:flex-start;padding:25px 0 19px;gap:15px}
+ .dashboard-heading h1{font-size:24px}
+ .dashboard-primary{padding:9px 11px;white-space:nowrap}
+ .dashboard-start,.dashboard-sections{margin-top:25px}
+ .dashboard-actions{grid-template-columns:1fr}
+ .dashboard-actions>a{min-height:75px;border-left:0!important;border-bottom:1px solid #edf0f4!important;padding:14px}
+ .dashboard-actions>a:last-child{border-bottom:0!important}
+ .dashboard-link-grid{grid-template-columns:repeat(2,minmax(0,1fr))}
+ .dashboard-link-grid>a{min-height:82px;padding:13px}
+}
+@media(max-width:380px){.dashboard-heading h1{font-size:22px}.dashboard-heading>div>p:last-child{max-width:205px}.dashboard-link-grid{grid-template-columns:1fr}}
