@@ -224,3 +224,153 @@ class InternalServiceUsageRecorderTests(TestCase):
         )
         self.assertEqual(rows, [])
 
+
+
+class DirectorGovernanceAPITests(TestCase):
+    def setUp(self):
+        from datetime import timedelta
+        from django.utils import timezone
+        from rest_framework.test import APIClient
+        from apps.ideas.models import Idea, IdeaStatus
+        self.client = APIClient()
+        self.director_one = User.objects.create_user(username="director-one", password="Strong-Password-928!")
+        self.director_two = User.objects.create_user(username="director-two", password="Strong-Password-928!")
+        self.employee = User.objects.create_user(username="org-employee", password="Strong-Password-928!")
+        self.organization = Organization.objects.create(name="ایده‌آفرین حاکمیت", slug="director-governance-test")
+        self.member_one = OrganizationMember.objects.create(
+            organization=self.organization, user=self.director_one,
+            member_type=OrganizationMember.MemberType.FOUNDER, is_director=True,
+        )
+        self.member_two = OrganizationMember.objects.create(
+            organization=self.organization, user=self.director_two,
+            member_type=OrganizationMember.MemberType.FOUNDER, is_director=True,
+        )
+        self.employee_member = OrganizationMember.objects.create(
+            organization=self.organization, user=self.employee,
+            member_type=OrganizationMember.MemberType.EMPLOYEE,
+        )
+        self.idea = Idea.objects.create(
+            owner=self.employee, title="ایده عمومی سرمایه‌گذاری",
+            summary="خلاصه ایده", description="شرح ایده",
+            status=IdeaStatus.PUBLISHED, visibility="public",
+        )
+        self.today = timezone.localdate()
+
+    def test_both_directors_can_submit_personal_investment_separately(self):
+        from .models import DirectorInvestment
+        self.client.force_authenticate(self.director_one)
+        response_one = self.client.post("/api/v1/organization/personal-investments/", {
+            "idea": self.idea.pk, "amount": 500000, "currency": "IRR",
+            "terms": "سرمایه‌گذاری با منابع شخصی مدیر اول",
+        }, format="json")
+        self.assertEqual(response_one.status_code, 201)
+        self.client.force_authenticate(self.director_two)
+        response_two = self.client.post("/api/v1/organization/personal-investments/", {
+            "idea": self.idea.pk, "amount": 750000, "currency": "IRR",
+            "terms": "سرمایه‌گذاری با منابع شخصی مدیر دوم",
+        }, format="json")
+        self.assertEqual(response_two.status_code, 201)
+        self.assertEqual(DirectorInvestment.objects.filter(organization=self.organization).count(), 2)
+        self.assertEqual(DirectorInvestment.objects.filter(investor=self.member_one).count(), 1)
+        self.assertEqual(DirectorInvestment.objects.filter(investor=self.member_two).count(), 1)
+
+    def test_employee_cannot_submit_director_personal_investment(self):
+        self.client.force_authenticate(self.employee)
+        response = self.client.post("/api/v1/organization/personal-investments/", {
+            "idea": self.idea.pk, "amount": 100000, "currency": "IRR",
+        }, format="json")
+        self.assertEqual(response.status_code, 403)
+
+    def test_share_transfer_requires_other_director_approval_and_preserves_history(self):
+        from datetime import timedelta
+        from .models import ShareTransferRequest
+        source = EquityShare.objects.create(
+            organization=self.organization, member=self.member_one,
+            percentage=Decimal("40.00"), effective_from=self.today - timedelta(days=10),
+            recorded_by=self.director_one,
+        )
+        self.client.force_authenticate(self.director_one)
+        created = self.client.post("/api/v1/organization/share-transfers/", {
+            "source_share": source.pk, "recipient": self.member_two.pk,
+            "percentage": "10.00", "reason": "انتقال بخشی از سهم",
+        }, format="json")
+        self.assertEqual(created.status_code, 201)
+        transfer = ShareTransferRequest.objects.get(public_id=created.data["public_id"])
+        self.assertEqual(transfer.status, ShareTransferRequest.Status.PENDING)
+        self.assertIsNone(transfer.effective_on)
+        self.client.force_authenticate(self.director_one)
+        self_approval = self.client.post(
+            f"/api/v1/organization/share-transfers/{transfer.public_id}/review/",
+            {"decision": "approve"}, format="json",
+        )
+        self.assertEqual(self_approval.status_code, 400)
+        self.client.force_authenticate(self.director_two)
+        approved = self.client.post(
+            f"/api/v1/organization/share-transfers/{transfer.public_id}/review/",
+            {"decision": "approve", "note": "موافقت مدیر دوم"}, format="json",
+        )
+        self.assertEqual(approved.status_code, 200)
+        source.refresh_from_db()
+        transfer.refresh_from_db()
+        self.assertEqual(transfer.status, ShareTransferRequest.Status.APPROVED)
+        self.assertEqual(source.effective_to, self.today)
+        self.assertEqual(
+            EquityShare.objects.filter(member=self.member_one, effective_from=self.today + timedelta(days=1)).get().percentage,
+            Decimal("30.00"),
+        )
+        self.assertEqual(
+            EquityShare.objects.filter(member=self.member_two, effective_from=self.today + timedelta(days=1)).get().percentage,
+            Decimal("10.00"),
+        )
+
+    def test_director_cannot_transfer_more_than_owned_share(self):
+        source = EquityShare.objects.create(
+            organization=self.organization, member=self.member_one,
+            percentage=Decimal("20.00"), effective_from=self.today,
+            recorded_by=self.director_one,
+        )
+        self.client.force_authenticate(self.director_one)
+        response = self.client.post("/api/v1/organization/share-transfers/", {
+            "source_share": source.pk, "recipient": self.member_two.pk,
+            "percentage": "25.00", "reason": "انتقال بیش از سهم",
+        }, format="json")
+        self.assertEqual(response.status_code, 400)
+
+    def test_employee_request_is_visible_to_both_directors_but_private_to_employee(self):
+        from .models import OrganizationRequest
+        self.client.force_authenticate(self.employee)
+        created = self.client.post("/api/v1/organization/requests/", {
+            "request_type": "leave", "subject": "درخواست مرخصی",
+            "description": "درخواست مرخصی دو روزه",
+        }, format="json")
+        self.assertEqual(created.status_code, 201)
+        request_id = created.data["public_id"]
+        self.assertEqual(OrganizationRequest.objects.get(public_id=request_id).requester, self.employee_member)
+
+        self.client.force_authenticate(self.director_one)
+        director_one_list = self.client.get("/api/v1/organization/requests/")
+        self.assertEqual(director_one_list.status_code, 200)
+        self.assertEqual(len(director_one_list.data), 1)
+
+        self.client.force_authenticate(self.director_two)
+        director_two_list = self.client.get("/api/v1/organization/requests/")
+        self.assertEqual(director_two_list.status_code, 200)
+        self.assertEqual(len(director_two_list.data), 1)
+
+        self.client.force_authenticate(self.employee)
+        employee_list = self.client.get("/api/v1/organization/requests/")
+        self.assertEqual(employee_list.status_code, 200)
+        self.assertEqual(len(employee_list.data), 1)
+
+    def test_employee_cannot_review_own_request(self):
+        self.client.force_authenticate(self.employee)
+        created = self.client.post("/api/v1/organization/requests/", {
+            "request_type": "other", "subject": "درخواست",
+            "description": "شرح درخواست",
+        }, format="json")
+        self.client.force_authenticate(self.director_one)
+        reviewed = self.client.post(
+            f"/api/v1/organization/requests/{created.data['public_id']}/review/",
+            {"decision": "approve", "note": "تأیید شد"}, format="json",
+        )
+        self.assertEqual(reviewed.status_code, 200)
