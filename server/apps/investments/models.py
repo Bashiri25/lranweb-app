@@ -42,3 +42,23 @@ class EquityChange(models.Model):
     change_amount = models.BigIntegerField()
     reason = models.CharField(max_length=300)
     created_at = models.DateTimeField(auto_now_add=True)
+
+
+class InvestmentCampaign(models.Model):
+    """تنظیمات جذب سرمایه یک ایده؛ این مدل پرداخت یا مالکیت حقوقی ایجاد نمی‌کند."""
+    idea = models.OneToOneField(Idea, on_delete=models.CASCADE, related_name="investment_campaign")
+    target_amount = models.PositiveBigIntegerField()
+    minimum_contribution = models.PositiveBigIntegerField(default=1)
+    maximum_contribution = models.PositiveBigIntegerField(null=True, blank=True)
+    is_active = models.BooleanField(default=True)
+    created_at = models.DateTimeField(auto_now_add=True)
+    updated_at = models.DateTimeField(auto_now=True)
+
+    def clean(self):
+        from django.core.exceptions import ValidationError
+        if self.target_amount < 1:
+            raise ValidationError({"target_amount": "هدف مالی باید بیشتر از صفر باشد."})
+        if self.minimum_contribution < 1:
+            raise ValidationError({"minimum_contribution": "حداقل مشارکت باید بیشتر از صفر باشد."})
+        if self.maximum_contribution is not None and self.maximum_contribution < self.minimum_contribution:
+            raise ValidationError({"maximum_contribution": "حداکثر مشارکت نباید کمتر از حداقل باشد."})

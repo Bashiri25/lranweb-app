@@ -4,8 +4,8 @@ from rest_framework.exceptions import PermissionDenied, ValidationError
 from rest_framework.response import Response
 from rest_framework.views import APIView
 from apps.ideas.models import Idea
-from .models import InvestmentProposal, EquityHolder, EquityChange
-from .serializers import InvestmentProposalSerializer, EquityHolderSerializer, EquityChangeSerializer
+from .models import InvestmentProposal, InvestmentCampaign, EquityHolder, EquityChange
+from .serializers import InvestmentProposalSerializer, InvestmentCampaignSerializer, EquityHolderSerializer, EquityChangeSerializer
 
 class InvestmentProposalListCreateView(generics.ListCreateAPIView):
     serializer_class = InvestmentProposalSerializer
@@ -58,3 +58,79 @@ class EquityChangeCreateView(APIView):
         change = EquityChange.objects.create(idea=idea, actor=request.user, holder=holder, change_amount=amount, reason=reason)
         EquityHolder.objects.create(idea=idea, holder=holder, shares=new_total, recorded_by=request.user, note=reason)
         return Response(EquityChangeSerializer(change).data, status=201)
+
+
+class InvestmentCampaignView(APIView):
+    permission_classes = [permissions.IsAuthenticated]
+
+    def get_object(self, public_id):
+        from rest_framework.exceptions import NotFound
+        campaign = InvestmentCampaign.objects.filter(idea__public_id=public_id).first()
+        if not campaign:
+            raise NotFound("کمپین سرمایه‌گذاری پیدا نشد.")
+        if not (campaign.idea.status == "published" and campaign.idea.visibility == "public"):
+            if campaign.idea.owner_id != self.request.user.id:
+                raise NotFound("کمپین سرمایه‌گذاری پیدا نشد.")
+        return campaign
+
+    def get(self, request, public_id):
+        campaign = self.get_object(public_id)
+        return Response(InvestmentCampaignSerializer(campaign).data)
+
+    def put(self, request, public_id):
+        idea = Idea.objects.filter(public_id=public_id, owner=request.user).first()
+        if not idea:
+            raise PermissionDenied("فقط مالک ایده می‌تواند کمپین را تنظیم کند.")
+        if not idea.seeking_investment:
+            raise ValidationError("ابتدا پذیرش سرمایه‌گذاری را برای ایده فعال کنید.")
+        campaign = InvestmentCampaign.objects.filter(idea=idea).first()
+        serializer = InvestmentCampaignSerializer(campaign, data=request.data, partial=True) if campaign else InvestmentCampaignSerializer(data=request.data)
+        serializer.is_valid(raise_exception=True)
+        values = serializer.validated_data
+        target = values.get("target_amount", campaign.target_amount if campaign else None)
+        minimum = values.get("minimum_contribution", campaign.minimum_contribution if campaign else 1)
+        maximum = values.get("maximum_contribution", campaign.maximum_contribution if campaign else None)
+        if target is None or target < 1 or minimum < 1 or (maximum is not None and maximum < minimum):
+            raise ValidationError("مقادیر هدف و بازه مشارکت معتبر نیستند.")
+        if campaign:
+            serializer.save()
+        else:
+            campaign = InvestmentCampaign.objects.create(idea=idea, **values)
+            serializer = InvestmentCampaignSerializer(campaign)
+        return Response(serializer.data, status=200 if campaign else 201)
+
+
+class InvestmentProposalSubmitView(APIView):
+    permission_classes = [permissions.IsAuthenticated]
+
+    @transaction.atomic
+    def post(self, request, public_id):
+        proposal = InvestmentProposal.objects.select_for_update().filter(
+            public_id=public_id, proposer=request.user
+        ).first()
+        if not proposal:
+            raise PermissionDenied("پیشنهاد پیدا نشد.")
+        if proposal.status != InvestmentProposal.Status.DRAFT:
+            raise ValidationError("فقط پیشنهاد پیش‌نویس قابل ارسال است.")
+        campaign = InvestmentCampaign.objects.select_for_update().filter(
+            idea=proposal.idea, is_active=True
+        ).first()
+        if not campaign or not proposal.idea.seeking_investment:
+            raise ValidationError("این ایده کمپین فعال سرمایه‌پذیری ندارد.")
+        if proposal.idea.status != "published" or proposal.idea.visibility != "public":
+            raise ValidationError("این ایده در حال حاضر برای سرمایه‌گذاری عمومی نیست.")
+        if proposal.amount < campaign.minimum_contribution:
+            raise ValidationError("مبلغ پیشنهاد کمتر از حداقل مشارکت کمپین است.")
+        if campaign.maximum_contribution is not None and proposal.amount > campaign.maximum_contribution:
+            raise ValidationError("مبلغ پیشنهاد بیشتر از حداکثر مشارکت کمپین است.")
+        from django.db.models import Sum
+        total = InvestmentProposal.objects.filter(
+            idea=proposal.idea,
+            status__in=[InvestmentProposal.Status.SUBMITTED, InvestmentProposal.Status.UNDER_REVIEW,
+                        InvestmentProposal.Status.ACCEPTED]
+        ).aggregate(total=Sum("amount"))["total"] or 0
+        if total + proposal.amount > campaign.target_amount:
+            raise ValidationError("ظرفیت باقی‌مانده کمپین برای این مبلغ کافی نیست.")
+        proposal.status = InvestmentProposal.Status.SUBMITTED
+        proposal.save(update_fields=["status", "updated_at"])
+        return Response(InvestmentProposalSerializer(proposal).data)
