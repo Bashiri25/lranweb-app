@@ -143,3 +143,46 @@ class TeamBudgetChange(models.Model):
 
     class Meta:
         ordering = ["-created_at"]
+
+
+class TeamTask(models.Model):
+    """Task board items for a team, with a single optional subtask level."""
+    class Status(models.TextChoices):
+        TODO = "todo", "برای انجام"
+        IN_PROGRESS = "in_progress", "در حال انجام"
+        BLOCKED = "blocked", "متوقف‌شده"
+        DONE = "done", "انجام‌شده"
+        CANCELLED = "cancelled", "لغوشده"
+
+    class Priority(models.TextChoices):
+        LOW = "low", "کم"
+        NORMAL = "normal", "معمولی"
+        HIGH = "high", "زیاد"
+        URGENT = "urgent", "فوری"
+
+    public_id = models.UUIDField(default=uuid.uuid4, unique=True, editable=False)
+    team = models.ForeignKey(Team, on_delete=models.CASCADE, related_name="tasks")
+    parent = models.ForeignKey("self", on_delete=models.CASCADE, null=True, blank=True, related_name="subtasks")
+    title = models.CharField(max_length=180)
+    description = models.TextField(blank=True)
+    status = models.CharField(max_length=16, choices=Status.choices, default=Status.TODO)
+    priority = models.CharField(max_length=10, choices=Priority.choices, default=Priority.NORMAL)
+    assignee = models.ForeignKey(settings.AUTH_USER_MODEL, on_delete=models.SET_NULL, null=True, blank=True, related_name="assigned_team_tasks")
+    created_by = models.ForeignKey(settings.AUTH_USER_MODEL, on_delete=models.PROTECT, related_name="created_team_tasks")
+    due_at = models.DateTimeField(null=True, blank=True)
+    completed_at = models.DateTimeField(null=True, blank=True)
+    created_at = models.DateTimeField(auto_now_add=True)
+    updated_at = models.DateTimeField(auto_now=True)
+
+    class Meta:
+        ordering = ["-priority", "due_at", "-created_at"]
+        indexes = [
+            models.Index(fields=["team", "status", "due_at"], name="team_task_board_idx"),
+            models.Index(fields=["assignee", "status"], name="team_task_assignee_idx"),
+        ]
+        constraints = [
+            models.CheckConstraint(condition=~models.Q(parent=models.F("id")), name="team_task_not_own_parent"),
+        ]
+
+    def __str__(self):
+        return self.title
