@@ -14,7 +14,7 @@ class Migration(migrations.Migration):
             field=models.CharField(
                 choices=[
                     ("open", "عضویت آزاد"),
-                    ("approval", "نیازمند تأیید مالک"),
+                    ("approval", "عضویت با تأیید مالک"),
                     ("invite_only", "فقط با دعوت"),
                 ],
                 default="open",
