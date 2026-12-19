@@ -803,7 +803,8 @@ class TeamMilestoneDetailView(generics.RetrieveUpdateDestroyAPIView):
         team = Team.objects.filter(public_id=self.kwargs["team_id"]).first()
         if not team:
             raise NotFound("تیم پیدا نشد.")
-        _task_member_or_404(type("TaskTeamProxy", (), {"team": team})(), self.request.user)
+        if team.owner_id != self.request.user.id and not TeamMembership.objects.filter(team=team, user=self.request.user).exists():
+            raise NotFound("تیم پیدا نشد.")
         return TeamMilestone.objects.filter(team=team).annotate(
             task_count=Count("tasks", distinct=True),
             completed_task_count=Count("tasks", filter=Q(tasks__status=TeamTask.Status.DONE), distinct=True),
@@ -825,13 +826,11 @@ class TeamMilestoneDetailView(generics.RetrieveUpdateDestroyAPIView):
 
 
 def _validate_task_blockers(team, blockers, task=None):
-    blocker_ids = set()
     for blocker in blockers:
         if blocker.team_id != team.id:
             raise ValidationError({"blocked_by": "همه وظایف وابسته باید متعلق به همین تیم باشند."})
         if task and blocker.pk == task.pk:
             raise ValidationError({"blocked_by": "یک وظیفه نمی‌تواند به خودش وابسته باشد."})
-        blocker_ids.add(blocker.pk)
     if task:
         # Follow each proposed blocker backwards; reaching this task would create a cycle.
         pending = list(blockers)
@@ -844,4 +843,4 @@ def _validate_task_blockers(team, blockers, task=None):
             if current.pk == task.pk:
                 raise ValidationError({"blocked_by": "این وابستگی باعث ایجاد چرخه در برنامه وظایف می‌شود."})
             pending.extend(current.blocked_by.all())
-    return blocker_ids
+    return None
