@@ -323,6 +323,11 @@ class TeamConversationView(APIView):
                 "title": "گفتگوی تیم: " + team.title[:130],
             },
         )
+        # حذف از تیم باید دسترسی گفتگوی تیم را نیز فوراً لغو کند.
+        Participant.objects.filter(
+            conversation=conversation,
+            is_active=True,
+        ).exclude(user_id__in=allowed_ids).update(is_active=False)
         for user_id in allowed_ids:
             participant, _ = Participant.objects.get_or_create(
                 conversation=conversation,
