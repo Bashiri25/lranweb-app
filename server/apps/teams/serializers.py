@@ -116,13 +116,14 @@ from .models import TeamTask, TeamMilestone
 class TeamTaskSerializer(serializers.ModelSerializer):
     parent = serializers.SlugRelatedField(slug_field="public_id", queryset=TeamTask.objects.all(), required=False, allow_null=True)
     milestone = serializers.SlugRelatedField(slug_field="public_id", queryset=TeamMilestone.objects.all(), required=False, allow_null=True)
+    blocked_by = serializers.SlugRelatedField(slug_field="public_id", queryset=TeamTask.objects.all(), many=True, required=False)
     assignee_name = serializers.CharField(source="assignee.display_name", read_only=True)
     creator_name = serializers.CharField(source="created_by.display_name", read_only=True)
     subtask_count = serializers.IntegerField(read_only=True)
 
     class Meta:
         model = TeamTask
-        fields = ["public_id", "team", "parent", "milestone", "title", "description", "status", "priority",
+        fields = ["public_id", "team", "parent", "milestone", "blocked_by", "title", "description", "status", "priority",
                   "assignee", "assignee_name", "created_by", "creator_name", "due_at",
                   "completed_at", "subtask_count", "created_at", "updated_at"]
         read_only_fields = ["public_id", "team", "created_by", "creator_name", "assignee_name",
