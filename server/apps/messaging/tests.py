@@ -578,3 +578,22 @@ class ConversationParticipantVisibilityTests(APITestCase):
         payload = next(item for item in response.data["results"] if item["public_id"] == str(conversation.public_id))
         participant_ids = {item["user_id"] for item in payload["participants"]}
         self.assertEqual(participant_ids, {str(owner.public_id)})
+
+    def test_conversation_list_reports_unread_messages_from_other_members(self):
+        owner = User.objects.create_user(username="unread-owner", password="Strong-pass-928!")
+        sender = User.objects.create_user(username="unread-sender", password="Strong-pass-928!")
+        conversation = Conversation.objects.create(
+            created_by=owner,
+            title="گفتگوی پیام‌خوانده‌نشده",
+            conversation_type=Conversation.ConversationType.PRIVATE,
+        )
+        Participant.objects.create(conversation=conversation, user=owner, is_active=True)
+        Participant.objects.create(conversation=conversation, user=sender, is_active=True)
+        Message.objects.create(conversation=conversation, sender=sender, body="پیام دریافتی")
+        Message.objects.create(conversation=conversation, sender=owner, body="پیام ارسالی")
+        self.client.force_authenticate(owner)
+
+        response = self.client.get("/api/v1/messaging/conversations/")
+
+        payload = next(item for item in response.data["results"] if item["public_id"] == str(conversation.public_id))
+        self.assertEqual(payload["unread_count"], 1)
