@@ -1218,13 +1218,23 @@ class MessageSearchTests(APITestCase):
             sender=self.member,
             body="تمرین پایتون و برنامه‌نویسی",
         )
-        deleted = Message.objects.create(
+        self.deleted = Message.objects.create(
             conversation=self.conversation,
             sender=self.member,
             body="پیام حذف‌شده درباره پایتون",
         )
-        deleted.deleted_at = timezone.now()
-        deleted.save(update_fields=["deleted_at"])
+        self.deleted.deleted_at = timezone.now()
+        self.deleted.save(update_fields=["deleted_at"])
+        self.other_conversation = Conversation.objects.create(
+            created_by=self.sender,
+            title="گفتگوی دیگر",
+            conversation_type=Conversation.ConversationType.PRIVATE,
+        )
+        Message.objects.create(
+            conversation=self.other_conversation,
+            sender=self.sender,
+            body="پایتون در گفتگوی دیگر",
+        )
         self.url = f"/api/v1/messaging/conversations/{self.conversation.public_id}/messages/search/"
 
     def test_member_can_search_only_visible_messages_in_conversation(self):
@@ -1233,7 +1243,9 @@ class MessageSearchTests(APITestCase):
         self.assertEqual(response.status_code, 200)
         self.assertEqual(response.data["count"], 2)
         returned_ids = {item["public_id"] for item in response.data["results"]}
-        self.assertNotIn(str(self.first.public_id), returned_ids - {str(self.first.public_id)})
+        self.assertIn(str(self.first.public_id), returned_ids)
+        self.assertNotIn(str(self.deleted.public_id), returned_ids)
+        self.assertEqual(len(returned_ids), 2)
 
     def test_non_participant_cannot_search_conversation(self):
         self.client.force_authenticate(self.outsider)
