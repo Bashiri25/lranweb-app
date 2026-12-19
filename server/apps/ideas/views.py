@@ -3,7 +3,7 @@ from django.db.models import Count, Q
 from django.utils import timezone
 from rest_framework import generics, permissions, status
 from rest_framework.throttling import ScopedRateThrottle
-from rest_framework.exceptions import PermissionDenied, NotFound
+from rest_framework.exceptions import PermissionDenied, NotFound, ValidationError
 from rest_framework.response import Response
 from rest_framework.views import APIView
 from .models import Idea, IdeaBookmark, IdeaComment, IdeaLike, IdeaStatus
