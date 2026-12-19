@@ -1,7 +1,7 @@
 from django.contrib.auth import get_user_model
 from django.test import TestCase
 from rest_framework.test import APIClient
-from apps.ideas.models import Idea
+from apps.ideas.models import Idea, IdeaStatus
 from .models import Team, TeamInvitation
 
 User = get_user_model()
@@ -66,6 +66,7 @@ class GuestPublicTeamBrowsingTests(TestCase):
         self.idea = Idea.objects.create(
             owner=self.owner, title="ایده تیم عمومی",
             summary="خلاصه", description="شرح",
+            status=IdeaStatus.PUBLISHED, visibility="public",
         )
         self.open_team = Team.objects.create(
             idea=self.idea, owner=self.owner, title="تیم باز", is_open=True,
@@ -146,3 +147,44 @@ class TeamMemberRemovalRevokesChatTests(TestCase):
             f"/api/v1/messaging/conversations/{self.conversation.public_id}/messages/"
         )
         self.assertEqual(response.status_code, 404)
+
+
+class OpenTeamPrivateIdeaPrivacyTests(TestCase):
+    def setUp(self):
+        self.owner = User.objects.create_user(username="hidden-idea-team-owner", password="StrongPass123!")
+        self.outsider = User.objects.create_user(username="hidden-idea-team-outsider", password="StrongPass123!")
+        self.private_idea = Idea.objects.create(
+            owner=self.owner,
+            title="ایده منتشرنشده محرمانه",
+            summary="خلاصه محرمانه",
+            description="شرح محرمانه",
+            status=IdeaStatus.DRAFT,
+            visibility="private",
+        )
+        self.open_team = Team.objects.create(
+            idea=self.private_idea,
+            owner=self.owner,
+            title="تیم متصل به ایده محرمانه",
+            is_open=True,
+        )
+        self.client = APIClient()
+
+    def test_guest_cannot_discover_open_team_for_private_idea(self):
+        listing = self.client.get("/api/v1/teams/")
+        detail = self.client.get(f"/api/v1/teams/{self.open_team.public_id}/")
+        self.assertEqual(listing.status_code, 200)
+        self.assertNotIn(str(self.open_team.public_id), str(listing.data))
+        self.assertEqual(detail.status_code, 404)
+
+    def test_authenticated_non_member_cannot_discover_open_team_for_private_idea(self):
+        self.client.force_authenticate(self.outsider)
+        listing = self.client.get("/api/v1/teams/")
+        detail = self.client.get(f"/api/v1/teams/{self.open_team.public_id}/")
+        self.assertEqual(listing.status_code, 200)
+        self.assertNotIn(str(self.open_team.public_id), str(listing.data))
+        self.assertEqual(detail.status_code, 404)
+
+    def test_owner_can_still_access_own_open_team_for_private_idea(self):
+        self.client.force_authenticate(self.owner)
+        detail = self.client.get(f"/api/v1/teams/{self.open_team.public_id}/")
+        self.assertEqual(detail.status_code, 200)
