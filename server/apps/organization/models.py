@@ -402,6 +402,8 @@ class ShareTransferRequest(models.Model):
             raise ValidationError({"source_share": "فقط مالک سهم می‌تواند انتقال آن را درخواست کند."})
         if self.organization_id and self.source_share_id and self.source_share.organization_id != self.organization_id:
             raise ValidationError({"source_share": "سهم متعلق به این مجموعه نیست."})
+        if self.percentage is not None and self.source_share_id and self.percentage > self.source_share.percentage:
+            raise ValidationError({"percentage": "مقدار انتقال از سهم موجود بیشتر است."})
         if self.recipient_id and not self.recipient.is_active:
             raise ValidationError({"recipient": "حساب دریافت‌کننده فعال نیست."})
         if self.requester_id and self.recipient_id and self.requester.user_id == self.recipient_id:
