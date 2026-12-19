@@ -8,6 +8,7 @@ from django.contrib.auth.tokens import default_token_generator
 from django.core.exceptions import ValidationError as DjangoValidationError
 from django.core.mail import send_mail
 from django.utils import timezone
+from django.db import models
 from django.utils.encoding import force_bytes, force_str
 from django.utils.http import urlsafe_base64_encode, urlsafe_base64_decode
 from rest_framework import generics, permissions, serializers
@@ -18,7 +19,7 @@ from rest_framework.views import APIView
 from rest_framework_simplejwt.tokens import RefreshToken
 from rest_framework_simplejwt.exceptions import TokenError
 from rest_framework_simplejwt.token_blacklist.models import BlacklistedToken, OutstandingToken
-from .models import PhoneVerification, SecurityAuditEvent, phone_validator
+from .models import PhoneVerification, SecurityAuditEvent, UserConnection, phone_validator
 from .audit import record_security_event
 from .serializers import CurrentUserSerializer, RegistrationSerializer
 from .sms import send_verification_code
@@ -243,6 +244,100 @@ class SessionRevokeView(APIView):
         record_security_event(request, SecurityAuditEvent.EventType.SESSION_REVOKED, user=request.user,
                               details={"session_jti": jti})
         return Response({"detail": "نشست انتخاب‌شده باطل شد."})
+
+class UserConnectionsView(APIView):
+    """فهرست ارتباط‌ها و ایجاد درخواست ارتباط با شناسه عمومی کاربر."""
+    permission_classes = [permissions.IsAuthenticated]
+
+    @staticmethod
+    def _user_data(user):
+        return {
+            "public_id": str(user.public_id),
+            "username": user.username,
+            "display_name": user.display_name or user.username,
+            "headline": user.headline,
+            "city": user.city,
+        }
+
+    def get(self, request):
+        rows = UserConnection.objects.filter(
+            models.Q(requester=request.user) | models.Q(recipient=request.user)
+        ).select_related("requester", "recipient")
+        incoming, outgoing, connections = [], [], []
+        for row in rows:
+            if row.status == UserConnection.Status.ACCEPTED:
+                other = row.recipient if row.requester_id == request.user.id else row.requester
+                connections.append({"public_id": str(row.public_id), "user": self._user_data(other)})
+            elif row.status == UserConnection.Status.PENDING:
+                target = self._user_data(row.requester if row.recipient_id == request.user.id else row.recipient)
+                item = {"public_id": str(row.public_id), "user": target}
+                (incoming if row.recipient_id == request.user.id else outgoing).append(item)
+        return Response({"incoming": incoming, "outgoing": outgoing, "connections": connections})
+
+    def post(self, request):
+        target_id = request.data.get("user_id")
+        target = User.objects.filter(public_id=target_id, is_active=True).first()
+        if target is None or target.pk == request.user.pk:
+            raise NotFound("کاربر پیدا نشد.")
+        if UserConnection.objects.filter(
+            requester=target, recipient=request.user, status=UserConnection.Status.PENDING
+        ).exists():
+            raise ValidationError({"detail": "این کاربر قبلاً برایت درخواست ارتباط فرستاده است؛ درخواست دریافتی را بررسی کن."})
+        connection, created = UserConnection.objects.get_or_create(
+            requester=request.user, recipient=target,
+            defaults={"status": UserConnection.Status.PENDING},
+        )
+        if not created:
+            if connection.status == UserConnection.Status.ACCEPTED:
+                raise ValidationError({"detail": "شما از قبل با این کاربر ارتباط دارید."})
+            if connection.status == UserConnection.Status.PENDING:
+                raise ValidationError({"detail": "درخواست ارتباط قبلاً ارسال شده و هنوز پاسخ داده نشده است."})
+            connection.status = UserConnection.Status.PENDING
+            connection.responded_at = None
+            connection.save(update_fields=["status", "responded_at", "updated_at"])
+        return Response({
+            "public_id": str(connection.public_id),
+            "status": connection.status,
+            "user": self._user_data(target),
+        }, status=201)
+
+
+class UserConnectionRespondView(APIView):
+    permission_classes = [permissions.IsAuthenticated]
+
+    def post(self, request, public_id):
+        decision = request.data.get("decision")
+        if decision not in ("accept", "reject"):
+            raise ValidationError({"decision": "تصمیم باید accept یا reject باشد."})
+        connection = UserConnection.objects.filter(
+            public_id=public_id, recipient=request.user,
+            status=UserConnection.Status.PENDING,
+        ).first()
+        if connection is None:
+            raise NotFound("درخواست ارتباط پیدا نشد.")
+        connection.status = (
+            UserConnection.Status.ACCEPTED if decision == "accept"
+            else UserConnection.Status.REJECTED
+        )
+        connection.responded_at = timezone.now()
+        connection.save(update_fields=["status", "responded_at", "updated_at"])
+        return Response({"public_id": str(connection.public_id), "status": connection.status})
+
+
+class UserConnectionDeleteView(APIView):
+    permission_classes = [permissions.IsAuthenticated]
+
+    def delete(self, request, public_id):
+        connection = UserConnection.objects.filter(public_id=public_id).filter(
+            models.Q(requester=request.user) | models.Q(recipient=request.user)
+        ).first()
+        if connection is None:
+            raise NotFound("ارتباط پیدا نشد.")
+        if connection.status == UserConnection.Status.PENDING and connection.requester_id != request.user.id:
+            raise NotFound("درخواست ارتباط پیدا نشد.")
+        connection.delete()
+        return Response(status=204)
+
 
 class PublicProfileView(APIView):
     """نمایش حداقلی پروفایل؛ اطلاعات تماس و شناسه‌های داخلی افشا نمی‌شوند."""
