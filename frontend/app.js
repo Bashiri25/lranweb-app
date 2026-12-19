@@ -221,6 +221,13 @@
     const like = event.target.closest(".community-like");
     const follow = event.target.closest(".community-follow");
     const save = event.target.closest(".community-save");
+    const unfollow = event.target.closest(".community-unfollow");
+    if (unfollow) {
+      const state=readCommunityInteractions();
+      state["follow:"+unfollow.dataset.userId]=false;
+      if(writeCommunityInteractions(state)){loadProfile();renderCommunityState();toast("دنبال‌کردن لغو شد.");}
+      return;
+    }
     if (like || follow || save) {
       const state = readCommunityInteractions();
       if (like) {
@@ -713,6 +720,22 @@
       const savedPosts=Object.keys(interactions).filter(key=>key.startsWith("save:")&&interactions[key]).length;
       $("#profileFollowingCount").textContent=new Intl.NumberFormat("fa-IR").format(following);
       $("#profileSavedPostsCount").textContent=new Intl.NumberFormat("fa-IR").format(savedPosts);
+      const followingList=$("#profileFollowingList");
+      if(followingList){
+        followingList.replaceChildren();
+        const knownUsers={"user-negar":{name:"نگار محمدی",role:"طراح محصول"},"user-ali":{name:"علی کاظمی",role:"توسعه‌دهنده وب"}};
+        const followedIds=Object.keys(interactions).filter(key=>key.startsWith("follow:")&&interactions[key]).map(key=>key.slice(7));
+        if(!followedIds.length) followingList.append(communityNode("p","هنوز کسی را دنبال نکرده‌ای.","muted"));
+        followedIds.forEach(id=>{
+          const user=knownUsers[id];if(!user)return;
+          const row=document.createElement("div");row.className="profile-following-row";
+          const identity=document.createElement("div");
+          identity.append(communityNode("b",user.name),communityNode("small",user.role));
+          const action=communityNode("button","لغو دنبال‌کردن","community-unfollow");
+          action.type="button";action.dataset.userId=id;
+          row.append(identity,action);followingList.append(row);
+        });
+      }
       return;
     }
     if(!accessToken()){ $("#profileMessage").textContent="برای مشاهده پروفایل وارد حساب شو.";return;}
