@@ -77,10 +77,8 @@ class DirectorInvestmentListCreateView(APIView):
         serializer = DirectorInvestmentSerializer(data=request.data, context={"request": request})
         serializer.is_valid(raise_exception=True)
         investment = serializer.save(organization=member.organization, investor=member)
-        notify_requester(
-            OrganizationMember.objects.filter(organization=member.organization, user=investment.idea.owner).first()
-            or member,
-            actor=request.user, title="پیشنهاد سرمایه‌گذاری جدید",
+        notify_user(
+            investment.idea.owner, actor=request.user, title="پیشنهاد سرمایه‌گذاری جدید",
             body=f"یک مدیر برای ایده «{investment.idea.title}» پیشنهاد سرمایه‌گذاری ثبت کرده است.",
             target_type="director_investment", target_id=investment.public_id,
         ) if investment.idea.owner_id != request.user.id else None
