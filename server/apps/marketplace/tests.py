@@ -282,3 +282,25 @@ class CommissionRateVersionIsolationTests(APITestCase):
   self.assertEqual(first_item.commission_amount,500)
   self.assertEqual(first_item.commission_rule_id,self.first_rule.id)
   self.assertLess(first_order.commission_pricing_at,second_order.commission_pricing_at)
+
+
+ def test_paid_order_commissions_are_written_to_shared_immutable_ledger(self):
+  from .models import PaymentTransaction
+  from .settlement_services import confirm_payment_success
+  from apps.commercial.models import CommissionCharge
+  response=self.create_order("ledger-paid-order")
+  self.assertEqual(response.status_code,201)
+  order=Order.objects.get(public_id=response.data["public_id"])
+  item=order.items.get()
+  payment=PaymentTransaction.objects.create(
+   order=order,buyer=self.buyer,amount=order.total_amount,currency=order.currency,
+   provider="test-provider",idempotency_key="ledger-paid-order-payment",
+  )
+  confirm_payment_success(payment,"ledger-paid-order-reference",verified=True)
+  charge=CommissionCharge.objects.get(
+   scope="marketplace",target_type="marketplace_order_item",target_reference=str(item.pk)
+  )
+  self.assertEqual(charge.base_amount,item.line_total-item.discount_amount)
+  self.assertEqual(charge.rate_percent,item.commission_rate)
+  self.assertEqual(charge.commission_amount,item.commission_amount)
+  self.assertEqual(charge.rule_id,item.commission_rule_id)
