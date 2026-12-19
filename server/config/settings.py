@@ -13,7 +13,8 @@ INSTALLED_APPS = [
     "django.contrib.sessions", "django.contrib.messages", "django.contrib.staticfiles",
     "corsheaders", "rest_framework", "rest_framework_simplejwt.token_blacklist",
     "apps.core", "apps.accounts", "apps.ideas", "apps.teams", "apps.experts",
-    "apps.marketplace", "apps.workspace", "apps.notifications", "apps.documents", "apps.messaging",
+    "apps.marketplace", "apps.workspace", "apps.notifications", "apps.documents",
+    "apps.messaging", "apps.ai_gateway", "apps.investments", "apps.legal",
 ]
 MIDDLEWARE = [
     "django.middleware.security.SecurityMiddleware", "corsheaders.middleware.CorsMiddleware",
@@ -68,6 +69,11 @@ REST_FRAMEWORK = {
 SIMPLE_JWT = {
     "ACCESS_TOKEN_LIFETIME": timedelta(minutes=20), "REFRESH_TOKEN_LIFETIME": timedelta(days=7),
     "ROTATE_REFRESH_TOKENS": True, "BLACKLIST_AFTER_ROTATION": True,
+}
+# کلیدهای ارائه‌دهندگان فقط از محیط خوانده می‌شوند و در Git ذخیره نمی‌شوند.
+AI_PROVIDER_KEYS = {
+    "openai": config("AI_OPENAI_API_KEY", default=""),
+    "compatible": config("AI_COMPATIBLE_API_KEY", default=""),
 }
 SECURE_CONTENT_TYPE_NOSNIFF = True
 SESSION_COOKIE_HTTPONLY = True
