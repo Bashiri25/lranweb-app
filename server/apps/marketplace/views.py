@@ -142,6 +142,9 @@ class OrderCreateView(APIView):
                 "subtotal_amount", "discount_amount", "total_amount", "commission_rate",
                 "commission_amount", "discount_code", "status", "updated_at"
             ])
+            if final_amount == 0:
+                from .settlement_services import create_order_financial_entries
+                create_order_financial_entries(order)
         return Response(OrderSerializer(order).data, status=status.HTTP_201_CREATED)
 
 class MyOrdersView(generics.ListAPIView):
@@ -297,6 +300,7 @@ class ConfirmOrderDeliveryView(APIView):
 
     @transaction.atomic
     def post(self, request, public_id):
+        from django.utils import timezone
         from .models import OrderItem, SellerSettlement
         try:
             order = Order.objects.select_for_update().get(public_id=public_id, buyer=request.user)
@@ -349,7 +353,7 @@ class PlatformFinanceSummaryView(APIView):
     permission_classes = [IsPlatformManager]
 
     def get(self, request):
-        from django.db.models import Sum
+        from django.db.models import Count, Sum
         from .models import SellerSettlement, PlatformRevenueEntry
         revenue = list(PlatformRevenueEntry.objects.values("currency").annotate(
             commission_total=Sum("commission_amount"), orders=Count("id")
