@@ -114,6 +114,7 @@ from .models import TeamTask
 
 
 class TeamTaskSerializer(serializers.ModelSerializer):
+    parent = serializers.SlugRelatedField(slug_field="public_id", queryset=TeamTask.objects.all(), required=False, allow_null=True)
     assignee_name = serializers.CharField(source="assignee.display_name", read_only=True)
     creator_name = serializers.CharField(source="created_by.display_name", read_only=True)
     subtask_count = serializers.IntegerField(read_only=True)
