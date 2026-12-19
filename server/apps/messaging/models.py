@@ -1,6 +1,7 @@
 import uuid
 from django.conf import settings
 from django.db import models
+from .storage import PrivateMessageAttachmentStorage
 
 class Conversation(models.Model):
     class ConversationType(models.TextChoices):
@@ -63,3 +64,38 @@ class CommunityGroup(models.Model):
 
     def __str__(self):
         return self.conversation.title or self.get_group_type_display()
+
+
+class MessageAttachment(models.Model):
+    class ScanStatus(models.TextChoices):
+        PENDING = "pending", "در انتظار بررسی امنیتی"
+        CLEAN = "clean", "تأییدشده"
+        REJECTED = "rejected", "ردشده"
+
+    public_id = models.UUIDField(default=uuid.uuid4, unique=True, editable=False)
+    message = models.ForeignKey(Message, on_delete=models.CASCADE, related_name="attachments")
+    uploaded_by = models.ForeignKey(
+        settings.AUTH_USER_MODEL, on_delete=models.PROTECT,
+        related_name="message_attachments",
+    )
+    file = models.FileField(
+        upload_to="message-attachments/%Y/%m/",
+        storage=PrivateMessageAttachmentStorage(),
+    )
+    original_name = models.CharField(max_length=255)
+    content_type = models.CharField(max_length=120, default="application/octet-stream")
+    size = models.PositiveBigIntegerField()
+    scan_status = models.CharField(
+        max_length=12, choices=ScanStatus.choices, default=ScanStatus.PENDING,
+    )
+    created_at = models.DateTimeField(auto_now_add=True)
+    deleted_at = models.DateTimeField(null=True, blank=True)
+
+    class Meta:
+        ordering = ["created_at"]
+        indexes = [
+            models.Index(fields=["message", "scan_status", "deleted_at"]),
+        ]
+
+    def __str__(self):
+        return self.original_name
