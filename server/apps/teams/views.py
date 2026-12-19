@@ -6,8 +6,9 @@ from rest_framework.exceptions import PermissionDenied, ValidationError, NotFoun
 from rest_framework.response import Response
 from rest_framework.views import APIView
 from apps.ideas.models import Idea
+from apps.notifications.models import Notification
 from .models import Team, TeamInvitation, TeamMembership
-from .serializers import TeamSerializer, InvitationSerializer, InvitationCreateSerializer
+from .serializers import TeamSerializer, InvitationSerializer, InvitationCreateSerializer, TeamMemberSerializer
 
 class TeamListCreateView(generics.ListCreateAPIView):
     serializer_class = TeamSerializer
@@ -75,8 +76,26 @@ class TeamInvitationListCreateView(generics.ListCreateAPIView):
             existing.responded_at = None
             existing.created_at = timezone.now()
             existing.save(update_fields=["status", "invited_by", "message", "responded_at", "created_at"])
+            Notification.objects.create(
+                recipient=invited,
+                actor=request.user,
+                notification_type=Notification.Type.TEAM,
+                title=("دعوت به تیم " + team.title)[:180],
+                body=(existing.message or "برای همکاری در این تیم دعوت شده‌اید.")[:500],
+                target_type="team_invitation",
+                target_id=str(existing.public_id),
+            )
             return Response(InvitationSerializer(existing).data, status=200)
         invitation = serializer.save(team=team, invited_by=request.user)
+        Notification.objects.create(
+            recipient=invited,
+            actor=request.user,
+            notification_type=Notification.Type.TEAM,
+            title=("دعوت به تیم " + team.title)[:180],
+            body=(invitation.message or "برای همکاری در این تیم دعوت شده‌اید.")[:500],
+            target_type="team_invitation",
+            target_id=str(invitation.public_id),
+        )
         return Response(InvitationSerializer(invitation).data, status=201)
 
 class InvitationRespondView(APIView):
@@ -107,6 +126,7 @@ class InvitationRespondView(APIView):
 
 
 class TeamMemberListView(generics.ListAPIView):
+    serializer_class = TeamMemberSerializer
     permission_classes = [permissions.IsAuthenticated]
 
     def get_queryset(self):
@@ -118,14 +138,6 @@ class TeamMemberListView(generics.ListAPIView):
             raise NotFound("تیم پیدا نشد.")
         return TeamMembership.objects.filter(team=team).select_related("user").order_by("joined_at")
 
-    def list(self, request, *args, **kwargs):
-        queryset = self.get_queryset()
-        return Response([{
-            "user_id": str(item.user.public_id),
-            "display_name": item.user.display_name or item.user.username,
-            "role": item.role,
-            "joined_at": item.joined_at,
-        } for item in queryset])
 
 
 class TeamMemberRoleView(APIView):

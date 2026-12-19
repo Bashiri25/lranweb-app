@@ -2,6 +2,7 @@ from django.contrib.auth import get_user_model
 from django.test import TestCase
 from rest_framework.test import APIClient
 from apps.ideas.models import Idea
+from apps.notifications.models import Notification
 from .models import Team, TeamInvitation, TeamMembership
 
 User = get_user_model()
@@ -149,7 +150,8 @@ class TeamManagementTests(TestCase):
         self.client.force_authenticate(self.member)
         response = self.client.get(f"/api/v1/teams/{self.team.public_id}/members/")
         self.assertEqual(response.status_code, 200)
-        self.assertEqual(len(response.data), 3)
+        self.assertEqual(response.data["count"], 3)
+        self.assertEqual(len(response.data["results"]), 3)
 
     def test_owner_can_change_member_role(self):
         self.client.force_authenticate(self.owner)
@@ -215,3 +217,69 @@ class TeamManagementTests(TestCase):
         response = self.client.post(f"/api/v1/teams/{self.team.public_id}/leave/", {}, format="json")
         self.assertEqual(response.status_code, 200)
         self.assertFalse(TeamMembership.objects.filter(team=self.team, user=self.member).exists())
+
+
+class TeamInvitationNotificationTests(TestCase):
+    def setUp(self):
+        self.owner = User.objects.create_user(username="team-notify-owner", password="StrongPass123!")
+        self.invited = User.objects.create_user(username="team-notify-invited", password="StrongPass123!")
+        idea = Idea.objects.create(
+            owner=self.owner,
+            title="Notify idea",
+            summary="Summary",
+            description="Description",
+        )
+        self.team = Team.objects.create(idea=idea, owner=self.owner, title="Notify team")
+        TeamMembership.objects.create(team=self.team, user=self.owner, role="owner")
+        self.client = APIClient()
+        self.url = f"/api/v1/teams/{self.team.public_id}/invitations/"
+
+    def test_team_invitation_creates_in_app_notification(self):
+        self.client.force_authenticate(self.owner)
+        response = self.client.post(
+            self.url,
+            {"invited_user": self.invited.pk, "message": "به تیم ما بپیوند."},
+            format="json",
+        )
+        self.assertEqual(response.status_code, 201)
+        notification = Notification.objects.get(recipient=self.invited)
+        self.assertEqual(notification.actor, self.owner)
+        self.assertEqual(notification.notification_type, Notification.Type.TEAM)
+        self.assertEqual(notification.target_type, "team_invitation")
+        self.assertEqual(notification.target_id, str(response.data["public_id"]))
+        self.assertIn("Notify team", notification.title)
+
+    def test_reinviting_after_decline_creates_a_fresh_notification(self):
+        existing = TeamInvitation.objects.create(
+            team=self.team,
+            invited_user=self.invited,
+            invited_by=self.owner,
+            status=TeamInvitation.Status.DECLINED,
+        )
+        self.client.force_authenticate(self.owner)
+        response = self.client.post(
+            self.url,
+            {"invited_user": self.invited.pk},
+            format="json",
+        )
+        self.assertEqual(response.status_code, 200)
+        existing.refresh_from_db()
+        self.assertEqual(existing.status, TeamInvitation.Status.PENDING)
+        self.assertEqual(Notification.objects.filter(recipient=self.invited).count(), 1)
+        self.assertEqual(Notification.objects.get(recipient=self.invited).target_id, str(existing.public_id))
+
+    def test_existing_pending_invitation_does_not_duplicate_notification(self):
+        TeamInvitation.objects.create(
+            team=self.team,
+            invited_user=self.invited,
+            invited_by=self.owner,
+            status=TeamInvitation.Status.PENDING,
+        )
+        self.client.force_authenticate(self.owner)
+        response = self.client.post(
+            self.url,
+            {"invited_user": self.invited.pk},
+            format="json",
+        )
+        self.assertEqual(response.status_code, 400)
+        self.assertFalse(Notification.objects.filter(recipient=self.invited).exists())
