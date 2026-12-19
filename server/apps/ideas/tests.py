@@ -2,6 +2,7 @@ from django.contrib.auth import get_user_model
 from rest_framework.test import APITestCase
 
 from .models import Idea, IdeaComment, IdeaLike, IdeaStatus
+from apps.notifications.models import Notification
 
 User = get_user_model()
 
@@ -39,6 +40,9 @@ class IdeaSocialInteractionTests(APITestCase):
         comment = IdeaComment.objects.get(idea=self.idea)
         self.assertEqual(comment.author, self.member)
         self.assertIsNone(comment.parent)
+        notification = Notification.objects.get(recipient=self.owner)
+        self.assertEqual(notification.notification_type, Notification.Type.IDEA)
+        self.assertEqual(notification.target_id, str(comment.public_id))
 
     def test_comment_replies_are_limited_to_one_level(self):
         root = IdeaComment.objects.create(idea=self.idea, author=self.owner, body="دیدگاه اصلی")
@@ -100,6 +104,7 @@ class IdeaSocialInteractionTests(APITestCase):
         first = self.client.post(f"/api/v1/ideas/{self.idea.public_id}/like/", {}, format="json")
         self.assertEqual(first.status_code, 201)
         self.assertTrue(IdeaLike.objects.filter(idea=self.idea, user=self.member).exists())
+        self.assertTrue(Notification.objects.filter(recipient=self.owner, target_type="idea").exists())
         second = self.client.post(f"/api/v1/ideas/{self.idea.public_id}/like/", {}, format="json")
         self.assertEqual(second.status_code, 200)
         self.assertFalse(IdeaLike.objects.filter(idea=self.idea, user=self.member).exists())

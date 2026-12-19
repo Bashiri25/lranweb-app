@@ -9,6 +9,7 @@ from rest_framework.views import APIView
 from .models import Idea, IdeaBookmark, IdeaComment, IdeaLike, IdeaStatus
 from .serializers import IdeaSerializer, IdeaCommentSerializer
 from .permissions import IsOwnerOrPublicReadOnly
+from apps.notifications.models import Notification
 
 class IdeaListCreateView(generics.ListCreateAPIView):
     serializer_class = IdeaSerializer
@@ -121,6 +122,7 @@ class IdeaCommentListCreateView(generics.ListCreateAPIView):
             data.append(item)
         return self.get_paginated_response(data) if page is not None else Response(data)
 
+    @transaction.atomic
     def perform_create(self, serializer):
         idea = self.get_idea()
         parent_id = self.request.data.get("parent_id")
@@ -134,7 +136,18 @@ class IdeaCommentListCreateView(generics.ListCreateAPIView):
             ).first()
             if not parent:
                 raise ValidationError({"parent_id": "دیدگاه اصلی معتبر نیست."})
-        serializer.save(idea=idea, author=self.request.user, parent=parent)
+        comment = serializer.save(idea=idea, author=self.request.user, parent=parent)
+        recipient = parent.author if parent else idea.owner
+        if recipient.id != self.request.user.id:
+            Notification.objects.create(
+                recipient=recipient,
+                actor=self.request.user,
+                notification_type=Notification.Type.IDEA,
+                title=f"دیدگاه جدید برای ایده {idea.title}"[:180],
+                body=comment.body[:500],
+                target_type="idea_comment",
+                target_id=str(comment.public_id),
+            )
 
 
 class IdeaCommentDeleteView(APIView):
@@ -178,4 +191,13 @@ class IdeaLikeView(APIView):
             like.delete()
             return Response({"liked": False, "like_count": idea.likes.count()})
         IdeaLike.objects.create(idea=idea, user=request.user)
+        Notification.objects.create(
+            recipient=idea.owner,
+            actor=request.user,
+            notification_type=Notification.Type.IDEA,
+            title=f"ایده {idea.title} پسندیده شد"[:180],
+            body="یک کاربر ایده شما را پسندید.",
+            target_type="idea",
+            target_id=str(idea.public_id),
+        )
         return Response({"liked": True, "like_count": idea.likes.count()}, status=201)
