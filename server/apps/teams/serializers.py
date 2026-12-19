@@ -79,3 +79,32 @@ class TeamExpenseRequestSerializer(serializers.ModelSerializer):
         if len(value) != 3 or not value.isalpha():
             raise serializers.ValidationError("واحد پول باید کد سه‌حرفی باشد.")
         return value
+
+
+from .models import TeamBudget
+
+
+class TeamBudgetSerializer(serializers.ModelSerializer):
+    committed_amount = serializers.SerializerMethodField()
+
+    class Meta:
+        model = TeamBudget
+        fields = ["limit_amount", "currency", "committed_amount", "updated_by", "updated_at"]
+        read_only_fields = ["committed_amount", "updated_by", "updated_at"]
+
+    def get_committed_amount(self, obj):
+        from django.db.models import Sum
+        return obj.team.expense_requests.filter(
+            status__in=["pending", "approved", "paid_recorded"]
+        ).aggregate(total=Sum("amount"))["total"] or 0
+
+    def validate_limit_amount(self, value):
+        if value <= 0:
+            raise serializers.ValidationError("سقف بودجه باید بیشتر از صفر باشد.")
+        return value
+
+    def validate_currency(self, value):
+        value = value.upper()
+        if len(value) != 3 or not value.isalpha():
+            raise serializers.ValidationError("واحد پول باید کد سه‌حرفی باشد.")
+        return value
