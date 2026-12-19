@@ -1,6 +1,7 @@
 from decimal import Decimal, ROUND_CEILING
 from datetime import timedelta
 from django.conf import settings
+from django.db import transaction
 from django.db.models import Sum
 from django.utils import timezone
 from rest_framework import permissions, throttling
@@ -14,7 +15,7 @@ MICROTOKEN = Decimal("1000000")
 COST_QUANTUM = Decimal("0.00000001")
 
 def _estimated_cost(provider, prompt_chars, max_output_tokens):
-    # تخمین محافظه‌کارانه: حدود چهار نویسه برای هر توکن ورودی.
+    # تخمین محافظه‌کارانه: برای جلوگیری از کم‌برآوردی، هر نویسه یک توکن رزرو می‌کند.
     input_tokens = prompt_chars  # conservative for Persian text and code
     input_cost = Decimal(input_tokens) * provider.input_cost_per_million / MICROTOKEN
     output_cost = Decimal(max_output_tokens) * provider.output_cost_per_million / MICROTOKEN
@@ -43,27 +44,39 @@ class AIRequestView(APIView):
         if data["privacy_level"] == "confidential":
             return Response({"detail": "پردازش ابری محتوای محرمانه فعلاً غیرفعال است؛ ابتدا باید مدل محلی امن پیکربندی شود."}, status=403)
 
-        provider = AIProvider.objects.filter(is_enabled=True).order_by("id").first()
-        if not provider:
-            return Response({"detail": "هیچ ارائه‌دهنده هوش مصنوعی پیکربندی نشده است."}, status=503)
-        if not provider.input_cost_per_million or not provider.output_cost_per_million:
-            return Response({"detail": "قیمت توکن‌های این مدل در تنظیمات ثبت نشده؛ درخواست برای جلوگیری از هزینه کنترل‌نشده متوقف شد."}, status=503)
+        # قفل ردیف ارائه‌دهنده، رزرو بودجه را در PostgreSQL سریالی می‌کند.
+        # تراکنش پیش از درخواست شبکه‌ای تمام می‌شود تا قفل طولانی نماند.
+        with transaction.atomic():
+            provider = AIProvider.objects.select_for_update().filter(is_enabled=True).order_by("id").first()
+            if not provider:
+                return Response({"detail": "هیچ ارائه‌دهنده هوش مصنوعی پیکربندی نشده است."}, status=503)
+            if not provider.input_cost_per_million or not provider.output_cost_per_million:
+                return Response({"detail": "قیمت توکن‌های این مدل در تنظیمات ثبت نشده؛ درخواست برای جلوگیری از هزینه کنترل‌نشده متوقف شد."}, status=503)
 
-        reserve = _estimated_cost(provider, len(data["prompt"]), data["max_output_tokens"])
-        user_limit = Decimal(str(settings.AI_USER_DAILY_BUDGET))
-        global_limit = Decimal(str(settings.AI_GLOBAL_DAILY_BUDGET))
-        if reserve <= 0:
-            return Response({"detail": "هزینه تخمینی درخواست معتبر نیست."}, status=503)
-        user_spend = _daily_spend(AIUsage.objects.filter(user=request.user))
-        global_spend = _daily_spend(AIUsage.objects.all())
-        if user_spend + reserve > user_limit:
-            return Response({"detail": "سقف مصرف روزانه حساب شما رسیده است.", "daily_limit": str(user_limit)}, status=429)
-        if global_spend + reserve > global_limit:
-            return Response({"detail": "سقف هزینه روزانه کل سامانه رسیده است؛ بعداً دوباره تلاش کنید."}, status=429)
+            reserve = _estimated_cost(provider, len(data["prompt"]), data["max_output_tokens"])
+            user_limit = Decimal(str(settings.AI_USER_DAILY_BUDGET))
+            global_limit = Decimal(str(settings.AI_GLOBAL_DAILY_BUDGET))
+            if reserve <= 0:
+                return Response({"detail": "هزینه تخمینی درخواست معتبر نیست."}, status=503)
 
-        usage = AIUsage.objects.create(user=request.user, provider_code=provider.code, model_name=provider.model_name,
-            feature=data["feature"], privacy_level=data["privacy_level"], prompt_chars=len(data["prompt"]),
-            estimated_cost=reserve)
+            user_spend = _daily_spend(AIUsage.objects.filter(user=request.user))
+            global_spend = _daily_spend(AIUsage.objects.all())
+            if user_spend + reserve > user_limit:
+                AIUsage.objects.create(user=request.user, provider_code=provider.code, model_name=provider.model_name,
+                    feature=data["feature"], privacy_level=data["privacy_level"], prompt_chars=len(data["prompt"]),
+                    status=AIUsage.Status.BLOCKED, error_code="user_daily_budget_exceeded")
+                return Response({"detail": "سقف مصرف روزانه حساب شما رسیده است.",
+                                 "daily_limit": str(user_limit)}, status=429)
+            if global_spend + reserve > global_limit:
+                AIUsage.objects.create(user=request.user, provider_code=provider.code, model_name=provider.model_name,
+                    feature=data["feature"], privacy_level=data["privacy_level"], prompt_chars=len(data["prompt"]),
+                    status=AIUsage.Status.BLOCKED, error_code="global_daily_budget_exceeded")
+                return Response({"detail": "سقف هزینه روزانه کل سامانه رسیده است."}, status=429)
+
+            usage = AIUsage.objects.create(user=request.user, provider_code=provider.code,
+                model_name=provider.model_name, feature=data["feature"], privacy_level=data["privacy_level"],
+                prompt_chars=len(data["prompt"]), estimated_cost=reserve)
+
         try:
             result = call_compatible_provider(provider, data["prompt"], data["max_output_tokens"])
         except ProviderError as exc:
