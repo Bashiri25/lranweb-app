@@ -146,8 +146,8 @@
     applyCommunityFilter();
   };
   const demoCommunityUsers=[
-    {id:"user-negar",name:"نگار محمدی",role:"طراح محصول",skills:"اعتبارسنجی ایده، تجربه کاربری"},
-    {id:"user-ali",name:"علی کاظمی",role:"توسعه‌دهنده وب",skills:"JavaScript، توسعه وب"}
+    {id:"user-negar",name:"نگار محمدی",role:"طراح محصول",skills:"اعتبارسنجی ایده، تجربه کاربری",city:"تهران",bio:"علاقه‌مند به تبدیل ایده‌های خام به تجربه‌های ساده و کاربردی.",visibility:"public"},
+    {id:"user-ali",name:"علی کاظمی",role:"توسعه‌دهنده وب",skills:"JavaScript، توسعه وب",city:"کرج",bio:"روی ساخت محصولات وب و همکاری در تیم‌های کوچک کار می‌کنم.",visibility:"followers"}
   ];
   const renderCommunityDirectory=()=>{
     const root=$("#communityPeopleList");if(!root)return;
@@ -162,10 +162,16 @@
       identity.append(communityNode("span",user.name.slice(0,1),"avatar avatar-purple"));
       const details=document.createElement("div");details.append(communityNode("b",user.name),communityNode("small",user.role),communityNode("p",user.skills));
       identity.append(details);
+      const detailsPanel=document.createElement("div");detailsPanel.className="community-person-details";detailsPanel.hidden=true;
+      const isConnected=state["connection:"+user.id]==="connected";
+      const canView=user.visibility==="public"||isConnected||Boolean(state["follow:"+user.id]);
+      detailsPanel.append(communityNode("p",canView?user.bio:"این بخش از پروفایل فقط برای دنبال‌کنندگان یا ارتباط‌های پذیرفته‌شده قابل مشاهده است.","muted"));
+      if(canView){detailsPanel.append(communityNode("small","شهر: "+user.city),communityNode("small","مهارت‌ها: "+user.skills));}
       const actions=document.createElement("div");actions.className="community-user-actions";
+      const view=communityNode("button","مشاهده پروفایل","community-profile-view");view.type="button";view.dataset.userId=user.id;view.setAttribute("aria-expanded","false");
       const follow=communityNode("button",state["follow:"+user.id]?"دنبال می‌کنی":"دنبال‌کردن","community-follow");follow.type="button";follow.dataset.userId=user.id;follow.setAttribute("aria-pressed",String(!!state["follow:"+user.id]));
-      const connect=communityNode("button",state["connection:"+user.id]==="pending"?"درخواست ارسال شد":"درخواست ارتباط","community-connect");connect.type="button";connect.dataset.userId=user.id;connect.disabled=state["connection:"+user.id]==="pending"||state["connection:"+user.id]==="connected";
-      actions.append(follow,connect);card.append(identity,actions);root.append(card);
+      const connect=communityNode("button",state["connection:"+user.id]==="pending"?"درخواست ارسال شد":isConnected?"متصل هستید":"درخواست ارتباط","community-connect");connect.type="button";connect.dataset.userId=user.id;connect.disabled=state["connection:"+user.id]==="pending"||isConnected||state["blocked:"+user.id];
+      actions.append(view,follow,connect);card.append(identity,actions,detailsPanel);root.append(card);
     });
   };
   $("#communityPeopleSearch")?.addEventListener("input",renderCommunityDirectory);
@@ -259,6 +265,12 @@
     const connect = event.target.closest(".community-connect");
     const block = event.target.closest(".community-block");
     const requestDecision = event.target.closest(".connection-accept, .connection-reject");
+    const profileView = event.target.closest(".community-profile-view");
+    if(profileView){
+      const card=profileView.closest(".community-person-card"),panel=card?.querySelector(".community-person-details");
+      if(panel){panel.hidden=!panel.hidden;profileView.setAttribute("aria-expanded",String(!panel.hidden));profileView.textContent=panel.hidden?"مشاهده پروفایل":"بستن پروفایل";}
+      return;
+    }
     const unblock = event.target.closest(".community-unblock");
     if(unblock){
       const state=readCommunityInteractions(),id=unblock.dataset.userId;
