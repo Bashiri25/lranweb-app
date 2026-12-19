@@ -108,7 +108,13 @@ class DiscountCode(models.Model):
 
 
 class DiscountRedemption(models.Model):
+    class Status(models.TextChoices):
+        RESERVED = "reserved", "رزروشده برای سفارش"
+        CONSUMED = "consumed", "مصرف‌شده"
+        RELEASED = "released", "آزادشده"
+
     public_id = models.UUIDField(default=uuid.uuid4, unique=True, editable=False)
+    status = models.CharField(max_length=10, choices=Status.choices, default=Status.RESERVED)
     discount_code = models.ForeignKey(DiscountCode, on_delete=models.PROTECT, related_name="redemptions")
     user = models.ForeignKey(settings.AUTH_USER_MODEL, on_delete=models.PROTECT, related_name="discount_redemptions")
     target_type = models.CharField(max_length=24)
