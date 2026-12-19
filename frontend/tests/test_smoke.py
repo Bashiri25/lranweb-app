@@ -97,7 +97,7 @@ class FrontendSmokeTests(unittest.TestCase):
         auth = (ROOT / "auth-live.js").read_text(encoding="utf-8")
         self.assertIn("if (window.IDEAFARIN_DEMO_MODE !== false) return;", auth)
         self.assertLess(auth.index("if (window.IDEAFARIN_DEMO_MODE !== false) return;"), auth.index('document.addEventListener("submit"'))
-        self.assertIn("if (DEMO_MODE){", self.js)
+        self.assertIn("const DEMO_MODE = window.IDEAFARIN_DEMO_MODE !== false;", self.js)
     def test_live_messaging_assets_are_loaded(self):
         self.assertIn("./auth-live.js", self.html)
         self.assertIn("./messaging-live.js", self.html)
