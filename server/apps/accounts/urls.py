@@ -1,6 +1,6 @@
 from django.urls import path
 from .views import (
-    CurrentUserView, RegisterView, PasswordResetRequestView, PasswordResetConfirmView,
+    CurrentUserView, PublicProfileView, RegisterView, PasswordResetRequestView, PasswordResetConfirmView,
     PhoneVerificationSendView, PhoneVerificationConfirmView, LoginOTPRequestView,
     LoginOTPConfirmView, LogoutView, LogoutAllView, SessionListView, SessionRevokeView,
 )
@@ -18,4 +18,5 @@ urlpatterns = [
     path("sessions/", SessionListView.as_view(), name="session-list"),
     path("sessions/<str:jti>/revoke/", SessionRevokeView.as_view(), name="session-revoke"),
     path("me/", CurrentUserView.as_view(), name="current-user"),
+    path("profiles/<uuid:public_id>/", PublicProfileView.as_view(), name="public-profile"),
 ]
