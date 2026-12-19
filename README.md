@@ -2,7 +2,7 @@
 
 بک‌اند پلتفرم ایده‌آفرین با Django REST Framework و معماری Modular Monolith.
 
-## اجرای محلی
+## اجرای محلی (SQLite)
 از پوشه `server`:
 ```bash
 python -m venv .venv
@@ -10,27 +10,25 @@ python -m venv .venv
 # Linux/macOS: source .venv/bin/activate
 pip install -r requirements.txt
 copy .env.example .env
-python manage.py makemigrations accounts ideas teams experts
+python manage.py makemigrations accounts ideas teams experts marketplace workspace
 python manage.py migrate
 python manage.py createsuperuser
 python manage.py runserver
 ```
-در Linux/macOS از `cp .env.example .env` استفاده کن. اجرای اولیه با SQLite است.
+در Linux/macOS از `cp .env.example .env` استفاده کن.
 
-## API
+## اجرای Docker (PostgreSQL)
+در ریشه مخزن، `server/.env.example` را به `server/.env` کپی کن و `docker compose up --build` را اجرا کن. مقادیر پیش‌فرض DB فقط برای توسعه محلی‌اند.
+
+## API پایه
 - `GET /api/v1/health/`
 - `POST /api/v1/auth/token/` و `POST /api/v1/auth/token/refresh/`
 - `GET/PATCH /api/v1/accounts/me/`
-- `GET/POST /api/v1/ideas/`؛ ساخت پیش‌نویس نیازمند ورود است
-- `GET/PATCH/DELETE /api/v1/ideas/{public_id}/`
-- `POST /api/v1/ideas/{public_id}/publish/` و `POST /api/v1/ideas/{public_id}/bookmark/`
-- `GET/POST /api/v1/teams/`؛ ساخت تیم برای ایده خود
-- `GET/PATCH /api/v1/teams/{public_id}/`
-- `GET/POST /api/v1/teams/{public_id}/invitations/`
-- `POST /api/v1/teams/invitations/{public_id}/respond/`
-- `GET /api/v1/experts/profiles/` و `GET/PATCH /api/v1/experts/profiles/me/`
-- `GET/POST /api/v1/experts/services/`
-- `GET/PATCH/DELETE /api/v1/experts/services/{public_id}/` و `POST .../{public_id}/publish/`
-- `GET/POST /api/v1/experts/requests/`
+- `/api/v1/ideas/` ایده‌ها، انتشار و ذخیره
+- `/api/v1/teams/` تیم‌ها و دعوت‌نامه‌ها
+- `/api/v1/experts/` پروفایل متخصصان، خدمات و درخواست‌ها
+- `/api/v1/marketplace/` فروشنده، محصولات و سفارش‌های اولیه
+- `/api/v1/workspace/` فضای کاری، وظایف و نقاط عطف
 
-این نسخه زیرساخت، حساب کاربری، ایده‌ها، همکاری تیمی و پایه متخصصان/خدمات را فراهم می‌کند؛ سرمایه‌گذاری، پرداخت و AI هنوز پیاده‌سازی نشده‌اند. کلیدها و فایل `.env` را در Git ثبت نکن.
+## وضعیت توسعه
+زیرساخت، حساب کاربری، ایده‌ها، تیم‌سازی، متخصصان/خدمات، پایه بازارگاه و فضای کاری در مخزن قرار گرفته‌اند. درگاه پرداخت واقعی، تسویه فروشندگان، مدیریت ارسال کامل، پیام‌رسان، اعلان، اسناد امن، سرمایه‌گذاری و AI Gateway هنوز پیاده‌سازی نشده‌اند. همه این‌ها نیازمند تست و بازبینی امنیتی پیش از انتشار عمومی هستند. هرگز `.env` یا کلیدهای واقعی را در Git ثبت نکن.

@@ -9,6 +9,8 @@ urlpatterns = [
     path("api/v1/ideas/", include("apps.ideas.urls")),
     path("api/v1/teams/", include("apps.teams.urls")),
     path("api/v1/experts/", include("apps.experts.urls")),
+    path("api/v1/marketplace/", include("apps.marketplace.urls")),
+    path("api/v1/workspace/", include("apps.workspace.urls")),
     path("api/v1/auth/token/", TokenObtainPairView.as_view(), name="token_obtain_pair"),
     path("api/v1/auth/token/refresh/", TokenRefreshView.as_view(), name="token_refresh"),
 ]
