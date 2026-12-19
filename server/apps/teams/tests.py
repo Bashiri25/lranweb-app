@@ -188,3 +188,8 @@ class OpenTeamPrivateIdeaPrivacyTests(TestCase):
         self.client.force_authenticate(self.owner)
         detail = self.client.get(f"/api/v1/teams/{self.open_team.public_id}/")
         self.assertEqual(detail.status_code, 200)
+
+    def test_authenticated_non_member_cannot_discover_open_team_for_private_idea_detail(self):
+        self.client.force_authenticate(self.outsider)
+        detail = self.client.get(f"/api/v1/teams/{self.open_team.public_id}/")
+        self.assertEqual(detail.status_code, 404)
