@@ -110,6 +110,15 @@ class FrontendSmokeTests(unittest.TestCase):
         self.assertIn("/api/v1/accounts/register/", auth)
         self.assertIn("Authorization:", messaging)
 
+    def test_live_user_picker_uses_authenticated_search_without_manual_ids(self):
+        messaging = (ROOT / "messaging-live.js").read_text(encoding="utf-8")
+        self.assertIn("/api/v1/messaging/users/search/?q=", messaging)
+        self.assertIn("privateUserSearchResults", self.html)
+        self.assertIn("inviteUserSearchResults", self.html)
+        self.assertIn("transferUserSearchResults", self.html)
+        self.assertNotIn('placeholder="شناسه عمومی کاربر"', self.html)
+        self.assertIn("ابتدا یک کاربر را از نتایج جست‌وجو انتخاب کن", messaging)
+
     def test_buttons_declare_explicit_types(self):
         untyped = re.findall(r"<button\b(?![^>]*\btype\s*=)[^>]*>", self.html, re.IGNORECASE)
         self.assertEqual([], untyped, f"Buttons without explicit type: {untyped}")
