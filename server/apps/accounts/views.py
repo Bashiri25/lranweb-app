@@ -68,12 +68,13 @@ class PasswordResetRequestView(APIView):
 class PasswordResetConfirmView(APIView):
     permission_classes = [permissions.AllowAny]
     throttle_classes = [PasswordResetRequestThrottle]
+    @transaction.atomic
     def post(self, request):
         uid, token, new_password = request.data.get("uid"), request.data.get("token"), request.data.get("new_password")
         if not all(isinstance(value, str) and value for value in (uid, token, new_password)):
             raise serializers.ValidationError({"detail": "اطلاعات بازیابی کامل نیست."})
         try:
-            user = User.objects.get(pk=force_str(urlsafe_base64_decode(uid)), is_active=True)
+            user = User.objects.select_for_update().get(pk=force_str(urlsafe_base64_decode(uid)), is_active=True)
         except (ValueError, TypeError, OverflowError, User.DoesNotExist):
             raise serializers.ValidationError({"detail": "پیوند بازیابی معتبر نیست یا منقضی شده است."})
         if not default_token_generator.check_token(user, token):
@@ -122,11 +123,12 @@ class PhoneVerificationSendView(APIView):
 class PhoneVerificationConfirmView(APIView):
     permission_classes = [permissions.IsAuthenticated]
     throttle_classes = [PhoneVerifyThrottle]
+    @transaction.atomic
     def post(self, request):
         code = request.data.get("code")
         if not isinstance(code, str) or len(code) != 6 or not code.isdigit():
             raise serializers.ValidationError({"code": "کد باید یک عدد شش‌رقمی باشد."})
-        verification = PhoneVerification.objects.filter(user=request.user, purpose="verification", consumed_at__isnull=True,
+        verification = PhoneVerification.objects.select_for_update().filter(user=request.user, purpose="verification", consumed_at__isnull=True,
             expires_at__gt=timezone.now()).first()
         if not verification:
             raise serializers.ValidationError({"detail": "کد معتبر یا فعالی پیدا نشد."})
@@ -176,12 +178,13 @@ class LoginOTPRequestView(APIView):
 class LoginOTPConfirmView(APIView):
     permission_classes = [permissions.AllowAny]
     throttle_classes = [LoginOTPVerifyThrottle]
+    @transaction.atomic
     def post(self, request):
         phone, code = request.data.get("phone_number"), request.data.get("code")
         if not isinstance(phone, str) or not isinstance(code, str) or len(code) != 6 or not code.isdigit():
             raise serializers.ValidationError({"detail": "شماره یا کد واردشده معتبر نیست."})
         user = User.objects.filter(phone_number=phone, phone_verified=True, is_active=True).first()
-        challenge = PhoneVerification.objects.filter(user=user, phone_number=phone, purpose="login",
+        challenge = PhoneVerification.objects.select_for_update().filter(user=user, phone_number=phone, purpose="login",
             consumed_at__isnull=True, expires_at__gt=timezone.now()).first() if user else None
         if not challenge or challenge.attempts >= 5:
             raise serializers.ValidationError({"detail": "کد ورود معتبر یا فعال نیست."})
