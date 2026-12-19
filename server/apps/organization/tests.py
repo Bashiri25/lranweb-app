@@ -286,6 +286,9 @@ class DirectorGovernanceAPITests(TestCase):
     def test_share_transfer_requires_other_director_approval_and_preserves_history(self):
         from datetime import timedelta
         from .models import ShareTransferRequest
+        external_recipient = User.objects.create_user(
+            username="external-share-recipient", password="Strong-Password-928!"
+        )
         source = EquityShare.objects.create(
             organization=self.organization, member=self.member_one,
             percentage=Decimal("40.00"), effective_from=self.today - timedelta(days=10),
@@ -293,7 +296,7 @@ class DirectorGovernanceAPITests(TestCase):
         )
         self.client.force_authenticate(self.director_one)
         created = self.client.post("/api/v1/organization/share-transfers/", {
-            "source_share": source.pk, "recipient": self.director_two.pk,
+            "source_share": source.pk, "recipient": external_recipient.pk,
             "percentage": "10.00", "reason": "انتقال بخشی از سهم",
         }, format="json")
         self.assertEqual(created.status_code, 201)
@@ -322,8 +325,12 @@ class DirectorGovernanceAPITests(TestCase):
             EquityShare.objects.filter(member=self.member_one, effective_from=self.today + timedelta(days=1)).get().percentage,
             Decimal("30.00"),
         )
+        external_member = OrganizationMember.objects.get(
+            organization=self.organization, user=external_recipient
+        )
+        self.assertEqual(external_member.member_type, OrganizationMember.MemberType.PARTNER)
         self.assertEqual(
-            EquityShare.objects.filter(member=self.member_two, effective_from=self.today + timedelta(days=1)).get().percentage,
+            EquityShare.objects.filter(member=external_member, effective_from=self.today + timedelta(days=1)).get().percentage,
             Decimal("10.00"),
         )
 
