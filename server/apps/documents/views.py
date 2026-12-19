@@ -1,5 +1,6 @@
 from django.contrib.auth import get_user_model
 from django.db.models import Q
+from django.http import FileResponse
 from django.utils import timezone
 from rest_framework import generics, permissions
 from rest_framework.exceptions import PermissionDenied, NotFound, ValidationError
@@ -22,8 +23,8 @@ class DocumentListCreateView(generics.ListCreateAPIView):
         now = timezone.now()
         return SecureDocument.objects.filter(is_active=True).filter(
             Q(owner=self.request.user) | Q(classification="public") |
-            Q(access_grants__user=self.request.user, access_grants__revoked_at__isnull=True) &
-            (Q(access_grants__expires_at__isnull=True) | Q(access_grants__expires_at__gt=now))
+            (Q(access_grants__user=self.request.user, access_grants__revoked_at__isnull=True) &
+             (Q(access_grants__expires_at__isnull=True) | Q(access_grants__expires_at__gt=now)))
         ).distinct()
     def perform_create(self, serializer):
         doc = serializer.save(owner=self.request.user)
@@ -56,6 +57,27 @@ class DocumentDetailView(APIView):
         doc.save(update_fields=["is_active", "updated_at"])
         audit(request, doc, "deactivated")
         return Response(status=204)
+
+class DocumentDownloadView(APIView):
+    permission_classes = [permissions.IsAuthenticated]
+    def get(self, request, public_id):
+        try:
+            doc = SecureDocument.objects.get(public_id=public_id, is_active=True)
+        except SecureDocument.DoesNotExist:
+            raise NotFound("سند پیدا نشد.")
+        if not can_access_document(request.user, doc):
+            raise NotFound("سند پیدا نشد.")
+        if not doc.file:
+            raise NotFound("برای این سند فایلی ثبت نشده است.")
+        try:
+            stream = doc.file.open("rb")
+        except (FileNotFoundError, OSError):
+            raise NotFound("فایل سند در دسترس نیست.")
+        audit(request, doc, "downloaded")
+        response = FileResponse(stream, as_attachment=True, filename=doc.file.name.rsplit("/", 1)[-1])
+        response["Cache-Control"] = "private, no-store"
+        response["X-Content-Type-Options"] = "nosniff"
+        return response
 
 class DocumentGrantView(APIView):
     permission_classes = [permissions.IsAuthenticated]

@@ -1,13 +1,16 @@
 from datetime import timedelta
 from django.contrib.auth import get_user_model
-from django.test import TestCase
+from django.core.files.uploadedfile import SimpleUploadedFile
+from django.test import TestCase, override_settings
 from django.utils import timezone
 from rest_framework.test import APIClient
 from .models import SecureDocument, DocumentAccess
 from .permissions import can_access_document
+import tempfile
 
 User = get_user_model()
 
+@override_settings(MEDIA_ROOT=tempfile.gettempdir())
 class DocumentAccessExpiryTests(TestCase):
     def setUp(self):
         self.owner = User.objects.create_user(username="doc-owner", password="StrongPass123!")
@@ -26,6 +29,7 @@ class DocumentAccessExpiryTests(TestCase):
             revoked_at=timezone.now())
         self.assertFalse(can_access_document(self.reader, self.document))
 
+@override_settings(MEDIA_ROOT=tempfile.gettempdir())
 class DocumentListPrivacyTests(TestCase):
     def setUp(self):
         self.owner = User.objects.create_user(username="file-owner", password="StrongPass123!")
@@ -38,3 +42,14 @@ class DocumentListPrivacyTests(TestCase):
         self.assertEqual(response.status_code, 200)
         results = response.data.get("results", response.data)
         self.assertEqual(len(results), 0)
+    def test_owner_can_download_uploaded_file(self):
+        self.document.file.save("private.txt", SimpleUploadedFile("private.txt", b"secret-content"), save=True)
+        self.client.force_authenticate(self.owner)
+        response = self.client.get(f"/api/v1/documents/{self.document.public_id}/download/")
+        self.assertEqual(response.status_code, 200)
+        self.assertEqual(b"".join(response.streaming_content), b"secret-content")
+    def test_non_owner_without_grant_cannot_download(self):
+        self.document.file.save("private.txt", SimpleUploadedFile("private.txt", b"secret-content"), save=True)
+        self.client.force_authenticate(self.reader)
+        response = self.client.get(f"/api/v1/documents/{self.document.public_id}/download/")
+        self.assertEqual(response.status_code, 404)
