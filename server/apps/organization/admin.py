@@ -1,0 +1,104 @@
+from django.contrib import admin
+from django.core.exceptions import PermissionDenied
+
+from .models import (
+    Organization, OrganizationMember, EquityShare, ProfitShareRule,
+    Compensation, InternalServiceUsage, OrganizationFinancialEntry,
+    OrganizationAuditEvent,
+)
+
+
+@admin.register(Organization)
+class OrganizationAdmin(admin.ModelAdmin):
+    list_display = ("name", "slug", "currency", "is_active", "created_at")
+    search_fields = ("name", "slug")
+    readonly_fields = ("public_id", "created_at", "updated_at")
+
+
+@admin.register(OrganizationMember)
+class OrganizationMemberAdmin(admin.ModelAdmin):
+    list_display = ("user", "organization", "member_type", "position", "status", "joined_on")
+    list_filter = ("organization", "member_type", "status", "department")
+    search_fields = ("user__username", "user__display_name", "position", "department")
+    readonly_fields = ("public_id", "created_at", "updated_at")
+    autocomplete_fields = ("user", "organization")
+
+
+class SuperuserFinanceAdmin(admin.ModelAdmin):
+    """اطلاعات مالکیت و مالی فقط برای مدیر ارشد قابل مشاهده و تغییر است."""
+    def has_module_permission(self, request):
+        return request.user.is_superuser
+
+    def has_view_permission(self, request, obj=None):
+        return request.user.is_superuser
+
+    def has_add_permission(self, request):
+        return request.user.is_superuser
+
+    def has_change_permission(self, request, obj=None):
+        return request.user.is_superuser
+
+    def has_delete_permission(self, request, obj=None):
+        return request.user.is_superuser
+
+
+@admin.register(EquityShare)
+class EquityShareAdmin(SuperuserFinanceAdmin):
+    list_display = ("organization", "member", "percentage", "effective_from", "effective_to")
+    list_filter = ("organization", "effective_from")
+    search_fields = ("member__user__username", "member__user__display_name", "agreement_reference")
+    readonly_fields = ("public_id", "created_at")
+    autocomplete_fields = ("organization", "member", "recorded_by")
+
+
+@admin.register(ProfitShareRule)
+class ProfitShareRuleAdmin(SuperuserFinanceAdmin):
+    list_display = ("organization", "member", "scope", "project_code", "percentage", "effective_from")
+    list_filter = ("organization", "scope", "effective_from")
+    search_fields = ("member__user__username", "project_code", "agreement_reference")
+    readonly_fields = ("public_id", "created_at")
+    autocomplete_fields = ("organization", "member", "recorded_by")
+
+
+@admin.register(Compensation)
+class CompensationAdmin(SuperuserFinanceAdmin):
+    list_display = ("organization", "member", "pay_type", "amount", "currency", "effective_from", "effective_to")
+    list_filter = ("organization", "pay_type", "currency")
+    search_fields = ("member__user__username", "agreement_reference")
+    readonly_fields = ("created_at",)
+    autocomplete_fields = ("organization", "member", "recorded_by")
+
+
+@admin.register(InternalServiceUsage)
+class InternalServiceUsageAdmin(SuperuserFinanceAdmin):
+    list_display = ("organization", "beneficiary", "service_code", "charge_type", "charged_amount", "status", "used_at")
+    list_filter = ("organization", "service_code", "charge_type", "status")
+    search_fields = ("beneficiary__username", "service_code", "reference")
+    readonly_fields = ("public_id", "created_at")
+    autocomplete_fields = ("organization", "beneficiary", "recorded_by")
+
+
+@admin.register(OrganizationFinancialEntry)
+class OrganizationFinancialEntryAdmin(SuperuserFinanceAdmin):
+    list_display = ("organization", "entry_type", "category", "amount", "currency", "occurred_on")
+    list_filter = ("organization", "entry_type", "category", "currency")
+    search_fields = ("description", "reference")
+    readonly_fields = ("created_at",)
+    autocomplete_fields = ("organization", "recorded_by")
+
+
+@admin.register(OrganizationAuditEvent)
+class OrganizationAuditEventAdmin(SuperuserFinanceAdmin):
+    list_display = ("organization", "actor", "action", "model_name", "created_at")
+    list_filter = ("organization", "action", "model_name")
+    search_fields = ("actor__username", "object_id", "summary")
+    readonly_fields = tuple(field.name for field in OrganizationAuditEvent._meta.fields)
+
+    def has_add_permission(self, request):
+        return False
+
+    def has_change_permission(self, request, obj=None):
+        return False
+
+    def has_delete_permission(self, request, obj=None):
+        return False
