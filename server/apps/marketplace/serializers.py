@@ -1,0 +1,31 @@
+from rest_framework import serializers
+from .models import SellerProfile, Product, Order, OrderItem
+
+class SellerProfileSerializer(serializers.ModelSerializer):
+    class Meta:
+        model = SellerProfile
+        fields = ["seller_type", "store_name", "description", "is_active", "created_at"]
+        read_only_fields = ["is_active", "created_at"]
+
+class ProductSerializer(serializers.ModelSerializer):
+    store_name = serializers.CharField(source="seller.store_name", read_only=True)
+    seller_id = serializers.UUIDField(source="seller.user.public_id", read_only=True)
+    class Meta:
+        model = Product
+        fields = ["public_id", "seller_id", "store_name", "title", "description", "category",
+                  "sku", "price_amount", "currency", "stock_quantity", "status", "created_at", "updated_at"]
+        read_only_fields = ["public_id", "seller_id", "store_name", "status", "created_at", "updated_at"]
+
+class OrderItemSerializer(serializers.ModelSerializer):
+    class Meta:
+        model = OrderItem
+        fields = ["product", "product_title", "unit_price", "quantity", "line_total"]
+        read_only_fields = fields
+
+class OrderSerializer(serializers.ModelSerializer):
+    items = OrderItemSerializer(many=True, read_only=True)
+    class Meta:
+        model = Order
+        fields = ["public_id", "status", "total_amount", "currency", "shipping_name",
+                  "shipping_phone", "shipping_address", "shipping_postal_code", "items", "created_at"]
+        read_only_fields = ["public_id", "status", "total_amount", "currency", "items", "created_at"]
