@@ -425,6 +425,8 @@ class CommunityGroupVisibilityAndSyncTests(APITestCase):
         self.assertIn(str(self.open_conversation.public_id), visible_ids)
         self.assertIn(str(self.approval_conversation.public_id), visible_ids)
         self.assertNotIn(str(self.invite_conversation.public_id), visible_ids)
+        open_item = next(item for item in response.data if item["public_id"] == str(self.open_conversation.public_id))
+        self.assertFalse(open_item["is_member"])
 
     def test_invite_only_group_is_visible_to_its_members(self):
         Participant.objects.create(conversation=self.invite_conversation, user=self.member)
@@ -432,6 +434,8 @@ class CommunityGroupVisibilityAndSyncTests(APITestCase):
         response = self.client.get("/api/v1/messaging/community/groups/")
         visible_ids = {item["public_id"] for item in response.data}
         self.assertIn(str(self.invite_conversation.public_id), visible_ids)
+        private_item = next(item for item in response.data if item["public_id"] == str(self.invite_conversation.public_id))
+        self.assertTrue(private_item["is_member"])
 
     def test_city_auto_sync_only_joins_open_groups(self):
         self.client.force_authenticate(self.member)
