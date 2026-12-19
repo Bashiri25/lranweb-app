@@ -96,3 +96,14 @@ button,a,input,select{outline-offset:3px}
 .task-status-select{width:100%;margin-top:5px;background:rgba(12,14,39,.8);color:#e9e7ff;border:1px solid rgba(151,133,255,.2);border-radius:9px;padding:8px;font:inherit;font-size:11px}
 .kanban-empty{color:var(--muted);font-size:11px;padding:10px}
 @media(max-width:720px){.kanban{grid-template-columns:1fr}.api-card{min-width:0}}
+
+/* Functional idea publishing and discovery */
+.idea-modal{max-height:88vh;overflow:auto}
+.idea-modal textarea{width:100%;resize:vertical;background:rgba(9,12,35,.72);border:1px solid rgba(151,133,255,.2);border-radius:12px;padding:12px;color:#fff;font:inherit}
+.idea-modal .inline-check{display:flex;align-items:center;gap:9px}
+.idea-modal .inline-check input{width:auto}
+.live-idea-card .catalog-content{min-width:0}
+.idea-card-actions{display:flex;gap:14px;align-items:center}
+.idea-card-actions button{font:inherit;background:none;border:0;cursor:pointer}
+#liveIdeaDetail .detail-main{min-width:0}
+#liveIdeaDetail .detail-main>p{line-height:2;color:var(--muted)}
