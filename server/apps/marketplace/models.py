@@ -69,3 +69,27 @@ class OrderItem(models.Model):
     line_total = models.PositiveBigIntegerField()
     class Meta:
         constraints = [models.CheckConstraint(condition=models.Q(quantity__gt=0), name="order_item_quantity_positive")]
+
+class PaymentTransaction(models.Model):
+    """ثبت داخلی تلاش پرداخت؛ تا اتصال درگاه، هیچ پرداختی را موفق اعلام نمی‌کند."""
+    class Status(models.TextChoices):
+        CREATED = "created", "ایجادشده"
+        PENDING = "pending", "در انتظار نتیجه درگاه"
+        SUCCEEDED = "succeeded", "تأییدشده"
+        FAILED = "failed", "ناموفق"
+        EXPIRED = "expired", "منقضی‌شده"
+    public_id = models.UUIDField(default=uuid.uuid4, unique=True, editable=False)
+    order = models.ForeignKey(Order, on_delete=models.PROTECT, related_name="payment_transactions")
+    buyer = models.ForeignKey(settings.AUTH_USER_MODEL, on_delete=models.PROTECT, related_name="payment_transactions")
+    amount = models.PositiveBigIntegerField()
+    currency = models.CharField(max_length=3, default="IRR")
+    provider = models.CharField(max_length=40, default="unconfigured")
+    status = models.CharField(max_length=12, choices=Status.choices, default=Status.CREATED)
+    idempotency_key = models.CharField(max_length=100, unique=True)
+    provider_reference = models.CharField(max_length=160, blank=True)
+    failure_reason = models.CharField(max_length=300, blank=True)
+    created_at = models.DateTimeField(auto_now_add=True)
+    updated_at = models.DateTimeField(auto_now=True)
+    class Meta:
+        ordering = ["-created_at"]
+        indexes = [models.Index(fields=["order", "status"])]

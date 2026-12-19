@@ -112,3 +112,38 @@ class SellerOrdersView(generics.ListAPIView):
     permission_classes = [permissions.IsAuthenticated]
     def get_queryset(self):
         return Order.objects.filter(items__seller__user=self.request.user).distinct().prefetch_related("items").order_by("-created_at")
+
+class OrderPaymentIntentView(APIView):
+    permission_classes = [permissions.IsAuthenticated]
+
+    @transaction.atomic
+    def post(self, request, public_id):
+        from .models import PaymentTransaction
+        from .serializers import PaymentTransactionSerializer
+        key = str(request.data.get("idempotency_key", "")).strip()
+        if not key or len(key) > 100:
+            raise ValidationError({"idempotency_key": "شناسه یکتای درخواست با حداکثر ۱۰۰ نویسه لازم است."})
+        try:
+            order = Order.objects.select_for_update().get(public_id=public_id, buyer=request.user)
+        except Order.DoesNotExist:
+            raise ValidationError("سفارش پیدا نشد.")
+        existing = PaymentTransaction.objects.filter(idempotency_key=key).first()
+        if existing:
+            if existing.buyer_id != request.user.id or existing.order_id != order.id:
+                raise ValidationError("این شناسه درخواست قبلاً برای سفارش دیگری استفاده شده است.")
+            return Response({"payment": PaymentTransactionSerializer(existing).data})
+        if order.status != Order.Status.PENDING or order.total_amount < 1 or order.currency != "IRR":
+            raise ValidationError("سفارش برای ایجاد تلاش پرداخت معتبر نیست.")
+        payment = PaymentTransaction.objects.create(order=order, buyer=request.user,
+            amount=order.total_amount, currency=order.currency, provider="unconfigured",
+            status=PaymentTransaction.Status.CREATED, idempotency_key=key)
+        return Response({"payment": PaymentTransactionSerializer(payment).data,
+            "message": "درگاه هنوز پیکربندی نشده و هیچ مبلغی دریافت نشده است."}, status=201)
+
+
+class MyPaymentTransactionsView(generics.ListAPIView):
+    permission_classes = [permissions.IsAuthenticated]
+    serializer_class = __import__("apps.marketplace.serializers", fromlist=["PaymentTransactionSerializer"]).PaymentTransactionSerializer
+    def get_queryset(self):
+        from .models import PaymentTransaction
+        return PaymentTransaction.objects.filter(buyer=self.request.user).select_related("order")

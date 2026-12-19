@@ -1,5 +1,5 @@
 from rest_framework import serializers
-from .models import SellerProfile, Product, Order, OrderItem
+from .models import SellerProfile, Product, Order, OrderItem, PaymentTransaction
 
 class SellerProfileSerializer(serializers.ModelSerializer):
     class Meta:
@@ -12,8 +12,7 @@ class ProductSerializer(serializers.ModelSerializer):
     seller_id = serializers.UUIDField(source="seller.user.public_id", read_only=True)
     class Meta:
         model = Product
-        fields = ["public_id", "seller_id", "store_name", "title", "description", "category",
-                  "sku", "price_amount", "currency", "stock_quantity", "status", "created_at", "updated_at"]
+        fields = ["public_id", "seller_id", "store_name", "title", "description", "category", "sku", "price_amount", "currency", "stock_quantity", "status", "created_at", "updated_at"]
         read_only_fields = ["public_id", "seller_id", "store_name", "status", "created_at", "updated_at"]
 
 class OrderItemSerializer(serializers.ModelSerializer):
@@ -26,6 +25,11 @@ class OrderSerializer(serializers.ModelSerializer):
     items = OrderItemSerializer(many=True, read_only=True)
     class Meta:
         model = Order
-        fields = ["public_id", "status", "total_amount", "currency", "shipping_name",
-                  "shipping_phone", "shipping_address", "shipping_postal_code", "items", "created_at"]
+        fields = ["public_id", "status", "total_amount", "currency", "shipping_name", "shipping_phone", "shipping_address", "shipping_postal_code", "items", "created_at"]
         read_only_fields = ["public_id", "status", "total_amount", "currency", "items", "created_at"]
+
+class PaymentTransactionSerializer(serializers.ModelSerializer):
+    class Meta:
+        model = PaymentTransaction
+        fields = ["public_id", "order", "amount", "currency", "provider", "status", "provider_reference", "failure_reason", "created_at", "updated_at"]
+        read_only_fields = fields

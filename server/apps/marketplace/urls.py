@@ -1,12 +1,13 @@
 from django.urls import path
-from .views import MySellerProfileView, ProductListCreateView, ProductDetailView, ProductPublishView, OrderCreateView, MyOrdersView, SellerOrdersView
-
+from .views import MySellerProfileView, ProductListCreateView, ProductDetailView, ProductPublishView, OrderCreateView, MyOrdersView, SellerOrdersView, OrderPaymentIntentView, MyPaymentTransactionsView
 urlpatterns = [
-    path("seller/me/", MySellerProfileView.as_view(), name="seller-profile"),
-    path("products/", ProductListCreateView.as_view(), name="product-list-create"),
-    path("products/<uuid:public_id>/", ProductDetailView.as_view(), name="product-detail"),
-    path("products/<uuid:public_id>/publish/", ProductPublishView.as_view(), name="product-publish"),
-    path("orders/", OrderCreateView.as_view(), name="order-create"),
-    path("orders/mine/", MyOrdersView.as_view(), name="my-orders"),
-    path("orders/seller/", SellerOrdersView.as_view(), name="seller-orders"),
+ path("seller/me/", MySellerProfileView.as_view(), name="seller-profile"),
+ path("products/", ProductListCreateView.as_view(), name="product-list-create"),
+ path("products/<uuid:public_id>/", ProductDetailView.as_view(), name="product-detail"),
+ path("products/<uuid:public_id>/publish/", ProductPublishView.as_view(), name="product-publish"),
+ path("orders/", OrderCreateView.as_view(), name="order-create"),
+ path("orders/mine/", MyOrdersView.as_view(), name="my-orders"),
+ path("orders/seller/", SellerOrdersView.as_view(), name="seller-orders"),
+ path("orders/<uuid:public_id>/payment-intent/", OrderPaymentIntentView.as_view(), name="order-payment-intent"),
+ path("payments/mine/", MyPaymentTransactionsView.as_view(), name="my-payment-transactions"),
 ]
