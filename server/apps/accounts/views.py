@@ -53,7 +53,13 @@ class PasswordResetRequestView(APIView):
     def post(self, request):
         email = str(request.data.get("email", "")).strip().lower()
         if email and len(email) <= 254:
-            for user in User.objects.filter(email__iexact=email, is_active=True).exclude(email=""):
+            # Email is not unique on the user model. Only issue a reset link
+            # when the address identifies exactly one active account.
+            matching_users = User.objects.filter(
+                email__iexact=email, is_active=True
+            ).exclude(email="")
+            if matching_users.count() == 1:
+                user = matching_users.first()
                 uid = urlsafe_base64_encode(force_bytes(user.pk))
                 token = default_token_generator.make_token(user)
                 reset_url = f"{settings.PASSWORD_RESET_FRONTEND_URL}?uid={uid}&token={token}"
