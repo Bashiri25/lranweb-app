@@ -396,3 +396,40 @@ class DirectorGovernanceAPITests(TestCase):
                 organization=self.organization, user=third_user,
                 member_type=OrganizationMember.MemberType.FOUNDER, is_director=True,
             )
+
+
+    def test_idea_owner_can_review_director_personal_investment_offer(self):
+        from .models import DirectorInvestment
+        self.client.force_authenticate(self.director_one)
+        created = self.client.post("/api/v1/organization/personal-investments/", {
+            "idea": self.idea.pk, "amount": 900000, "currency": "IRR",
+            "proposed_equity_percent": "5.0000",
+            "terms": "سرمایه‌گذاری شخصی",
+        }, format="json")
+        self.assertEqual(created.status_code, 201)
+        investment = DirectorInvestment.objects.get(public_id=created.data["public_id"])
+
+        self.client.force_authenticate(self.director_two)
+        forbidden = self.client.post(
+            f"/api/v1/organization/personal-investments/{investment.public_id}/review/",
+            {"decision": "accept"}, format="json",
+        )
+        self.assertEqual(forbidden.status_code, 404)
+
+        self.client.force_authenticate(self.employee)
+        incoming = self.client.get("/api/v1/organization/personal-investments/incoming/")
+        self.assertEqual(incoming.status_code, 200)
+        self.assertEqual(len(incoming.data), 1)
+        reviewed = self.client.post(
+            f"/api/v1/organization/personal-investments/{investment.public_id}/review/",
+            {"decision": "accept"}, format="json",
+        )
+        self.assertEqual(reviewed.status_code, 200)
+        investment.refresh_from_db()
+        self.assertEqual(investment.status, DirectorInvestment.Status.ACCEPTED)
+
+        from apps.notifications.models import Notification
+        self.assertTrue(Notification.objects.filter(
+            recipient=self.director_one, target_type="director_investment",
+            title="نتیجه پیشنهاد سرمایه‌گذاری",
+        ).exists())
