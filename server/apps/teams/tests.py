@@ -380,3 +380,51 @@ class TeamTaskDiscussionTests(TestCase):
         created = self.client.post(self.comments_url, {"body": "دیدگاه"}, format="json")
         delete_url = self.comments_url + created.data["public_id"] + "/"
         self.assertEqual(self.client.delete(delete_url).status_code, 204)
+
+
+class TeamTaskTimeTrackingTests(TestCase):
+    def setUp(self):
+        from .models import TeamMembership, TeamTask
+        self.owner = User.objects.create_user(username="time-owner", password="StrongPass123!")
+        self.lead = User.objects.create_user(username="time-lead", password="StrongPass123!")
+        self.member = User.objects.create_user(username="time-member", password="StrongPass123!")
+        self.outsider = User.objects.create_user(username="time-outsider", password="StrongPass123!")
+        idea = Idea.objects.create(owner=self.owner, title="Time tracking idea", summary="Summary", description="Description")
+        self.team = Team.objects.create(idea=idea, owner=self.owner, title="Time tracking team")
+        TeamMembership.objects.create(team=self.team, user=self.lead, role="lead")
+        TeamMembership.objects.create(team=self.team, user=self.member, role="member")
+        self.task = TeamTask.objects.create(team=self.team, title="Implement feature", created_by=self.owner)
+        self.client = APIClient()
+        self.entries_url = f"/api/v1/teams/{self.team.public_id}/tasks/{self.task.public_id}/time-entries/"
+        self.report_url = f"/api/v1/teams/{self.team.public_id}/time-report/"
+
+    def test_member_can_log_time_and_manager_can_report(self):
+        self.client.force_authenticate(self.member)
+        created = self.client.post(self.entries_url, {"duration_minutes": 95, "note": "پیاده‌سازی"}, format="json")
+        self.assertEqual(created.status_code, 201)
+        self.assertEqual(created.data["duration_minutes"], 95)
+        self.client.force_authenticate(self.lead)
+        report = self.client.get(self.report_url)
+        self.assertEqual(report.status_code, 200)
+        self.assertEqual(report.data["total_minutes"], 95)
+        self.assertEqual(report.data["total_hours"], 1.58)
+
+    def test_time_entry_rejects_zero_and_excessive_duration(self):
+        self.client.force_authenticate(self.member)
+        for duration in (0, 10081):
+            response = self.client.post(self.entries_url, {"duration_minutes": duration}, format="json")
+            self.assertEqual(response.status_code, 400)
+
+    def test_only_entry_owner_or_manager_can_edit_or_delete(self):
+        self.client.force_authenticate(self.member)
+        created = self.client.post(self.entries_url, {"duration_minutes": 30}, format="json")
+        entry_url = self.entries_url + created.data["public_id"] + "/"
+        self.client.force_authenticate(self.owner)
+        self.assertEqual(self.client.patch(entry_url, {"duration_minutes": 45}, format="json").status_code, 200)
+        self.assertEqual(self.client.delete(entry_url).status_code, 204)
+
+    def test_outsider_cannot_log_or_read_time(self):
+        self.client.force_authenticate(self.outsider)
+        self.assertEqual(self.client.get(self.entries_url).status_code, 404)
+        self.assertEqual(self.client.post(self.entries_url, {"duration_minutes": 20}, format="json").status_code, 404)
+        self.assertEqual(self.client.get(self.report_url).status_code, 403)
