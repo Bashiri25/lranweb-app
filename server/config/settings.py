@@ -8,12 +8,11 @@ SECRET_KEY = config("DJANGO_SECRET_KEY", default="dev-only-change-this-key-befor
 if not DEBUG and SECRET_KEY == "dev-only-change-this-key-before-deploy":
     raise RuntimeError("Set DJANGO_SECRET_KEY when DEBUG=False.")
 ALLOWED_HOSTS = config("DJANGO_ALLOWED_HOSTS", default="127.0.0.1,localhost", cast=Csv())
-
 INSTALLED_APPS = [
     "django.contrib.admin", "django.contrib.auth", "django.contrib.contenttypes",
     "django.contrib.sessions", "django.contrib.messages", "django.contrib.staticfiles",
     "corsheaders", "rest_framework", "rest_framework_simplejwt.token_blacklist",
-    "apps.core", "apps.accounts", "apps.ideas",
+    "apps.core", "apps.accounts", "apps.ideas", "apps.teams",
 ]
 MIDDLEWARE = [
     "django.middleware.security.SecurityMiddleware", "corsheaders.middleware.CorsMiddleware",
