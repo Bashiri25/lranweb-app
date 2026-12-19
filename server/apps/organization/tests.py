@@ -172,3 +172,18 @@ class InternalServiceUsageRecorderTests(TestCase):
             service_code="ai.idea_analysis",
         )
         self.assertEqual(rows, [])
+
+
+    def test_staff_with_dashboard_permission_sees_only_operational_summary(self):
+        from django.contrib.auth.models import Permission
+        from django.contrib.contenttypes.models import ContentType
+        from django.urls import reverse
+        content_type = ContentType.objects.get_for_model(Organization)
+        permission = Permission.objects.get(content_type=content_type, codename="view_organization")
+        self.staff.user_permissions.add(permission)
+        self.client.force_login(self.staff)
+        response = self.client.get(self.dashboard_url)
+        self.assertEqual(response.status_code, 200)
+        self.assertContains(response, "اعضای مجموعه")
+        self.assertNotContains(response, "سهام مالکیت معتبر")
+        self.assertNotContains(response, "درآمد ثبت‌شده این ماه")
