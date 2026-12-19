@@ -21,7 +21,7 @@
         const name=document.getElementById("profileName");if(name)name.textContent="حساب فعال";
         const login=document.getElementById("loginButton");if(login)login.textContent="خروج";
         document.getElementById("loginModal").hidden=true;form.reset();
-        window.dispatchEvent(new CustomEvent("ideafarin:authenticated"));window.location.hash="#messages-page";
+        window.location.hash="#messages-page";
         document.querySelectorAll(".page-view").forEach(v=>v.classList.toggle("active",v.dataset.page==="messages-page"));
         document.querySelectorAll("[data-route]").forEach(a=>a.classList.toggle("active",a.dataset.route==="messages-page"));
         window.dispatchEvent(new CustomEvent("ideafarin:load-messages"));
