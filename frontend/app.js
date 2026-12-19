@@ -493,6 +493,34 @@
       });
       savedContainer.append(clone); count++;
     });
+    // Community posts saved in this browser are included in the same collection.
+    let communityState = {};
+    try { communityState = JSON.parse(localStorage.getItem("ideafarin_demo_community_interactions") || "{}"); } catch {}
+    Object.keys(communityState).filter(key => key.startsWith("save:") && communityState[key]).forEach(key => {
+      const postId = key.slice(5);
+      let source = null;
+      if (postId.startsWith("local-")) {
+        const index = Number(postId.slice(6));
+        source = $(".community-user-post")[index] || null;
+      } else {
+        source = document.querySelector('.feed-post [data-post-id="' + postId + '"]')?.closest(".feed-post") || null;
+      }
+      if (!source) return;
+      const clone = source.cloneNode(true);
+      clone.classList.add("saved-copy", "saved-community-post");
+      clone.querySelectorAll(".community-comments,.community-comment-form").forEach(node => node.remove());
+      clone.querySelectorAll(".community-save").forEach(button => {
+        button.textContent = "حذف از ذخیره‌ها";
+        button.setAttribute("aria-pressed", "true");
+        button.addEventListener("click", () => {
+          const state = (() => { try { return JSON.parse(localStorage.getItem("ideafarin_demo_community_interactions") || "{}"); } catch { return {}; } })();
+          state["save:" + postId] = false;
+          try { localStorage.setItem("ideafarin_demo_community_interactions", JSON.stringify(state)); } catch {}
+          renderSavedItems();
+        });
+      });
+      savedContainer.append(clone); count++;
+    });
     if (savedEmpty) savedEmpty.hidden = count > 0;
     savedContainer.hidden = count === 0;
   }
