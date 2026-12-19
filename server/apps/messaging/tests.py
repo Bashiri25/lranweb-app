@@ -284,3 +284,57 @@ class CommunityGroupInvitationListingTests(APITestCase):
             f"/api/v1/messaging/community/groups/{self.conversation.public_id}/invitations/"
         )
         self.assertEqual(response.status_code, 403)
+
+
+class CommunityGroupJoinPolicyTests(APITestCase):
+    def setUp(self):
+        self.owner = User.objects.create_user(username="policy-owner", password="Strong-pass-928!")
+        self.member = User.objects.create_user(username="policy-member", password="Strong-pass-928!")
+        self.conversation = Conversation.objects.create(
+            created_by=self.owner, title="گروه با تأیید",
+            conversation_type=Conversation.ConversationType.GROUP,
+        )
+        self.group = CommunityGroup.objects.create(
+            conversation=self.conversation, created_by=self.owner,
+            join_policy=CommunityGroup.JoinPolicy.APPROVAL,
+        )
+        Participant.objects.create(conversation=self.conversation, user=self.owner)
+
+    def test_approval_policy_does_not_add_member_before_owner_review(self):
+        self.client.force_authenticate(self.member)
+        response = self.client.post(
+            f"/api/v1/messaging/community/groups/{self.conversation.public_id}/join/",
+            {"message": "درخواست عضویت"}, format="json",
+        )
+        self.assertEqual(response.status_code, 202)
+        self.assertFalse(response.data["joined"])
+        self.assertTrue(CommunityGroupJoinRequest.objects.filter(
+            group=self.group, user=self.member,
+            status=CommunityGroupJoinRequest.Status.PENDING,
+        ).exists())
+        self.assertFalse(Participant.objects.filter(
+            conversation=self.conversation, user=self.member, is_active=True
+        ).exists())
+
+    def test_invite_only_policy_blocks_direct_join(self):
+        self.group.join_policy = CommunityGroup.JoinPolicy.INVITE_ONLY
+        self.group.save(update_fields=["join_policy"])
+        self.client.force_authenticate(self.member)
+        response = self.client.post(
+            f"/api/v1/messaging/community/groups/{self.conversation.public_id}/join/",
+            {}, format="json",
+        )
+        self.assertEqual(response.status_code, 403)
+        self.assertFalse(Participant.objects.filter(
+            conversation=self.conversation, user=self.member
+        ).exists())
+
+    def test_new_user_created_groups_default_to_owner_approval(self):
+        self.client.force_authenticate(self.owner)
+        response = self.client.post("/api/v1/messaging/community/groups/create/", {
+            "title": "گروه تازه‌ساز",
+            "group_type": "topic",
+        }, format="json")
+        self.assertEqual(response.status_code, 201)
+        group = CommunityGroup.objects.get(conversation__public_id=response.data["public_id"])
+        self.assertEqual(group.join_policy, CommunityGroup.JoinPolicy.APPROVAL)
