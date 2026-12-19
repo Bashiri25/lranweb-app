@@ -97,7 +97,7 @@
     $("#liveChatEmpty").hidden=true;$("#liveChatActive").hidden=false;
     $("#liveChatTitle").textContent=displayTitle(activeConversation);
     $("#liveChatSubtitle").textContent=(isGroup(activeConversation)?"گپ گروهی":"گفتگوی خصوصی")+" · "+(activeConversation.participants||[]).length+" عضو";
-    $("#liveGroupManage").hidden=!isGroup(activeConversation);renderList();
+    $("#liveGroupManage").hidden=!isGroup(activeConversation);if(isGroup(activeConversation))$("#liveGroupManage").textContent=activeConversation.group?.is_owner?"مدیریت گروه":"اعضای گروه";renderList();
     try{
       const messages=await api("/api/v1/messaging/conversations/"+id+"/messages/");
       renderMessages(listOf(messages));
