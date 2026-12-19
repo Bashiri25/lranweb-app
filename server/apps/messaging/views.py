@@ -200,11 +200,19 @@ class TeamConversationView(APIView):
                 "title": "گفتگوی تیم: " + team.title[:130],
             },
         )
+        # عضویت فعلی تیم مرجع دسترسی به گفتگوی تیم است؛ اعضای حذف‌شده
+        # نباید صرفاً به‌دلیل Participant قدیمی همچنان پیام‌ها را ببینند.
+        Participant.objects.filter(
+            conversation=conversation, is_active=True
+        ).exclude(user_id__in=allowed_ids).update(is_active=False)
         for user_id in allowed_ids:
-            Participant.objects.get_or_create(
+            participant, _ = Participant.objects.get_or_create(
                 conversation=conversation, user_id=user_id,
                 defaults={"is_active": True},
             )
+            if not participant.is_active:
+                participant.is_active = True
+                participant.save(update_fields=["is_active"])
         return Response(ConversationSerializer(conversation).data, status=201 if created else 200)
 
 
