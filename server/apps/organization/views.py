@@ -26,8 +26,8 @@ def organization_dashboard(request):
         raise PermissionDenied
     today = timezone.localdate()
     month_start = today.replace(day=1)
-    organization = Organization.objects.filter(is_active=True).order_by("id").first()
-    can_view_finance = request.user.is_superuser or request.user.has_perm("organization.view_equityshare")
+    organization = director_membership.organization if director_membership else Organization.objects.filter(is_active=True).order_by("id").first()
+    can_view_finance = request.user.is_superuser or request.user.has_perm("organization.view_equityshare") or bool(director_membership)
     context = {
         "organization": organization,
         "today": today,
