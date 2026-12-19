@@ -288,6 +288,15 @@ class SellerFulfillmentUpdateView(APIView):
         else:
             order.status = Order.Status.PROCESSING
         order.save(update_fields=["status", "updated_at"])
+        if new_status == "shipped":
+            from apps.notifications.models import Notification
+            Notification.objects.create(
+                recipient=order.buyer, actor=request.user,
+                notification_type=Notification.Type.ORDER,
+                title="بخشی از سفارش شما ارسال شد",
+                body=f"فروشگاه {seller_items[0].seller.store_name} سفارش را ارسال کرد. شناسه مرسوله: {reference or 'ثبت نشده'}",
+                target_type="marketplace_order", target_id=str(order.public_id),
+            )
         return Response({
             "order_status": order.status,
             "updated_items": len(seller_items),
@@ -319,6 +328,18 @@ class ConfirmOrderDeliveryView(APIView):
         SellerSettlement.objects.filter(
             order=order, status=SellerSettlement.Status.ON_HOLD
         ).update(status=SellerSettlement.Status.AVAILABLE, updated_at=timezone.now())
+        from apps.notifications.models import Notification
+        seller_users = {item.seller.user_id: item.seller.user for item in items}
+        Notification.objects.bulk_create([
+            Notification(
+                recipient=seller_user, actor=request.user,
+                notification_type=Notification.Type.ORDER,
+                title="تحویل سفارش تأیید شد",
+                body=f"خریدار سفارش {order.public_id} را تحویل گرفت؛ مبلغ شما آماده تسویه است.",
+                target_type="marketplace_order", target_id=str(order.public_id),
+            )
+            for seller_user in seller_users.values()
+        ])
         return Response({"status": order.status, "detail": "تحویل سفارش تأیید شد و سهم فروشندگان آماده تسویه است."})
 
 
