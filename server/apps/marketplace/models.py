@@ -78,6 +78,47 @@ class OrderItem(models.Model):
     class Meta:
         constraints = [models.CheckConstraint(condition=models.Q(quantity__gt=0), name="order_item_quantity_positive")]
 
+class SellerSettlement(models.Model):
+    class Status(models.TextChoices):
+        ON_HOLD = "on_hold", "در انتظار تکمیل سفارش"
+        AVAILABLE = "available", "آماده تسویه"
+        PAID = "paid", "تسویه‌شده"
+
+    public_id = models.UUIDField(default=uuid.uuid4, unique=True, editable=False)
+    order = models.ForeignKey(Order, on_delete=models.PROTECT, related_name="seller_settlements")
+    seller = models.ForeignKey(SellerProfile, on_delete=models.PROTECT, related_name="settlements")
+    gross_amount = models.PositiveBigIntegerField()
+    discount_amount = models.PositiveBigIntegerField(default=0)
+    commission_amount = models.PositiveBigIntegerField(default=0)
+    net_amount = models.PositiveBigIntegerField()
+    currency = models.CharField(max_length=3, default="IRR")
+    status = models.CharField(max_length=12, choices=Status.choices, default=Status.ON_HOLD)
+    payout_reference = models.CharField(max_length=160, blank=True)
+    paid_at = models.DateTimeField(null=True, blank=True)
+    created_at = models.DateTimeField(auto_now_add=True)
+    updated_at = models.DateTimeField(auto_now=True)
+
+    class Meta:
+        ordering = ["-created_at"]
+        constraints = [
+            models.UniqueConstraint(fields=["order", "seller"], name="marketplace_order_seller_settlement_uniq"),
+            models.CheckConstraint(condition=models.Q(net_amount__lte=models.F("gross_amount")), name="settlement_net_lte_gross"),
+        ]
+        indexes = [models.Index(fields=["seller", "status", "-created_at"], name="market_settle_seller_idx")]
+
+
+class PlatformRevenueEntry(models.Model):
+    public_id = models.UUIDField(default=uuid.uuid4, unique=True, editable=False)
+    order = models.OneToOneField(Order, on_delete=models.PROTECT, related_name="platform_revenue")
+    commission_amount = models.PositiveBigIntegerField()
+    currency = models.CharField(max_length=3, default="IRR")
+    created_at = models.DateTimeField(auto_now_add=True)
+
+    class Meta:
+        ordering = ["-created_at"]
+        indexes = [models.Index(fields=["currency", "-created_at"], name="market_revenue_currency_idx")]
+
+
 class PaymentTransaction(models.Model):
     """ثبت داخلی تلاش پرداخت؛ تا اتصال درگاه، هیچ پرداختی را موفق اعلام نمی‌کند."""
     class Status(models.TextChoices):
