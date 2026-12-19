@@ -1,6 +1,7 @@
 from django.contrib import admin
 from .models import (PlatformManagerAccount, CommissionRule, SubscriptionPlan,
-                     DiscountCode, DiscountRedemption, CommercialAuditLog, CommissionCharge,\n                     ManagerDecision, ManagerDecisionVote, ManagerEquityTransferRequest)
+                     DiscountCode, DiscountRedemption, CommercialAuditLog, CommissionCharge,
+                     ManagerDecision, ManagerDecisionVote, ManagerEquityTransferRequest)
 
 
 @admin.register(PlatformManagerAccount)
