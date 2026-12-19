@@ -49,7 +49,7 @@ class ConversationListCreateView(generics.ListCreateAPIView):
         conversation = Conversation.objects.create(created_by=request.user, title=request.data.get("title", "")[:160])
         Participant.objects.create(conversation=conversation, user=request.user)
         Participant.objects.bulk_create([Participant(conversation=conversation, user=user) for user in users])
-        return Response(ConversationSerializer(conversation).data, status=201)
+        return Response(ConversationSerializer(conversation, context={"request": request}).data, status=201)
 
 class MessageListCreateView(generics.ListCreateAPIView):
     serializer_class = MessageSerializer
