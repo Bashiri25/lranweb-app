@@ -1,5 +1,6 @@
 (() => {
   "use strict";
+  const DEMO_MODE = true; // فرانت‌اند فعلاً مستقل از بک‌اند اجرا می‌شود.
   const API_BASE = (window.IDEAFARIN_API_BASE || "http://localhost:8000").replace(/\/$/, "");
   const $ = (selector, root = document) => root.querySelector(selector);
   const $$ = (selector, root = document) => Array.from(root.querySelectorAll(selector));
@@ -100,14 +101,10 @@
   async function logout() {
     const access = sessionStorage.getItem("ideafarin_access");
     const refresh = sessionStorage.getItem("ideafarin_refresh");
-    try {
-      await fetch(API_BASE + "/api/v1/accounts/logout/", {
-        method:"POST", headers:{"Content-Type":"application/json", ...(access ? {Authorization:"Bearer " + access} : {})},
-        body:JSON.stringify({refresh})
-      });
-    } catch (_) { /* local session is still cleared */ }
+    // خروج در حالت پیش‌نمایش فقط نشست محلی را پاک می‌کند.
     sessionStorage.removeItem("ideafarin_access");
     sessionStorage.removeItem("ideafarin_refresh");
+    sessionStorage.removeItem("ideafarin_demo_user");
     $("#profileName") && ($("#profileName").textContent = "مهمان");
     $("#profileStatus") && ($("#profileStatus").textContent = "برای شروع وارد شو");
     $("#loginButton") && ($("#loginButton").textContent = "ورود");
@@ -116,26 +113,20 @@
   }
   if (sessionStorage.getItem("ideafarin_access")) setLoggedIn("کاربر");
 
-  $("#loginForm")?.addEventListener("submit", async event => {
+  $("#loginForm")?.addEventListener("submit", event => {
     event.preventDefault();
     const form = new FormData(event.currentTarget);
-    const message = $("#loginMessage"), button = $("button[type=submit]", event.currentTarget);
-    message.textContent = "در حال بررسی اطلاعات...";
-    button.disabled = true;
-    try {
-      const response = await fetch(API_BASE + "/api/v1/auth/token/", {
-        method:"POST", headers:{"Content-Type":"application/json"},
-        body:JSON.stringify({username:form.get("username"), password:form.get("password")})
-      });
-      const data = await response.json();
-      if (!response.ok) throw new Error(data.detail || "نام کاربری یا رمز عبور صحیح نیست.");
-      sessionStorage.setItem("ideafarin_access", data.access);
-      sessionStorage.setItem("ideafarin_refresh", data.refresh);
-      setLoggedIn(form.get("username")); message.textContent = ""; closeLogin();
-      event.currentTarget.reset(); toast("با موفقیت وارد شدی.");
-      await Promise.all([loadInvestmentHub(), loadWorkspace()]);
-    } catch (error) { message.textContent = error.message || "ارتباط با سرور برقرار نشد."; }
-    finally { button.disabled = false; }
+    const username = String(form.get("username") || "").trim();
+    const password = String(form.get("password") || "");
+    const message = $("#loginMessage");
+    if (username.length < 3 || !password) {
+      message.textContent = "برای پیش‌نمایش، نام کاربری و رمز عبور را وارد کن.";
+      return;
+    }
+    sessionStorage.setItem("ideafarin_access", "local-demo-session");
+    sessionStorage.setItem("ideafarin_demo_user", username);
+    setLoggedIn(username); message.textContent = ""; closeLogin();
+    event.currentTarget.reset(); toast("ورود نمایشی انجام شد؛ اطلاعات فقط در همین مرورگر است.");
   });
 
   const search = $("#globalSearch");
@@ -382,6 +373,7 @@
   // Authenticated API integration for investment and project workspaces.
   const accessToken = () => sessionStorage.getItem("ideafarin_access");
   async function apiRequest(path, options = {}) {
+    if (DEMO_MODE) throw new Error("این بخش در پیش‌نمایش محلی نمایشی است و هنوز به سرور متصل نیست.");
     const token = accessToken();
     const response = await fetch(API_BASE + path, {
       ...options,
@@ -607,13 +599,5 @@
 
   const today = $("#todayLabel");
   if (today) today.textContent = new Intl.DateTimeFormat("fa-IR", {weekday:"long", day:"numeric", month:"long"}).format(new Date());
-  async function checkApi() {
-    const endpoints = ["/api/v1/ideas/", "/api/v1/experts/profiles/"];
-    const results = await Promise.all(endpoints.map(async endpoint => {
-      try { const response = await fetch(API_BASE + endpoint, {headers: sessionStorage.getItem("ideafarin_access") ? {Authorization:"Bearer " + sessionStorage.getItem("ideafarin_access")} : {} }); return response.ok; }
-      catch (_) { return false; }
-    }));
-    document.documentElement.dataset.api = results.some(Boolean) ? "connected" : "demo";
-  }
-  checkApi();
+  document.documentElement.dataset.api = "demo";
 })();
