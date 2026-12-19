@@ -237,7 +237,7 @@
     if (!input) return;
     input.addEventListener("input", () => {
       const query = input.value.trim().toLocaleLowerCase("fa");
-      const cards = $(".catalog-card,.expert-card,.idea-card,.product-card,.chat-person", view);
+      const cards = $( ".catalog-card,.expert-card,.idea-card,.product-card,.chat-person", view );
       cards.forEach(card => { card.hidden = query && !card.textContent.toLocaleLowerCase("fa").includes(query); });
     });
   });
@@ -248,7 +248,7 @@
     if (!savedContainer) return;
     savedContainer.replaceChildren();
     const savedIds = readSaved();
-    const allCards = $(".idea-card,.catalog-card[data-saveable='true']");
+    const allCards = $( ".idea-card,.catalog-card[data-saveable='true']" );
     let count = 0;
     savedIds.forEach(key => {
       const source = allCards.find((card,index) => (card.dataset.savedId || (card.dataset.savedId = "idea-" + index)) === key);
