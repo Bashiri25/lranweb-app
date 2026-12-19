@@ -2,6 +2,7 @@ from django.db import transaction
 from django.db.models import Count, Q
 from django.utils import timezone
 from rest_framework import generics, permissions, status
+from rest_framework.throttling import ScopedRateThrottle
 from rest_framework.exceptions import PermissionDenied, NotFound
 from rest_framework.response import Response
 from rest_framework.views import APIView
@@ -87,6 +88,8 @@ class BookmarkIdeaView(APIView):
 class IdeaCommentListCreateView(generics.ListCreateAPIView):
     serializer_class = IdeaCommentSerializer
     permission_classes = [permissions.IsAuthenticatedOrReadOnly]
+    throttle_classes = [ScopedRateThrottle]
+    throttle_scope = "idea_comment"
 
     def get_idea(self):
         idea = Idea.objects.filter(
@@ -156,6 +159,8 @@ class IdeaCommentDeleteView(APIView):
 
 class IdeaLikeView(APIView):
     permission_classes = [permissions.IsAuthenticated]
+    throttle_classes = [ScopedRateThrottle]
+    throttle_scope = "idea_like"
 
     @transaction.atomic
     def post(self, request, public_id):

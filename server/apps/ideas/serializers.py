@@ -47,3 +47,9 @@ class IdeaCommentSerializer(serializers.ModelSerializer):
 
     def get_author_name(self, obj):
         return obj.author.display_name or obj.author.username
+
+    def validate_body(self, value):
+        value = value.strip()
+        if not value:
+            raise serializers.ValidationError("متن دیدگاه نمی‌تواند خالی باشد.")
+        return value
