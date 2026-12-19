@@ -1,5 +1,6 @@
 from datetime import timedelta
 from django.contrib.auth import get_user_model
+from django.db import models
 from django.core import mail
 from django.test import override_settings
 from django.utils import timezone
