@@ -1,7 +1,7 @@
 from django.db import transaction
 from django.db.models import Q
 from rest_framework import generics, permissions, status
-from rest_framework.exceptions import PermissionDenied, ValidationError
+from rest_framework.exceptions import NotFound, PermissionDenied, ValidationError
 from rest_framework.response import Response
 from rest_framework.views import APIView
 from .models import SellerProfile, Product, Order, OrderItem
@@ -131,7 +131,7 @@ class OrderPaymentIntentView(APIView):
         try:
             order = Order.objects.select_for_update().get(public_id=public_id, buyer=request.user)
         except Order.DoesNotExist:
-            raise ValidationError("سفارش پیدا نشد.")
+            raise NotFound("سفارش پیدا نشد.")
         existing = PaymentTransaction.objects.filter(idempotency_key=key).first()
         if existing:
             if existing.buyer_id != request.user.id or existing.order_id != order.id:
