@@ -95,6 +95,26 @@ class GlobalSearchPrivacyTests(APITestCase):
         self.assertNotIn(str(self.private_team.public_id), returned_ids)
         self.assertIn(str(self.public_team.public_id), returned_ids)
 
+
+
+    def test_guest_expert_search_metadata_contains_only_public_profile_fields(self):
+        self.owner.email = "hidden.owner@example.test"
+        self.owner.phone_number = "+989121234567"
+        self.owner.save(update_fields=["email", "phone_number"])
+        response = self.client.get("/api/v1/search/?q=privacyprobe&type=experts")
+        self.assertEqual(response.status_code, 200)
+        expert_result = next(
+            item for item in response.data["results"]
+            if item["public_id"] == str(self.expert.public_id)
+        )
+        self.assertEqual(
+            set(expert_result["metadata"]),
+            {"display_name", "city", "skills"},
+        )
+        serialized = str(expert_result)
+        self.assertNotIn("hidden.owner@example.test", serialized)
+        self.assertNotIn("+989121234567", serialized)
+
     def test_search_rejects_short_queries_and_invalid_limits(self):
         short = self.client.get("/api/v1/search/?q=x")
         invalid_limit = self.client.get("/api/v1/search/?q=privacyprobe&limit=100")
