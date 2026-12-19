@@ -123,7 +123,15 @@ class CommunityGroupListView(APIView):
     def get(self, request):
         groups = CommunityGroup.objects.filter(
             is_active=True
-        ).select_related("conversation").order_by("group_type", "city")
+        ).filter(
+            Q(join_policy__in=[
+                CommunityGroup.JoinPolicy.OPEN,
+                CommunityGroup.JoinPolicy.APPROVAL,
+            ]) | Q(
+                conversation__participants__user=request.user,
+                conversation__participants__is_active=True,
+            )
+        ).select_related("conversation").distinct().order_by("group_type", "city")
         results = []
         for group in groups:
             results.append({
@@ -361,9 +369,15 @@ class PersonalizedCommunitySuggestionsView(APIView):
                 "experts": [],
             })
 
-        groups = CommunityGroup.objects.filter(is_active=True).select_related(
-            "conversation"
-        )
+        groups = CommunityGroup.objects.filter(is_active=True).filter(
+            Q(join_policy__in=[
+                CommunityGroup.JoinPolicy.OPEN,
+                CommunityGroup.JoinPolicy.APPROVAL,
+            ]) | Q(
+                conversation__participants__user=user,
+                conversation__participants__is_active=True,
+            )
+        ).select_related("conversation").distinct()
         if user.city:
             groups = groups.filter(Q(city__iexact=user.city) | Q(city=""))
         group_results = [{
