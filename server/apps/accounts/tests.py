@@ -108,3 +108,13 @@ class LoginAndLogoutTests(APITestCase):
         response = self.client.post("/api/v1/accounts/logout-all/", {}, format="json")
         self.assertEqual(response.status_code, 200)
         self.assertTrue(RefreshToken(str(refresh)).check_blacklist())
+
+    def test_user_can_list_and_revoke_one_session(self):
+        refresh = RefreshToken.for_user(self.user)
+        self.client.force_authenticate(self.user)
+        listing = self.client.get("/api/v1/accounts/sessions/")
+        self.assertEqual(listing.status_code, 200)
+        self.assertEqual(len(listing.data["sessions"]), 1)
+        revoked = self.client.post(f"/api/v1/accounts/sessions/{refresh['jti']}/revoke/", {}, format="json")
+        self.assertEqual(revoked.status_code, 200)
+        self.assertTrue(RefreshToken(str(refresh)).check_blacklist())

@@ -205,6 +205,33 @@ class LogoutAllView(APIView):
             BlacklistedToken.objects.get_or_create(token=outstanding)
         return Response({"detail": "همه نشست‌های مبتنی بر توکن تمدید باطل شدند."})
 
+
+class SessionListView(APIView):
+    permission_classes = [permissions.IsAuthenticated]
+    def get(self, request):
+        sessions = OutstandingToken.objects.filter(user=request.user).order_by("-created_at")
+        results = []
+        for item in sessions:
+            revoked = BlacklistedToken.objects.filter(token=item).exists()
+            if item.expires_at <= timezone.now() or revoked:
+                continue
+            results.append({
+                "jti": item.jti,
+                "created_at": item.created_at,
+                "expires_at": item.expires_at,
+                "current": str(item.jti) == str(request.auth.get("jti", "")) if hasattr(request.auth, "get") else False,
+            })
+        return Response({"sessions": results})
+
+class SessionRevokeView(APIView):
+    permission_classes = [permissions.IsAuthenticated]
+    def post(self, request, jti):
+        outstanding = OutstandingToken.objects.filter(user=request.user, jti=jti).first()
+        if not outstanding:
+            raise serializers.ValidationError({"detail": "نشست موردنظر پیدا نشد."})
+        BlacklistedToken.objects.get_or_create(token=outstanding)
+        return Response({"detail": "نشست انتخاب‌شده باطل شد."})
+
 class CurrentUserView(generics.RetrieveUpdateAPIView):
     serializer_class = CurrentUserSerializer
     permission_classes = [permissions.IsAuthenticated]
