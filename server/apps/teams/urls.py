@@ -1,7 +1,8 @@
 from django.urls import path
-from .views import TeamMilestoneListCreateView, TeamMilestoneDetailView, TeamTaskTimeEntryListCreateView, TeamTaskTimeEntryDetailView, TeamTaskTimeReportView, TeamTaskCommentListCreateView, TeamTaskCommentDeleteView, TeamTaskActivityListView, TeamTaskListCreateView, TeamTaskDetailView, TeamTaskStatusView, TeamTaskSubtaskListView, TeamListCreateView, TeamDetailView, TeamInvitationListCreateView, InvitationRespondView, TeamRequestListCreateView, TeamRequestReviewView, TeamMembershipListView, TeamMembershipRoleView, TeamMembershipRemoveView, TeamExpenseRequestListCreateView, TeamExpenseDecisionView, TeamExpensePaymentRecordView, TeamBudgetView, TeamBudgetHistoryView, TeamExpenseReportView
+from .views import TeamScheduleView, TeamMilestoneListCreateView, TeamMilestoneDetailView, TeamTaskTimeEntryListCreateView, TeamTaskTimeEntryDetailView, TeamTaskTimeReportView, TeamTaskCommentListCreateView, TeamTaskCommentDeleteView, TeamTaskActivityListView, TeamTaskListCreateView, TeamTaskDetailView, TeamTaskStatusView, TeamTaskSubtaskListView, TeamListCreateView, TeamDetailView, TeamInvitationListCreateView, InvitationRespondView, TeamRequestListCreateView, TeamRequestReviewView, TeamMembershipListView, TeamMembershipRoleView, TeamMembershipRemoveView, TeamExpenseRequestListCreateView, TeamExpenseDecisionView, TeamExpensePaymentRecordView, TeamBudgetView, TeamBudgetHistoryView, TeamExpenseReportView
 
 urlpatterns = [
+    path("<uuid:team_id>/schedule/", TeamScheduleView.as_view(), name="team-schedule"),
     path("<uuid:team_id>/milestones/", TeamMilestoneListCreateView.as_view(), name="team-milestones"),
     path("<uuid:team_id>/milestones/<uuid:public_id>/", TeamMilestoneDetailView.as_view(), name="team-milestone-detail"),
     path("<uuid:team_id>/tasks/<uuid:public_id>/time-entries/", TeamTaskTimeEntryListCreateView.as_view(), name="team-task-time-entries"),
