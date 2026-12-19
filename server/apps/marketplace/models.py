@@ -54,6 +54,7 @@ class Order(models.Model):
     discount_amount = models.PositiveBigIntegerField(default=0)
     commission_rate = models.DecimalField(max_digits=5, decimal_places=2, default=0)
     commission_amount = models.PositiveBigIntegerField(default=0)
+    commission_pricing_at = models.DateTimeField(null=True, blank=True)
     discount_code = models.ForeignKey("commercial.DiscountCode", on_delete=models.PROTECT, null=True, blank=True, related_name="marketplace_orders")
     currency = models.CharField(max_length=3, default="IRR")
     shipping_name = models.CharField(max_length=120)
@@ -75,6 +76,7 @@ class OrderItem(models.Model):
     discount_amount = models.PositiveBigIntegerField(default=0)
     commission_rate = models.DecimalField(max_digits=5, decimal_places=2, default=0)
     commission_amount = models.PositiveBigIntegerField(default=0)
+    commission_rule = models.ForeignKey("commercial.CommissionRule", on_delete=models.PROTECT, null=True, blank=True, related_name="marketplace_order_items")
     fulfillment_status = models.CharField(max_length=12, choices=[("unfulfilled", "در انتظار آماده‌سازی"), ("processing", "در حال آماده‌سازی"), ("shipped", "ارسال‌شده"), ("delivered", "تحویل‌شده")], default="unfulfilled")
     shipment_reference = models.CharField(max_length=160, blank=True)
     class Meta:
