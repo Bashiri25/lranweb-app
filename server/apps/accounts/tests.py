@@ -63,6 +63,10 @@ class PasswordResetTests(APITestCase):
         self.user.refresh_from_db()
         self.assertTrue(self.user.check_password("New-Strong-Password-928!"))
         self.assertTrue(BlacklistedToken.objects.filter(token__jti=self.existing_refresh["jti"]).exists())
+        # The endpoint throttle is shared by requests in this test client.
+        # Clear the test cache so the second request reaches token validation.
+        from django.core.cache import cache
+        cache.clear()
         reused = self.client.post("/api/v1/accounts/password/reset/confirm/", {
             "uid": uid, "token": token, "new_password": "Another-Strong-Password-928!"
         }, format="json")
