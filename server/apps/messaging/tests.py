@@ -1194,3 +1194,55 @@ class MessagePinTests(APITestCase):
         )
         self.assertEqual(response.status_code, 400)
         self.assertEqual(MessagePin.objects.filter(message__conversation=self.conversation).count(), 10)
+
+
+class MessageSearchTests(APITestCase):
+    def setUp(self):
+        self.sender = User.objects.create_user(username="search-sender", password="Strong-pass-928!")
+        self.member = User.objects.create_user(username="search-member", password="Strong-pass-928!")
+        self.outsider = User.objects.create_user(username="search-outsider", password="Strong-pass-928!")
+        self.conversation = Conversation.objects.create(
+            created_by=self.sender,
+            title="گفتگوی جست‌وجو",
+            conversation_type=Conversation.ConversationType.PRIVATE,
+        )
+        Participant.objects.create(conversation=self.conversation, user=self.sender)
+        Participant.objects.create(conversation=self.conversation, user=self.member)
+        self.first = Message.objects.create(
+            conversation=self.conversation,
+            sender=self.sender,
+            body="آموزش پایتون برای مبتدیان",
+        )
+        Message.objects.create(
+            conversation=self.conversation,
+            sender=self.member,
+            body="تمرین پایتون و برنامه‌نویسی",
+        )
+        deleted = Message.objects.create(
+            conversation=self.conversation,
+            sender=self.member,
+            body="پیام حذف‌شده درباره پایتون",
+        )
+        deleted.deleted_at = timezone.now()
+        deleted.save(update_fields=["deleted_at"])
+        self.url = f"/api/v1/messaging/conversations/{self.conversation.public_id}/messages/search/"
+
+    def test_member_can_search_only_visible_messages_in_conversation(self):
+        self.client.force_authenticate(self.member)
+        response = self.client.get(self.url, {"q": "پایتون"})
+        self.assertEqual(response.status_code, 200)
+        self.assertEqual(response.data["count"], 2)
+        returned_ids = {item["public_id"] for item in response.data["results"]}
+        self.assertNotIn(str(self.first.public_id), returned_ids - {str(self.first.public_id)})
+
+    def test_non_participant_cannot_search_conversation(self):
+        self.client.force_authenticate(self.outsider)
+        response = self.client.get(self.url, {"q": "پایتون"})
+        self.assertEqual(response.status_code, 404)
+
+    def test_search_query_length_is_validated(self):
+        self.client.force_authenticate(self.member)
+        too_short = self.client.get(self.url, {"q": "پ"})
+        too_long = self.client.get(self.url, {"q": "پ" * 101})
+        self.assertEqual(too_short.status_code, 400)
+        self.assertEqual(too_long.status_code, 400)

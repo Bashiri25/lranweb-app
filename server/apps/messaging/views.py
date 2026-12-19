@@ -1294,3 +1294,35 @@ class ConversationPinnedMessagesView(APIView):
                 context={"request": request},
             ).data,
         } for pin in pins])
+
+
+class MessageSearchView(generics.ListAPIView):
+    """جست‌وجوی متن پیام فقط در گفتگوی قابل‌دسترسی کاربر."""
+    serializer_class = MessageSerializer
+    permission_classes = [permissions.IsAuthenticated]
+
+    def get_queryset(self):
+        conversation = Conversation.objects.filter(
+            public_id=self.kwargs["public_id"],
+            participants__user=self.request.user,
+            participants__is_active=True,
+        ).distinct().first()
+        if not conversation:
+            raise NotFound("گفتگو پیدا نشد.")
+
+        query = self.request.query_params.get("q", "")
+        if not isinstance(query, str):
+            raise ValidationError({"q": "عبارت جست‌وجو معتبر نیست."})
+        query = query.strip()
+        if len(query) < 2 or len(query) > 100:
+            raise ValidationError({"q": "عبارت جست‌وجو باید بین ۲ تا ۱۰۰ نویسه باشد."})
+
+        return Message.objects.filter(
+            conversation=conversation,
+            deleted_at__isnull=True,
+            body__icontains=query,
+        ).select_related(
+            "sender", "reply_to", "reply_to__sender"
+        ).prefetch_related(
+            "reactions", "attachments__document"
+        ).order_by("-created_at", "-pk")

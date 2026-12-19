@@ -1,5 +1,5 @@
 from django.urls import path
-from .views import MessagePinView, ConversationPinnedMessagesView, CommunityGroupSettingsView, ConversationPresenceView, ConversationPresenceHeartbeatView, ConversationTypingView, ConversationNotificationSettingsView, MessageAttachmentDownloadView, MessageAttachmentView, MessageReactionView, CommunityGroupInviteCreateView, CommunityGroupInviteRevokeView, JoinCommunityGroupInviteView, TransferCommunityGroupOwnershipView, MessageReportModerationView, MessageReportCreateView, ConversationListCreateView, MessageListCreateView, MessageDetailView, ConversationReadView, SyncCityCommunityView, CommunityGroupListView, CreateCommunityGroupView, JoinCommunityGroupView, PersonalizedCommunitySuggestionsView, CommunityGroupMemberRoleView, CommunityGroupMemberRemoveView, LeaveCommunityGroupView, InvestmentConversationView, TeamConversationView, ServiceRequestConversationView
+from .views import MessageSearchView, MessagePinView, ConversationPinnedMessagesView, CommunityGroupSettingsView, ConversationPresenceView, ConversationPresenceHeartbeatView, ConversationTypingView, ConversationNotificationSettingsView, MessageAttachmentDownloadView, MessageAttachmentView, MessageReactionView, CommunityGroupInviteCreateView, CommunityGroupInviteRevokeView, JoinCommunityGroupInviteView, TransferCommunityGroupOwnershipView, MessageReportModerationView, MessageReportCreateView, ConversationListCreateView, MessageListCreateView, MessageDetailView, ConversationReadView, SyncCityCommunityView, CommunityGroupListView, CreateCommunityGroupView, JoinCommunityGroupView, PersonalizedCommunitySuggestionsView, CommunityGroupMemberRoleView, CommunityGroupMemberRemoveView, LeaveCommunityGroupView, InvestmentConversationView, TeamConversationView, ServiceRequestConversationView
 
 urlpatterns = [
     path("community/suggestions/", PersonalizedCommunitySuggestionsView.as_view(), name="community-suggestions"),
@@ -19,6 +19,7 @@ urlpatterns = [
     path("community/groups/", CommunityGroupListView.as_view(), name="community-group-list"),
     path("community/city/sync/", SyncCityCommunityView.as_view(), name="community-city-sync"),
     path("conversations/", ConversationListCreateView.as_view(), name="conversation-list-create"),
+    path("conversations/<uuid:public_id>/messages/search/", MessageSearchView.as_view(), name="message-search"),
     path("conversations/<uuid:public_id>/messages/", MessageListCreateView.as_view(), name="message-list-create"),
     path("conversations/<uuid:public_id>/read/", ConversationReadView.as_view(), name="conversation-read"),
     path("conversations/<uuid:public_id>/notification-settings/", ConversationNotificationSettingsView.as_view(), name="conversation-notification-settings"),
