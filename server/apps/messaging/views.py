@@ -196,33 +196,14 @@ class ConversationReadView(APIView):
 
 
 class SyncCityCommunityView(APIView):
-    """با اجازه کاربر، عضویت او را با شهر ثبت‌شده هماهنگ می‌کند."""
+    """عضویت گروه‌ها فقط با دعوت‌نامه انجام می‌شود؛ عضویت خودکار شهری غیرفعال است."""
     permission_classes = [permissions.IsAuthenticated]
 
-    @transaction.atomic
     def post(self, request):
-        user = request.user
-        if not user.auto_join_city_groups:
-            return Response({"joined": 0, "detail": "عضویت خودکار گپ‌های شهری فعال نیست."})
-        city = (user.city or "").strip()
-        if not city:
-            raise ValidationError({"city": "ابتدا شهر خود را در پروفایل ثبت کن."})
-
-        groups = CommunityGroup.objects.filter(is_active=True, is_private=False, city__iexact=city).select_related("conversation")
-        joined = 0
-        for group in groups:
-            participant, created = Participant.objects.get_or_create(
-                conversation=group.conversation, user=user,
-                defaults={"is_active": True}
-            )
-            if not participant.is_active:
-                participant.is_active = True
-                participant.save(update_fields=["is_active"])
-                created = True
-            if created:
-                joined += 1
-        return Response({"joined": joined, "city": city,
-                         "detail": "گپ‌های فعال شهر با عضویت شما هماهنگ شدند."})
+        return Response({
+            "joined": 0,
+            "detail": "برای حفظ حریم خصوصی، عضویت در گفتگوها فقط با دعوت‌نامه انجام می‌شود.",
+        })
 
 
 class CommunityGroupListView(APIView):
@@ -508,7 +489,9 @@ class CommunityGroupMemberRoleView(APIView):
         actor = Participant.objects.filter(
             conversation=group.conversation, user=request.user, is_active=True
         ).first()
-        if not actor or actor.role != Participant.Role.ADMIN:
+        if not actor:
+            raise NotFound("گروه پیدا نشد.")
+        if actor.role != Participant.Role.ADMIN:
             raise PermissionDenied("فقط مدیر گروه می‌تواند نقش اعضا را تغییر دهد.")
         target = Participant.objects.filter(
             conversation=group.conversation, user__public_id=user_id, is_active=True
@@ -539,7 +522,9 @@ class CommunityGroupMemberRemoveView(APIView):
         actor = Participant.objects.filter(
             conversation=group.conversation, user=request.user, is_active=True
         ).first()
-        if not actor or actor.role not in [Participant.Role.ADMIN, Participant.Role.MODERATOR]:
+        if not actor:
+            raise NotFound("گروه پیدا نشد.")
+        if actor.role not in [Participant.Role.ADMIN, Participant.Role.MODERATOR]:
             raise PermissionDenied("فقط مدیر یا ناظر گروه می‌تواند عضو را خارج کند.")
         target = Participant.objects.filter(
             conversation=group.conversation, user__public_id=user_id, is_active=True
@@ -568,7 +553,7 @@ class LeaveCommunityGroupView(APIView):
             conversation=group.conversation, user=request.user, is_active=True
         ).first()
         if not participant:
-            raise NotFound("عضویت فعالی در این گروه نداری.")
+            raise NotFound("گروه پیدا نشد.")
         if group.created_by_id == request.user.id:
             raise ValidationError("سازنده گروه پیش از خروج باید مدیریت را به شخص دیگری منتقل کند.")
         participant.is_active = False
@@ -667,6 +652,10 @@ class TransferCommunityGroupOwnershipView(APIView):
             raise NotFound("گروه پیدا نشد.")
 
         if group.created_by_id != request.user.id:
+            if not Participant.objects.filter(
+                conversation=group.conversation, user=request.user, is_active=True
+            ).exists():
+                raise NotFound("گروه پیدا نشد.")
             raise PermissionDenied("فقط مدیر اصلی فعلی می‌تواند مالکیت گروه را منتقل کند.")
 
         participants = list(
@@ -720,7 +709,9 @@ class CommunityGroupInviteCreateView(APIView):
         actor = Participant.objects.filter(
             conversation=group.conversation, user=request.user, is_active=True
         ).first()
-        if not actor or actor.role != Participant.Role.ADMIN or group.created_by_id != request.user.id:
+        if not actor:
+            raise NotFound("گروه پیدا نشد.")
+        if actor.role != Participant.Role.ADMIN or group.created_by_id != request.user.id:
             raise PermissionDenied("فقط مدیر اصلی گروه می‌تواند دعوت‌نامه بسازد.")
 
         expires_in_hours = request.data.get("expires_in_hours", 72)
@@ -816,7 +807,9 @@ class CommunityGroupInviteRevokeView(APIView):
         actor = Participant.objects.filter(
             conversation=group.conversation, user=request.user, is_active=True
         ).first()
-        if not actor or actor.role != Participant.Role.ADMIN or group.created_by_id != request.user.id:
+        if not actor:
+            raise NotFound("گروه پیدا نشد.")
+        if actor.role != Participant.Role.ADMIN or group.created_by_id != request.user.id:
             raise PermissionDenied("فقط مدیر اصلی گروه می‌تواند دعوت‌نامه را لغو کند.")
         invite = CommunityGroupInvite.objects.select_for_update().filter(
             pk=invite_id, group=group
@@ -1169,11 +1162,9 @@ class CommunityGroupSettingsView(APIView):
             user=request.user,
             is_active=True,
         ).first()
-        if (
-            not actor
-            or actor.role != Participant.Role.ADMIN
-            or group.created_by_id != request.user.id
-        ):
+        if not actor:
+            raise NotFound("گروه پیدا نشد.")
+        if actor.role != Participant.Role.ADMIN or group.created_by_id != request.user.id:
             raise PermissionDenied("فقط مدیر اصلی گروه می‌تواند تنظیمات آن را تغییر دهد.")
 
         allowed_fields = {"title", "description", "group_type", "city", "is_private"}
@@ -1408,7 +1399,9 @@ class CommunityGroupArchiveView(APIView):
             is_active=True,
             role=Participant.Role.ADMIN,
         ).first()
-        if not actor or group.created_by_id != request.user.id:
+        if not actor:
+            raise NotFound("گروه پیدا نشد.")
+        if group.created_by_id != request.user.id:
             raise PermissionDenied("فقط مدیر اصلی گروه می‌تواند آن را بایگانی کند.")
         if group.is_active:
             group.is_active = False
@@ -1437,7 +1430,9 @@ class CommunityGroupRestoreView(APIView):
             is_active=True,
             role=Participant.Role.ADMIN,
         ).first()
-        if not actor or group.created_by_id != request.user.id:
+        if not actor:
+            raise NotFound("گروه پیدا نشد.")
+        if group.created_by_id != request.user.id:
             raise PermissionDenied("فقط مدیر اصلی گروه می‌تواند آن را بازگردانی کند.")
         if not group.is_active:
             group.is_active = True

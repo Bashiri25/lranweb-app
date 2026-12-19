@@ -2,6 +2,7 @@ from django.contrib.auth import get_user_model
 from rest_framework.test import APITestCase
 
 from .models import Notification
+from apps.messaging.models import Conversation, Participant
 
 User = get_user_model()
 
@@ -10,13 +11,21 @@ class NotificationAPITests(APITestCase):
     def setUp(self):
         self.owner = User.objects.create_user(username="notification-owner", password="Strong-pass-928!")
         self.other = User.objects.create_user(username="notification-other", password="Strong-pass-928!")
+        self.conversation = Conversation.objects.create(
+            created_by=self.owner,
+            title="عنوان محرمانه گفتگو",
+            conversation_type=Conversation.ConversationType.PRIVATE,
+        )
+        self.owner_participant = Participant.objects.create(
+            conversation=self.conversation, user=self.owner
+        )
         self.own_unread = Notification.objects.create(
             recipient=self.owner,
             notification_type=Notification.Type.MESSAGE,
             title="اعلان خوانده‌نشده",
             body="متن اعلان",
             target_type="conversation",
-            target_id="conversation-1",
+            target_id=str(self.conversation.public_id),
         )
         self.own_read = Notification.objects.create(
             recipient=self.owner,
@@ -97,3 +106,22 @@ class NotificationAPITests(APITestCase):
         self.assertEqual(first.status_code, 200)
         self.assertEqual(second.status_code, 200)
         self.assertEqual(self.own_unread.read_at, first_read_at)
+
+    def test_message_notification_is_hidden_after_membership_is_revoked(self):
+        self.client.force_authenticate(self.owner)
+        self.owner_participant.is_active = False
+        self.owner_participant.save(update_fields=["is_active"])
+        listing = self.client.get("/api/v1/notifications/")
+        count = self.client.get("/api/v1/notifications/unread-count/")
+        read = self.client.post(
+            f"/api/v1/notifications/{self.own_unread.public_id}/read/",
+            {}, format="json"
+        )
+        self.assertEqual(listing.status_code, 200)
+        self.assertNotIn(
+            str(self.own_unread.public_id),
+            [item["public_id"] for item in listing.data["results"]],
+        )
+        self.assertEqual(count.data["unread_count"], 0)
+        self.assertEqual(read.status_code, 404)
+
