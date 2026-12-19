@@ -36,6 +36,18 @@ def create_session_tokens(user, request=None):
 
 
 class SessionTokenObtainPairSerializer(TokenObtainPairSerializer):
+    @classmethod
+    def get_token(cls, user):
+        refresh = super().get_token(user)
+        session = UserSession.objects.create(
+            user=user,
+            expires_at=timezone.now() + _refresh_lifetime(),
+        )
+        session.refresh_jti = str(refresh["jti"])
+        session.save(update_fields=["refresh_jti"])
+        refresh["sid"] = str(session.id)
+        return refresh
+
     def validate(self, attrs):
         data = super().validate(attrs)
         refresh = RefreshToken(data["refresh"])
