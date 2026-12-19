@@ -3,6 +3,14 @@ from django.conf import settings
 from django.db import models
 
 class Conversation(models.Model):
+    class ConversationType(models.TextChoices):
+        PRIVATE = "private", "خصوصی"
+        GROUP = "group", "گروهی"
+        IDEA = "idea", "ایده"
+        INVESTMENT = "investment", "سرمایه‌گذاری"
+
+    conversation_type = models.CharField(max_length=16, choices=ConversationType.choices, default=ConversationType.PRIVATE)
+    context_public_id = models.UUIDField(null=True, blank=True)
     public_id = models.UUIDField(default=uuid.uuid4, unique=True, editable=False)
     title = models.CharField(max_length=160, blank=True)
     created_by = models.ForeignKey(settings.AUTH_USER_MODEL, on_delete=models.PROTECT, related_name="created_conversations")

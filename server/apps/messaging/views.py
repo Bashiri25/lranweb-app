@@ -6,7 +6,7 @@ from rest_framework import generics, permissions
 from rest_framework.exceptions import NotFound, ValidationError, PermissionDenied
 from rest_framework.response import Response
 from rest_framework.views import APIView
-from .models import Conversation, Participant, Message
+from .models import Conversation, Participant, Message, CommunityGroup
 from .serializers import ConversationSerializer, MessageSerializer
 
 User = get_user_model()
@@ -134,3 +134,44 @@ class CommunityGroupListView(APIView):
                 ).count(),
             })
         return Response(results)
+
+
+class InvestmentConversationView(APIView):
+    """گفتگوی اختصاصی بین صاحب ایده و سرمایه‌گذارِ پیشنهاددهنده."""
+    permission_classes = [permissions.IsAuthenticated]
+
+    @transaction.atomic
+    def post(self, request, proposal_id):
+        from apps.investments.models import InvestmentProposal
+        proposal = InvestmentProposal.objects.select_related("idea", "proposer").filter(
+            public_id=proposal_id
+        ).first()
+        if not proposal:
+            raise NotFound("پیشنهاد سرمایه‌گذاری پیدا نشد.")
+
+        owner = proposal.idea.owner
+        investor = proposal.proposer
+        if request.user.id not in [owner.id, investor.id]:
+            raise NotFound("گفتگو پیدا نشد.")
+        if proposal.status not in [
+            InvestmentProposal.Status.SUBMITTED,
+            InvestmentProposal.Status.UNDER_REVIEW,
+            InvestmentProposal.Status.ACCEPTED,
+        ]:
+            raise ValidationError("برای این پیشنهاد هنوز امکان شروع گفتگو وجود ندارد.")
+
+        conversation = Conversation.objects.filter(
+            conversation_type=Conversation.ConversationType.INVESTMENT,
+            context_public_id=proposal.public_id,
+        ).first()
+        if conversation is None:
+            conversation = Conversation.objects.create(
+                created_by=request.user,
+                title="گفتگوی سرمایه‌گذاری: " + proposal.idea.title[:120],
+                conversation_type=Conversation.ConversationType.INVESTMENT,
+                context_public_id=proposal.public_id,
+            )
+            Participant.objects.get_or_create(conversation=conversation, user=owner)
+            Participant.objects.get_or_create(conversation=conversation, user=investor)
+
+        return Response(ConversationSerializer(conversation).data, status=200)

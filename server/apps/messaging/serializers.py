@@ -24,7 +24,7 @@ class ConversationSerializer(serializers.ModelSerializer):
     last_message = serializers.SerializerMethodField()
     class Meta:
         model = Conversation
-        fields = ["public_id", "title", "participants", "last_message", "created_at", "updated_at"]
+        fields = ["public_id", "title", "conversation_type", "context_public_id", "participants", "last_message", "created_at", "updated_at"]
     def get_last_message(self, obj):
         msg = obj.messages.filter(deleted_at__isnull=True).order_by("-created_at").first()
         return MessageSerializer(msg).data if msg else None
