@@ -216,3 +216,38 @@ class TeamBudgetWorkflowTests(TestCase):
         self.client.force_authenticate(self.owner)
         response = self.client.put(self.url, {"limit_amount": "2000", "currency": "IRR"}, format="json")
         self.assertEqual(response.status_code, 400)
+
+
+class TeamBudgetAuditAndReportTests(TestCase):
+    def setUp(self):
+        from .models import TeamMembership
+        self.owner = User.objects.create_user(username="audit-owner", password="StrongPass123!")
+        self.lead = User.objects.create_user(username="audit-lead", password="StrongPass123!")
+        self.member = User.objects.create_user(username="audit-member", password="StrongPass123!")
+        idea = Idea.objects.create(owner=self.owner, title="Audit idea", summary="Summary", description="Description")
+        self.team = Team.objects.create(idea=idea, owner=self.owner, title="Audit team")
+        TeamMembership.objects.create(team=self.team, user=self.lead, role="lead")
+        TeamMembership.objects.create(team=self.team, user=self.member, role="member")
+        self.client = APIClient()
+        self.budget_url = f"/api/v1/teams/{self.team.public_id}/budget/"
+        self.history_url = self.budget_url + "history/"
+        self.report_url = f"/api/v1/teams/{self.team.public_id}/expenses/report/"
+
+    def test_budget_changes_are_audited(self):
+        self.client.force_authenticate(self.owner)
+        self.client.put(self.budget_url, {"limit_amount": "10000", "currency": "IRR"}, format="json")
+        self.client.put(self.budget_url, {"limit_amount": "15000", "currency": "IRR"}, format="json")
+        history = self.client.get(self.history_url)
+        self.assertEqual(history.status_code, 200)
+        self.assertEqual(len(history.data), 2)
+        self.assertEqual(str(history.data[0]["new_limit"]), "15000.00")
+
+    def test_lead_can_read_report_but_member_cannot(self):
+        self.client.force_authenticate(self.lead)
+        self.assertEqual(self.client.get(self.report_url).status_code, 200)
+        self.client.force_authenticate(self.member)
+        self.assertEqual(self.client.get(self.report_url).status_code, 403)
+
+    def test_report_rejects_unknown_status(self):
+        self.client.force_authenticate(self.owner)
+        self.assertEqual(self.client.get(self.report_url + "?status=unknown").status_code, 400)
