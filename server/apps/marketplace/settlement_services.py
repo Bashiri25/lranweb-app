@@ -75,6 +75,10 @@ def confirm_payment_success(payment, provider_reference, *, verified=False):
         return payment
     if payment.status not in (PaymentTransaction.Status.CREATED, PaymentTransaction.Status.PENDING):
         raise ValidationError("وضعیت این تلاش پرداخت اجازه تأیید موفقیت را نمی‌دهد.")
+    if PaymentTransaction.objects.filter(
+        provider=payment.provider, provider_reference=reference
+    ).exclude(pk=payment.pk).exists():
+        raise ValidationError("شناسه پیگیری درگاه قبلاً برای پرداخت دیگری ثبت شده است.")
     if order.status != Order.Status.PENDING or payment.amount != order.total_amount or payment.currency != order.currency:
         raise ValidationError("مبلغ، واحد پول یا وضعیت سفارش با پرداخت تطابق ندارد.")
 
