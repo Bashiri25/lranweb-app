@@ -48,3 +48,34 @@ class TeamMembershipSerializer(serializers.ModelSerializer):
         model = TeamMembership
         fields = ["public_id", "user", "user_name", "role", "joined_at"]
         read_only_fields = fields
+
+
+from .models import TeamExpenseRequest
+
+
+class TeamExpenseRequestSerializer(serializers.ModelSerializer):
+    requester_name = serializers.CharField(source="requester.display_name", read_only=True)
+    reviewer_name = serializers.CharField(source="reviewed_by.display_name", read_only=True)
+    payment_recorder_name = serializers.CharField(source="payment_recorded_by.display_name", read_only=True)
+
+    class Meta:
+        model = TeamExpenseRequest
+        fields = ["public_id", "team", "requester", "requester_name", "title", "description",
+                  "amount", "currency", "status", "reviewed_by", "reviewer_name", "decision_note",
+                  "reviewed_at", "payment_reference", "payment_recorded_by", "payment_recorder_name",
+                  "payment_recorded_at", "created_at", "updated_at"]
+        read_only_fields = ["public_id", "team", "requester", "requester_name", "status", "reviewed_by",
+                            "reviewer_name", "decision_note", "reviewed_at", "payment_reference",
+                            "payment_recorded_by", "payment_recorder_name", "payment_recorded_at",
+                            "created_at", "updated_at"]
+
+    def validate_amount(self, value):
+        if value <= 0:
+            raise serializers.ValidationError("مبلغ باید بیشتر از صفر باشد.")
+        return value
+
+    def validate_currency(self, value):
+        value = value.upper()
+        if len(value) != 3 or not value.isalpha():
+            raise serializers.ValidationError("واحد پول باید کد سه‌حرفی باشد.")
+        return value
