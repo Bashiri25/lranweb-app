@@ -102,13 +102,31 @@ class OrderCreateView(APIView):
                 request.data.get("discount_code"), request.user, "marketplace", total,
                 order.currency, "marketplace_order", order.public_id
             )
-            commission_rule, commission_rate, commission_amount = calculate_commission(
-                final_amount, scope="marketplace", category="default"
-            )
+            from decimal import Decimal, ROUND_HALF_UP
+            commission_amount = 0
+            remaining_discount = discount_amount
+            order_items = list(order.items.select_related("product").all())
+            for index, order_item in enumerate(order_items):
+                if index == len(order_items) - 1:
+                    item_discount = remaining_discount
+                else:
+                    item_discount = int((Decimal(discount_amount) * Decimal(order_item.line_total) / Decimal(total)).quantize(Decimal("1"), rounding=ROUND_HALF_UP)) if total else 0
+                    item_discount = min(item_discount, remaining_discount)
+                remaining_discount -= item_discount
+                net_line_amount = order_item.line_total - item_discount
+                _, item_rate, item_commission = calculate_commission(
+                    net_line_amount, scope="marketplace", category=order_item.product.category.strip().lower()
+                )
+                order_item.discount_amount = item_discount
+                order_item.commission_rate = item_rate
+                order_item.commission_amount = item_commission
+                order_item.save(update_fields=["discount_amount", "commission_rate", "commission_amount"])
+                commission_amount += item_commission
+            effective_rate = (Decimal(commission_amount) * Decimal("100") / Decimal(final_amount)).quantize(Decimal("0.01"), rounding=ROUND_HALF_UP) if final_amount else Decimal("0.00")
             order.subtotal_amount = total
             order.discount_amount = discount_amount
             order.total_amount = final_amount
-            order.commission_rate = commission_rate
+            order.commission_rate = effective_rate
             order.commission_amount = commission_amount
             order.discount_code = redemption.discount_code if redemption else None
             if final_amount == 0:
