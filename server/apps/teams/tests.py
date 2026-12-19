@@ -463,7 +463,7 @@ class TeamMilestoneTests(TestCase):
         self.client.force_authenticate(self.member)
         listed = self.client.get(self.list_url)
         self.assertEqual(listed.status_code, 200)
-        self.assertEqual(listed.data[0]["title"], "نسخه آزمایشی")
+        self.assertEqual(listed.data["results"][0]["title"], "نسخه آزمایشی")
 
     def test_member_cannot_create_milestone_and_outsider_cannot_view(self):
         self.client.force_authenticate(self.member)
@@ -478,7 +478,16 @@ class TeamMilestoneTests(TestCase):
         detail_url = self.tasks_url + str(self.task.public_id) + "/"
         response = self.client.patch(detail_url, {"milestone": created.data["public_id"]}, format="json")
         self.assertEqual(response.status_code, 200)
-        self.assertEqual(response.data["milestone"], created.data["public_id"])
+        self.assertEqual(str(response.data["milestone"]), created.data["public_id"])
+
+        foreign_owner = User.objects.create_user(username="milestone-other-owner", password="StrongPass123!")
+        foreign_idea = Idea.objects.create(owner=foreign_owner, title="Other milestone idea", summary="Summary", description="Description")
+        foreign_team = Team.objects.create(idea=foreign_idea, owner=foreign_owner, title="Other milestone team")
+        foreign_milestone = __import__("apps.teams.models", fromlist=["TeamMilestone"]).TeamMilestone.objects.create(
+            team=foreign_team, title="Milestone خارج تیم", created_by=foreign_owner
+        )
+        wrong_team = self.client.patch(detail_url, {"milestone": str(foreign_milestone.public_id)}, format="json")
+        self.assertEqual(wrong_team.status_code, 400)
 
     def test_task_dependencies_reject_cycles_and_cross_team_links(self):
         from .models import TeamTask
