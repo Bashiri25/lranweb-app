@@ -696,6 +696,7 @@
   $("#orderCreateForm")?.addEventListener("submit",async e=>{e.preventDefault();if(!orderProduct)return;const f=e.currentTarget,d=new FormData(f),btn=$("button[type=submit]",f);btn.disabled=true;$("#orderCreateMessage").textContent="در حال ایجاد سفارش...";try{const order=await apiRequest("/api/v1/marketplace/orders/",{method:"POST",body:JSON.stringify({items:[{product_id:orderProduct.public_id,quantity:Number(d.get("quantity"))}],shipping_name:d.get("shipping_name"),shipping_phone:d.get("shipping_phone"),shipping_address:d.get("shipping_address"),shipping_postal_code:d.get("shipping_postal_code")})});$("#orderCreateMessage").textContent="سفارش با موفقیت ایجاد شد. شناسه: "+order.public_id+" · پرداخت هنوز از طریق درگاه فعال نیست.";toast("سفارش ایجاد شد.");}catch(error){$("#orderCreateMessage").textContent=error.message;}finally{btn.disabled=false;}});
   // Live idea discovery, details, bookmarking and draft publishing.
   let activeIdeaId = null;
+  let activeIdeaFilter = "all";
   const ideaList = $("#liveIdeas");
   const ideaModal = $("#ideaCreateModal");
   $("#openIdeaCreate")?.addEventListener("click", () => {
@@ -739,6 +740,9 @@
       const params=new URLSearchParams();
       const search=$("#ideaSearch")?.value.trim(),industry=$("#ideaIndustryFilter")?.value;
       if(search)params.set("q",search);if(industry)params.set("industry",industry);
+      if(activeIdeaFilter==="team")params.set("seeking_team","true");
+      if(activeIdeaFilter==="investment")params.set("seeking_investment","true");
+      if(activeIdeaFilter==="prototype")params.set("stage","prototype");
       const data=await apiRequest("/api/v1/ideas/"+(params.toString()?"?"+params.toString():""));
       const ideas=asList(data);
       ideaList.replaceChildren();
@@ -799,6 +803,11 @@
     }catch(error){message.textContent=error.message||"ثبت ایده انجام نشد.";}
     finally{button.disabled=false;}
   });
+  $("#ideas-page [data-idea-filter]").forEach(button=>button.addEventListener("click",()=>{
+    activeIdeaFilter=button.dataset.ideaFilter;
+    $("#ideas-page [data-idea-filter]").forEach(item=>item.classList.toggle("active",item===button));
+    loadIdeas();
+  }));
   $("#ideaSearch")?.addEventListener("input",()=>loadIdeas());
   $("#ideaIndustryFilter")?.addEventListener("change",()=>loadIdeas());
   loadIdeas();
