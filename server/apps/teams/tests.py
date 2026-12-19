@@ -78,6 +78,9 @@ class TeamRequestWorkflowTests(TestCase):
         self.client.force_authenticate(self.member)
         created = self.client.post(self.list_url, {"subject": "مرخصی", "description": "درخواست مرخصی"}, format="json")
         self.assertEqual(created.status_code, 201)
+        from apps.notifications.models import Notification
+        self.assertTrue(Notification.objects.filter(recipient=self.owner, target_type="team_request").exists())
+        self.assertTrue(Notification.objects.filter(recipient=self.lead, target_type="team_request").exists())
         request_id = created.data["public_id"]
         review_url = f"/api/v1/teams/requests/{request_id}/review/"
         self.client.force_authenticate(self.outsider)
@@ -86,6 +89,7 @@ class TeamRequestWorkflowTests(TestCase):
         reviewed = self.client.post(review_url, {"decision": "approve", "note": "موافقت شد"}, format="json")
         self.assertEqual(reviewed.status_code, 200)
         self.assertEqual(reviewed.data["status"], "approved")
+        self.assertTrue(Notification.objects.filter(recipient=self.member, target_type="team_request").exists())
 
     def test_member_cannot_see_other_members_requests(self):
         from .models import TeamRequest
