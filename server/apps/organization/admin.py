@@ -66,6 +66,10 @@ class OrganizationMemberAdmin(OrganizationAuditAdminMixin, admin.ModelAdmin):
     readonly_fields = ("public_id", "created_at", "updated_at", "is_director")
     autocomplete_fields = ("user", "organization")
 
+    def get_readonly_fields(self, request, obj=None):
+        fields = ("public_id", "created_at", "updated_at")
+        return fields if request.user.is_superuser else fields + ("is_director",)
+
     def has_delete_permission(self, request, obj=None):
         return False
 
