@@ -58,6 +58,19 @@ class OrganizationManagementTests(TestCase):
         with self.assertRaises(ValidationError):
             item.full_clean()
 
+    def test_equity_validation_checks_future_overlapping_periods(self):
+        EquityShare.objects.create(
+            organization=self.organization, member=self.owner_member,
+            percentage=Decimal("50.00"), effective_from="2026-06-01",
+            recorded_by=self.owner,
+        )
+        with self.assertRaises(ValidationError):
+            EquityShare.objects.create(
+                organization=self.organization, member=self.partner_member,
+                percentage=Decimal("60.00"), effective_from="2026-01-01",
+                effective_to="2026-12-31", recorded_by=self.owner,
+            )
+
     def test_profit_share_total_cannot_exceed_100_percent_for_same_scope(self):
         ProfitShareRule.objects.create(
             organization=self.organization, member=self.owner_member,
