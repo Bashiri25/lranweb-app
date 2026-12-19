@@ -1,7 +1,7 @@
 from django.db import transaction
-from django.db.models import OuterRef, Subquery
+from django.db.models import OuterRef, Subquery, Q
 from rest_framework import generics, permissions
-from rest_framework.exceptions import PermissionDenied, ValidationError
+from rest_framework.exceptions import NotFound, PermissionDenied, ValidationError
 from rest_framework.response import Response
 from rest_framework.views import APIView
 from apps.ideas.models import Idea
@@ -168,9 +168,11 @@ class InvestmentProposalTransitionView(APIView):
     def post(self, request, public_id):
         proposal = InvestmentProposal.objects.select_for_update().select_related("idea", "proposer").filter(
             public_id=public_id
+        ).filter(
+            Q(proposer=request.user) | Q(idea__owner=request.user)
         ).first()
         if not proposal:
-            raise ValidationError("پیشنهاد پیدا نشد.")
+            raise NotFound("پیشنهاد پیدا نشد.")
         action = request.data.get("action")
         note = str(request.data.get("note", "")).strip()
         if len(note) > 500:
