@@ -73,6 +73,7 @@ class OrganizationMember(models.Model):
     user = models.ForeignKey(settings.AUTH_USER_MODEL, on_delete=models.PROTECT, related_name="organization_memberships")
     member_type = models.CharField(max_length=16, choices=MemberType.choices, default=MemberType.EMPLOYEE)
     position = models.CharField(max_length=120, blank=True, verbose_name="سمت")
+    is_director = models.BooleanField(default=False, verbose_name="مدیر مجموعه")
     department = models.CharField(max_length=120, blank=True, verbose_name="واحد")
     status = models.CharField(max_length=16, choices=Status.choices, default=Status.ACTIVE)
     joined_on = models.DateField(default=timezone.localdate)
