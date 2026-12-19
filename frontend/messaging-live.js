@@ -6,7 +6,13 @@
   const node=(tag,value,className)=>{const el=document.createElement(tag);if(className)el.className=className;el.textContent=value??"";return el;};
   const api=async(path,options={})=>{
     if(!token()||token()==="local-demo-session")throw new Error("برای استفاده از گپ‌های واقعی، ابتدا با حساب سرور وارد شو.");
-    const response=await fetch(base+path,{...options,headers:{"Content-Type":"application/json",Authorization:"Bearer "+token(),...(options.headers||{})}});
+    const send=()=>fetch(base+path,{...options,headers:{"Content-Type":"application/json",Authorization:"Bearer "+token(),...(options.headers||{})}});
+    let response=await send();
+    if(response.status===401&&sessionStorage.getItem("ideafarin_refresh")){
+      const refreshed=await fetch(base+"/api/v1/auth/token/refresh/",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({refresh:sessionStorage.getItem("ideafarin_refresh")})});
+      const tokens=await refreshed.json().catch(()=>({}));
+      if(refreshed.ok&&tokens.access){sessionStorage.setItem("ideafarin_access",tokens.access);if(tokens.refresh)sessionStorage.setItem("ideafarin_refresh",tokens.refresh);response=await send();}
+    }
     const data=response.status===204?null:await response.json().catch(()=>({}));
     if(!response.ok){const error=new Error(data?.detail||data?.non_field_errors?.[0]||Object.values(data||{}).flat().join(" ")||"عملیات ناموفق بود.");error.status=response.status;throw error;}
     return data;
