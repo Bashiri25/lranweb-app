@@ -478,3 +478,39 @@ class TeamMilestoneTests(TestCase):
         self.assertEqual(linked.status_code, 200)
         cycle = self.client.patch(second_url, {"blocked_by": [str(self.task.public_id)]}, format="json")
         self.assertEqual(cycle.status_code, 400)
+
+
+class TeamScheduleTests(TestCase):
+    def setUp(self):
+        from django.utils import timezone
+        from datetime import timedelta
+        from .models import TeamMembership, TeamTask
+        self.owner = User.objects.create_user(username="schedule-owner", password="StrongPass123!")
+        self.member = User.objects.create_user(username="schedule-member", password="StrongPass123!")
+        self.outsider = User.objects.create_user(username="schedule-outsider", password="StrongPass123!")
+        idea = Idea.objects.create(owner=self.owner, title="Schedule idea", summary="Summary", description="Description")
+        self.team = Team.objects.create(idea=idea, owner=self.owner, title="Schedule team")
+        TeamMembership.objects.create(team=self.team, user=self.member, role="member")
+        self.task = TeamTask.objects.create(
+            team=self.team, title="Scheduled task", created_by=self.owner,
+            planned_start_at=timezone.now() + timedelta(days=1),
+            due_at=timezone.now() + timedelta(days=2), estimated_minutes=180,
+        )
+        self.client = APIClient()
+        self.url = f"/api/v1/teams/{self.team.public_id}/schedule/"
+
+    def test_member_can_view_schedule_and_task_estimates(self):
+        self.client.force_authenticate(self.member)
+        response = self.client.get(self.url)
+        self.assertEqual(response.status_code, 200)
+        self.assertEqual(response.data["items"][0]["estimated_minutes"], 180)
+        self.assertIn("dependencies_satisfied", response.data["items"][0])
+
+    def test_schedule_rejects_invalid_date_range(self):
+        self.client.force_authenticate(self.owner)
+        response = self.client.get(self.url, {"from": "not-a-date"})
+        self.assertEqual(response.status_code, 400)
+
+    def test_outsider_cannot_view_schedule(self):
+        self.client.force_authenticate(self.outsider)
+        self.assertEqual(self.client.get(self.url).status_code, 404)
