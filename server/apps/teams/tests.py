@@ -185,3 +185,34 @@ class TeamExpenseWorkflowTests(TestCase):
         self.client.force_authenticate(self.member)
         response = self.client.post(self.list_url, {"title": "هزینه", "description": "شرح", "amount": "0"}, format="json")
         self.assertEqual(response.status_code, 400)
+
+
+class TeamBudgetWorkflowTests(TestCase):
+    def setUp(self):
+        from .models import TeamMembership
+        self.owner = User.objects.create_user(username="budget-owner", password="StrongPass123!")
+        self.member = User.objects.create_user(username="budget-member", password="StrongPass123!")
+        idea = Idea.objects.create(owner=self.owner, title="Budget idea", summary="Summary", description="Description")
+        self.team = Team.objects.create(idea=idea, owner=self.owner, title="Budget team")
+        TeamMembership.objects.create(team=self.team, user=self.member, role="member")
+        self.client = APIClient()
+        self.url = f"/api/v1/teams/{self.team.public_id}/budget/"
+
+    def test_owner_sets_budget_and_member_reads(self):
+        self.client.force_authenticate(self.owner)
+        response = self.client.put(self.url, {"limit_amount": "5000000", "currency": "IRR"}, format="json")
+        self.assertEqual(response.status_code, 200)
+        self.client.force_authenticate(self.member)
+        self.assertEqual(self.client.get(self.url).status_code, 200)
+
+    def test_member_cannot_change_budget(self):
+        self.client.force_authenticate(self.member)
+        self.assertEqual(self.client.put(self.url, {"limit_amount": "5000000"}, format="json").status_code, 403)
+
+    def test_budget_cannot_be_lowered_below_committed_expenses(self):
+        from .models import TeamExpenseRequest, TeamBudget
+        TeamBudget.objects.create(team=self.team, limit_amount="5000", currency="IRR", updated_by=self.owner)
+        TeamExpenseRequest.objects.create(team=self.team, requester=self.member, title="هزینه", description="شرح", amount="3000", currency="IRR")
+        self.client.force_authenticate(self.owner)
+        response = self.client.put(self.url, {"limit_amount": "2000", "currency": "IRR"}, format="json")
+        self.assertEqual(response.status_code, 400)
