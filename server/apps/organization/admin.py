@@ -89,7 +89,7 @@ class EquityShareAdmin(RoleProtectedFinanceAdmin):
 
 
 @admin.register(ProfitShareRule)
-class ProfitShareRuleAdmin(SuperuserFinanceAdmin):
+class ProfitShareRuleAdmin(RoleProtectedFinanceAdmin):
     list_display = ("organization", "member", "scope", "project_code", "percentage", "effective_from")
     list_filter = ("organization", "scope", "effective_from")
     search_fields = ("member__user__username", "project_code", "agreement_reference")
@@ -103,7 +103,7 @@ class ProfitShareRuleAdmin(SuperuserFinanceAdmin):
 
 
 @admin.register(Compensation)
-class CompensationAdmin(SuperuserFinanceAdmin):
+class CompensationAdmin(RoleProtectedFinanceAdmin):
     list_display = ("organization", "member", "pay_type", "amount", "currency", "effective_from", "effective_to")
     list_filter = ("organization", "pay_type", "currency")
     search_fields = ("member__user__username", "agreement_reference")
@@ -117,7 +117,7 @@ class CompensationAdmin(SuperuserFinanceAdmin):
 
 
 @admin.register(InternalServiceUsage)
-class InternalServiceUsageAdmin(SuperuserFinanceAdmin):
+class InternalServiceUsageAdmin(RoleProtectedFinanceAdmin):
     list_display = ("organization", "beneficiary", "service_code", "charge_type", "charged_amount", "status", "used_at")
     list_filter = ("organization", "service_code", "charge_type", "status")
     search_fields = ("beneficiary__username", "service_code", "reference")
@@ -131,7 +131,7 @@ class InternalServiceUsageAdmin(SuperuserFinanceAdmin):
 
 
 @admin.register(OrganizationFinancialEntry)
-class OrganizationFinancialEntryAdmin(SuperuserFinanceAdmin):
+class OrganizationFinancialEntryAdmin(RoleProtectedFinanceAdmin):
     list_display = ("organization", "entry_type", "category", "amount", "currency", "occurred_on")
     list_filter = ("organization", "entry_type", "category", "currency")
     search_fields = ("description", "reference")
@@ -145,7 +145,7 @@ class OrganizationFinancialEntryAdmin(SuperuserFinanceAdmin):
 
 
 @admin.register(OrganizationAuditEvent)
-class OrganizationAuditEventAdmin(SuperuserFinanceAdmin):
+class OrganizationAuditEventAdmin(RoleProtectedFinanceAdmin):
     list_display = ("organization", "actor", "action", "model_name", "created_at")
     list_filter = ("organization", "action", "model_name")
     search_fields = ("actor__username", "object_id", "summary")
