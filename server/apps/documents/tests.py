@@ -53,3 +53,14 @@ class DocumentListPrivacyTests(TestCase):
         self.client.force_authenticate(self.reader)
         response = self.client.get(f"/api/v1/documents/{self.document.public_id}/download/")
         self.assertEqual(response.status_code, 404)
+
+class PrivateDocumentStorageTests(TestCase):
+    def test_document_storage_has_no_public_url_and_is_outside_media_root(self):
+        from django.conf import settings
+        from pathlib import Path
+        storage = SecureDocument._meta.get_field("file").storage
+        private_root = Path(storage.location).resolve()
+        media_root = Path(settings.MEDIA_ROOT).resolve()
+        self.assertIsNone(storage.base_url)
+        self.assertNotEqual(private_root, media_root)
+        self.assertFalse(private_root.is_relative_to(media_root))

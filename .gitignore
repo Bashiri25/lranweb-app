@@ -12,3 +12,6 @@ htmlcov/
 .idea/
 .vscode/
 .DS_Store
+
+# فایل‌های اسناد خصوصی؛ هرگز وارد Git نشوند.
+private_documents/
