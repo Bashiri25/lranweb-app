@@ -37,6 +37,9 @@ class LoginOTPRequestThrottle(AnonRateThrottle):
 class LoginOTPVerifyThrottle(AnonRateThrottle):
     scope = "login_otp_verify"
 
+class SessionManagementThrottle(UserRateThrottle):
+    scope = "session_management"
+
 def _phone_digest(code):
     return hmac.new(settings.SECRET_KEY.encode(), code.encode(), hashlib.sha256).hexdigest()
 
@@ -192,6 +195,7 @@ class LoginOTPConfirmView(APIView):
 
 class LogoutView(APIView):
     permission_classes = [permissions.IsAuthenticated]
+    throttle_classes = [SessionManagementThrottle]
     def post(self, request):
         token_value = request.data.get("refresh")
         if not isinstance(token_value, str) or not token_value:
@@ -208,6 +212,7 @@ class LogoutView(APIView):
 
 class LogoutAllView(APIView):
     permission_classes = [permissions.IsAuthenticated]
+    throttle_classes = [SessionManagementThrottle]
     def post(self, request):
         # همه توکن‌های تمدید صادرشده برای این حساب باطل می‌شوند.
         for outstanding in OutstandingToken.objects.filter(user=request.user):
@@ -218,13 +223,14 @@ class LogoutAllView(APIView):
 
 class SessionListView(APIView):
     permission_classes = [permissions.IsAuthenticated]
+    throttle_classes = [SessionManagementThrottle]
     def get(self, request):
-        sessions = OutstandingToken.objects.filter(user=request.user).order_by("-created_at")
+        now = timezone.now()
+        sessions = OutstandingToken.objects.filter(
+            user=request.user, expires_at__gt=now
+        ).exclude(blacklistedtoken__isnull=False).order_by("-created_at")
         results = []
         for item in sessions:
-            revoked = BlacklistedToken.objects.filter(token=item).exists()
-            if item.expires_at <= timezone.now() or revoked:
-                continue
             results.append({
                 "jti": item.jti,
                 "created_at": item.created_at,
@@ -234,8 +240,13 @@ class SessionListView(APIView):
 
 class SessionRevokeView(APIView):
     permission_classes = [permissions.IsAuthenticated]
+    throttle_classes = [SessionManagementThrottle]
     def post(self, request, jti):
-        outstanding = OutstandingToken.objects.filter(user=request.user, jti=jti).first()
+        # Account-scoped lookup: never expose or revoke another user's session.
+        # Expired and already-revoked tokens are treated as unavailable.
+        outstanding = OutstandingToken.objects.filter(
+            user=request.user, jti=jti, expires_at__gt=timezone.now()
+        ).exclude(blacklistedtoken__isnull=False).first()
         if not outstanding:
             raise serializers.ValidationError({"detail": "نشست موردنظر پیدا نشد."})
         BlacklistedToken.objects.get_or_create(token=outstanding)
