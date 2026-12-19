@@ -467,6 +467,10 @@ class TeamTaskListCreateView(generics.ListCreateAPIView):
         if parent and (parent.team_id != team.id or parent.parent_id is not None):
             raise ValidationError({"parent": "زیروظیفه باید به یک وظیفه اصلی از همین تیم متصل باشد."})
         task = serializer.save(team=team, created_by=request.user)
+        TeamTaskActivity.objects.create(
+            task=task, actor=request.user, event_type=TeamTaskActivity.EventType.CREATED,
+            details={"title": task.title}
+        )
         return Response(self.get_serializer(task).data, status=201)
 
 
@@ -507,7 +511,21 @@ class TeamTaskDetailView(generics.RetrieveUpdateDestroyAPIView):
         parent = serializer.validated_data.get("parent", task.parent)
         if parent and (parent.team_id != task.team_id or parent.parent_id is not None or parent.pk == task.pk):
             raise ValidationError({"parent": "ساختار زیروظیفه معتبر نیست."})
+        old_status, old_assignee_id, old_due_at = task.status, task.assignee_id, task.due_at
         serializer.save()
+        if old_assignee_id != task.assignee_id:
+            TeamTaskActivity.objects.create(task=task, actor=request.user,
+                event_type=TeamTaskActivity.EventType.ASSIGNEE_CHANGED,
+                details={"previous_assignee_id": old_assignee_id, "new_assignee_id": task.assignee_id})
+        if old_due_at != task.due_at:
+            TeamTaskActivity.objects.create(task=task, actor=request.user,
+                event_type=TeamTaskActivity.EventType.DUE_DATE_CHANGED,
+                details={"previous_due_at": old_due_at.isoformat() if old_due_at else None,
+                         "new_due_at": task.due_at.isoformat() if task.due_at else None})
+        if old_status != task.status:
+            TeamTaskActivity.objects.create(task=task, actor=request.user,
+                event_type=TeamTaskActivity.EventType.STATUS_CHANGED,
+                details={"from": old_status, "to": task.status})
         return Response(serializer.data)
 
     def destroy(self, request, *args, **kwargs):
@@ -535,9 +553,14 @@ class TeamTaskStatusView(APIView):
         status = request.data.get("status")
         if status not in [choice[0] for choice in TeamTask.Status.choices]:
             raise ValidationError({"status": "وضعیت وظیفه معتبر نیست."})
+        previous_status = task.status
         task.status = status
         task.completed_at = timezone.now() if status == TeamTask.Status.DONE else None
         task.save(update_fields=["status", "completed_at", "updated_at"])
+        if previous_status != status:
+            TeamTaskActivity.objects.create(task=task, actor=user,
+                event_type=TeamTaskActivity.EventType.STATUS_CHANGED,
+                details={"from": previous_status, "to": status})
         return Response(TeamTaskSerializer(task).data)
 
 
@@ -596,6 +619,7 @@ class TeamTaskCommentListCreateView(generics.ListCreateAPIView):
 class TeamTaskCommentDeleteView(generics.DestroyAPIView):
     permission_classes = [permissions.IsAuthenticated]
     lookup_field = "public_id"
+    lookup_url_kwarg = "comment_id"
 
     def get_queryset(self):
         return TeamTaskComment.objects.filter(
