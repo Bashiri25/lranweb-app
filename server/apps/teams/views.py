@@ -65,7 +65,7 @@ class TeamInvitationListCreateView(generics.ListCreateAPIView):
         if team.owner_id != self.request.user.id and not TeamMembership.objects.filter(
             team=team, user=self.request.user, role__in=["owner", "lead"]
         ).exists():
-            raise PermissionDenied("اجازه مدیریت دعوت‌نامه‌های این تیم را نداری.")
+            raise NotFound("تیم پیدا نشد.")
         return team
     def get_queryset(self):
         return TeamInvitation.objects.filter(team=self._team()).select_related("invited_user", "invited_by")
