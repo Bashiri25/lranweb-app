@@ -955,6 +955,11 @@ class TeamPerformanceDashboardView(APIView):
         team = Team.objects.filter(public_id=team_id).first()
         if not team:
             raise NotFound("تیم پیدا نشد.")
+        is_team_member = team.owner_id == request.user.id or TeamMembership.objects.filter(
+            team=team, user=request.user
+        ).exists()
+        if not is_team_member:
+            raise NotFound("تیم پیدا نشد.")
         is_manager = team.owner_id == request.user.id or TeamMembership.objects.filter(
             team=team, user=request.user, role=TeamRole.LEAD
         ).exists()
