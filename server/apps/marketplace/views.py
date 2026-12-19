@@ -78,10 +78,14 @@ class OrderCreateView(APIView):
             )}
             if len(products) != len(set(product_ids)):
                 raise ValidationError("یک یا چند محصول موجود یا فعال نیست.")
+            currencies = {product.currency for product in products.values()}
+            if len(currencies) != 1:
+                raise ValidationError({"items": "همه محصولات یک سفارش باید واحد پول یکسان داشته باشند."})
+            order_currency = next(iter(currencies))
             order = Order.objects.create(
                 buyer=request.user, shipping_name=request.data["shipping_name"],
                 shipping_phone=request.data["shipping_phone"], shipping_address=request.data["shipping_address"],
-                shipping_postal_code=request.data.get("shipping_postal_code", "")
+                shipping_postal_code=request.data.get("shipping_postal_code", ""), currency=order_currency,
             )
             total = 0
             for row in items:
