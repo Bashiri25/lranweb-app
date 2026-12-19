@@ -43,6 +43,7 @@
       const b=node("button","","demo-conversation-item");b.type="button";b.dataset.liveConversation=c.public_id;
       b.append(node("span",isGroup(c)?"گ":"◉","avatar avatar-purple"));
       const details=node("span","");details.append(node("b",displayTitle(c)),node("small",c.last_message?.body||"هنوز پیامی ارسال نشده"));
+      if(Number(c.unread_count||0)>0)details.append(node("small",Number(c.unread_count)+" پیام خوانده‌نشده","status status-open"));
       b.append(details);if(c.public_id===activeId)b.classList.add("active");root.append(b);
     });
   }
@@ -67,6 +68,8 @@
     try{
       const messages=await api("/api/v1/messaging/conversations/"+id+"/messages/");
       renderMessages(listOf(messages));
+      await api("/api/v1/messaging/conversations/"+id+"/read/",{method:"POST",body:"{}"});
+      activeConversation.unread_count=0;renderList();
       if(isGroup(activeConversation))await loadGroupManagement();
     }catch(error){status(error.message);}
   }
