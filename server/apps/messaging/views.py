@@ -4,7 +4,7 @@ from datetime import timedelta
 
 from django.contrib.auth import get_user_model
 from django.db import transaction
-from django.db.models import Q, Max
+from django.db.models import Q, Max, Count, F
 from django.utils import timezone
 from rest_framework import generics, permissions
 from rest_framework.exceptions import NotFound, ValidationError, PermissionDenied, Throttled
@@ -19,7 +19,23 @@ class ConversationListCreateView(generics.ListCreateAPIView):
     serializer_class = ConversationSerializer
     permission_classes = [permissions.IsAuthenticated]
     def get_queryset(self):
-        return Conversation.objects.filter(participants__user=self.request.user, participants__is_active=True).distinct().prefetch_related("participants__user")
+        return Conversation.objects.filter(
+            participants__user=self.request.user,
+            participants__is_active=True,
+        ).annotate(
+            unread_count=Count(
+                "messages",
+                filter=(
+                    Q(messages__deleted_at__isnull=True)
+                    & ~Q(messages__sender=self.request.user)
+                    & (
+                        Q(participants__last_read_at__isnull=True)
+                        | Q(messages__created_at__gt=F("participants__last_read_at"))
+                    )
+                ),
+                distinct=True,
+            )
+        ).distinct().prefetch_related("participants__user")
     @transaction.atomic
     def create(self, request, *args, **kwargs):
         ids = request.data.get("participant_ids", [])

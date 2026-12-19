@@ -22,9 +22,29 @@ class MessageSerializer(serializers.ModelSerializer):
 class ConversationSerializer(serializers.ModelSerializer):
     participants = ParticipantSerializer(many=True, read_only=True)
     last_message = serializers.SerializerMethodField()
+    unread_count = serializers.SerializerMethodField()
     class Meta:
         model = Conversation
-        fields = ["public_id", "title", "conversation_type", "context_public_id", "participants", "last_message", "created_at", "updated_at"]
+        fields = ["public_id", "title", "conversation_type", "context_public_id", "participants", "last_message", "unread_count", "created_at", "updated_at"]
     def get_last_message(self, obj):
         msg = obj.messages.filter(deleted_at__isnull=True).order_by("-created_at").first()
         return MessageSerializer(msg).data if msg else None
+
+    def get_unread_count(self, obj):
+        # فهرست گفتگوها این مقدار را annotate می‌کند؛ برای پاسخ‌های تکی fallback داریم.
+        if hasattr(obj, "unread_count"):
+            return obj.unread_count
+        request = self.context.get("request")
+        if not request or not request.user.is_authenticated:
+            return 0
+        participant = obj.participants.filter(
+            user=request.user, is_active=True
+        ).only("last_read_at").first()
+        if not participant:
+            return 0
+        messages = obj.messages.filter(
+            deleted_at__isnull=True
+        ).exclude(sender=request.user)
+        if participant.last_read_at:
+            messages = messages.filter(created_at__gt=participant.last_read_at)
+        return messages.count()

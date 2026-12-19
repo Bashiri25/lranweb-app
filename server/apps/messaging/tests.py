@@ -504,3 +504,67 @@ class PrivateCommunityGroupInviteTests(APITestCase):
             format="json",
         )
         self.assertEqual(joined.status_code, 400)
+
+
+class ConversationUnreadCountTests(APITestCase):
+    def setUp(self):
+        self.owner = User.objects.create_user(username="unread-owner", password="Strong-pass-928!")
+        self.other = User.objects.create_user(username="unread-other", password="Strong-pass-928!")
+        self.conversation = Conversation.objects.create(
+            created_by=self.owner,
+            title="گفتگوی شمارنده خوانده‌نشده",
+            conversation_type=Conversation.ConversationType.PRIVATE,
+        )
+        self.owner_participant = Participant.objects.create(
+            conversation=self.conversation,
+            user=self.owner,
+        )
+        Participant.objects.create(conversation=self.conversation, user=self.other)
+
+    def test_unread_count_excludes_own_messages_and_respects_read_marker(self):
+        first_received = Message.objects.create(
+            conversation=self.conversation,
+            sender=self.other,
+            body="پیام اول",
+        )
+        self.owner_participant.last_read_at = first_received.created_at
+        self.owner_participant.save(update_fields=["last_read_at"])
+        Message.objects.create(
+            conversation=self.conversation,
+            sender=self.owner,
+            body="پیام خودم",
+        )
+        Message.objects.create(
+            conversation=self.conversation,
+            sender=self.other,
+            body="پیام جدید",
+        )
+
+        self.client.force_authenticate(self.owner)
+        response = self.client.get("/api/v1/messaging/conversations/")
+        self.assertEqual(response.status_code, 200)
+        result = next(
+            item for item in response.data["results"]
+            if item["public_id"] == str(self.conversation.public_id)
+        )
+        self.assertEqual(result["unread_count"], 1)
+
+    def test_marking_conversation_read_resets_unread_count(self):
+        Message.objects.create(
+            conversation=self.conversation,
+            sender=self.other,
+            body="پیام خوانده‌نشده",
+        )
+        self.client.force_authenticate(self.owner)
+        read = self.client.post(
+            f"/api/v1/messaging/conversations/{self.conversation.public_id}/read/",
+            {},
+            format="json",
+        )
+        self.assertEqual(read.status_code, 200)
+        response = self.client.get("/api/v1/messaging/conversations/")
+        result = next(
+            item for item in response.data["results"]
+            if item["public_id"] == str(self.conversation.public_id)
+        )
+        self.assertEqual(result["unread_count"], 0)
