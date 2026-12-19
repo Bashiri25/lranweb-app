@@ -230,3 +230,53 @@ class SellerSettlementWorkflowTests(APITestCase):
   summary=self.client.get("/api/v1/marketplace/manager/finance-summary/")
   self.assertEqual(summary.status_code,200)
   self.assertEqual(summary.data["platform_commission_revenue"][0]["commission_total"],900)
+
+
+class CommissionRateVersionIsolationTests(APITestCase):
+ def setUp(self):
+  from django.utils import timezone
+  from apps.commercial.models import CommissionRule
+  self.buyer=User.objects.create_user(username="commission-version-buyer",password="Strong-Password-928!")
+  self.seller_user=User.objects.create_user(username="commission-version-seller",password="Strong-Password-928!")
+  self.seller=SellerProfile.objects.create(user=self.seller_user,store_name="فروشگاه نسخه‌بندی",is_active=True)
+  self.product=Product.objects.create(seller=self.seller,title="محصول نسخه‌بندی",description="شرح",category="عمومی",price_amount=10000,stock_quantity=5,status=Product.Status.ACTIVE)
+  self.first_rule=CommissionRule.objects.create(
+   scope=CommissionRule.Scope.MARKETPLACE,category="عمومی",rate_percent="5.00",
+   effective_at=timezone.now()-timezone.timedelta(days=1),created_by=self.buyer,
+  )
+  self.client.force_authenticate(self.buyer)
+
+ def create_order(self, key):
+  return self.client.post("/api/v1/marketplace/orders/",{
+   "items":[{"product_id":str(self.product.public_id),"quantity":1}],
+   "shipping_name":"گیرنده","shipping_phone":"09120000000","shipping_address":"نشانی",
+  },format="json")
+
+ def test_new_commission_rate_never_reprices_existing_orders(self):
+  from django.utils import timezone
+  from apps.commercial.models import CommissionRule
+  first_response=self.create_order("first")
+  self.assertEqual(first_response.status_code,201)
+  first_order=Order.objects.get(public_id=first_response.data["public_id"])
+  first_item=first_order.items.get()
+  self.assertEqual(first_item.commission_rate,"5.00")
+  self.assertEqual(first_item.commission_amount,500)
+  self.assertEqual(first_item.commission_rule_id,self.first_rule.id)
+
+  second_rule=CommissionRule.objects.create(
+   scope=CommissionRule.Scope.MARKETPLACE,category="عمومی",rate_percent="10.00",
+   effective_at=first_order.commission_pricing_at+timezone.timedelta(microseconds=1),created_by=self.buyer,
+  )
+  second_response=self.create_order("second")
+  self.assertEqual(second_response.status_code,201)
+  second_order=Order.objects.get(public_id=second_response.data["public_id"])
+  second_item=second_order.items.get()
+  first_item.refresh_from_db()
+  first_order.refresh_from_db()
+  self.assertEqual(second_item.commission_rate,"10.00")
+  self.assertEqual(second_item.commission_amount,1000)
+  self.assertEqual(second_item.commission_rule_id,second_rule.id)
+  self.assertEqual(first_item.commission_rate,"5.00")
+  self.assertEqual(first_item.commission_amount,500)
+  self.assertEqual(first_item.commission_rule_id,self.first_rule.id)
+  self.assertLess(first_order.commission_pricing_at,second_order.commission_pricing_at)
