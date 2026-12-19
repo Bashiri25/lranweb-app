@@ -85,8 +85,8 @@ class MarketplaceCommercialCheckoutTests(APITestCase):
         self.manager = User.objects.create_user(username="checkout-manager", password="StrongPass123!")
         PlatformManagerAccount.objects.create(user=self.manager, slot=PlatformManagerAccount.Slot.FIRST)
         self.buyer = User.objects.create_user(username="checkout-buyer", password="StrongPass123!")
-        seller_user = User.objects.create_user(username="checkout-seller", password="StrongPass123!")
-        seller = SellerProfile.objects.create(user=seller_user, store_name="فروشگاه آزمایشی", is_active=True)
+        self.seller_user = User.objects.create_user(username="checkout-seller", password="StrongPass123!")
+        seller = SellerProfile.objects.create(user=self.seller_user, store_name="فروشگاه آزمایشی", is_active=True)
         self.product = Product.objects.create(
             seller=seller, title="کتاب آزمایشی", description="شرح", category="books",
             price_amount=10000, stock_quantity=10, status=Product.Status.ACTIVE,
@@ -123,6 +123,11 @@ class MarketplaceCommercialCheckoutTests(APITestCase):
         self.assertEqual(line.commission_rate, 10)
         self.assertEqual(line.commission_amount, 900)
         self.assertEqual(line.discount_amount, 1000)
+        self.assertNotIn("commission_amount", response.data)
+        self.assertNotIn("commission_amount", response.data["items"][0])
+        self.client.force_authenticate(self.seller_user)
+        seller_orders = self.client.get("/api/v1/marketplace/orders/seller/")
+        self.assertEqual(seller_orders.data["results"][0]["items"][0]["commission_amount"], 900)
 
     def test_discount_code_cannot_exceed_per_user_limit(self):
         first = self._create_order()
