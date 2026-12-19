@@ -483,7 +483,8 @@ class TeamMilestoneTests(TestCase):
         foreign_owner = User.objects.create_user(username="milestone-other-owner", password="StrongPass123!")
         foreign_idea = Idea.objects.create(owner=foreign_owner, title="Other milestone idea", summary="Summary", description="Description")
         foreign_team = Team.objects.create(idea=foreign_idea, owner=foreign_owner, title="Other milestone team")
-        foreign_milestone = __import__("apps.teams.models", fromlist=["TeamMilestone"]).TeamMilestone.objects.create(
+        from .models import TeamMilestone
+        foreign_milestone = TeamMilestone.objects.create(
             team=foreign_team, title="Milestone خارج تیم", created_by=foreign_owner
         )
         wrong_team = self.client.patch(detail_url, {"milestone": str(foreign_milestone.public_id)}, format="json")
