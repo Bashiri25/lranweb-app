@@ -138,3 +138,48 @@ class ConversationCreationTests(APITestCase):
         }, format="json")
         self.assertEqual(response.status_code, 400)
         self.assertFalse(Conversation.objects.exists())
+
+
+class CommunityGroupModerationTests(APITestCase):
+    def setUp(self):
+        self.owner = User.objects.create_user(username="moderation-owner", password="Strong-pass-928!")
+        self.member = User.objects.create_user(username="moderation-member", password="Strong-pass-928!")
+        conversation = Conversation.objects.create(
+            created_by=self.owner, title="گروه مدیریت",
+            conversation_type=Conversation.ConversationType.GROUP,
+        )
+        self.group = CommunityGroup.objects.create(
+            conversation=conversation, created_by=self.owner, group_type="topic"
+        )
+        Participant.objects.create(
+            conversation=conversation, user=self.owner, role=Participant.Role.ADMIN
+        )
+        Participant.objects.create(conversation=conversation, user=self.member)
+
+    def test_group_admin_can_promote_member_to_moderator(self):
+        self.client.force_authenticate(self.owner)
+        response = self.client.patch(
+            f"/api/v1/messaging/community/groups/{self.group.conversation.public_id}/members/{self.member.public_id}/role/",
+            {"role": "moderator"}, format="json"
+        )
+        self.assertEqual(response.status_code, 200)
+        self.member.refresh_from_db()
+        self.assertEqual(
+            Participant.objects.get(conversation=self.group.conversation, user=self.member).role,
+            Participant.Role.MODERATOR
+        )
+
+    def test_regular_member_cannot_change_roles(self):
+        self.client.force_authenticate(self.member)
+        response = self.client.patch(
+            f"/api/v1/messaging/community/groups/{self.group.conversation.public_id}/members/{self.owner.public_id}/role/",
+            {"role": "moderator"}, format="json"
+        )
+        self.assertEqual(response.status_code, 403)
+
+    def test_creator_cannot_be_removed_by_moderator(self):
+        self.client.force_authenticate(self.owner)
+        response = self.client.delete(
+            f"/api/v1/messaging/community/groups/{self.group.conversation.public_id}/members/{self.owner.public_id}/"
+        )
+        self.assertEqual(response.status_code, 403)

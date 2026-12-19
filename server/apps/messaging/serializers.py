@@ -6,7 +6,7 @@ class ParticipantSerializer(serializers.ModelSerializer):
     display_name = serializers.SerializerMethodField()
     class Meta:
         model = Participant
-        fields = ["user_id", "display_name", "joined_at", "last_read_at"]
+        fields = ["user_id", "display_name", "role", "joined_at", "last_read_at"]
     def get_display_name(self, obj):
         return obj.user.display_name or obj.user.username
 
