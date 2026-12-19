@@ -12,6 +12,12 @@ class ExpertProfileAdmin(admin.ModelAdmin):
     fields = ("public_id", "user", "headline", "bio", "skills", "experience_years", "city",
               "remote_available", "is_available", "verified", "created_at", "updated_at")
 
+    def get_queryset(self, request):
+        queryset = super().get_queryset(request).select_related("user")
+        if request.user.is_superuser:
+            return queryset
+        return queryset.filter(is_available=True)
+
 
 @admin.register(ServiceListing)
 class ServiceListingAdmin(admin.ModelAdmin):
