@@ -14,6 +14,7 @@ from rest_framework.views import APIView
 from .models import Conversation, Participant, Message, MessageAttachment, MessageReaction, CommunityGroup, CommunityGroupInvite, MessageReport
 from .serializers import ConversationSerializer, MessageSerializer
 from apps.documents.models import SecureDocument, DocumentAuditLog
+from apps.notifications.models import Notification
 
 User = get_user_model()
 
@@ -109,7 +110,27 @@ class MessageListCreateView(generics.ListCreateAPIView):
                 detail="در هر دقیقه حداکثر ۱۰ پیام می‌توانی ارسال کنی.",
             )
 
-        serializer.save(conversation=conversation, sender=self.request.user, reply_to=reply_to)
+        message = serializer.save(conversation=conversation, sender=self.request.user, reply_to=reply_to)
+        recipients = Participant.objects.filter(
+            conversation=conversation,
+            is_active=True,
+        ).exclude(user_id=self.request.user.pk).values_list("user_id", flat=True)
+        notification_title = (
+            f"پیام جدید در {conversation.title}"
+            if conversation.title else "پیام جدید در گفتگوی شما"
+        )
+        Notification.objects.bulk_create([
+            Notification(
+                recipient_id=recipient_id,
+                actor=self.request.user,
+                notification_type=Notification.Type.MESSAGE,
+                title=notification_title[:180],
+                body="پیام جدیدی در گفتگوی شما ارسال شده است.",
+                target_type="conversation",
+                target_id=str(conversation.public_id),
+            )
+            for recipient_id in recipients
+        ])
         conversation.updated_at = now
         conversation.save(update_fields=["updated_at"])
 

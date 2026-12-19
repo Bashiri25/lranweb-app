@@ -7,6 +7,7 @@ from django.utils import timezone
 
 from .models import CommunityGroup, CommunityGroupInvite, Conversation, Message, MessageAttachment, MessageReaction, Participant, MessageReport
 from apps.documents.models import SecureDocument
+from apps.notifications.models import Notification
 
 User = get_user_model()
 
@@ -831,3 +832,42 @@ class MessageAttachmentTests(APITestCase):
         self.assertTrue(response.data["removed"])
         self.assertFalse(MessageAttachment.objects.filter(pk=attachment.pk).exists())
 
+
+
+class MessageNotificationTests(APITestCase):
+    def setUp(self):
+        self.sender = User.objects.create_user(username="notification-sender", password="Strong-pass-928!")
+        self.active_member = User.objects.create_user(username="notification-member", password="Strong-pass-928!")
+        self.inactive_member = User.objects.create_user(username="notification-inactive", password="Strong-pass-928!")
+        self.conversation = Conversation.objects.create(
+            created_by=self.sender,
+            title="گفتگوی اعلان",
+            conversation_type=Conversation.ConversationType.GROUP,
+        )
+        Participant.objects.create(conversation=self.conversation, user=self.sender)
+        Participant.objects.create(conversation=self.conversation, user=self.active_member)
+        Participant.objects.create(
+            conversation=self.conversation,
+            user=self.inactive_member,
+            is_active=False,
+        )
+        self.client.force_authenticate(self.sender)
+
+    def test_new_message_notifies_only_other_active_members(self):
+        response = self.client.post(
+            f"/api/v1/messaging/conversations/{self.conversation.public_id}/messages/",
+            {"body": "این متن محرمانه نباید در اعلان بیاید"},
+            format="json",
+        )
+        self.assertEqual(response.status_code, 201)
+        notifications = Notification.objects.all()
+        self.assertEqual(notifications.count(), 1)
+        notification = notifications.get()
+        self.assertEqual(notification.recipient, self.active_member)
+        self.assertEqual(notification.actor, self.sender)
+        self.assertEqual(notification.notification_type, Notification.Type.MESSAGE)
+        self.assertEqual(notification.target_type, "conversation")
+        self.assertEqual(notification.target_id, str(self.conversation.public_id))
+        self.assertNotIn("محرمانه", notification.body)
+        self.assertFalse(Notification.objects.filter(recipient=self.sender).exists())
+        self.assertFalse(Notification.objects.filter(recipient=self.inactive_member).exists())
