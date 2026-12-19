@@ -91,7 +91,10 @@ EMAIL_HOST_PASSWORD = config("EMAIL_HOST_PASSWORD", default="")
 EMAIL_USE_TLS = config("EMAIL_USE_TLS", default=True, cast=bool)
 DEFAULT_FROM_EMAIL = config("DEFAULT_FROM_EMAIL", default="no-reply@ideafarin.local")
 PASSWORD_RESET_FRONTEND_URL = config("PASSWORD_RESET_FRONTEND_URL", default="http://localhost:3000/reset-password")
-# Budgets are in USD. Configure prices on each AIProvider before enabling it.\nAI_USER_DAILY_BUDGET = config("AI_USER_DAILY_BUDGET", default="0.25", cast=float)\nAI_GLOBAL_DAILY_BUDGET = config("AI_GLOBAL_DAILY_BUDGET", default="2.00", cast=float)\nAI_PROVIDER_KEYS = {
+# Budgets are in USD. Configure prices on each AIProvider before enabling it.
+AI_USER_DAILY_BUDGET = config("AI_USER_DAILY_BUDGET", default="0.25", cast=float)
+AI_GLOBAL_DAILY_BUDGET = config("AI_GLOBAL_DAILY_BUDGET", default="2.00", cast=float)
+AI_PROVIDER_KEYS = {
     "openai": config("AI_OPENAI_API_KEY", default=""),
     "compatible": config("AI_COMPATIBLE_API_KEY", default=""),
 }
