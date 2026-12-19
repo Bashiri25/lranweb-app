@@ -119,3 +119,26 @@ class LoginAndLogoutTests(APITestCase):
         revoked = self.client.post(f"/api/v1/accounts/sessions/{refresh['jti']}/revoke/", {}, format="json")
         self.assertEqual(revoked.status_code, 200)
         self.assertTrue(BlacklistedToken.objects.filter(token__jti=refresh["jti"]).exists())
+
+
+class OTPPurposeIsolationTests(APITestCase):
+    def setUp(self):
+        self.user = User.objects.create_user(username="purpose-user", password="Strong-Password-928!",
+            phone_number="+989121234567", phone_verified=True)
+
+    def test_phone_verification_code_cannot_log_in(self):
+        PhoneVerification.objects.create(user=self.user, phone_number=self.user.phone_number,
+            purpose="verification", code_digest=_phone_digest("112233"),
+            expires_at=timezone.now()+timedelta(minutes=3))
+        response = self.client.post("/api/v1/accounts/login/otp/confirm/",
+            {"phone_number": self.user.phone_number, "code": "112233"}, format="json")
+        self.assertEqual(response.status_code, 400)
+
+    def test_login_code_cannot_verify_phone(self):
+        PhoneVerification.objects.create(user=self.user, phone_number=self.user.phone_number,
+            purpose="login", code_digest=_phone_digest("112233"),
+            expires_at=timezone.now()+timedelta(minutes=3))
+        self.client.force_authenticate(self.user)
+        response = self.client.post("/api/v1/accounts/phone/verify/",
+            {"code": "112233"}, format="json")
+        self.assertEqual(response.status_code, 400)
