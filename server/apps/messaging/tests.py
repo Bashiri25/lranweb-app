@@ -300,6 +300,20 @@ class CommunityGroupJoinPolicyTests(APITestCase):
         )
         Participant.objects.create(conversation=self.conversation, user=self.owner)
 
+    def test_open_policy_adds_member_immediately(self):
+        self.group.join_policy = CommunityGroup.JoinPolicy.OPEN
+        self.group.save(update_fields=["join_policy"])
+        self.client.force_authenticate(self.member)
+        response = self.client.post(
+            f"/api/v1/messaging/community/groups/{self.conversation.public_id}/join/",
+            {}, format="json",
+        )
+        self.assertEqual(response.status_code, 200)
+        self.assertTrue(response.data["joined"])
+        self.assertTrue(Participant.objects.filter(
+            conversation=self.conversation, user=self.member, is_active=True
+        ).exists())
+
     def test_approval_policy_does_not_add_member_before_owner_review(self):
         self.client.force_authenticate(self.member)
         response = self.client.post(
