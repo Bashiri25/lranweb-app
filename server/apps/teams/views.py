@@ -252,6 +252,15 @@ class TeamExpenseRequestListCreateView(generics.ListCreateAPIView):
             raise PermissionDenied("ثبت درخواست هزینه فقط برای اعضای تیم امکان‌پذیر است.")
         serializer = self.get_serializer(data=request.data)
         serializer.is_valid(raise_exception=True)
+        budget = TeamBudget.objects.select_for_update().filter(team=team).first()
+        if budget:
+            if serializer.validated_data.get("currency", "IRR") != budget.currency:
+                raise ValidationError({"currency": "واحد پول درخواست باید با واحد پول بودجه تیم یکسان باشد."})
+            committed = TeamExpenseRequest.objects.filter(
+                team=team, status__in=["pending", "approved", "paid_recorded"]
+            ).aggregate(total=Sum("amount"))["total"] or 0
+            if committed + serializer.validated_data["amount"] > budget.limit_amount:
+                raise ValidationError({"amount": "این درخواست از سقف بودجه قابل‌استفاده تیم بیشتر است."})
         item = serializer.save(team=team, requester=request.user)
         return Response(self.get_serializer(item).data, status=201)
 
