@@ -98,3 +98,48 @@ class GuestServiceSearchPrivacyTests(APITestCase):
         self.assertEqual(len(public.data.get("results", public.data)), 1)
         self.assertEqual(private.status_code, 200)
         self.assertEqual(len(private.data.get("results", private.data)), 0)
+
+
+
+class PublicExpertProfilePrivacyTests(APITestCase):
+    def setUp(self):
+        self.expert_user = User.objects.create_user(
+            username="privacy-expert",
+            email="private.expert@example.test",
+            phone_number="+989121234567",
+            password="Strong-pass-928!",
+        )
+        self.profile = ExpertProfile.objects.create(
+            user=self.expert_user,
+            headline="متخصص عمومی",
+            bio="شرح عمومی تخصص",
+            city="کرج",
+            is_available=True,
+        )
+
+    def test_guest_profile_directory_never_exposes_account_contact_fields(self):
+        response = self.client.get("/api/v1/experts/profiles/")
+        self.assertEqual(response.status_code, 200)
+        profiles = response.data.get("results", response.data)
+        self.assertEqual(len(profiles), 1)
+        profile = profiles[0]
+        self.assertEqual(profile["user_id"], str(self.expert_user.public_id))
+        self.assertEqual(profile["display_name"], "privacy-expert")
+        for private_field in ("email", "phone_number", "phone_verified", "password", "last_login"):
+            self.assertNotIn(private_field, profile)
+
+    def test_expert_profile_self_endpoint_requires_authentication(self):
+        response = self.client.get("/api/v1/experts/profiles/me/")
+        self.assertEqual(response.status_code, 401)
+
+    def test_expert_profile_serializer_does_not_expose_contacts_to_other_members(self):
+        outsider = User.objects.create_user(
+            username="privacy-outsider", password="Strong-pass-928!"
+        )
+        self.client.force_authenticate(outsider)
+        response = self.client.get("/api/v1/experts/profiles/")
+        self.assertEqual(response.status_code, 200)
+        profiles = response.data.get("results", response.data)
+        profile = next(item for item in profiles if item["public_id"] == str(self.profile.public_id))
+        self.assertNotIn("email", profile)
+        self.assertNotIn("phone_number", profile)
