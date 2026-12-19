@@ -18,7 +18,7 @@ class ProductSerializer(serializers.ModelSerializer):
 class OrderItemSerializer(serializers.ModelSerializer):
     class Meta:
         model = OrderItem
-        fields = ["product", "product_title", "unit_price", "quantity", "line_total", "discount_amount", "fulfillment_status"]
+        fields = ["product", "product_title", "unit_price", "quantity", "line_total", "discount_amount", "fulfillment_status", "shipment_reference"]
         read_only_fields = fields
 
 
