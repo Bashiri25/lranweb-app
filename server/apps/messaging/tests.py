@@ -1468,10 +1468,15 @@ class CommunityGroupArchiveTests(APITestCase):
             [item["public_id"] for item in response.data],
         )
 
-    def test_non_participant_cannot_archive_group(self):
+    def test_non_participant_cannot_detect_group_through_archive_endpoint(self):
         self.client.force_authenticate(self.outsider)
-        response = self.client.post(self.archive_url, {}, format="json")
-        self.assertEqual(response.status_code, 403)
+        existing = self.client.post(self.archive_url, {}, format="json")
+        missing = self.client.post(
+            "/api/v1/messaging/community/groups/00000000-0000-0000-0000-000000000001/archive/",
+            {}, format="json"
+        )
+        self.assertEqual(existing.status_code, 404)
+        self.assertEqual(missing.status_code, 404)
 
 
 class CommunityGroupMembersTests(APITestCase):
