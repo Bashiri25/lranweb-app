@@ -87,3 +87,29 @@ class OrganizationManagementTests(TestCase):
             OrganizationMember.objects.create(
                 organization=self.organization, user=self.owner,
             )
+
+
+class OrganizationAdminPrivacyTests(TestCase):
+    def setUp(self):
+        from django.urls import reverse
+        self.staff = User.objects.create_user(
+            username="org-staff", password="Strong-Password-928!", is_staff=True
+        )
+        self.superuser = User.objects.create_superuser(
+            username="org-root", email="root@example.test",
+            password="Strong-Password-928!",
+        )
+        self.client.force_login(self.staff)
+
+    def test_staff_cannot_view_equity_or_financial_records(self):
+        from django.urls import reverse
+        equity_url = reverse("admin:organization_equityshare_changelist")
+        financial_url = reverse("admin:organization_organizationfinancialentry_changelist")
+        self.assertIn(self.client.get(equity_url).status_code, (302, 403))
+        self.assertIn(self.client.get(financial_url).status_code, (302, 403))
+
+    def test_superuser_can_view_equity_management(self):
+        from django.urls import reverse
+        self.client.force_login(self.superuser)
+        response = self.client.get(reverse("admin:organization_equityshare_changelist"))
+        self.assertEqual(response.status_code, 200)
