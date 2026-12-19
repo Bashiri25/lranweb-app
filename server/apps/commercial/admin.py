@@ -1,6 +1,6 @@
 from django.contrib import admin
 from .models import (PlatformManagerAccount, CommissionRule, SubscriptionPlan,
-                     DiscountCode, DiscountRedemption, CommercialAuditLog, CommissionCharge)
+                     DiscountCode, DiscountRedemption, CommercialAuditLog, CommissionCharge,\n                     ManagerDecision, ManagerDecisionVote)
 
 
 @admin.register(PlatformManagerAccount)
@@ -71,6 +71,27 @@ class CommissionChargeAdmin(admin.ModelAdmin):
     list_filter = ("scope", "category", "currency", "assessed_at")
     search_fields = ("target_type", "target_reference")
     readonly_fields = tuple(field.name for field in CommissionCharge._meta.fields)
+    def has_add_permission(self, request): return False
+    def has_change_permission(self, request, obj=None): return False
+    def has_delete_permission(self, request, obj=None): return False
+
+
+@admin.register(ManagerDecision)
+class ManagerDecisionAdmin(admin.ModelAdmin):
+    list_display = ("title", "scope", "approval_mode", "status", "closes_at", "created_by")
+    list_filter = ("scope", "approval_mode", "status")
+    search_fields = ("title", "description")
+    readonly_fields = tuple(field.name for field in ManagerDecision._meta.fields)
+    def has_add_permission(self, request): return False
+    def has_change_permission(self, request, obj=None): return False
+    def has_delete_permission(self, request, obj=None): return False
+
+
+@admin.register(ManagerDecisionVote)
+class ManagerDecisionVoteAdmin(admin.ModelAdmin):
+    list_display = ("decision", "manager", "choice", "weight_snapshot", "cast_at")
+    list_filter = ("choice", "cast_at")
+    readonly_fields = tuple(field.name for field in ManagerDecisionVote._meta.fields)
     def has_add_permission(self, request): return False
     def has_change_permission(self, request, obj=None): return False
     def has_delete_permission(self, request, obj=None): return False
