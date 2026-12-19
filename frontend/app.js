@@ -426,7 +426,26 @@
   }
   const moneyIRR=value=>new Intl.NumberFormat("fa-IR").format(Number(value||0))+" ریال";
   async function loadProfile(){
-    const form=$("#profileForm");if(!form)return;if(!accessToken()){ $("#profileMessage").textContent="برای مشاهده پروفایل وارد حساب شو.";return;}
+    const form=$("#profileForm");if(!form)return;
+    if(DEMO_MODE){
+      const profile=JSON.parse(localStorage.getItem("ideafarin_demo_profile")||"{}");
+      const account=JSON.parse(localStorage.getItem("ideafarin_demo_account")||"{}");
+      form.elements.display_name.value=profile.display_name||account.display_name||"";
+      form.elements.city.value=profile.city||"";
+      form.elements.auto_join_city_groups.checked=!!profile.auto_join_city_groups;
+      form.elements.allow_personalized_recommendations.checked=!!profile.allow_personalized_recommendations;
+      if(account.username){
+        $("#profileDisplayName").textContent=profile.display_name||account.display_name||account.username;
+        $("#profileUsername").textContent="@"+account.username;
+        $("#profileInitial").textContent=(profile.display_name||account.display_name||account.username).slice(0,1);
+        $("#profileEmail").textContent="ایمیل: "+(account.email||"ثبت نشده");
+        $("#profilePhone").textContent="موبایل: "+(account.phone_number||"ثبت نشده");
+        $("#profileRoles").textContent="نقش‌ها: "+((JSON.parse(sessionStorage.getItem("ideafarin_roles")||"[]")).join("، ")||"ثبت نشده");
+        $("#profileJoined").textContent="نمایشی";
+      }
+      return;
+    }
+    if(!accessToken()){ $("#profileMessage").textContent="برای مشاهده پروفایل وارد حساب شو.";return;}
     try{const u=await apiRequest("/api/v1/accounts/me/");form.elements.display_name.value=u.display_name||"";form.elements.city.value=u.city||"";
       form.elements.auto_join_city_groups.checked=!!u.auto_join_city_groups;form.elements.allow_personalized_recommendations.checked=!!u.allow_personalized_recommendations;
       $("#profileDisplayName").textContent=u.display_name||u.username;$("#profileUsername").textContent="@"+u.username;
@@ -436,9 +455,14 @@
       $("#profileMessage").textContent="";
     }catch(e){$("#profileMessage").textContent="بارگذاری پروفایل ناموفق بود: "+e.message;}
   }
-  $("#profileForm")?.addEventListener("submit",async e=>{e.preventDefault();const f=e.currentTarget,b=$("#saveProfile");b.disabled=true;$("#profileMessage").textContent="در حال ذخیره...";
-    try{await apiRequest("/api/v1/accounts/me/",{method:"PATCH",body:JSON.stringify({display_name:f.elements.display_name.value.trim(),city:f.elements.city.value.trim(),auto_join_city_groups:f.elements.auto_join_city_groups.checked,allow_personalized_recommendations:f.elements.allow_personalized_recommendations.checked})});await loadProfile();$("#profileMessage").textContent="تغییرات ذخیره شد.";}
-    catch(err){$("#profileMessage").textContent=err.message;}finally{b.disabled=false;}});
+  $("#profileForm")?.addEventListener("submit",async e=>{
+    e.preventDefault();const f=e.currentTarget,b=$("#saveProfile");b.disabled=true;
+    const profile={display_name:f.elements.display_name.value.trim(),city:f.elements.city.value.trim(),auto_join_city_groups:f.elements.auto_join_city_groups.checked,allow_personalized_recommendations:f.elements.allow_personalized_recommendations.checked};
+    if(DEMO_MODE){localStorage.setItem("ideafarin_demo_profile",JSON.stringify(profile));$("#profileDisplayName").textContent=profile.display_name||"پروفایل کاربری";$("#profileInitial").textContent=(profile.display_name||"؟").slice(0,1);$("#profileMessage").textContent="تغییرات فقط در همین مرورگر ذخیره شد.";toast("پروفایل نمایشی ذخیره شد.");b.disabled=false;return;}
+    $("#profileMessage").textContent="در حال ذخیره...";
+    try{await apiRequest("/api/v1/accounts/me/",{method:"PATCH",body:JSON.stringify(profile)});await loadProfile();$("#profileMessage").textContent="تغییرات ذخیره شد.";}
+    catch(err){$("#profileMessage").textContent=err.message;}finally{b.disabled=false;}
+  });
   $("#saveProfile")?.addEventListener("click",()=>$("#profileForm")?.requestSubmit());
   async function loadNotifications(){
     const root=$("#notificationsList");if(!root || DEMO_MODE)return;if(!accessToken()){apiNotice(root,"برای دیدن اعلان‌ها وارد حساب شو.");return;}
