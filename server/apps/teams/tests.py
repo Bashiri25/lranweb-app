@@ -251,3 +251,72 @@ class TeamBudgetAuditAndReportTests(TestCase):
     def test_report_rejects_unknown_status(self):
         self.client.force_authenticate(self.owner)
         self.assertEqual(self.client.get(self.report_url + "?status=unknown").status_code, 400)
+
+
+
+class TeamTaskWorkflowTests(TestCase):
+    def setUp(self):
+        from .models import TeamMembership, TeamTask
+        self.owner = User.objects.create_user(username="task-owner", password="StrongPass123!")
+        self.lead = User.objects.create_user(username="task-lead", password="StrongPass123!")
+        self.member = User.objects.create_user(username="task-member", password="StrongPass123!")
+        self.outsider = User.objects.create_user(username="task-outsider", password="StrongPass123!")
+        idea = Idea.objects.create(owner=self.owner, title="Task board idea", summary="Summary", description="Description")
+        self.team = Team.objects.create(idea=idea, owner=self.owner, title="Task board")
+        TeamMembership.objects.create(team=self.team, user=self.lead, role="lead")
+        TeamMembership.objects.create(team=self.team, user=self.member, role="member")
+        self.client = APIClient()
+        self.list_url = f"/api/v1/teams/{self.team.public_id}/tasks/"
+
+    def test_lead_can_create_task_assigned_to_team_member(self):
+        self.client.force_authenticate(self.lead)
+        response = self.client.post(self.list_url, {
+            "title": "طراحی نمونه اولیه", "description": "شرح کار",
+            "assignee": self.member.id, "priority": "high"
+        }, format="json")
+        self.assertEqual(response.status_code, 201)
+        self.assertEqual(response.data["assignee"], self.member.id)
+        self.assertEqual(response.data["status"], "todo")
+
+    def test_cannot_assign_task_to_non_member(self):
+        self.client.force_authenticate(self.owner)
+        response = self.client.post(self.list_url, {
+            "title": "کار خارج از تیم", "assignee": self.outsider.id
+        }, format="json")
+        self.assertEqual(response.status_code, 400)
+
+    def test_member_cannot_create_task_or_view_team_tasks(self):
+        self.client.force_authenticate(self.member)
+        self.assertEqual(self.client.post(self.list_url, {"title": "بدون مجوز"}, format="json").status_code, 403)
+        self.client.force_authenticate(self.outsider)
+        self.assertEqual(self.client.get(self.list_url).status_code, 403)
+
+    def test_assignee_can_change_status_but_cannot_edit_task_details(self):
+        from .models import TeamTask
+        task = TeamTask.objects.create(team=self.team, title="وظیفه", assignee=self.member, created_by=self.lead)
+        self.client.force_authenticate(self.member)
+        status_url = f"/api/v1/teams/tasks/{task.public_id}/status/"
+        response = self.client.post(status_url, {"status": "in_progress"}, format="json")
+        self.assertEqual(response.status_code, 200)
+        detail_url = self.list_url + str(task.public_id) + "/"
+        self.assertEqual(self.client.patch(detail_url, {"title": "تغییر غیرمجاز"}, format="json").status_code, 403)
+
+    def test_done_status_sets_completion_timestamp(self):
+        from .models import TeamTask
+        task = TeamTask.objects.create(team=self.team, title="پایان کار", assignee=self.member, created_by=self.owner)
+        self.client.force_authenticate(self.owner)
+        response = self.client.post(f"/api/v1/teams/tasks/{task.public_id}/status/", {"status": "done"}, format="json")
+        self.assertEqual(response.status_code, 200)
+        task.refresh_from_db()
+        self.assertIsNotNone(task.completed_at)
+
+    def test_subtask_must_belong_to_same_team_and_only_one_level_is_allowed(self):
+        from .models import TeamTask
+        root = TeamTask.objects.create(team=self.team, title="وظیفه اصلی", created_by=self.owner)
+        child = TeamTask.objects.create(team=self.team, parent=root, title="زیروظیفه", created_by=self.owner)
+        self.client.force_authenticate(self.owner)
+        response = self.client.post(self.list_url, {"title": "زیروظیفه دوم", "parent": str(child.public_id)}, format="json")
+        self.assertEqual(response.status_code, 400)
+        subtask_url = f"/api/v1/teams/tasks/{root.public_id}/subtasks/"
+        self.assertEqual(self.client.get(subtask_url).status_code, 200)
+        self.assertEqual(len(self.client.get(subtask_url).data["results"]), 1)
