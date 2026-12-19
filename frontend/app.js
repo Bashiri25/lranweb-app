@@ -143,3 +143,38 @@
   }
   checkApi();
 })();
+  // Page routing: each major area is a real screen with a shared responsive shell.
+  const pageTitles = {
+    home:"نمای کلی","ideas-page":"فهرست ایده‌ها","idea-detail":"جزئیات ایده",
+    "experts-page":"متخصصان","investment-page":"سرمایه‌گذاری","workspace-page":"فضای پروژه‌ها",
+    "messages-page":"گپ‌ها","profile-page":"پروفایل من","learning-page":"آموزش",
+    "events-page":"رویدادها","saved-page":"ذخیره‌شده‌ها"
+  };
+  function navigate(route) {
+    if (!pageTitles[route]) route = "home";
+    $$(".page-view").forEach(view => view.classList.toggle("active", view.dataset.page === route));
+    $$(".side-nav a[data-route], .mobile-dock a[data-route]").forEach(link => link.classList.toggle("active", link.dataset.route === route));
+    $("#breadcrumbCurrent").textContent = pageTitles[route];
+    $("#sidebar").classList.remove("open");
+    window.scrollTo({top:0,behavior:"smooth"});
+  }
+  document.addEventListener("click", event => {
+    const routeLink = event.target.closest("[data-route], [data-route-link]");
+    if (routeLink) {
+      const route = routeLink.dataset.route || routeLink.dataset.routeLink;
+      if (pageTitles[route]) { event.preventDefault(); history.pushState({route}, "", "#"+route); navigate(route); }
+    }
+    if (event.target.closest("[data-open-detail]")) {
+      event.preventDefault(); history.pushState({route:"idea-detail"},"","#idea-detail"); navigate("idea-detail");
+    }
+    if (event.target.closest("[data-action='primary']")) {
+      toast("فرم ثبت این بخش در مرحله اتصال به API تکمیل می‌شود.");
+    }
+  });
+  window.addEventListener("popstate", () => navigate(location.hash.replace("#","") || "home"));
+  const initialRoute = location.hash.replace("#","") || "home";
+  navigate(pageTitles[initialRoute] ? initialRoute : "home");
+  $$(".chat-compose").forEach(form => form.addEventListener("submit", event => {
+    event.preventDefault(); const input = $("input",form);
+    if(input.value.trim()) { toast("ارسال پیام پس از اتصال سرویس گفتگو فعال می‌شود."); input.value=""; }
+  }));
