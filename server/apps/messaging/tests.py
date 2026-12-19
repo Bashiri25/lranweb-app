@@ -3,6 +3,7 @@ from unittest.mock import patch
 
 from django.contrib.auth import get_user_model
 from rest_framework.test import APITestCase
+from django.utils import timezone
 
 from .models import CommunityGroup, CommunityGroupInvite, Conversation, Message, MessageAttachment, MessageReaction, Participant, MessageReport
 from apps.documents.models import SecureDocument
@@ -572,6 +573,8 @@ class ConversationUnreadCountTests(APITestCase):
             if item["public_id"] == str(self.conversation.public_id)
         )
         self.assertEqual(result["unread_count"], 0)
+
+
 
     def test_existing_reply_hides_original_text_after_soft_delete(self):
         self.client.force_authenticate(self.member)
