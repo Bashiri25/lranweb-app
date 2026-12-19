@@ -165,7 +165,7 @@ class OrderCancelView(APIView):
                 public_id=public_id, buyer=request.user
             )
         except Order.DoesNotExist:
-            raise ValidationError("سفارش پیدا نشد.")
+            raise NotFound("سفارش پیدا نشد.")
 
         if order.status != Order.Status.PENDING:
             raise ValidationError("فقط سفارش در انتظار پرداخت قابل لغو است.")
