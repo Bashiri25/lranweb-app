@@ -329,11 +329,12 @@ class UserConnectionsView(APIView):
 class UserConnectionRespondView(APIView):
     permission_classes = [permissions.IsAuthenticated]
 
+    @transaction.atomic
     def post(self, request, public_id):
         decision = request.data.get("decision")
         if decision not in ("accept", "reject"):
             raise ValidationError({"decision": "تصمیم باید accept یا reject باشد."})
-        connection = UserConnection.objects.filter(
+        connection = UserConnection.objects.select_for_update().filter(
             public_id=public_id, recipient=request.user,
             status=UserConnection.Status.PENDING,
         ).first()
