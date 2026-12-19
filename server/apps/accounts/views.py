@@ -17,7 +17,8 @@ from rest_framework.views import APIView
 from rest_framework_simplejwt.tokens import RefreshToken
 from rest_framework_simplejwt.exceptions import TokenError
 from rest_framework_simplejwt.token_blacklist.models import BlacklistedToken, OutstandingToken
-from .models import PhoneVerification, phone_validator
+from .models import PhoneVerification, SecurityAuditEvent, phone_validator
+from .audit import record_security_event
 from .serializers import CurrentUserSerializer, RegistrationSerializer
 from .sms import send_verification_code
 
@@ -78,6 +79,7 @@ class PasswordResetConfirmView(APIView):
             raise serializers.ValidationError({"new_password": list(exc.messages)})
         user.set_password(new_password)
         user.save(update_fields=["password"])
+        record_security_event(request, SecurityAuditEvent.EventType.PASSWORD_RESET, user=user)
         return Response({"detail": "رمز عبور با موفقیت تغییر کرد."})
 
 class PhoneVerificationSendView(APIView):
@@ -132,6 +134,7 @@ class PhoneVerificationConfirmView(APIView):
         request.user.phone_number = verification.phone_number
         request.user.phone_verified = True
         request.user.save(update_fields=["phone_number", "phone_verified", "updated_at"])
+        record_security_event(request, SecurityAuditEvent.EventType.PHONE_VERIFIED, user=request.user)
         return Response({"detail": "شماره موبایل با موفقیت تأیید شد."})
 
 class LoginOTPRequestView(APIView):
@@ -180,6 +183,7 @@ class LoginOTPConfirmView(APIView):
         challenge.consumed_at = timezone.now()
         challenge.save(update_fields=["consumed_at"])
         refresh = RefreshToken.for_user(user)
+        record_security_event(request, SecurityAuditEvent.EventType.OTP_LOGIN, user=user)
         return Response({"refresh": str(refresh), "access": str(refresh.access_token),
                          "user": CurrentUserSerializer(user).data})
 
@@ -194,6 +198,7 @@ class LogoutView(APIView):
             if str(token["user_id"]) != str(request.user.pk):
                 raise serializers.ValidationError({"refresh": "این توکن متعلق به حساب فعلی نیست."})
             token.blacklist()
+            record_security_event(request, SecurityAuditEvent.EventType.LOGOUT, user=request.user)
         except (ValueError, TypeError, KeyError, TokenError):
             raise serializers.ValidationError({"refresh": "توکن معتبر نیست."})
         return Response({"detail": "از این نشست خارج شدید."})
@@ -204,6 +209,7 @@ class LogoutAllView(APIView):
         # همه توکن‌های تمدید صادرشده برای این حساب باطل می‌شوند.
         for outstanding in OutstandingToken.objects.filter(user=request.user):
             BlacklistedToken.objects.get_or_create(token=outstanding)
+        record_security_event(request, SecurityAuditEvent.EventType.LOGOUT_ALL, user=request.user)
         return Response({"detail": "همه نشست‌های مبتنی بر توکن تمدید باطل شدند."})
 
 
@@ -230,6 +236,8 @@ class SessionRevokeView(APIView):
         if not outstanding:
             raise serializers.ValidationError({"detail": "نشست موردنظر پیدا نشد."})
         BlacklistedToken.objects.get_or_create(token=outstanding)
+        record_security_event(request, SecurityAuditEvent.EventType.SESSION_REVOKED, user=request.user,
+                              details={"session_jti": jti})
         return Response({"detail": "نشست انتخاب‌شده باطل شد."})
 
 class CurrentUserView(generics.RetrieveUpdateAPIView):
