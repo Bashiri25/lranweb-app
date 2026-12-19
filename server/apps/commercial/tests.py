@@ -45,6 +45,9 @@ class CommercialManagerAccessTests(APITestCase):
         older = self.client.post(url, {
             "code": "basic", "title": "اشتراک پایه", "amount": 99000,
             "currency": "IRR", "billing_period_days": 30,
+            "features": {"can_create_ideas": True, "max_active_ideas": 5, "advanced_analytics": False},
+            "voting_enabled": True, "voting_weight": "2.50",
+            "voting_scopes": ["ideas", "communities"], "votes_per_period": 10, "vote_period_days": 30,
             "effective_at": (timezone.now() - timedelta(days=1)).isoformat(),
         }, format="json")
         self.assertEqual(older.status_code, 201)
@@ -52,6 +55,10 @@ class CommercialManagerAccessTests(APITestCase):
         newer = self.client.post(url, {
             "code": "basic", "title": "اشتراک پایه", "amount": 129000,
             "currency": "IRR", "billing_period_days": 30,
+            "features": {"can_create_ideas": True, "max_active_ideas": 20, "advanced_analytics": True, "priority_support": True},
+            "voting_enabled": True, "voting_weight": "5.00",
+            "voting_scopes": ["platform", "ideas", "investments", "communities", "teams", "polls"],
+            "votes_per_period": 100, "vote_period_days": 30,
             "effective_at": timezone.now().isoformat(),
         }, format="json")
         self.assertEqual(newer.status_code, 201)
@@ -62,6 +69,27 @@ class CommercialManagerAccessTests(APITestCase):
         self.assertEqual(public_list.status_code, 200)
         self.assertEqual(len(public_list.data["results"]), 1)
         self.assertEqual(public_list.data["results"][0]["amount"], 129000)
+        public_plan = public_list.data["results"][0]
+        self.assertEqual(public_plan["features"]["max_active_ideas"], 20)
+        self.assertTrue(public_plan["voting_enabled"])
+        self.assertEqual(str(public_plan["voting_weight"]), "5.00")
+        self.assertEqual(public_plan["votes_per_period"], 100)
+        from apps.notifications.models import Notification
+        self.assertTrue(Notification.objects.filter(recipient=self.manager_one, title="نسخه جدید تنظیمات اشتراک").exists())
+
+    def test_subscription_voting_configuration_rejects_invalid_scope_and_weight(self):
+        self.client.force_authenticate(self.manager_one)
+        url = "/api/v1/commercial/subscription-plans/"
+        base = {
+            "code": "invalid-vote", "title": "اشتراک نامعتبر", "amount": 1000,
+            "currency": "IRR", "billing_period_days": 30,
+            "effective_at": timezone.now().isoformat(),
+        }
+        invalid_scope = self.client.post(url, {**base, "voting_scopes": ["secret_admin"]}, format="json")
+        self.assertEqual(invalid_scope.status_code, 400)
+        invalid_weight = self.client.post(url, {**base, "voting_weight": "1000.01"}, format="json")
+        self.assertEqual(invalid_weight.status_code, 400)
+        self.assertEqual(SubscriptionPlan.objects.filter(code="invalid-vote").count(), 0)
 
     def test_manager_can_create_and_disable_discount_code(self):
         self.client.force_authenticate(self.manager_two)
