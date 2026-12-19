@@ -845,3 +845,59 @@ def _validate_task_blockers(team, blockers, task=None):
                 raise ValidationError({"blocked_by": "این وابستگی باعث ایجاد چرخه در برنامه وظایف می‌شود."})
             pending.extend(current.blocked_by.all())
     return None
+
+
+from django.utils.dateparse import parse_datetime
+
+
+class TeamScheduleView(APIView):
+    permission_classes = [permissions.IsAuthenticated]
+
+    def get(self, request, team_id):
+        team = Team.objects.filter(public_id=team_id).first()
+        if not team:
+            raise NotFound("تیم پیدا نشد.")
+        if team.owner_id != request.user.id and not TeamMembership.objects.filter(team=team, user=request.user).exists():
+            raise NotFound("تیم پیدا نشد.")
+
+        tasks = TeamTask.objects.filter(team=team).select_related(
+            "assignee", "created_by", "milestone"
+        ).prefetch_related("blocked_by").annotate(subtask_count=Count("subtasks"))
+
+        start_value = request.query_params.get("from")
+        end_value = request.query_params.get("to")
+        start_at = parse_datetime(start_value) if start_value else None
+        end_at = parse_datetime(end_value) if end_value else None
+        if start_value and not start_at:
+            raise ValidationError({"from": "زمان شروع بازه باید تاریخ معتبر ISO-8601 باشد."})
+        if end_value and not end_at:
+            raise ValidationError({"to": "زمان پایان بازه باید تاریخ معتبر ISO-8601 باشد."})
+        if start_at and end_at and end_at < start_at:
+            raise ValidationError({"to": "پایان بازه نمی‌تواند قبل از شروع آن باشد."})
+        if start_at:
+            tasks = tasks.filter(Q(planned_start_at__gte=start_at) | Q(due_at__gte=start_at) | Q(planned_start_at__isnull=True, due_at__isnull=True))
+        if end_at:
+            tasks = tasks.filter(Q(planned_start_at__lte=end_at) | Q(due_at__lte=end_at) | Q(planned_start_at__isnull=True, due_at__isnull=True))
+
+        status_value = request.query_params.get("status")
+        if status_value:
+            if status_value not in [choice[0] for choice in TeamTask.Status.choices]:
+                raise ValidationError({"status": "وضعیت وظیفه معتبر نیست."})
+            tasks = tasks.filter(status=status_value)
+
+        task_list = list(tasks.order_by("planned_start_at", "due_at", "-priority"))
+        serialized = TeamTaskSerializer(task_list, many=True).data
+        now = timezone.now()
+        all_team_tasks = TeamTask.objects.filter(team=team)
+        overdue_count = all_team_tasks.filter(due_at__lt=now).exclude(status__in=[TeamTask.Status.DONE, TeamTask.Status.CANCELLED]).count()
+        unscheduled_count = all_team_tasks.filter(planned_start_at__isnull=True, due_at__isnull=True).exclude(status__in=[TeamTask.Status.DONE, TeamTask.Status.CANCELLED]).count()
+        blocked_count = all_team_tasks.filter(blocked_by__status__in=[TeamTask.Status.TODO, TeamTask.Status.IN_PROGRESS, TeamTask.Status.BLOCKED]).distinct().exclude(status__in=[TeamTask.Status.DONE, TeamTask.Status.CANCELLED]).count()
+        return Response({
+            "items": serialized,
+            "summary": {
+                "total_tasks": len(task_list),
+                "overdue_tasks": overdue_count,
+                "unscheduled_tasks": unscheduled_count,
+                "waiting_on_dependencies": blocked_count,
+            },
+        })
