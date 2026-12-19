@@ -16,6 +16,19 @@ def _audit(actor, action, entity_type, entity_id, after_data, before_data=None):
     )
 
 
+def _notify_other_managers(actor, title, body, entity_id):
+    from apps.notifications.models import Notification
+    recipients = PlatformManagerAccount.objects.filter(is_active=True).exclude(user=actor).select_related("user")
+    Notification.objects.bulk_create([
+        Notification(
+            recipient=account.user, actor=actor, notification_type=Notification.Type.SYSTEM,
+            title=title[:180], body=body[:500], target_type="commercial_settings",
+            target_id=str(entity_id)[:80],
+        )
+        for account in recipients
+    ])
+
+
 class PlatformManagerMeView(APIView):
     permission_classes = [IsPlatformManager]
 
@@ -35,6 +48,8 @@ class CommissionRuleListCreateView(generics.ListCreateAPIView):
         instance = serializer.save(created_by=self.request.user)
         _audit(self.request.user, "commission.created", "commission_rule", instance.public_id,
                CommissionRuleSerializer(instance).data)
+        _notify_other_managers(self.request.user, "تغییر نرخ پورسانت",
+                               f"{instance.get_scope_display()} / {instance.category}: {instance.rate_percent}٪", instance.public_id)
 
 
 class SubscriptionPlanListCreateView(generics.ListCreateAPIView):
@@ -58,6 +73,8 @@ class SubscriptionPlanListCreateView(generics.ListCreateAPIView):
         instance = serializer.save(created_by=self.request.user)
         _audit(self.request.user, "subscription_plan.created", "subscription_plan", instance.public_id,
                SubscriptionPlanSerializer(instance).data)
+        _notify_other_managers(self.request.user, "تغییر قیمت اشتراک",
+                               f"{instance.title}: {instance.amount} {instance.currency}", instance.public_id)
 
 
 class DiscountCodeListCreateView(generics.ListCreateAPIView):
@@ -69,6 +86,7 @@ class DiscountCodeListCreateView(generics.ListCreateAPIView):
         instance = serializer.save(created_by=self.request.user)
         _audit(self.request.user, "discount_code.created", "discount_code", instance.public_id,
                DiscountCodeSerializer(instance).data)
+        _notify_other_managers(self.request.user, "کد تخفیف جدید ایجاد شد", instance.code, instance.public_id)
 
 
 class DiscountCodeDetailView(generics.RetrieveUpdateAPIView):
@@ -83,6 +101,7 @@ class DiscountCodeDetailView(generics.RetrieveUpdateAPIView):
         updated = serializer.save()
         _audit(self.request.user, "discount_code.updated", "discount_code", updated.public_id,
                DiscountCodeSerializer(updated).data, before)
+        _notify_other_managers(self.request.user, "کد تخفیف تغییر کرد", updated.code, updated.public_id)
 
 
 class CommercialAuditListView(generics.ListAPIView):
