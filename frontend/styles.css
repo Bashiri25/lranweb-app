@@ -837,3 +837,45 @@ body{background:#f6f7fb;color:#202b42;font-family:'Vazirmatn',Tahoma,sans-serif;
   .profile-connection-search input{flex-basis:100%}
   .notification-toolbar{align-items:flex-start;flex-wrap:wrap}
 }
+
+/* White visual theme */
+:root{color-scheme:light;--bg:#f7f8fc;--panel:#fff;--panel2:#f1f3f9;--line:#e6e9f1;--text:#20263a;--muted:#778096;--shadow:0 12px 32px rgba(31,45,75,.07)}
+body{background:#f7f8fc;color:#20263a}
+.sidebar{background:rgba(255,255,255,.96);border-left-color:#e7eaf2;box-shadow:0 4px 24px rgba(31,45,75,.04)}
+.brand small,.side-label,.sidebar .side-nav a,.profile-mini,.profile-mini small{color:#7b8499}
+.side-nav a:hover,.side-nav a.active{background:#f0f2ff;color:#5148b8;box-shadow:inset 0 0 0 1px #e4e2ff}
+.help-card{background:#f5f6ff;border-color:#e6e4ff}
+.help-card p{color:#737d95}
+.profile-mini{color:#27304a}
+.main-content,.topbar{color:#252c40}
+.topbar{border-bottom-color:#e7eaf2}
+.breadcrumb,.breadcrumb strong,.muted,.date-chip,.section-heading p,.sort-select{color:#737d95}
+.global-search,.icon-btn,.date-chip,.filter-pill{background:#fff;border-color:#e5e8f0;color:#6d7690}
+.global-search input{color:#26304a}
+.hero-panel{background:linear-gradient(115deg,#fff 5%,#f1f3ff 58%,#f8f5ff);border-color:#e5e7fb;box-shadow:0 14px 36px rgba(46,57,104,.08)}
+.hero-copy p,.hero-proof{color:#6e7890}
+.hero-kicker{color:#5149b8;background:#f0efff;border-color:#e1dfff}
+.stats-grid .stat-card,.idea-card,.expert-card,.product-card,.investment-card,.community-card,.learning-card,.event-card{background:#fff;border-color:#e7eaf2;box-shadow:0 5px 20px rgba(35,47,78,.045)}
+.stat-card small,.stat-note,.idea-body p,.idea-body .card-meta,.idea-owner small,.card-footer,.expert-role,.rating small,.investment-info p,.progress-label,.investment-bottom,.community-head p,.community-activity small,.community-activity time,.product-info>span,.product-bottom small,.learning-card p,.lesson-meta,.event-card p{color:#7b8499}
+.idea-body h3,.expert-card h3,.investment-info h3,.community-head h3,.community-activity b,.product-info h3,.learning-card h3,.event-card h3{color:#27304a}
+.idea-owner,.community-activity{border-color:#edf0f5}
+.filter-pill.selected{background:#efefff;border-color:#dcd9ff;color:#5148b8}
+.sort-select select{background:#fff;color:#37415b;border-color:#e2e6ef}
+.btn-ghost{background:#f4f5fa;border-color:#e5e8f0;color:#4d5871}
+.btn-outline{background:#f4f3ff;border-color:#dedbff;color:#554bb8}
+.learning-card{background:#fff}
+.cta-strip{background:linear-gradient(110deg,#fff,#f3f2ff);border-color:#e5e2ff}
+.cta-strip p{color:#707b94}
+.footer{color:#858da1}
+.footer-brand b{color:#4b5570}
+.modal-backdrop{background:rgba(30,38,58,.38)}
+.login-modal{background:#fff;border-color:#e3e6f0;box-shadow:0 25px 70px rgba(31,45,75,.18)}
+.login-modal h2{color:#252d43}
+.login-modal>p,.login-modal label{color:#707b92}
+.login-modal input{background:#f8f9fc;color:#26304a;border-color:#e2e6ef}
+.modal-close{color:#68738b}
+.toast{background:#fff;color:#28324a;border-color:#e2e6f0;box-shadow:0 10px 30px rgba(31,45,75,.15)}
+.progress-track{background:#edf0f6}
+.event-date{background:#f0f1ff;color:#655bd0}
+.event-date-alt{background:#fbf0fb;color:#b24ca7}
+@media(max-width:900px){.sidebar{background:#fff;box-shadow:-20px 0 60px rgba(31,45,75,.12)}}
