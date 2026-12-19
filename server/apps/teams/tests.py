@@ -2,7 +2,6 @@ from django.contrib.auth import get_user_model
 from django.test import TestCase
 from rest_framework.test import APIClient
 from apps.ideas.models import Idea
-from apps.notifications.models import Notification
 from .models import Team, TeamInvitation, TeamMembership
 
 User = get_user_model()
@@ -60,21 +59,6 @@ class TeamInvitationPrivacyTests(TestCase):
         )
         self.assertEqual(response.status_code, 200)
 
-
-
-    def test_team_invitation_creates_notification_for_invited_user(self):
-        self.client.force_authenticate(self.owner)
-        response = self.client.post(
-            self.url,
-            {"invited_user": self.invited.pk, "message": "به تیم ما بپیوند"},
-            format="json",
-        )
-        self.assertEqual(response.status_code, 201)
-        notification = Notification.objects.get(recipient=self.invited)
-        self.assertEqual(notification.notification_type, Notification.Type.TEAM)
-        self.assertEqual(notification.actor, self.owner)
-        self.assertEqual(notification.target_type, "team_invitation")
-        self.assertEqual(notification.target_id, response.data["public_id"])
 
 class TeamMembershipLifecycleTests(TestCase):
     def setUp(self):

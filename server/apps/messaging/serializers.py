@@ -93,3 +93,15 @@ class ConversationSerializer(serializers.ModelSerializer):
         if participant.last_read_at:
             messages = messages.filter(created_at__gt=participant.last_read_at)
         return messages.count()
+
+
+class CommunityGroupMemberSerializer(serializers.ModelSerializer):
+    user_id = serializers.UUIDField(source="user.public_id", read_only=True)
+    display_name = serializers.SerializerMethodField()
+
+    class Meta:
+        model = Participant
+        fields = ["user_id", "display_name", "role", "joined_at"]
+
+    def get_display_name(self, obj):
+        return obj.user.display_name or obj.user.username

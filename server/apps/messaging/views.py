@@ -13,7 +13,7 @@ from rest_framework.exceptions import NotFound, ValidationError, PermissionDenie
 from rest_framework.response import Response
 from rest_framework.views import APIView
 from .models import Conversation, Participant, Message, MessageAttachment, MessagePin, MessageReaction, CommunityGroup, CommunityGroupInvite, MessageReport
-from .serializers import ConversationSerializer, MessageSerializer
+from .serializers import CommunityGroupMemberSerializer, ConversationSerializer, MessageSerializer
 from apps.documents.models import SecureDocument, DocumentAuditLog
 from apps.notifications.models import Notification
 
@@ -219,7 +219,13 @@ class CommunityGroupListView(APIView):
     def get(self, request):
         groups = CommunityGroup.objects.filter(
             is_active=True, is_private=False
-        ).select_related("conversation").order_by("group_type", "city")
+        ).select_related("conversation").annotate(
+            member_count=Count(
+                "conversation__participants",
+                filter=Q(conversation__participants__is_active=True),
+                distinct=True,
+            )
+        ).order_by("group_type", "city")
         results = []
         for group in groups:
             results.append({
@@ -228,9 +234,7 @@ class CommunityGroupListView(APIView):
                 "group_type": group.group_type,
                 "group_type_label": group.get_group_type_display(),
                 "city": group.city or None,
-                "member_count": Participant.objects.filter(
-                    conversation=group.conversation, is_active=True
-                ).count(),
+                "member_count": group.member_count,
             })
         return Response(results)
 
@@ -1427,3 +1431,30 @@ class CommunityGroupRestoreView(APIView):
             "group_id": str(group.conversation.public_id),
             "detail": "گروه دوباره فعال شد.",
         })
+
+
+class CommunityGroupMembersView(generics.ListAPIView):
+    """فهرست صفحه‌بندی‌شده اعضای فعال برای اعضای همان گروه."""
+    serializer_class = CommunityGroupMemberSerializer
+    permission_classes = [permissions.IsAuthenticated]
+
+    def get_queryset(self):
+        group = CommunityGroup.objects.filter(
+            conversation__public_id=self.kwargs["public_id"],
+            is_active=True,
+        ).select_related("conversation").first()
+        if not group:
+            raise NotFound("گروه فعال پیدا نشد.")
+
+        is_member = Participant.objects.filter(
+            conversation=group.conversation,
+            user=self.request.user,
+            is_active=True,
+        ).exists()
+        if not is_member:
+            raise NotFound("گروه پیدا نشد.")
+
+        return Participant.objects.filter(
+            conversation=group.conversation,
+            is_active=True,
+        ).select_related("user").order_by("joined_at", "pk")

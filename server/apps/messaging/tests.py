@@ -1470,3 +1470,67 @@ class CommunityGroupArchiveTests(APITestCase):
         self.client.force_authenticate(self.outsider)
         response = self.client.post(self.archive_url, {}, format="json")
         self.assertEqual(response.status_code, 404)
+
+
+class CommunityGroupMembersTests(APITestCase):
+    def setUp(self):
+        self.owner = User.objects.create_user(username="members-owner", password="Strong-pass-928!")
+        self.member = User.objects.create_user(username="members-member", password="Strong-pass-928!")
+        self.inactive = User.objects.create_user(username="members-inactive", password="Strong-pass-928!")
+        self.outsider = User.objects.create_user(username="members-outsider", password="Strong-pass-928!")
+        conversation = Conversation.objects.create(
+            created_by=self.owner,
+            title="گروه فهرست اعضا",
+            conversation_type=Conversation.ConversationType.GROUP,
+        )
+        self.group = CommunityGroup.objects.create(
+            conversation=conversation,
+            created_by=self.owner,
+            group_type=CommunityGroup.GroupType.TOPIC,
+        )
+        Participant.objects.create(
+            conversation=conversation,
+            user=self.owner,
+            role=Participant.Role.ADMIN,
+        )
+        Participant.objects.create(
+            conversation=conversation,
+            user=self.member,
+            role=Participant.Role.MEMBER,
+        )
+        Participant.objects.create(
+            conversation=conversation,
+            user=self.inactive,
+            role=Participant.Role.MEMBER,
+            is_active=False,
+        )
+        self.url = f"/api/v1/messaging/community/groups/{conversation.public_id}/members/"
+
+    def test_active_member_can_list_active_group_members(self):
+        self.client.force_authenticate(self.member)
+        response = self.client.get(self.url)
+        self.assertEqual(response.status_code, 200)
+        self.assertEqual(response.data["count"], 2)
+        members = {item["user_id"] for item in response.data["results"]}
+        self.assertEqual(members, {str(self.owner.public_id), str(self.member.public_id)})
+        self.assertNotIn("last_read_at", response.data["results"][0])
+
+    def test_non_member_cannot_list_group_members(self):
+        self.client.force_authenticate(self.outsider)
+        response = self.client.get(self.url)
+        self.assertEqual(response.status_code, 404)
+
+    def test_inactive_member_cannot_list_group_members(self):
+        self.client.force_authenticate(self.inactive)
+        response = self.client.get(self.url)
+        self.assertEqual(response.status_code, 404)
+
+    def test_public_group_member_count_is_returned(self):
+        self.client.force_authenticate(self.outsider)
+        response = self.client.get("/api/v1/messaging/community/groups/")
+        self.assertEqual(response.status_code, 200)
+        result = next(
+            item for item in response.data
+            if item["public_id"] == str(self.group.conversation.public_id)
+        )
+        self.assertEqual(result["member_count"], 2)
