@@ -198,6 +198,8 @@ class TeamMembershipRoleView(APIView):
             raise ValidationError({"role": "نقش مجاز فقط lead یا member است؛ مالکیت از این مسیر منتقل نمی‌شود."})
         membership.role = role
         membership.save(update_fields=["role"])
+        _notify_user(membership.user, request.user, "نقش شما در تیم تغییر کرد",
+                     f"نقش جدید: {membership.get_role_display()}", "team", team.public_id)
         return Response(TeamMembershipSerializer(membership).data)
 
 
@@ -262,6 +264,8 @@ class TeamExpenseRequestListCreateView(generics.ListCreateAPIView):
             if committed + serializer.validated_data["amount"] > budget.limit_amount:
                 raise ValidationError({"amount": "این درخواست از سقف بودجه قابل‌استفاده تیم بیشتر است."})
         item = serializer.save(team=team, requester=request.user)
+        _notify_users({team.owner_id}, request.user, "درخواست هزینه جدید", item.title,
+                      "team_expense", item.public_id)
         return Response(self.get_serializer(item).data, status=201)
 
 
@@ -287,6 +291,9 @@ class TeamExpenseDecisionView(APIView):
         item.decision_note = str(request.data.get("note", "")).strip()[:500]
         item.reviewed_at = timezone.now()
         item.save(update_fields=["status", "reviewed_by", "decision_note", "reviewed_at", "updated_at"])
+        decision_label = "تأیید شد" if decision == "approve" else "رد شد"
+        _notify_user(item.requester, request.user, "نتیجه درخواست هزینه",
+                     f"{item.title}: {decision_label}", "team_expense", item.public_id)
         return Response(TeamExpenseRequestSerializer(item).data)
 
 
@@ -312,6 +319,8 @@ class TeamExpensePaymentRecordView(APIView):
         item.payment_recorded_by = request.user
         item.payment_recorded_at = timezone.now()
         item.save(update_fields=["status", "payment_reference", "payment_recorded_by", "payment_recorded_at", "updated_at"])
+        _notify_user(item.requester, request.user, "پرداخت درخواست هزینه ثبت شد", item.title,
+                     "team_expense", item.public_id)
         return Response(TeamExpenseRequestSerializer(item).data)
 
 
@@ -476,6 +485,9 @@ class TeamTaskListCreateView(generics.ListCreateAPIView):
             task=task, actor=request.user, event_type=TeamTaskActivity.EventType.CREATED,
             details={"title": task.title}
         )
+        if task.assignee_id and task.assignee_id != request.user.id:
+            _notify_user(task.assignee, request.user, "وظیفه جدید به شما واگذار شد", task.title,
+                         "team_task", task.public_id)
         return Response(self.get_serializer(task).data, status=201)
 
 
@@ -523,6 +535,9 @@ class TeamTaskDetailView(generics.RetrieveUpdateDestroyAPIView):
             raise ValidationError({"parent": "ساختار زیروظیفه معتبر نیست."})
         old_status, old_assignee_id, old_due_at = task.status, task.assignee_id, task.due_at
         serializer.save()
+        if old_assignee_id != task.assignee_id and task.assignee_id and task.assignee_id != request.user.id:
+            _notify_user(task.assignee, request.user, "وظیفه‌ای به شما واگذار شد", task.title,
+                         "team_task", task.public_id)
         if old_assignee_id != task.assignee_id:
             TeamTaskActivity.objects.create(task=task, actor=request.user,
                 event_type=TeamTaskActivity.EventType.ASSIGNEE_CHANGED,
@@ -536,6 +551,9 @@ class TeamTaskDetailView(generics.RetrieveUpdateDestroyAPIView):
             TeamTaskActivity.objects.create(task=task, actor=request.user,
                 event_type=TeamTaskActivity.EventType.STATUS_CHANGED,
                 details={"from": old_status, "to": task.status})
+            recipients = {task.created_by_id, task.assignee_id} - {request.user.id, None}
+            _notify_users(recipients, request.user, "وضعیت وظیفه تغییر کرد",
+                          f"{task.title}: {task.get_status_display()}", "team_task", task.public_id)
         return Response(serializer.data)
 
     def destroy(self, request, *args, **kwargs):
@@ -571,6 +589,9 @@ class TeamTaskStatusView(APIView):
             TeamTaskActivity.objects.create(task=task, actor=user,
                 event_type=TeamTaskActivity.EventType.STATUS_CHANGED,
                 details={"from": previous_status, "to": status})
+            recipients = {task.created_by_id, task.assignee_id} - {user.id, None}
+            _notify_users(recipients, user, "وضعیت وظیفه تغییر کرد",
+                          f"{task.title}: {task.get_status_display()}", "team_task", task.public_id)
         return Response(TeamTaskSerializer(task).data)
 
 
@@ -991,3 +1012,29 @@ class TeamPerformanceDashboardView(APIView):
             "expenses": expense_totals,
             "budget": budget_data,
         })
+
+
+from apps.notifications.models import Notification
+
+
+def _notify_users(user_ids, actor, title, body, target_type="", target_id=None):
+    recipient_ids = {user_id for user_id in user_ids if user_id and user_id != actor.id}
+    if not recipient_ids:
+        return
+    Notification.objects.bulk_create([
+        Notification(
+            recipient_id=user_id,
+            actor=actor,
+            notification_type=Notification.Type.TEAM,
+            title=title[:180],
+            body=body[:500],
+            target_type=target_type[:60],
+            target_id=str(target_id or "")[:80],
+        )
+        for user_id in recipient_ids
+    ])
+
+
+def _notify_user(recipient, actor, title, body, target_type="", target_id=None):
+    if recipient:
+        _notify_users({recipient.id}, actor, title, body, target_type, target_id)
