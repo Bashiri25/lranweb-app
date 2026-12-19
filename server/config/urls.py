@@ -10,6 +10,7 @@ urlpatterns = [
     path("api/v1/teams/", include("apps.teams.urls")),
     path("api/v1/experts/", include("apps.experts.urls")),
     path("api/v1/marketplace/", include("apps.marketplace.urls")),
+    path("api/v1/commercial/", include("apps.commercial.urls")),
     path("api/v1/workspace/", include("apps.workspace.urls")),
     path("api/v1/notifications/", include("apps.notifications.urls")),
     path("api/v1/documents/", include("apps.documents.urls")),
