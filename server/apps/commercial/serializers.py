@@ -66,6 +66,8 @@ class DiscountCodeSerializer(serializers.ModelSerializer):
         value = attrs.get("value", getattr(self.instance, "value", None))
         if value is not None and value <= 0:
             raise serializers.ValidationError({"value": "مقدار تخفیف باید بیشتر از صفر باشد."})
+        if discount_type == DiscountCode.DiscountType.FIXED and value is not None and value != value.to_integral_value():
+            raise serializers.ValidationError({"value": "تخفیف مبلغ ثابت باید عدد صحیح باشد."})
         if discount_type == DiscountCode.DiscountType.PERCENT and value is not None and value > 100:
             raise serializers.ValidationError({"value": "تخفیف درصدی نمی‌تواند بیشتر از ۱۰۰ باشد."})
         starts = attrs.get("starts_at", getattr(self.instance, "starts_at", None))
