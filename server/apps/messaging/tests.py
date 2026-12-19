@@ -103,3 +103,44 @@ class MessagePrivacyTests(APITestCase):
         )
         self.assertEqual(response.status_code, 200)
         self.assertEqual(len(response.data["results"]), 1)
+
+
+class GuestAccessPolicyTests(APITestCase):
+    def setUp(self):
+        self.owner = User.objects.create_user(username="guest-policy-owner", password="Strong-pass-928!")
+        self.conversation = Conversation.objects.create(
+            created_by=self.owner,
+            title="گروه عمومی قابل مشاهده",
+            conversation_type=Conversation.ConversationType.GROUP,
+        )
+        CommunityGroup.objects.create(conversation=self.conversation, created_by=self.owner)
+
+    def test_guest_can_browse_public_groups(self):
+        response = self.client.get("/api/v1/messaging/community/groups/")
+        self.assertEqual(response.status_code, 200)
+        self.assertEqual(len(response.data), 1)
+        self.assertEqual(response.data[0]["public_id"], str(self.conversation.public_id))
+
+    def test_guest_cannot_create_or_join_a_group(self):
+        create = self.client.post("/api/v1/messaging/community/groups/create/", {
+            "title": "گروه مهمان",
+            "group_type": "professional",
+        }, format="json")
+        join = self.client.post(
+            "/api/v1/messaging/community/groups/" + str(self.conversation.public_id) + "/join/",
+            {}, format="json"
+        )
+        self.assertEqual(create.status_code, 401)
+        self.assertEqual(join.status_code, 401)
+
+    def test_guest_cannot_read_private_conversation_messages(self):
+        private_conversation = Conversation.objects.create(
+            created_by=self.owner,
+            title="گفتگوی خصوصی",
+            conversation_type=Conversation.ConversationType.PRIVATE,
+        )
+        Participant.objects.create(conversation=private_conversation, user=self.owner)
+        response = self.client.get(
+            "/api/v1/messaging/conversations/" + str(private_conversation.public_id) + "/messages/"
+        )
+        self.assertEqual(response.status_code, 401)
