@@ -1,3 +1,4 @@
+import uuid
 from django.db import migrations, models
 import django.db.models.deletion
 
@@ -9,7 +10,7 @@ class Migration(migrations.Migration):
             name="CommissionCharge",
             fields=[
                 ("id", models.BigAutoField(auto_created=True, primary_key=True, serialize=False, verbose_name="ID")),
-                ("public_id", models.UUIDField(default=__import__("uuid").uuid4, editable=False, unique=True)),
+                ("public_id", models.UUIDField(default=uuid.uuid4, editable=False, unique=True)),
                 ("scope", models.CharField(choices=[("marketplace", "بازارگاه"), ("services", "خدمات"), ("experts", "خدمات متخصصان"), ("investments", "سرمایه‌گذاری"), ("general", "عمومی")], max_length=20)),
                 ("category", models.CharField(default="default", max_length=100)),
                 ("target_type", models.CharField(max_length=40)),
