@@ -2,7 +2,7 @@ from django.urls import path
 from .views import (PlatformManagerMeView, CommissionRuleListCreateView,
                     SubscriptionPlanListCreateView, DiscountCodeListCreateView,
                     DiscountCodeDetailView, CommercialAuditListView, CommissionChargeLedgerView,
-                    ManagerDecisionListCreateView, ManagerDecisionVoteView, ManagerDecisionFinalizeView)
+                    ManagerDecisionListCreateView, ManagerDecisionVoteView, ManagerDecisionFinalizeView,\n                    ManagerEquityTransferRequestListCreateView, ManagerEquityTransferReviewView)
 
 urlpatterns = [
     path("managers/me/", PlatformManagerMeView.as_view(), name="platform-manager-me"),
@@ -14,5 +14,5 @@ urlpatterns = [
     path("audit/", CommercialAuditListView.as_view(), name="commercial-audit"),
     path("manager-decisions/", ManagerDecisionListCreateView.as_view(), name="manager-decisions"),
     path("manager-decisions/<uuid:public_id>/vote/", ManagerDecisionVoteView.as_view(), name="manager-decision-vote"),
-    path("manager-decisions/<uuid:public_id>/finalize/", ManagerDecisionFinalizeView.as_view(), name="manager-decision-finalize"),
+    path("manager-decisions/<uuid:public_id>/finalize/", ManagerDecisionFinalizeView.as_view(), name="manager-decision-finalize"),\n    path("manager-equity-transfers/", ManagerEquityTransferRequestListCreateView.as_view(), name="manager-equity-transfers"),\n    path("manager-equity-transfers/<uuid:public_id>/review/", ManagerEquityTransferReviewView.as_view(), name="manager-equity-transfer-review"),
 ]
