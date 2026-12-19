@@ -75,3 +75,31 @@ class InvestmentProposalEvent(models.Model):
 
     class Meta:
         ordering = ["-created_at"]
+
+
+class EquityTransfer(models.Model):
+    """A share transfer requires recipient consent and idea-owner approval."""
+    class Status(models.TextChoices):
+        PENDING = "pending", "در انتظار تأیید"
+        COMPLETED = "completed", "تکمیل‌شده"
+        REJECTED = "rejected", "ردشده"
+        CANCELLED = "cancelled", "لغوشده"
+
+    public_id = models.UUIDField(default=uuid.uuid4, unique=True, editable=False)
+    idea = models.ForeignKey(Idea, on_delete=models.PROTECT, related_name="equity_transfers")
+    from_holder = models.ForeignKey(settings.AUTH_USER_MODEL, on_delete=models.PROTECT, related_name="equity_transfers_sent")
+    to_holder = models.ForeignKey(settings.AUTH_USER_MODEL, on_delete=models.PROTECT, related_name="equity_transfers_received")
+    shares = models.PositiveBigIntegerField()
+    note = models.CharField(max_length=300, blank=True)
+    recipient_approved = models.BooleanField(default=False)
+    owner_approved = models.BooleanField(default=False)
+    status = models.CharField(max_length=12, choices=Status.choices, default=Status.PENDING)
+    created_at = models.DateTimeField(auto_now_add=True)
+    updated_at = models.DateTimeField(auto_now=True)
+
+    class Meta:
+        ordering = ["-created_at"]
+        constraints = [
+            models.CheckConstraint(condition=~models.Q(from_holder=models.F("to_holder")), name="equity_transfer_distinct_holders"),
+            models.CheckConstraint(condition=models.Q(shares__gt=0), name="equity_transfer_positive_shares"),
+        ]
