@@ -58,6 +58,39 @@
       }root.append(row);
     });
   }
+  function setupUserPicker(formId,searchName,targetName,resultsId){
+    const form=$("#"+formId);if(!form)return;
+    const input=form.elements.namedItem(searchName),target=form.elements.namedItem(targetName),results=$("#"+resultsId);
+    if(!input||!target||!results)return;
+    let timer=null,sequence=0;
+    input.addEventListener("input",()=>{
+      target.value="";const query=input.value.trim();const current=++sequence;
+      clearTimeout(timer);results.replaceChildren();
+      if(query.length<2)return;
+      results.append(node("small","در حال جست‌وجو...","muted"));
+      timer=setTimeout(async()=>{
+        try{
+          const users=await api("/api/v1/messaging/users/search/?q="+encodeURIComponent(query));
+          if(current!==sequence)return;
+          results.replaceChildren();
+          if(!users.length){results.append(node("small","کاربری با این مشخصات پیدا نشد.","muted"));return;}
+          users.forEach(user=>{
+            const choice=node("button",user.display_name+" · @"+user.username,"user-search-choice");
+            choice.type="button";
+            choice.addEventListener("click",()=>{
+              target.value=user.public_id;
+              input.value=user.display_name+" · @"+user.username;
+              results.replaceChildren(node("small","انتخاب شد: "+user.display_name,"muted"));
+            });
+            results.append(choice);
+          });
+        }catch(error){if(current===sequence)results.replaceChildren(node("small",error.message,"form-message"));}
+      },250);
+    });
+  }
+  setupUserPicker("newConversationForm","participant_search","participant_id","privateUserSearchResults");
+  setupUserPicker("inviteGroupMemberForm","user_search","user_id","inviteUserSearchResults");
+  setupUserPicker("transferGroupOwnerForm","user_search","user_id","transferUserSearchResults");
   function showEmpty(){activeConversation=null;$("#liveChatEmpty").hidden=false;$("#liveChatActive").hidden=true;}
   async function openConversation(id){
     activeId=id;activeConversation=conversations.find(c=>c.public_id===id);if(!activeConversation)return;
@@ -115,7 +148,7 @@
     const d=new FormData(form),button=form.querySelector("button[type=submit]");if(button)button.disabled=true;
     try{
       if(form.id==="newConversationForm"){
-        const id=String(d.get("participant_id")||"").trim();
+        const id=String(d.get("participant_id")||"").trim();if(!id)throw new Error("ابتدا یک کاربر را از نتایج جست‌وجو انتخاب کن.");
         const c=await api("/api/v1/messaging/conversations/",{method:"POST",body:JSON.stringify({participant_ids:[id]})});form.reset();await loadAll();await openConversation(c.public_id);
       }else if(form.id==="newGroupForm"){
         const c=await api("/api/v1/messaging/community/groups/create/",{method:"POST",body:JSON.stringify({title:d.get("title"),description:d.get("description"),join_policy:d.get("join_policy"),group_type:"topic"})});form.reset();await loadAll();await openConversation(c.public_id);
@@ -126,8 +159,10 @@
         if(!activeId)throw new Error("ابتدا یک گفتگو انتخاب کن.");
         await api("/api/v1/messaging/conversations/"+activeId+"/messages/",{method:"POST",body:JSON.stringify({body:d.get("body")})});form.reset();await openConversation(activeId);await loadAll();
       }else if(form.id==="inviteGroupMemberForm"){
+        if(!d.get("user_id"))throw new Error("ابتدا یک کاربر را از نتایج جست‌وجو انتخاب کن.");
         await api("/api/v1/messaging/community/groups/"+activeId+"/invitations/",{method:"POST",body:JSON.stringify({user_id:d.get("user_id"),message:d.get("message")||""})});form.reset();status("دعوت‌نامه ارسال شد.");
       }else if(form.id==="transferGroupOwnerForm"){
+        if(!d.get("user_id"))throw new Error("ابتدا یک عضو فعال را انتخاب کن.");
         await api("/api/v1/messaging/community/groups/"+activeId+"/members/transfer-owner/",{method:"POST",body:JSON.stringify({user_id:d.get("user_id")})});form.reset();status("درخواست انتقال مالکیت انجام شد.");await loadAll();
       }
     }catch(error){status(error.message);}finally{if(button)button.disabled=false;}
