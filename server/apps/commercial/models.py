@@ -56,6 +56,13 @@ class SubscriptionPlan(models.Model):
     amount = models.PositiveBigIntegerField()
     currency = models.CharField(max_length=3, default="IRR")
     billing_period_days = models.PositiveSmallIntegerField(default=30)
+    # Flexible capabilities and limits configured by platform managers.
+    features = models.JSONField(default=dict, blank=True)
+    voting_enabled = models.BooleanField(default=False)
+    voting_weight = models.DecimalField(max_digits=7, decimal_places=2, default=1)
+    voting_scopes = models.JSONField(default=list, blank=True)
+    votes_per_period = models.PositiveSmallIntegerField(default=0)
+    vote_period_days = models.PositiveSmallIntegerField(default=30)
     effective_at = models.DateTimeField()
     is_active = models.BooleanField(default=True)
     created_by = models.ForeignKey(settings.AUTH_USER_MODEL, on_delete=models.PROTECT, related_name="created_subscription_plans")
