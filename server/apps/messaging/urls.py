@@ -1,5 +1,5 @@
 from django.urls import path
-from .views import MessageReactionView, CommunityGroupInviteCreateView, CommunityGroupInviteRevokeView, JoinCommunityGroupInviteView, TransferCommunityGroupOwnershipView, MessageReportModerationView, MessageReportCreateView, ConversationListCreateView, MessageListCreateView, MessageDetailView, ConversationReadView, SyncCityCommunityView, CommunityGroupListView, CreateCommunityGroupView, JoinCommunityGroupView, PersonalizedCommunitySuggestionsView, CommunityGroupMemberRoleView, CommunityGroupMemberRemoveView, LeaveCommunityGroupView, InvestmentConversationView, TeamConversationView, ServiceRequestConversationView
+from .views import MessageAttachmentDownloadView, MessageAttachmentView, MessageReactionView, CommunityGroupInviteCreateView, CommunityGroupInviteRevokeView, JoinCommunityGroupInviteView, TransferCommunityGroupOwnershipView, MessageReportModerationView, MessageReportCreateView, ConversationListCreateView, MessageListCreateView, MessageDetailView, ConversationReadView, SyncCityCommunityView, CommunityGroupListView, CreateCommunityGroupView, JoinCommunityGroupView, PersonalizedCommunitySuggestionsView, CommunityGroupMemberRoleView, CommunityGroupMemberRemoveView, LeaveCommunityGroupView, InvestmentConversationView, TeamConversationView, ServiceRequestConversationView
 
 urlpatterns = [
     path("community/suggestions/", PersonalizedCommunitySuggestionsView.as_view(), name="community-suggestions"),
@@ -23,6 +23,9 @@ urlpatterns = [
     path("messages/<uuid:public_id>/", MessageDetailView.as_view(), name="message-detail"),
     path("messages/<uuid:public_id>/report/", MessageReportCreateView.as_view(), name="message-report"),
     path("messages/<uuid:public_id>/reactions/", MessageReactionView.as_view(), name="message-reactions"),
+    path("messages/<uuid:public_id>/attachments/", MessageAttachmentView.as_view(), name="message-attachments"),
+    path("messages/<uuid:public_id>/attachments/<uuid:document_public_id>/download/", MessageAttachmentDownloadView.as_view(), name="message-attachment-download"),
+    path("messages/<uuid:public_id>/attachments/<uuid:document_public_id>/", MessageAttachmentView.as_view(), name="message-attachment-detail"),
     path("moderation/message-reports/", MessageReportModerationView.as_view(), name="message-report-list"),
     path("moderation/message-reports/<int:report_id>/", MessageReportModerationView.as_view(), name="message-report-review"),
 ]

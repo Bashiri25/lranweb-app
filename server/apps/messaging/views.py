@@ -2,6 +2,7 @@ import hashlib
 import secrets
 from datetime import timedelta
 
+from django.http import FileResponse
 from django.contrib.auth import get_user_model
 from django.db import transaction
 from django.db.models import Q, Max, Count, F
@@ -10,8 +11,9 @@ from rest_framework import generics, permissions
 from rest_framework.exceptions import NotFound, ValidationError, PermissionDenied, Throttled
 from rest_framework.response import Response
 from rest_framework.views import APIView
-from .models import Conversation, Participant, Message, MessageReaction, CommunityGroup, CommunityGroupInvite, MessageReport
+from .models import Conversation, Participant, Message, MessageAttachment, MessageReaction, CommunityGroup, CommunityGroupInvite, MessageReport
 from .serializers import ConversationSerializer, MessageSerializer
+from apps.documents.models import SecureDocument, DocumentAuditLog
 
 User = get_user_model()
 
@@ -71,7 +73,7 @@ class MessageListCreateView(generics.ListCreateAPIView):
         except (Conversation.DoesNotExist, Participant.DoesNotExist):
             raise NotFound("گفتگو پیدا نشد.")
     def get_queryset(self):
-        return Message.objects.filter(conversation=self.get_conversation(), deleted_at__isnull=True).select_related("sender", "reply_to", "reply_to__sender").prefetch_related("reactions")
+        return Message.objects.filter(conversation=self.get_conversation(), deleted_at__isnull=True).select_related("sender", "reply_to", "reply_to__sender").prefetch_related("reactions", "attachments__document")
     @transaction.atomic
     def perform_create(self, serializer):
         # قفل ردیف کاربر باعث می‌شود ارسال‌های هم‌زمان همین حساب پشت سر هم بررسی شوند.
@@ -825,3 +827,111 @@ class MessageReactionView(APIView):
             emoji=emoji,
         ).delete()
         return Response({"removed": bool(deleted)})
+
+
+class MessageAttachmentView(APIView):
+    """اتصال سند متعلق به فرستنده به پیام خودش."""
+    permission_classes = [permissions.IsAuthenticated]
+
+    def get_message(self, request, public_id):
+        message = Message.objects.filter(
+            public_id=public_id,
+            deleted_at__isnull=True,
+        ).select_related("conversation").first()
+        if not message or not Participant.objects.filter(
+            conversation=message.conversation,
+            user=request.user,
+            is_active=True,
+        ).exists():
+            raise NotFound("پیام پیدا نشد.")
+        if message.sender_id != request.user.id:
+            raise PermissionDenied("فقط فرستنده پیام می‌تواند برای آن فایل پیوست کند.")
+        return message
+
+    @transaction.atomic
+    def post(self, request, public_id):
+        message = self.get_message(request, public_id)
+        document_public_id = request.data.get("document_id")
+        document = SecureDocument.objects.filter(
+            public_id=document_public_id,
+            owner=request.user,
+            is_active=True,
+        ).first()
+        if not document:
+            raise NotFound("سند متعلق به شما پیدا نشد.")
+        if not document.file:
+            raise ValidationError({"document_id": "این سند فایل قابل دانلود ندارد."})
+
+        attachment, created = MessageAttachment.objects.get_or_create(
+            message=message,
+            document=document,
+            defaults={"attached_by": request.user},
+        )
+        if created:
+            DocumentAuditLog.objects.create(
+                document=document,
+                actor=request.user,
+                action="attached_to_message",
+                ip_address=request.META.get("REMOTE_ADDR"),
+            )
+        return Response({
+            "document_id": str(document.public_id),
+            "message_id": str(message.public_id),
+            "created": created,
+            "detail": "فایل به پیام پیوست شد." if created else "این فایل قبلاً به پیام پیوست شده است.",
+        }, status=201 if created else 200)
+
+    @transaction.atomic
+    def delete(self, request, public_id, document_public_id):
+        message = self.get_message(request, public_id)
+        attachment = MessageAttachment.objects.filter(
+            message=message,
+            document__public_id=document_public_id,
+        ).select_related("document").first()
+        if not attachment:
+            raise NotFound("پیوست پیدا نشد.")
+        document = attachment.document
+        attachment.delete()
+        DocumentAuditLog.objects.create(
+            document=document,
+            actor=request.user,
+            action="detached_from_message",
+            ip_address=request.META.get("REMOTE_ADDR"),
+        )
+        return Response({"removed": True})
+
+
+class MessageAttachmentDownloadView(APIView):
+    """دانلود سند پیوست‌شده فقط برای اعضای فعال همان گفتگو."""
+    permission_classes = [permissions.IsAuthenticated]
+
+    def get(self, request, public_id, document_public_id):
+        attachment = MessageAttachment.objects.filter(
+            message__public_id=public_id,
+            message__deleted_at__isnull=True,
+            message__conversation__participants__user=request.user,
+            message__conversation__participants__is_active=True,
+            document__public_id=document_public_id,
+            document__is_active=True,
+        ).select_related("document", "message").first()
+        if not attachment:
+            raise NotFound("پیوست پیدا نشد.")
+        document = attachment.document
+        if not document.file:
+            raise NotFound("فایل سند در دسترس نیست.")
+        try:
+            stream = document.file.open("rb")
+        except (FileNotFoundError, OSError):
+            raise NotFound("فایل سند در دسترس نیست.")
+
+        DocumentAuditLog.objects.create(
+            document=document,
+            actor=request.user,
+            action="downloaded_from_message",
+            ip_address=request.META.get("REMOTE_ADDR"),
+        )
+        filename = document.file.name.rsplit("/", 1)[-1]
+        response = FileResponse(stream, as_attachment=True, filename=filename)
+        response["Cache-Control"] = "private, no-store"
+        response["X-Content-Type-Options"] = "nosniff"
+        return response

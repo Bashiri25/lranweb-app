@@ -1,7 +1,11 @@
+from io import BytesIO
+from unittest.mock import patch
+
 from django.contrib.auth import get_user_model
 from rest_framework.test import APITestCase
 
-from .models import CommunityGroup, CommunityGroupInvite, Conversation, Message, MessageReaction, Participant, MessageReport
+from .models import CommunityGroup, CommunityGroupInvite, Conversation, Message, MessageAttachment, MessageReaction, Participant, MessageReport
+from apps.documents.models import SecureDocument
 
 User = get_user_model()
 
@@ -717,3 +721,93 @@ class MessageReplyTests(APITestCase):
             format="json",
         )
         self.assertEqual(response.status_code, 400)
+
+
+class MessageAttachmentTests(APITestCase):
+    def setUp(self):
+        self.sender = User.objects.create_user(username="attachment-sender", password="Strong-pass-928!")
+        self.member = User.objects.create_user(username="attachment-member", password="Strong-pass-928!")
+        self.outsider = User.objects.create_user(username="attachment-outsider", password="Strong-pass-928!")
+        self.conversation = Conversation.objects.create(
+            created_by=self.sender,
+            title="گفتگوی پیوست",
+            conversation_type=Conversation.ConversationType.PRIVATE,
+        )
+        Participant.objects.create(conversation=self.conversation, user=self.sender)
+        Participant.objects.create(conversation=self.conversation, user=self.member)
+        self.message = Message.objects.create(
+            conversation=self.conversation,
+            sender=self.sender,
+            body="فایل پیوست را ببین",
+        )
+        self.document = SecureDocument.objects.create(
+            owner=self.sender,
+            title="سند خصوصی",
+            classification=SecureDocument.Classification.LIMITED,
+        )
+        self.document.file.name = "secure-documents/test/secret.txt"
+        self.document.save(update_fields=["file"])
+        self.attach_url = f"/api/v1/messaging/messages/{self.message.public_id}/attachments/"
+        self.download_url = (
+            f"/api/v1/messaging/messages/{self.message.public_id}/"
+            f"attachments/{self.document.public_id}/download/"
+        )
+
+    def test_message_sender_can_attach_owned_secure_document(self):
+        self.client.force_authenticate(self.sender)
+        response = self.client.post(
+            self.attach_url,
+            {"document_id": str(self.document.public_id)},
+            format="json",
+        )
+        self.assertEqual(response.status_code, 201)
+        self.assertTrue(MessageAttachment.objects.filter(message=self.message, document=self.document).exists())
+        listing = self.client.get(
+            f"/api/v1/messaging/conversations/{self.conversation.public_id}/messages/"
+        )
+        self.assertEqual(listing.data["results"][0]["attachments"][0]["document_id"], str(self.document.public_id))
+
+    def test_conversation_member_can_download_attached_document(self):
+        MessageAttachment.objects.create(
+            message=self.message,
+            document=self.document,
+            attached_by=self.sender,
+        )
+        self.client.force_authenticate(self.member)
+        with patch("django.db.models.fields.files.FieldFile.open", return_value=BytesIO(b"private file")):
+            response = self.client.get(self.download_url)
+            self.assertEqual(response.status_code, 200)
+            self.assertEqual(b"".join(response.streaming_content), b"private file")
+            self.assertEqual(response["Cache-Control"], "private, no-store")
+
+    def test_outsider_cannot_download_message_attachment(self):
+        MessageAttachment.objects.create(
+            message=self.message,
+            document=self.document,
+            attached_by=self.sender,
+        )
+        self.client.force_authenticate(self.outsider)
+        response = self.client.get(self.download_url)
+        self.assertEqual(response.status_code, 404)
+
+    def test_non_sender_cannot_attach_document_to_another_message(self):
+        self.client.force_authenticate(self.member)
+        response = self.client.post(
+            self.attach_url,
+            {"document_id": str(self.document.public_id)},
+            format="json",
+        )
+        self.assertEqual(response.status_code, 403)
+
+    def test_user_cannot_attach_someone_elses_document(self):
+        document_owner = User.objects.create_user(username="another-document-owner", password="Strong-pass-928!")
+        other_document = SecureDocument.objects.create(owner=document_owner, title="سند دیگر")
+        other_document.file.name = "secure-documents/test/other.txt"
+        other_document.save(update_fields=["file"])
+        self.client.force_authenticate(self.sender)
+        response = self.client.post(
+            self.attach_url,
+            {"document_id": str(other_document.public_id)},
+            format="json",
+        )
+        self.assertEqual(response.status_code, 404)

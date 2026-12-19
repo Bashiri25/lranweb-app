@@ -56,6 +56,33 @@ class Message(models.Model):
 
 
 
+
+
+class MessageAttachment(models.Model):
+    """اتصال یک سند امن به پیام؛ فایل در ذخیره‌ساز خصوصی اسناد باقی می‌ماند."""
+    message = models.ForeignKey(Message, on_delete=models.CASCADE, related_name="attachments")
+    document = models.ForeignKey(
+        "documents.SecureDocument",
+        on_delete=models.PROTECT,
+        related_name="message_attachments",
+    )
+    attached_by = models.ForeignKey(
+        settings.AUTH_USER_MODEL,
+        on_delete=models.PROTECT,
+        related_name="message_attachments",
+    )
+    created_at = models.DateTimeField(auto_now_add=True)
+
+    class Meta:
+        ordering = ["created_at"]
+        constraints = [
+            models.UniqueConstraint(
+                fields=["message", "document"],
+                name="unique_message_document_attachment",
+            ),
+        ]
+
+
 class MessageReaction(models.Model):
     class Emoji(models.TextChoices):
         LIKE = "👍", "پسندیدن"

@@ -16,9 +16,10 @@ class MessageSerializer(serializers.ModelSerializer):
     reply_to_id = serializers.UUIDField(write_only=True, required=False, allow_null=True)
     reply_to_public_id = serializers.UUIDField(source="reply_to.public_id", read_only=True)
     reply_to_preview = serializers.SerializerMethodField()
+    attachments = serializers.SerializerMethodField()
     class Meta:
         model = Message
-        fields = ["public_id", "sender_name", "body", "created_at", "edited_at", "reactions", "reply_to_id", "reply_to_public_id", "reply_to_preview"]
+        fields = ["public_id", "sender_name", "body", "created_at", "edited_at", "reactions", "reply_to_id", "reply_to_public_id", "reply_to_preview", "attachments"]
         read_only_fields = ["public_id", "sender_name", "created_at", "edited_at", "reply_to_public_id", "reply_to_preview"]
     def get_sender_name(self, obj):
         return obj.sender.display_name or obj.sender.username
@@ -33,6 +34,22 @@ class MessageSerializer(serializers.ModelSerializer):
             "body": None if original.deleted_at else original.body[:180],
             "deleted": original.deleted_at is not None,
         }
+
+    def get_attachments(self, obj):
+        attachments = obj.attachments.filter(document__is_active=True).select_related("document")
+        return [
+            {
+                "document_id": str(item.document.public_id),
+                "title": item.document.title,
+                "file_name": item.document.file.name.rsplit("/", 1)[-1] if item.document.file else None,
+                "download_path": (
+                    f"/api/v1/messaging/messages/{obj.public_id}/"
+                    f"attachments/{item.document.public_id}/download/"
+                ),
+                "created_at": item.created_at,
+            }
+            for item in attachments
+        ]
 
     def get_reactions(self, obj):
         request = self.context.get("request")
