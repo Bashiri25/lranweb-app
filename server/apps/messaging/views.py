@@ -237,3 +237,69 @@ class ServiceRequestConversationView(APIView):
         Participant.objects.get_or_create(conversation=conversation, user=customer)
         Participant.objects.get_or_create(conversation=conversation, user=provider)
         return Response(ConversationSerializer(conversation).data, status=201 if created else 200)
+
+
+class CreateCommunityGroupView(APIView):
+    """کاربران می‌توانند گروه عمومی تازه بسازند."""
+    permission_classes = [permissions.IsAuthenticated]
+
+    @transaction.atomic
+    def post(self, request):
+        title = str(request.data.get("title", "")).strip()
+        description = str(request.data.get("description", "")).strip()
+        group_type = request.data.get("group_type", CommunityGroup.GroupType.TOPIC)
+        city = str(request.data.get("city", "")).strip()
+        allowed_types = {choice[0] for choice in CommunityGroup.GroupType.choices}
+        if len(title) < 3 or len(title) > 160:
+            raise ValidationError({"title": "عنوان گروه باید بین ۳ تا ۱۶۰ نویسه باشد."})
+        if group_type not in allowed_types:
+            raise ValidationError({"group_type": "نوع گروه معتبر نیست."})
+        if len(description) > 2000 or len(city) > 100:
+            raise ValidationError("توضیحات یا نام شهر بیش از حد مجاز است.")
+
+        conversation = Conversation.objects.create(
+            created_by=request.user,
+            title=title,
+            conversation_type=Conversation.ConversationType.GROUP,
+        )
+        Participant.objects.create(conversation=conversation, user=request.user)
+        group = CommunityGroup.objects.create(
+            conversation=conversation,
+            created_by=request.user,
+            group_type=group_type,
+            city=city,
+        )
+        return Response({
+            "public_id": str(conversation.public_id),
+            "title": conversation.title,
+            "description": description,
+            "group_type": group.group_type,
+            "city": group.city or None,
+            "created_by": str(request.user.public_id),
+            "detail": "گروه ساخته شد.",
+        }, status=201)
+
+
+class JoinCommunityGroupView(APIView):
+    """عضویت کاربر در گروه عمومی فعال."""
+    permission_classes = [permissions.IsAuthenticated]
+
+    def post(self, request, public_id):
+        group = CommunityGroup.objects.filter(
+            conversation__public_id=public_id, is_active=True
+        ).select_related("conversation").first()
+        if not group:
+            raise NotFound("گروه پیدا نشد.")
+        participant, created = Participant.objects.get_or_create(
+            conversation=group.conversation,
+            user=request.user,
+            defaults={"is_active": True},
+        )
+        if not participant.is_active:
+            participant.is_active = True
+            participant.save(update_fields=["is_active"])
+        return Response({
+            "joined": True,
+            "already_member": not created,
+            "group_id": str(group.conversation.public_id),
+        }, status=200)
