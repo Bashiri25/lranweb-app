@@ -53,6 +53,21 @@ class FrontendSmokeTests(unittest.TestCase):
         missing = sorted(set(self.parser.routes) - set(self.parser.pages))
         self.assertEqual([], missing, f"Navigation targets without page sections: {missing}")
 
+    def test_all_seventeen_standalone_entry_pages_exist(self):
+        entry_pages = [
+            "index.html", "ideas.html", "idea-detail.html", "experts.html",
+            "investment.html", "workspace.html", "messages.html", "profile.html",
+            "learning.html", "events.html", "saved.html", "market.html",
+            "community.html", "team.html", "notifications.html", "signup.html",
+            "role.html",
+        ]
+        self.assertEqual(17, len(entry_pages))
+        missing = [name for name in entry_pages if not (ROOT / name).is_file()]
+        self.assertEqual([], missing, f"Missing standalone page entry files: {missing}")
+        for name in entry_pages[1:]:
+            content = (ROOT / name).read_text(encoding="utf-8")
+            self.assertIn("./index.html#", content, f"{name} must open its matching application route")
+
     def test_root_entry_redirects_to_frontend(self):
         entry = ROOT_ENTRY.read_text(encoding="utf-8")
         self.assertIn('url=./frontend/', entry)
