@@ -895,7 +895,7 @@ class TeamScheduleView(APIView):
         all_team_tasks = TeamTask.objects.filter(team=team)
         overdue_count = all_team_tasks.filter(due_at__lt=now).exclude(status__in=[TeamTask.Status.DONE, TeamTask.Status.CANCELLED]).count()
         unscheduled_count = all_team_tasks.filter(planned_start_at__isnull=True, due_at__isnull=True).exclude(status__in=[TeamTask.Status.DONE, TeamTask.Status.CANCELLED]).count()
-        blocked_count = all_team_tasks.exclude(blocked_by__status=TeamTask.Status.DONE).filter(blocked_by__isnull=False).distinct().exclude(status__in=[TeamTask.Status.DONE, TeamTask.Status.CANCELLED]).count()
+        blocked_count = all_team_tasks.filter(blocked_by__status__in=[TeamTask.Status.TODO, TeamTask.Status.IN_PROGRESS, TeamTask.Status.BLOCKED, TeamTask.Status.CANCELLED]).distinct().exclude(status__in=[TeamTask.Status.DONE, TeamTask.Status.CANCELLED]).count()
         return Response({
             "items": serialized,
             "summary": {
