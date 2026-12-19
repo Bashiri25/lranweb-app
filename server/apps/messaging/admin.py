@@ -1,5 +1,5 @@
 from django.contrib import admin
-from .models import Conversation, Participant, Message, CommunityGroup, CommunityGroupInvite, MessageReport, MessageReaction, MessageAttachment
+from .models import Conversation, Participant, Message, CommunityGroup, CommunityGroupInvite, MessageReport, MessageReaction, MessageAttachment, MessagePin
 admin.site.register(Conversation)
 admin.site.register(Participant)
 admin.site.register(Message)

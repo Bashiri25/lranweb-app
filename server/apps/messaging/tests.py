@@ -6,7 +6,7 @@ from django.contrib.auth import get_user_model
 from rest_framework.test import APITestCase
 from django.utils import timezone
 
-from .models import CommunityGroup, CommunityGroupInvite, Conversation, Message, MessageAttachment, MessageReaction, Participant, MessageReport
+from .models import CommunityGroup, CommunityGroupInvite, Conversation, Message, MessageAttachment, MessagePin, MessageReaction, Participant, MessageReport
 from apps.documents.models import SecureDocument
 from apps.notifications.models import Notification
 
