@@ -267,6 +267,5 @@ class PasswordChangeView(APIView):
         request.user.save(update_fields=["password"])
         for outstanding in OutstandingToken.objects.filter(user=request.user):
             BlacklistedToken.objects.get_or_create(token=outstanding)
-        record_security_event(request, SecurityAuditEvent.EventType.PASSWORD_RESET, user=request.user,
-                              details={"method": "authenticated_password_change"})
+        record_security_event(request, SecurityAuditEvent.EventType.PASSWORD_CHANGED, user=request.user)
         return Response({"detail": "رمز عبور تغییر کرد؛ برای ورود دوباره از رمز جدید استفاده کنید."})
