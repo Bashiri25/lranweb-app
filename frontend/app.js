@@ -112,6 +112,7 @@
     $("#profileStatus") && ($("#profileStatus").textContent = "برای شروع وارد شو");
     $("#loginButton") && ($("#loginButton").textContent = "ورود");
     toast("از حساب خارج شدی.");
+    window.location.reload();
   }
   if (sessionStorage.getItem("ideafarin_access")) setLoggedIn("کاربر");
 
@@ -132,6 +133,7 @@
       sessionStorage.setItem("ideafarin_refresh", data.refresh);
       setLoggedIn(form.get("username")); message.textContent = ""; closeLogin();
       event.currentTarget.reset(); toast("با موفقیت وارد شدی.");
+      await Promise.all([loadInvestmentHub(), loadWorkspace()]);
     } catch (error) { message.textContent = error.message || "ارتباط با سرور برقرار نشد."; }
     finally { button.disabled = false; }
   });
@@ -429,9 +431,6 @@
       apiNotice(overview, error.status === 401 ? "نشستت معتبر نیست؛ دوباره وارد شو." : "دریافت پروژه‌ها ناموفق بود: " + error.message, "error");
     }
   }
-  $("#loginForm")?.addEventListener("submit", () => {
-    window.setTimeout(() => { if (accessToken()) { loadInvestmentHub(); loadWorkspace(); } }, 250);
-  });
   loadInvestmentHub();
   loadWorkspace();
 
