@@ -53,7 +53,8 @@ class DiscountCodeSerializer(serializers.ModelSerializer):
         read_only_fields = ["public_id", "redemption_count", "created_by_name", "created_at", "updated_at"]
 
     def get_redemption_count(self, obj):
-        return obj.redemptions.count()
+        from .models import DiscountRedemption
+        return obj.redemptions.exclude(status=DiscountRedemption.Status.RELEASED).count()
 
     def validate_code(self, value):
         value = value.strip().upper()
