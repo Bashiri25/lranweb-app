@@ -1,0 +1,83 @@
+from django.contrib.auth import get_user_model
+from django.db import transaction
+from django.db.models import Q, Max
+from django.utils import timezone
+from rest_framework import generics, permissions
+from rest_framework.exceptions import NotFound, ValidationError, PermissionDenied
+from rest_framework.response import Response
+from rest_framework.views import APIView
+from .models import Conversation, Participant, Message
+from .serializers import ConversationSerializer, MessageSerializer
+
+User = get_user_model()
+
+class ConversationListCreateView(generics.ListCreateAPIView):
+    serializer_class = ConversationSerializer
+    permission_classes = [permissions.IsAuthenticated]
+    def get_queryset(self):
+        return Conversation.objects.filter(participants__user=self.request.user, participants__is_active=True).distinct().prefetch_related("participants__user")
+    @transaction.atomic
+    def create(self, request, *args, **kwargs):
+        ids = request.data.get("participant_ids", [])
+        if not isinstance(ids, list) or not ids or len(ids) > 20:
+            raise ValidationError({"participant_ids": "حداقل یک و حداکثر ۲۰ عضو دیگر مشخص کن."})
+        users = list(User.objects.filter(public_id__in=ids))
+        if len(users) != len(set(ids)) or request.user in users:
+            raise ValidationError({"participant_ids": "شناسه اعضا نامعتبر یا تکراری است."})
+        conversation = Conversation.objects.create(created_by=request.user, title=request.data.get("title", "")[:160])
+        Participant.objects.create(conversation=conversation, user=request.user)
+        Participant.objects.bulk_create([Participant(conversation=conversation, user=user) for user in users])
+        return Response(ConversationSerializer(conversation).data, status=201)
+
+class MessageListCreateView(generics.ListCreateAPIView):
+    serializer_class = MessageSerializer
+    permission_classes = [permissions.IsAuthenticated]
+    def get_conversation(self):
+        try:
+            conversation = Conversation.objects.get(public_id=self.kwargs["public_id"])
+            Participant.objects.get(conversation=conversation, user=self.request.user, is_active=True)
+            return conversation
+        except (Conversation.DoesNotExist, Participant.DoesNotExist):
+            raise NotFound("گفتگو پیدا نشد.")
+    def get_queryset(self):
+        return Message.objects.filter(conversation=self.get_conversation(), deleted_at__isnull=True).select_related("sender")
+    def perform_create(self, serializer):
+        conversation = self.get_conversation()
+        body = serializer.validated_data["body"].strip()
+        if not body: raise ValidationError({"body": "متن پیام نمی‌تواند خالی باشد."})
+        serializer.save(conversation=conversation, sender=self.request.user)
+        conversation.updated_at = timezone.now()
+        conversation.save(update_fields=["updated_at"])
+
+class MessageDetailView(APIView):
+    permission_classes = [permissions.IsAuthenticated]
+    def post(self, request, public_id):
+        try: message = Message.objects.select_related("conversation").get(public_id=public_id, deleted_at__isnull=True)
+        except Message.DoesNotExist: raise NotFound("پیام پیدا نشد.")
+        if not Participant.objects.filter(conversation=message.conversation, user=request.user, is_active=True).exists():
+            raise NotFound("پیام پیدا نشد.")
+        if message.sender_id != request.user.id: raise PermissionDenied("فقط فرستنده می‌تواند پیام را ویرایش کند.")
+        body = str(request.data.get("body", "")).strip()
+        if not body or len(body) > 5000: raise ValidationError({"body": "متن پیام باید بین ۱ تا ۵۰۰۰ نویسه باشد."})
+        message.body = body
+        message.edited_at = timezone.now()
+        message.save(update_fields=["body", "edited_at"])
+        return Response(MessageSerializer(message).data)
+    def delete(self, request, public_id):
+        try: message = Message.objects.select_related("conversation").get(public_id=public_id, deleted_at__isnull=True)
+        except Message.DoesNotExist: raise NotFound("پیام پیدا نشد.")
+        if not Participant.objects.filter(conversation=message.conversation, user=request.user, is_active=True).exists():
+            raise NotFound("پیام پیدا نشد.")
+        if message.sender_id != request.user.id: raise PermissionDenied("فقط فرستنده می‌تواند پیام را حذف کند.")
+        message.deleted_at = timezone.now()
+        message.save(update_fields=["deleted_at"])
+        return Response(status=204)
+
+class ConversationReadView(APIView):
+    permission_classes = [permissions.IsAuthenticated]
+    def post(self, request, public_id):
+        try: participant = Participant.objects.get(conversation__public_id=public_id, user=request.user, is_active=True)
+        except Participant.DoesNotExist: raise NotFound("گفتگو پیدا نشد.")
+        participant.last_read_at = timezone.now()
+        participant.save(update_fields=["last_read_at"])
+        return Response({"detail": "گفتگو خوانده‌شده علامت خورد."})

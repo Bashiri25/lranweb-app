@@ -1,0 +1,9 @@
+from django.urls import path
+from .views import ConversationListCreateView, MessageListCreateView, MessageDetailView, ConversationReadView
+
+urlpatterns = [
+    path("conversations/", ConversationListCreateView.as_view(), name="conversation-list-create"),
+    path("conversations/<uuid:public_id>/messages/", MessageListCreateView.as_view(), name="message-list-create"),
+    path("conversations/<uuid:public_id>/read/", ConversationReadView.as_view(), name="conversation-read"),
+    path("messages/<uuid:public_id>/", MessageDetailView.as_view(), name="message-detail"),
+]
