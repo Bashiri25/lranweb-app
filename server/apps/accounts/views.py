@@ -12,6 +12,7 @@ from django.utils.encoding import force_bytes, force_str
 from django.utils.http import urlsafe_base64_encode, urlsafe_base64_decode
 from rest_framework import generics, permissions, serializers
 from rest_framework.response import Response
+from rest_framework.exceptions import NotFound
 from rest_framework.throttling import AnonRateThrottle, UserRateThrottle
 from rest_framework.views import APIView
 from rest_framework_simplejwt.tokens import RefreshToken
@@ -250,10 +251,9 @@ class PublicProfileView(APIView):
     def get(self, request, public_id):
         profile = User.objects.filter(public_id=public_id, is_active=True).first()
         if profile is None:
-            raise serializers.ValidationError({"detail": "پروفایل پیدا نشد."}, code=404)
+            raise NotFound("پروفایل پیدا نشد.")
         if profile.pk != request.user.pk and profile.profile_visibility != User.ProfileVisibility.PUBLIC:
             # تا زمان پیاده‌سازی ارتباطات پذیرفته‌شده، پروفایل محدود برای دیگران مخفی می‌ماند.
-            from rest_framework.exceptions import NotFound
             raise NotFound("پروفایل پیدا نشد.")
         return Response({
             "public_id": str(profile.public_id),
