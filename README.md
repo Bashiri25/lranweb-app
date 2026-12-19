@@ -3,14 +3,14 @@
 بک‌اند پلتفرم ایده‌آفرین با Django REST Framework و معماری Modular Monolith.
 
 ## اجرای محلی
-از پوشه server:
+از پوشه `server`:
 ```bash
 python -m venv .venv
 # Windows: .venv\\Scripts\\activate
 # Linux/macOS: source .venv/bin/activate
 pip install -r requirements.txt
 copy .env.example .env
-python manage.py makemigrations accounts
+python manage.py makemigrations accounts ideas
 python manage.py migrate
 python manage.py createsuperuser
 python manage.py runserver
@@ -18,9 +18,17 @@ python manage.py runserver
 در Linux/macOS از `cp .env.example .env` استفاده کن. اجرای اولیه با SQLite است.
 
 ## API
-- GET `/api/v1/health/`
-- POST `/api/v1/auth/token/`
-- POST `/api/v1/auth/token/refresh/`
-- GET/PATCH `/api/v1/accounts/me/`
+- `GET /api/v1/health/`
+- `POST /api/v1/auth/token/` و `POST /api/v1/auth/token/refresh/`
+- `GET/PATCH /api/v1/accounts/me/`
+- `GET/POST /api/v1/ideas/` فهرست عمومی و ساخت پیش‌نویس (نیازمند ورود برای ساخت)
+- `GET/PATCH/DELETE /api/v1/ideas/{public_id}/`
+- `POST /api/v1/ideas/{public_id}/publish/`
+- `POST /api/v1/ideas/{public_id}/bookmark/` ذخیره/لغو ذخیره
 
-این نسخه زیرساخت و حساب کاربری پایه است؛ سایر ماژول‌ها هنوز توسعه نیافته‌اند. کلیدها و فایل `.env` را در Git ثبت نکن.
+فهرست عمومی فقط ایده‌های منتشرشده و عمومی را نشان می‌دهد. مالک به پیش‌نویس‌ها و ایده‌های خصوصی خودش دسترسی دارد.
+
+## Docker
+از ریشه مخزن: `docker compose up --build` (ابتدا فایل `server/.env` را از نمونه بساز).
+
+این نسخه زیرساخت، حساب کاربری و مدیریت ایده‌ها را فراهم می‌کند؛ سایر ماژول‌ها هنوز توسعه نیافته‌اند. کلیدها و فایل `.env` را در Git ثبت نکن.
