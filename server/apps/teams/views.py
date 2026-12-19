@@ -40,12 +40,17 @@ class TeamDetailView(generics.RetrieveUpdateAPIView):
     lookup_field = "public_id"
     def get_queryset(self):
         qs = Team.objects.all()
+        public_team = Q(
+            is_open=True,
+            idea__status=IdeaStatus.PUBLISHED,
+            idea__visibility="public",
+        )
         if self.request.user.is_authenticated:
             qs = qs.filter(
-                Q(is_open=True) | Q(owner=self.request.user) | Q(memberships__user=self.request.user)
+                public_team | Q(owner=self.request.user) | Q(memberships__user=self.request.user)
             )
         else:
-            qs = qs.filter(is_open=True)
+            qs = qs.filter(public_team)
         return qs.annotate(member_count=Count("memberships", distinct=True)).distinct()
     def perform_update(self, serializer):
         if self.get_object().owner_id != self.request.user.id:
