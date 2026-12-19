@@ -144,3 +144,49 @@ class OTPPurposeIsolationTests(APITestCase):
         response = self.client.post("/api/v1/accounts/phone/verify/",
             {"code": "112233"}, format="json")
         self.assertEqual(response.status_code, 400)
+
+
+class SessionSecurityBoundaryTests(APITestCase):
+    def setUp(self):
+        self.owner = User.objects.create_user(username="session-owner", password="Strong-Password-928!")
+        self.other = User.objects.create_user(username="session-other", password="Strong-Password-928!")
+        self.owner_refresh = RefreshToken.for_user(self.owner)
+        self.other_refresh = RefreshToken.for_user(self.other)
+
+    def test_user_cannot_revoke_another_users_session(self):
+        self.client.force_authenticate(self.owner)
+        response = self.client.post(
+            f"/api/v1/accounts/sessions/{self.other_refresh['jti']}/revoke/",
+            {},
+            format="json",
+        )
+        self.assertEqual(response.status_code, 400)
+        self.assertFalse(
+            BlacklistedToken.objects.filter(token__jti=self.other_refresh["jti"]).exists()
+        )
+
+    def test_revoked_session_is_not_listed(self):
+        self.owner_refresh.blacklist()
+        self.client.force_authenticate(self.owner)
+        response = self.client.get("/api/v1/accounts/sessions/")
+        self.assertEqual(response.status_code, 200)
+        self.assertEqual(response.data["sessions"], [])
+
+    def test_expired_session_is_not_listed(self):
+        outstanding = OutstandingToken.objects.get(jti=self.owner_refresh["jti"])
+        outstanding.expires_at = timezone.now() - timedelta(seconds=1)
+        outstanding.save(update_fields=["expires_at"])
+        self.client.force_authenticate(self.owner)
+        response = self.client.get("/api/v1/accounts/sessions/")
+        self.assertEqual(response.status_code, 200)
+        self.assertEqual(response.data["sessions"], [])
+
+    def test_already_revoked_session_cannot_be_revoked_again(self):
+        self.owner_refresh.blacklist()
+        self.client.force_authenticate(self.owner)
+        response = self.client.post(
+            f"/api/v1/accounts/sessions/{self.owner_refresh['jti']}/revoke/",
+            {},
+            format="json",
+        )
+        self.assertEqual(response.status_code, 400)
