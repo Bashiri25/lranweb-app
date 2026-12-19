@@ -555,3 +555,55 @@ class MessageReportModerationView(APIView):
             "status": report.status,
             "reviewed_at": report.reviewed_at,
         })
+
+
+class TransferCommunityGroupOwnershipView(APIView):
+    """انتقال اتمیک مدیریت اصلی گروه به یکی از اعضای فعال."""
+    permission_classes = [permissions.IsAuthenticated]
+
+    @transaction.atomic
+    def post(self, request, public_id):
+        group = CommunityGroup.objects.select_for_update().filter(
+            conversation__public_id=public_id, is_active=True
+        ).select_related("conversation").first()
+        if not group:
+            raise NotFound("گروه پیدا نشد.")
+
+        if group.created_by_id != request.user.id:
+            raise PermissionDenied("فقط مدیر اصلی فعلی می‌تواند مالکیت گروه را منتقل کند.")
+
+        participants = list(
+            Participant.objects.select_for_update().select_related("user")
+            .filter(conversation=group.conversation, is_active=True)
+            .order_by("pk")
+        )
+        actor = next((p for p in participants if p.user_id == request.user.id), None)
+        if not actor or actor.role != Participant.Role.ADMIN:
+            raise PermissionDenied("برای انتقال مدیریت باید مدیر فعال گروه باشی.")
+
+        target_public_id = request.data.get("user_id")
+        target = next(
+            (p for p in participants if str(p.user.public_id) == str(target_public_id)),
+            None,
+        )
+        if not target:
+            raise NotFound("عضو فعال مقصد پیدا نشد.")
+        if target.user_id == actor.user_id:
+            raise ValidationError({"user_id": "مدیر فعلی نمی‌تواند مدیریت را به خودش منتقل کند."})
+
+        # در حالت عادی فقط سازنده مدیر است؛ این مرحله داده‌های قدیمی را نیز یکدست می‌کند.
+        for participant in participants:
+            if participant.role == Participant.Role.ADMIN and participant.pk != target.pk:
+                participant.role = Participant.Role.MEMBER
+                participant.save(update_fields=["role"])
+
+        target.role = Participant.Role.ADMIN
+        target.save(update_fields=["role"])
+        group.created_by = target.user
+        group.save(update_fields=["created_by"])
+        return Response({
+            "transferred": True,
+            "previous_owner_id": str(actor.user.public_id),
+            "new_owner_id": str(target.user.public_id),
+            "detail": "مدیریت گروه با موفقیت منتقل شد.",
+        })

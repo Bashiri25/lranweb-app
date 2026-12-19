@@ -1,11 +1,12 @@
 from django.urls import path
-from .views import MessageReportModerationView, MessageReportCreateView, ConversationListCreateView, MessageListCreateView, MessageDetailView, ConversationReadView, SyncCityCommunityView, CommunityGroupListView, CreateCommunityGroupView, JoinCommunityGroupView, PersonalizedCommunitySuggestionsView, CommunityGroupMemberRoleView, CommunityGroupMemberRemoveView, LeaveCommunityGroupView, InvestmentConversationView, TeamConversationView, ServiceRequestConversationView
+from .views import TransferCommunityGroupOwnershipView, MessageReportModerationView, MessageReportCreateView, ConversationListCreateView, MessageListCreateView, MessageDetailView, ConversationReadView, SyncCityCommunityView, CommunityGroupListView, CreateCommunityGroupView, JoinCommunityGroupView, PersonalizedCommunitySuggestionsView, CommunityGroupMemberRoleView, CommunityGroupMemberRemoveView, LeaveCommunityGroupView, InvestmentConversationView, TeamConversationView, ServiceRequestConversationView
 
 urlpatterns = [
     path("community/suggestions/", PersonalizedCommunitySuggestionsView.as_view(), name="community-suggestions"),
     path("community/groups/create/", CreateCommunityGroupView.as_view(), name="community-group-create"),
     path("community/groups/<uuid:public_id>/join/", JoinCommunityGroupView.as_view(), name="community-group-join"),
     path("community/groups/<uuid:public_id>/leave/", LeaveCommunityGroupView.as_view(), name="community-group-leave"),
+    path("community/groups/<uuid:public_id>/transfer-ownership/", TransferCommunityGroupOwnershipView.as_view(), name="community-group-transfer-ownership"),
     path("community/groups/<uuid:public_id>/members/<uuid:user_id>/role/", CommunityGroupMemberRoleView.as_view(), name="community-group-member-role"),
     path("community/groups/<uuid:public_id>/members/<uuid:user_id>/", CommunityGroupMemberRemoveView.as_view(), name="community-group-member-remove"),
     path("conversations/team/<uuid:team_id>/", TeamConversationView.as_view(), name="team-conversation"),

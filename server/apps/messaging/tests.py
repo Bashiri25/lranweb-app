@@ -289,3 +289,66 @@ class MessageSendThrottleTests(APITestCase):
             )
         response = self.client.get(self.url)
         self.assertEqual(response.status_code, 200)
+
+
+class CommunityGroupOwnershipTransferTests(APITestCase):
+    def setUp(self):
+        self.owner = User.objects.create_user(username="transfer-owner", password="Strong-pass-928!")
+        self.new_owner = User.objects.create_user(username="transfer-new-owner", password="Strong-pass-928!")
+        self.member = User.objects.create_user(username="transfer-member", password="Strong-pass-928!")
+        conversation = Conversation.objects.create(
+            created_by=self.owner,
+            title="گروه انتقال مدیریت",
+            conversation_type=Conversation.ConversationType.GROUP,
+        )
+        self.group = CommunityGroup.objects.create(
+            conversation=conversation,
+            created_by=self.owner,
+            group_type=CommunityGroup.GroupType.TOPIC,
+        )
+        Participant.objects.create(
+            conversation=conversation, user=self.owner, role=Participant.Role.ADMIN
+        )
+        Participant.objects.create(conversation=conversation, user=self.new_owner)
+        Participant.objects.create(conversation=conversation, user=self.member)
+
+    def test_owner_can_transfer_management_to_active_member(self):
+        self.client.force_authenticate(self.owner)
+        response = self.client.post(
+            f"/api/v1/messaging/community/groups/{self.group.conversation.public_id}/transfer-ownership/",
+            {"user_id": str(self.new_owner.public_id)},
+            format="json",
+        )
+        self.assertEqual(response.status_code, 200)
+        self.group.refresh_from_db()
+        old_owner = Participant.objects.get(conversation=self.group.conversation, user=self.owner)
+        new_owner = Participant.objects.get(conversation=self.group.conversation, user=self.new_owner)
+        self.assertEqual(self.group.created_by, self.new_owner)
+        self.assertEqual(old_owner.role, Participant.Role.MEMBER)
+        self.assertEqual(new_owner.role, Participant.Role.ADMIN)
+
+    def test_regular_member_cannot_transfer_management(self):
+        self.client.force_authenticate(self.member)
+        response = self.client.post(
+            f"/api/v1/messaging/community/groups/{self.group.conversation.public_id}/transfer-ownership/",
+            {"user_id": str(self.new_owner.public_id)},
+            format="json",
+        )
+        self.assertEqual(response.status_code, 403)
+        self.group.refresh_from_db()
+        self.assertEqual(self.group.created_by, self.owner)
+
+    def test_old_owner_can_leave_after_transfer(self):
+        self.client.force_authenticate(self.owner)
+        self.client.post(
+            f"/api/v1/messaging/community/groups/{self.group.conversation.public_id}/transfer-ownership/",
+            {"user_id": str(self.new_owner.public_id)},
+            format="json",
+        )
+        response = self.client.post(
+            f"/api/v1/messaging/community/groups/{self.group.conversation.public_id}/leave/",
+            {},
+            format="json",
+        )
+        self.assertEqual(response.status_code, 200)
+        self.assertFalse(Participant.objects.get(conversation=self.group.conversation, user=self.owner).is_active)
