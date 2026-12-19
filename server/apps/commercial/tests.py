@@ -1,0 +1,126 @@
+from datetime import timedelta
+from django.contrib.auth import get_user_model
+from django.utils import timezone
+from rest_framework.test import APITestCase
+from apps.marketplace.models import Order, OrderItem, Product, SellerProfile
+from .models import PlatformManagerAccount, CommissionRule, DiscountCode, SubscriptionPlan, CommercialAuditLog
+
+User = get_user_model()
+
+
+class CommercialManagerAccessTests(APITestCase):
+    def setUp(self):
+        self.manager_one = User.objects.create_user(username="commercial-manager-one", password="StrongPass123!", display_name="مدیر اول")
+        self.manager_two = User.objects.create_user(username="commercial-manager-two", password="StrongPass123!", display_name="مدیر دوم")
+        self.member = User.objects.create_user(username="commercial-member", password="StrongPass123!")
+        PlatformManagerAccount.objects.create(user=self.manager_one, slot=PlatformManagerAccount.Slot.FIRST)
+        PlatformManagerAccount.objects.create(user=self.manager_two, slot=PlatformManagerAccount.Slot.SECOND)
+
+    def test_both_platform_managers_can_set_commission_rates(self):
+        url = "/api/v1/commercial/commissions/"
+        for manager, rate in ((self.manager_one, "12.50"), (self.manager_two, "14.00")):
+            self.client.force_authenticate(manager)
+            response = self.client.post(url, {
+                "scope": "marketplace", "category": "default",
+                "rate_percent": rate, "effective_at": timezone.now().isoformat(),
+            }, format="json")
+            self.assertEqual(response.status_code, 201)
+        self.assertEqual(CommissionRule.objects.count(), 2)
+        self.assertEqual(CommercialAuditLog.objects.filter(entity_type="commission_rule").count(), 2)
+
+    def test_regular_user_cannot_manage_commission_or_discount_codes(self):
+        self.client.force_authenticate(self.member)
+        self.assertEqual(self.client.post("/api/v1/commercial/commissions/", {
+            "scope": "marketplace", "category": "default", "rate_percent": "5",
+            "effective_at": timezone.now().isoformat(),
+        }, format="json").status_code, 403)
+        self.assertEqual(self.client.post("/api/v1/commercial/discount-codes/", {}, format="json").status_code, 403)
+
+    def test_both_managers_can_set_subscription_prices(self):
+        url = "/api/v1/commercial/subscription-plans/"
+        for manager, code, amount in ((self.manager_one, "basic", 99000), (self.manager_two, "pro", 199000)):
+            self.client.force_authenticate(manager)
+            response = self.client.post(url, {
+                "code": code, "title": code.title(), "amount": amount,
+                "currency": "IRR", "billing_period_days": 30,
+                "effective_at": timezone.now().isoformat(),
+            }, format="json")
+            self.assertEqual(response.status_code, 201)
+        self.client.force_authenticate(None)
+        public_list = self.client.get(url)
+        self.assertEqual(public_list.status_code, 200)
+        self.assertEqual(len(public_list.data["results"]), 2)
+
+    def test_manager_can_create_and_disable_discount_code(self):
+        self.client.force_authenticate(self.manager_two)
+        response = self.client.post("/api/v1/commercial/discount-codes/", {
+            "code": "welcome-20", "title": "تخفیف خوش‌آمدگویی", "scope": "both",
+            "discount_type": "percent", "value": "20", "currency": "IRR",
+            "starts_at": (timezone.now() - timedelta(minutes=1)).isoformat(),
+            "expires_at": (timezone.now() + timedelta(days=7)).isoformat(),
+            "max_redemptions": 100, "max_per_user": 1,
+        }, format="json")
+        self.assertEqual(response.status_code, 201)
+        detail = "/api/v1/commercial/discount-codes/" + response.data["public_id"] + "/"
+        disabled = self.client.patch(detail, {"is_active": False}, format="json")
+        self.assertEqual(disabled.status_code, 200)
+        self.assertFalse(disabled.data["is_active"])
+        self.assertTrue(CommercialAuditLog.objects.filter(entity_type="discount_code", action="discount_code.updated").exists())
+
+
+class MarketplaceCommercialCheckoutTests(APITestCase):
+    def setUp(self):
+        self.manager = User.objects.create_user(username="checkout-manager", password="StrongPass123!")
+        PlatformManagerAccount.objects.create(user=self.manager, slot=PlatformManagerAccount.Slot.FIRST)
+        self.buyer = User.objects.create_user(username="checkout-buyer", password="StrongPass123!")
+        seller_user = User.objects.create_user(username="checkout-seller", password="StrongPass123!")
+        seller = SellerProfile.objects.create(user=seller_user, store_name="فروشگاه آزمایشی", is_active=True)
+        self.product = Product.objects.create(
+            seller=seller, title="کتاب آزمایشی", description="شرح", category="books",
+            price_amount=10000, stock_quantity=10, status=Product.Status.ACTIVE,
+        )
+        CommissionRule.objects.create(
+            scope=CommissionRule.Scope.MARKETPLACE, category="books", rate_percent="10.00",
+            effective_at=timezone.now() - timedelta(days=1), created_by=self.manager,
+        )
+        self.code = DiscountCode.objects.create(
+            code="BOOK10", title="تخفیف کتاب", scope=DiscountCode.Scope.MARKETPLACE,
+            discount_type=DiscountCode.DiscountType.PERCENT, value="10", currency="IRR",
+            starts_at=timezone.now() - timedelta(minutes=1),
+            expires_at=timezone.now() + timedelta(days=1), max_redemptions=10,
+            max_per_user=1, created_by=self.manager,
+        )
+        self.client.force_authenticate(self.buyer)
+
+    def _create_order(self, discount_code="BOOK10"):
+        return self.client.post("/api/v1/marketplace/orders/", {
+            "items": [{"product_id": str(self.product.public_id), "quantity": 1}],
+            "shipping_name": "خریدار", "shipping_phone": "09120000000",
+            "shipping_address": "نشانی آزمایشی", "discount_code": discount_code,
+        }, format="json")
+
+    def test_checkout_applies_discount_and_snapshots_category_commission(self):
+        response = self._create_order()
+        self.assertEqual(response.status_code, 201)
+        order = Order.objects.get(public_id=response.data["public_id"])
+        self.assertEqual(order.subtotal_amount, 10000)
+        self.assertEqual(order.discount_amount, 1000)
+        self.assertEqual(order.total_amount, 9000)
+        self.assertEqual(order.commission_amount, 900)
+        line = OrderItem.objects.get(order=order)
+        self.assertEqual(line.commission_rate, 10)
+        self.assertEqual(line.commission_amount, 900)
+        self.assertEqual(line.discount_amount, 1000)
+
+    def test_discount_code_cannot_exceed_per_user_limit(self):
+        first = self._create_order()
+        self.assertEqual(first.status_code, 201)
+        second = self._create_order()
+        self.assertEqual(second.status_code, 400)
+
+    def test_expired_or_disabled_discount_is_rejected_without_order(self):
+        self.code.is_active = False
+        self.code.save(update_fields=["is_active", "updated_at"])
+        response = self._create_order()
+        self.assertEqual(response.status_code, 400)
+        self.assertEqual(Order.objects.count(), 0)
