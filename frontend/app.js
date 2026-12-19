@@ -145,6 +145,30 @@
     renderCommunityState();
     applyCommunityFilter();
   };
+  const demoCommunityUsers=[
+    {id:"user-negar",name:"نگار محمدی",role:"طراح محصول",skills:"اعتبارسنجی ایده، تجربه کاربری"},
+    {id:"user-ali",name:"علی کاظمی",role:"توسعه‌دهنده وب",skills:"JavaScript، توسعه وب"}
+  ];
+  const renderCommunityDirectory=()=>{
+    const root=$("#communityPeopleList");if(!root)return;
+    const state=readCommunityInteractions();
+    const query=($("#communityPeopleSearch")?.value||"").trim().toLocaleLowerCase("fa");
+    root.replaceChildren();
+    const visible=demoCommunityUsers.filter(user=>!state["blocked:"+user.id]&&[user.name,user.role,user.skills].some(value=>value.toLocaleLowerCase("fa").includes(query)));
+    if(!visible.length){root.append(communityNode("p","فردی با این مشخصات پیدا نشد.","muted"));return;}
+    visible.forEach(user=>{
+      const card=document.createElement("article");card.className="community-person-card";
+      const identity=document.createElement("div");identity.className="community-person-identity";
+      identity.append(communityNode("span",user.name.slice(0,1),"avatar avatar-purple"));
+      const details=document.createElement("div");details.append(communityNode("b",user.name),communityNode("small",user.role),communityNode("p",user.skills));
+      identity.append(details);
+      const actions=document.createElement("div");actions.className="community-user-actions";
+      const follow=communityNode("button",state["follow:"+user.id]?"دنبال می‌کنی":"دنبال‌کردن","community-follow");follow.type="button";follow.dataset.userId=user.id;follow.setAttribute("aria-pressed",String(!!state["follow:"+user.id]));
+      const connect=communityNode("button",state["connection:"+user.id]==="pending"?"درخواست ارسال شد":"درخواست ارتباط","community-connect");connect.type="button";connect.dataset.userId=user.id;connect.disabled=state["connection:"+user.id]==="pending"||state["connection:"+user.id]==="connected";
+      actions.append(follow,connect);card.append(identity,actions);root.append(card);
+    });
+  };
+  $("#communityPeopleSearch")?.addEventListener("input",renderCommunityDirectory);
   const renderCommunityState = () => {
     const state = readCommunityInteractions();
     $$(".community-like").forEach(button => {
@@ -235,6 +259,14 @@
     const connect = event.target.closest(".community-connect");
     const block = event.target.closest(".community-block");
     const requestDecision = event.target.closest(".connection-accept, .connection-reject");
+    const unblock = event.target.closest(".community-unblock");
+    if(unblock){
+      const state=readCommunityInteractions(),id=unblock.dataset.userId;
+      state["blocked:"+id]=false;
+      if(state["connection:"+id]==="blocked")state["connection:"+id]="none";
+      if(writeCommunityInteractions(state)){loadProfile();renderCommunityState();renderCommunityDirectory();toast("مسدودیت کاربر برداشته شد.");}
+      return;
+    }
     if(connect || block || requestDecision){
       const state=readCommunityInteractions();
       const id=(connect||block||requestDecision).dataset.userId;
@@ -250,7 +282,7 @@
         state["connection:"+id]=requestDecision.dataset.decision==="accept"?"connected":"rejected";
         toast(requestDecision.dataset.decision==="accept"?"درخواست ارتباط پذیرفته شد.":"درخواست ارتباط رد شد.");
       }
-      if(writeCommunityInteractions(state)){renderCommunityState();loadProfile();}
+      if(writeCommunityInteractions(state)){renderCommunityState();loadProfile();renderCommunityDirectory();}
       return;
     }
     if (unfollow) {
@@ -274,6 +306,7 @@
       }
       if (writeCommunityInteractions(state)) {
         renderCommunityState();
+        renderCommunityDirectory();
         if (save) toast(state["save:" + save.dataset.postId] ? "مطلب در ذخیره‌شده‌های محلی قرار گرفت." : "مطلب از ذخیره‌شده‌های محلی برداشته شد.");
         if (follow || save) loadProfile();
       }
@@ -757,6 +790,20 @@
       const savedPosts=Object.keys(interactions).filter(key=>key.startsWith("save:")&&interactions[key]).length;
       $("#profileFollowingCount").textContent=new Intl.NumberFormat("fa-IR").format(following);
       $("#profileSavedPostsCount").textContent=new Intl.NumberFormat("fa-IR").format(savedPosts);
+      const blockedList=$("#profileBlockedList");
+      if(blockedList){
+        blockedList.replaceChildren();
+        const blockedIds=Object.keys(interactions).filter(key=>key.startsWith("blocked:")&&interactions[key]).map(key=>key.slice(8));
+        const knownUsers={"user-negar":{name:"نگار محمدی",role:"طراح محصول"},"user-ali":{name:"علی کاظمی",role:"توسعه‌دهنده وب"}};
+        if(!blockedIds.length)blockedList.append(communityNode("p","کاربری مسدود نشده است.","muted"));
+        blockedIds.forEach(id=>{
+          const user=knownUsers[id];if(!user)return;
+          const row=document.createElement("div");row.className="profile-following-row";
+          const identity=document.createElement("div");identity.append(communityNode("b",user.name),communityNode("small",user.role));
+          const action=communityNode("button","رفع مسدودیت","community-unblock");action.type="button";action.dataset.userId=id;
+          row.append(identity,action);blockedList.append(row);
+        });
+      }
       const requestList=$("#profileConnectionRequests");
       if(requestList){
         requestList.replaceChildren();
