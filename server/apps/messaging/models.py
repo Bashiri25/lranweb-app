@@ -63,3 +63,49 @@ class CommunityGroup(models.Model):
 
     def __str__(self):
         return self.conversation.title or self.get_group_type_display()
+
+
+class CommunityGroupInvitation(models.Model):
+    class Status(models.TextChoices):
+        PENDING = "pending", "در انتظار"
+        ACCEPTED = "accepted", "پذیرفته‌شده"
+        DECLINED = "declined", "ردشده"
+        CANCELLED = "cancelled", "لغوشده"
+
+    public_id = models.UUIDField(default=uuid.uuid4, unique=True, editable=False)
+    group = models.ForeignKey(CommunityGroup, on_delete=models.CASCADE, related_name="invitations")
+    invited_user = models.ForeignKey(settings.AUTH_USER_MODEL, on_delete=models.CASCADE, related_name="community_group_invitations")
+    invited_by = models.ForeignKey(settings.AUTH_USER_MODEL, on_delete=models.PROTECT, related_name="sent_community_group_invitations")
+    message = models.CharField(max_length=500, blank=True, default="")
+    status = models.CharField(max_length=10, choices=Status.choices, default=Status.PENDING)
+    created_at = models.DateTimeField(auto_now_add=True)
+    responded_at = models.DateTimeField(null=True, blank=True)
+
+    class Meta:
+        ordering = ["-created_at"]
+        constraints = [
+            models.UniqueConstraint(fields=["group", "invited_user"], name="unique_group_invitation_user")
+        ]
+
+
+class CommunityGroupJoinRequest(models.Model):
+    class Status(models.TextChoices):
+        PENDING = "pending", "در انتظار"
+        APPROVED = "approved", "تأییدشده"
+        REJECTED = "rejected", "ردشده"
+        CANCELLED = "cancelled", "لغوشده"
+
+    public_id = models.UUIDField(default=uuid.uuid4, unique=True, editable=False)
+    group = models.ForeignKey(CommunityGroup, on_delete=models.CASCADE, related_name="join_requests")
+    user = models.ForeignKey(settings.AUTH_USER_MODEL, on_delete=models.CASCADE, related_name="community_group_join_requests")
+    message = models.CharField(max_length=500, blank=True, default="")
+    status = models.CharField(max_length=10, choices=Status.choices, default=Status.PENDING)
+    responded_by = models.ForeignKey(settings.AUTH_USER_MODEL, on_delete=models.SET_NULL, null=True, blank=True, related_name="reviewed_community_group_requests")
+    created_at = models.DateTimeField(auto_now_add=True)
+    responded_at = models.DateTimeField(null=True, blank=True)
+
+    class Meta:
+        ordering = ["-created_at"]
+        constraints = [
+            models.UniqueConstraint(fields=["group", "user"], name="unique_group_join_request_user")
+        ]
