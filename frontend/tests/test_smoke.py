@@ -146,6 +146,16 @@ class FrontendSmokeTests(unittest.TestCase):
         self.assertIn('form.elements.profile_visibility.value=u.profile_visibility||"public"', app)
         self.assertIn('/api/v1/accounts/me/', app)
 
+    def test_live_profile_connections_use_authenticated_api(self):
+        app = (ROOT / "app.js").read_text(encoding="utf-8")
+        self.assertIn('id="profileConnectionSearchForm"', self.html)
+        self.assertIn('id="profileConnectionSearchResults"', self.html)
+        self.assertIn('/api/v1/accounts/connections/', app)
+        self.assertIn('/api/v1/messaging/users/search/?q=', app)
+        self.assertIn('/respond/', app)
+        self.assertIn('live-connection-remove', app)
+        self.assertIn('if(!DEMO_MODE && ((connect && connect.dataset.userId)', app)
+
     def test_buttons_declare_explicit_types(self):
         untyped = re.findall(r"<button\b(?![^>]*\btype\s*=)[^>]*>", self.html, re.IGNORECASE)
         self.assertEqual([], untyped, f"Buttons without explicit type: {untyped}")
