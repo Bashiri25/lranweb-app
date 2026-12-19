@@ -11,6 +11,8 @@ from .models import (
     Organization, OrganizationMember, EquityShare, DirectorInvestment,
     ShareTransferRequest, OrganizationRequest, OrganizationAuditEvent,
 )
+from apps.notifications.models import Notification
+
 from .serializers import (
     DirectorInvestmentSerializer, ShareTransferCreateSerializer,
     OrganizationRequestSerializer,
@@ -75,6 +77,13 @@ class DirectorInvestmentListCreateView(APIView):
         serializer = DirectorInvestmentSerializer(data=request.data, context={"request": request})
         serializer.is_valid(raise_exception=True)
         investment = serializer.save(organization=member.organization, investor=member)
+        notify_requester(
+            OrganizationMember.objects.filter(organization=member.organization, user=investment.idea.owner).first()
+            or member,
+            actor=request.user, title="پیشنهاد سرمایه‌گذاری جدید",
+            body=f"یک مدیر برای ایده «{investment.idea.title}» پیشنهاد سرمایه‌گذاری ثبت کرده است.",
+            target_type="director_investment", target_id=investment.public_id,
+        ) if investment.idea.owner_id != request.user.id else None
         OrganizationAuditEvent.objects.create(
             organization=member.organization, actor=request.user,
             action="created", model_name="organization.DirectorInvestment",
@@ -115,6 +124,13 @@ class ShareTransferListCreateView(APIView):
         )
         serializer.is_valid(raise_exception=True)
         transfer = serializer.save()
+        notify_directors(
+            member.organization, actor=request.user,
+            title="درخواست انتقال سهام",
+            body=f"{request.user.display_name or request.user.username} درخواست انتقال {transfer.percentage}٪ سهام را ثبت کرده است.",
+            target_type="share_transfer", target_id=transfer.public_id,
+            exclude_user_id=request.user.id,
+        )
         OrganizationAuditEvent.objects.create(
             organization=member.organization, actor=request.user,
             action="created", model_name="organization.ShareTransferRequest",
@@ -204,6 +220,12 @@ class ShareTransferReviewView(APIView):
             transfer.save(update_fields=[
                 "status", "reviewed_by", "review_note", "reviewed_at", "effective_on"
             ])
+            notify_requester(
+                transfer.requester, actor=request.user,
+                title="نتیجه درخواست انتقال سهام",
+                body="درخواست انتقال سهام شما تأیید شد." if decision == "approve" else "درخواست انتقال سهام شما رد شد.",
+                target_type="share_transfer", target_id=transfer.public_id,
+            )
             OrganizationAuditEvent.objects.create(
                 organization=reviewer.organization, actor=request.user,
                 action="approved" if decision == "approve" else "rejected",
@@ -242,6 +264,13 @@ class OrganizationRequestListCreateView(APIView):
             subject=serializer.validated_data["subject"],
             description=serializer.validated_data["description"],
         )
+        notify_directors(
+            member.organization, actor=request.user,
+            title="درخواست جدید از عضو مجموعه",
+            body=f"{request.user.display_name or request.user.username}: {item.subject}",
+            target_type="organization_request", target_id=item.public_id,
+            exclude_user_id=request.user.id,
+        )
         OrganizationAuditEvent.objects.create(
             organization=member.organization, actor=request.user,
             action="created", model_name="organization.OrganizationRequest",
@@ -273,6 +302,12 @@ class OrganizationRequestReviewView(APIView):
             item.review_note = note
             item.reviewed_at = timezone.now()
             item.save(update_fields=["status", "reviewed_by", "review_note", "reviewed_at"])
+            notify_requester(
+                item.requester, actor=request.user,
+                title="نتیجه درخواست شما",
+                body="درخواست شما تأیید شد." if decision == "approve" else "درخواست شما رد شد.",
+                target_type="organization_request", target_id=item.public_id,
+            )
             OrganizationAuditEvent.objects.create(
                 organization=director.organization, actor=request.user,
                 action=decision, model_name="organization.OrganizationRequest",
