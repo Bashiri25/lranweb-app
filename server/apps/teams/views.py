@@ -12,9 +12,14 @@ class TeamListCreateView(generics.ListCreateAPIView):
     serializer_class = TeamSerializer
     permission_classes = [permissions.IsAuthenticatedOrReadOnly]
     def get_queryset(self):
-        return Team.objects.filter(
-            Q(is_open=True) | Q(owner=self.request.user) | Q(memberships__user=self.request.user)
-        ).annotate(member_count=Count("memberships", distinct=True)).distinct()
+        qs = Team.objects.all()
+        if self.request.user.is_authenticated:
+            qs = qs.filter(
+                Q(is_open=True) | Q(owner=self.request.user) | Q(memberships__user=self.request.user)
+            )
+        else:
+            qs = qs.filter(is_open=True)
+        return qs.annotate(member_count=Count("memberships", distinct=True)).distinct()
     def perform_create(self, serializer):
         idea_id = self.request.data.get("idea")
         try: idea = Idea.objects.get(id=idea_id, owner=self.request.user)
@@ -28,9 +33,14 @@ class TeamDetailView(generics.RetrieveUpdateAPIView):
     permission_classes = [permissions.IsAuthenticatedOrReadOnly]
     lookup_field = "public_id"
     def get_queryset(self):
-        return Team.objects.filter(
-            Q(is_open=True) | Q(owner=self.request.user) | Q(memberships__user=self.request.user)
-        ).annotate(member_count=Count("memberships", distinct=True)).distinct()
+        qs = Team.objects.all()
+        if self.request.user.is_authenticated:
+            qs = qs.filter(
+                Q(is_open=True) | Q(owner=self.request.user) | Q(memberships__user=self.request.user)
+            )
+        else:
+            qs = qs.filter(is_open=True)
+        return qs.annotate(member_count=Count("memberships", distinct=True)).distinct()
     def perform_update(self, serializer):
         if self.get_object().owner_id != self.request.user.id:
             raise PermissionDenied("فقط مالک تیم می‌تواند آن را ویرایش کند.")
