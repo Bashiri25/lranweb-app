@@ -320,3 +320,44 @@ class TeamTaskWorkflowTests(TestCase):
         subtask_url = f"/api/v1/teams/tasks/{root.public_id}/subtasks/"
         self.assertEqual(self.client.get(subtask_url).status_code, 200)
         self.assertEqual(len(self.client.get(subtask_url).data["results"]), 1)
+
+
+class TeamTaskDiscussionTests(TestCase):
+    def setUp(self):
+        from .models import TeamMembership, TeamTask
+        self.owner = User.objects.create_user(username="discussion-owner", password="StrongPass123!")
+        self.member = User.objects.create_user(username="discussion-member", password="StrongPass123!")
+        self.outsider = User.objects.create_user(username="discussion-outsider", password="StrongPass123!")
+        idea = Idea.objects.create(owner=self.owner, title="Discussion idea", summary="Summary", description="Description")
+        self.team = Team.objects.create(idea=idea, owner=self.owner, title="Discussion team")
+        TeamMembership.objects.create(team=self.team, user=self.member, role="member")
+        self.task = TeamTask.objects.create(team=self.team, title="Task discussion", created_by=self.owner)
+        self.client = APIClient()
+        self.comments_url = f"/api/v1/teams/{self.team.public_id}/tasks/{self.task.public_id}/comments/"
+        self.activity_url = f"/api/v1/teams/{self.team.public_id}/tasks/{self.task.public_id}/activity/"
+
+    def test_member_can_comment_and_activity_is_recorded(self):
+        self.client.force_authenticate(self.member)
+        created = self.client.post(self.comments_url, {"body": "بررسی اولیه انجام شد"}, format="json")
+        self.assertEqual(created.status_code, 201)
+        self.assertEqual(created.data["author_name"], self.member.display_name)
+        activity = self.client.get(self.activity_url)
+        self.assertEqual(activity.status_code, 200)
+        self.assertEqual(activity.data["results"][0]["event_type"], "commented")
+
+    def test_outsider_cannot_read_or_comment(self):
+        self.client.force_authenticate(self.outsider)
+        self.assertEqual(self.client.get(self.comments_url).status_code, 404)
+        self.assertEqual(self.client.post(self.comments_url, {"body": "غیرمجاز"}, format="json").status_code, 404)
+
+    def test_empty_comment_is_rejected(self):
+        self.client.force_authenticate(self.member)
+        self.assertEqual(self.client.post(self.comments_url, {"body": "   "}, format="json").status_code, 400)
+
+    def test_comment_author_can_delete_but_other_member_cannot(self):
+        self.client.force_authenticate(self.member)
+        created = self.client.post(self.comments_url, {"body": "دیدگاه قابل حذف"}, format="json")
+        comment_id = created.data["public_id"]
+        delete_url = self.comments_url + comment_id + "/"
+        self.client.force_authenticate(self.owner)
+        self.assertEqual(self.client.delete(delete_url).status_code, 204)
