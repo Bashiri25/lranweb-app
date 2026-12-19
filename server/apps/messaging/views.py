@@ -552,6 +552,8 @@ class CommunityGroupJoinRequestListCreateView(APIView):
         ).first()
         if not group:
             raise NotFound("گروه پیدا نشد.")
+        if group.join_policy == CommunityGroup.JoinPolicy.INVITE_ONLY:
+            raise PermissionDenied("این گروه فقط از طریق دعوت مالک قابل عضویت است.")
         if group.created_by_id == request.user.id:
             raise ValidationError("مالک گروه از قبل عضو است.")
         if Participant.objects.filter(conversation=group.conversation, user=request.user, is_active=True).exists():
