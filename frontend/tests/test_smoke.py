@@ -7,6 +7,7 @@ ROOT = Path(__file__).resolve().parents[1]
 HTML = ROOT / "index.html"
 CSS = ROOT / "styles.css"
 JS = ROOT / "app.js"
+ROOT_ENTRY = ROOT.parent / "index.html"
 
 
 class MarkupAudit(HTMLParser):
@@ -51,6 +52,18 @@ class FrontendSmokeTests(unittest.TestCase):
     def test_navigation_targets_exist(self):
         missing = sorted(set(self.parser.routes) - set(self.parser.pages))
         self.assertEqual([], missing, f"Navigation targets without page sections: {missing}")
+
+    def test_root_entry_redirects_to_frontend(self):
+        entry = ROOT_ENTRY.read_text(encoding="utf-8")
+        self.assertIn('url=./frontend/', entry)
+        self.assertIn('new URL("./frontend/", window.location.href)', entry)
+
+    def test_navigation_script_and_page_visibility_are_wired(self):
+        self.assertIn('function navigate(route, push = false)', self.js)
+        self.assertIn('view.dataset.page === route', self.js)
+        self.assertIn('.page-view.active{display:block}', self.css)
+        self.assertIn('.page-view{display:none', self.css)
+        self.assertEqual(17, len(self.parser.pages))
 
     def test_local_assets_exist(self):
         missing = [x for x in self.parser.assets if not (ROOT / x).is_file()]
