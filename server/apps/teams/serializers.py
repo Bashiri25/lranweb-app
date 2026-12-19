@@ -153,3 +153,23 @@ class TeamTaskActivitySerializer(serializers.ModelSerializer):
         model = TeamTaskActivity
         fields = ["event_type", "details", "actor_name", "created_at"]
         read_only_fields = fields
+
+
+from .models import TeamTaskTimeEntry
+
+
+class TeamTaskTimeEntrySerializer(serializers.ModelSerializer):
+    user_name = serializers.CharField(source="user.display_name", read_only=True)
+
+    class Meta:
+        model = TeamTaskTimeEntry
+        fields = ["public_id", "user", "user_name", "duration_minutes", "note", "created_at", "updated_at"]
+        read_only_fields = ["public_id", "user", "user_name", "created_at", "updated_at"]
+
+    def validate_duration_minutes(self, value):
+        if value <= 0 or value > 10080:
+            raise serializers.ValidationError("مدت زمان باید بین ۱ تا ۱۰۰۸۰ دقیقه باشد.")
+        return value
+
+    def validate_note(self, value):
+        return value.strip()
