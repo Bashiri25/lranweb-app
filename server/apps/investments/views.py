@@ -1,4 +1,4 @@
-from django.db import transaction
+from django.db import transaction, models
 from django.db.models import OuterRef, Subquery
 from rest_framework import generics, permissions
 from rest_framework.exceptions import PermissionDenied, ValidationError
@@ -41,6 +41,20 @@ class InvestmentProposalDetailView(generics.RetrieveUpdateAPIView):
         if proposal.status != InvestmentProposal.Status.DRAFT:
             raise ValidationError("بعد از ارسال پیشنهاد، ویرایش آن بسته می‌شود.")
         serializer.save()
+
+
+class InvestmentProposalEventListView(generics.ListAPIView):
+    """Only the investor and the idea owner can inspect a proposal's audit trail."""
+    serializer_class = InvestmentProposalEventSerializer
+    permission_classes = [permissions.IsAuthenticated]
+
+    def get_queryset(self):
+        return InvestmentProposalEvent.objects.filter(
+            proposal__public_id=self.kwargs["public_id"]
+        ).filter(
+            models.Q(proposal__proposer=self.request.user) |
+            models.Q(proposal__idea__owner=self.request.user)
+        ).select_related("actor", "proposal").order_by("-created_at", "-pk")
 
 
 class EquityHolderListView(generics.ListAPIView):
