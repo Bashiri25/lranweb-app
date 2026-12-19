@@ -839,6 +839,44 @@
     }catch(e){apiNotice(root,"بارگذاری بازار ناموفق بود: "+e.message,"error");}
   }
   const moneyIRR=value=>new Intl.NumberFormat("fa-IR").format(Number(value||0))+" ریال";
+  async function loadProfileConnections(){
+    const roots={
+      accepted:$("#profileConnectionsList"),
+      incoming:$("#profileConnectionRequests"),
+      outgoing:$("#profileFollowingList")
+    };
+    if(!roots.accepted&&!roots.incoming&&!roots.outgoing)return;
+    const data=await apiRequest("/api/v1/accounts/connections/");
+    const render=(root,items,kind)=>{
+      if(!root)return;root.replaceChildren();
+      if(!items.length){root.append(safeText("p",kind==="incoming"?"درخواست دریافتی وجود ندارد.":kind==="outgoing"?"درخواست ارسالی وجود ندارد.":"هنوز ارتباط پذیرفته‌شده‌ای نداری.","muted"));return;}
+      items.forEach(item=>{
+        const row=document.createElement("div");row.className="profile-following-row";
+        const user=item.user||{};const identity=document.createElement("div");
+        identity.append(safeText("b",user.display_name||user.username||"کاربر"),safeText("small",[user.headline,user.city].filter(Boolean).join(" · ")||"عضو ایده‌آفرین"));
+        row.append(identity);
+        if(kind==="incoming"){
+          const actions=document.createElement("div");actions.className="connection-request-actions";
+          [["پذیرفتن","accept"],["رد","reject"]].forEach(([label,decision])=>{
+            const button=safeText("button",label,decision==="accept"?"connection-accept":"connection-reject");
+            button.type="button";button.dataset.connectionId=item.public_id;button.dataset.decision=decision;actions.append(button);
+          });
+          row.append(actions);
+        }else if(kind==="outgoing"){
+          const button=safeText("button","لغو درخواست","community-unfollow");
+          button.type="button";button.dataset.connectionId=item.public_id;button.classList.add("live-connection-cancel");row.append(button);
+        }else{
+          const button=safeText("button","قطع ارتباط","community-unfollow");
+          button.type="button";button.dataset.connectionId=item.public_id;button.classList.add("live-connection-remove");row.append(button);
+        }
+        root.append(row);
+      });
+    };
+    render(roots.accepted,data.connections||[],"accepted");
+    render(roots.incoming,data.incoming||[],"incoming");
+    render(roots.outgoing,data.outgoing||[],"outgoing");
+    $("#profileFollowingCount").textContent=new Intl.NumberFormat("fa-IR").format((data.connections||[]).length);
+  }
   async function loadProfile(){
     const form=$("#profileForm");if(!form)return;
     if(DEMO_MODE){
@@ -941,7 +979,7 @@
       $("#profileInitial").textContent=(u.display_name||u.username||"؟").slice(0,1);$("#profileEmail").textContent="ایمیل: "+(u.email||"ثبت نشده");
       $("#profilePhone").textContent="موبایل: "+(u.phone_number||"ثبت نشده")+(u.phone_verified?" · تأییدشده":"");
       $("#profileRoles").textContent="نقش‌ها: "+((u.roles||[]).join("، ")||"ثبت نشده");$("#profileJoined").textContent=u.date_joined?new Date(u.date_joined).toLocaleDateString("fa-IR"):"—";
-      $("#profileMessage").textContent="";
+      $("#profileMessage").textContent="";await loadProfileConnections();
     }catch(e){$("#profileMessage").textContent="بارگذاری پروفایل ناموفق بود: "+e.message;}
   }
   $("#profileForm")?.addEventListener("submit",async e=>{
@@ -953,6 +991,43 @@
     catch(err){$("#profileMessage").textContent=err.message;}finally{b.disabled=false;}
   });
   $("#saveProfile")?.addEventListener("click",()=>$("#profileForm")?.requestSubmit());
+  $("#profileConnectionSearchForm")?.addEventListener("submit",async event=>{
+    event.preventDefault();const form=event.currentTarget,query=form.elements.query.value.trim(),root=$("#profileConnectionSearchResults");
+    if(query.length<2){root.replaceChildren(safeText("small","برای جست‌وجو حداقل دو نویسه بنویس.","form-message"));return;}
+    root.replaceChildren(safeText("small","در حال جست‌وجو...","muted"));
+    try{
+      const users=asList(await apiRequest("/api/v1/messaging/users/search/?q="+encodeURIComponent(query)));
+      root.replaceChildren();
+      if(!users.length){root.append(safeText("p","کاربری پیدا نشد.","muted"));return;}
+      users.forEach(user=>{
+        const row=document.createElement("div");row.className="profile-following-row";
+        const identity=document.createElement("div");identity.append(safeText("b",user.display_name||user.username),safeText("small","@"+user.username));
+        const button=safeText("button","درخواست ارتباط","community-connect");button.type="button";button.dataset.userId=user.public_id;
+        button.addEventListener("click",async()=>{
+          button.disabled=true;
+          try{await apiRequest("/api/v1/accounts/connections/",{method:"POST",body:JSON.stringify({user_id:user.public_id})});button.textContent="درخواست ارسال شد";await loadProfileConnections();}
+          catch(error){button.disabled=false;toast(error.message);}
+        });
+        row.append(identity,button);root.append(row);
+      });
+    }catch(error){root.replaceChildren(safeText("p",error.message,"form-message"));}
+  });
+  document.addEventListener("click",async event=>{
+    const decision=event.target.closest(".connection-accept, .connection-reject");
+    const cancel=event.target.closest(".live-connection-cancel");
+    const remove=event.target.closest(".live-connection-remove");
+    try{
+      if(decision&&decision.dataset.connectionId){
+        decision.disabled=true;
+        await apiRequest("/api/v1/accounts/connections/"+decision.dataset.connectionId+"/respond/",{method:"POST",body:JSON.stringify({decision:decision.dataset.decision})});
+        await loadProfileConnections();toast(decision.dataset.decision==="accept"?"ارتباط پذیرفته شد.":"درخواست رد شد.");
+      }else if((cancel||remove)&& (cancel||remove).dataset.connectionId){
+        const button=cancel||remove;button.disabled=true;
+        await apiRequest("/api/v1/accounts/connections/"+button.dataset.connectionId+"/",{method:"DELETE"});
+        await loadProfileConnections();toast(cancel?"درخواست لغو شد.":"ارتباط حذف شد.");
+      }
+    }catch(error){toast(error.message);if(event.target)event.target.disabled=false;}
+  });
   async function loadNotifications(){
     const root=$("#notificationsList");if(!root || DEMO_MODE)return;if(!accessToken()){apiNotice(root,"برای دیدن اعلان‌ها وارد حساب شو.");return;}
     try{const [data,count]=await Promise.all([apiRequest("/api/v1/notifications/"),apiRequest("/api/v1/notifications/unread-count/")]);root.replaceChildren();
