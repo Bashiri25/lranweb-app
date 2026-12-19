@@ -12,6 +12,8 @@ urlpatterns = [
     path("api/v1/marketplace/", include("apps.marketplace.urls")),
     path("api/v1/workspace/", include("apps.workspace.urls")),
     path("api/v1/notifications/", include("apps.notifications.urls")),
+    path("api/v1/documents/", include("apps.documents.urls")),
+    path("api/v1/messaging/", include("apps.messaging.urls")),
     path("api/v1/auth/token/", TokenObtainPairView.as_view(), name="token_obtain_pair"),
     path("api/v1/auth/token/refresh/", TokenRefreshView.as_view(), name="token_refresh"),
 ]

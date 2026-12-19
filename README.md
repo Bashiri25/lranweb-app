@@ -10,7 +10,7 @@ python -m venv .venv
 # Linux/macOS: source .venv/bin/activate
 pip install -r requirements.txt
 copy .env.example .env
-python manage.py makemigrations accounts ideas teams experts marketplace workspace notifications
+python manage.py makemigrations accounts ideas teams experts marketplace workspace notifications documents messaging
 python manage.py migrate
 python manage.py createsuperuser
 python manage.py runserver
@@ -29,7 +29,9 @@ python manage.py runserver
 - `/api/v1/experts/` پروفایل متخصصان، خدمات و درخواست‌ها
 - `/api/v1/marketplace/` فروشنده، محصولات و سفارش‌های اولیه
 - `/api/v1/workspace/` فضای کاری، وظایف و نقاط عطف
-- `/api/v1/notifications/` فهرست اعلان‌ها، تعداد خوانده‌نشده و علامت‌گذاری خوانده‌شده
+- `/api/v1/notifications/` مرکز اعلان‌ها
+- `/api/v1/documents/` اسناد و دسترسی‌های محدود
+- `/api/v1/messaging/` پیام‌رسان خصوصی مستقل
 
-## وضعیت توسعه
-زیرساخت، حساب کاربری، ایده‌ها، تیم‌سازی، متخصصان/خدمات، پایه بازارگاه، فضای کاری و مرکز اعلان در مخزن قرار گرفته‌اند. پرداخت واقعی، تسویه فروشندگان، مدیریت ارسال کامل، پیام‌رسان، اسناد امن، سرمایه‌گذاری و AI Gateway هنوز پیاده‌سازی نشده‌اند. همه این‌ها نیازمند تست و بازبینی امنیتی پیش از انتشار عمومی هستند. هرگز `.env` یا کلیدهای واقعی را در Git ثبت نکن.
+## نکات امنیتی و وضعیت
+ماژول پیام‌رسان مستقل است و به ساختار شبکه اجتماعی موجود دست نمی‌زند. اسناد از طریق API کنترل دسترسی می‌شوند؛ برای انتشار واقعی باید ذخیره‌سازی خصوصی و دانلود کنترل‌شده سمت سرور تنظیم شود. فعلاً امضای دیجیتال معتبر NDA، رمزنگاری سرتاسری پیام‌ها، پرداخت واقعی، تسویه فروشندگان، سرمایه‌گذاری و AI Gateway پیاده‌سازی نشده‌اند. همه بخش‌ها قبل از انتشار نیازمند migrationهای نسخه‌بندی‌شده، تست خودکار و بازبینی امنیتی هستند. هرگز `.env` یا کلیدهای واقعی را در Git ثبت نکن.
