@@ -21,6 +21,7 @@ urlpatterns = [
     path("api/v1/ai/", include("apps.ai_gateway.urls")),
     path("api/v1/investments/", include("apps.investments.urls")),
     path("api/v1/agreements/", include("apps.legal.urls")),
+    path("api/v1/organization/", include("apps.organization.urls")),
     path("api/v1/auth/token/", TokenObtainPairView.as_view(), name="token_obtain_pair"),
     path("api/v1/auth/token/refresh/", TokenRefreshView.as_view(), name="token_refresh"),
 ]
