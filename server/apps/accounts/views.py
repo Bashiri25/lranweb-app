@@ -120,9 +120,6 @@ class PhoneVerificationSendView(APIView):
         except Exception:
             verification.delete()
             raise
-        PhoneVerification.objects.filter(
-            user=request.user, purpose="verification", consumed_at__isnull=True
-        ).exclude(pk=verification.pk).update(consumed_at=now)
         # پس از ارسال موفق، همه کدهای قبلی این کاربرد را باطل می‌کنیم.
         PhoneVerification.objects.filter(
             user=request.user, purpose="verification", consumed_at__isnull=True
