@@ -8,6 +8,7 @@ from rest_framework.response import Response
 from rest_framework.views import APIView
 from .models import Conversation, Participant, Message, CommunityGroup, MessageReport
 from .serializers import ConversationSerializer, MessageSerializer
+from .throttles import MessageSendThrottle
 
 User = get_user_model()
 
@@ -43,6 +44,7 @@ class ConversationListCreateView(generics.ListCreateAPIView):
 class MessageListCreateView(generics.ListCreateAPIView):
     serializer_class = MessageSerializer
     permission_classes = [permissions.IsAuthenticated]
+    throttle_classes = [MessageSendThrottle]
     def get_conversation(self):
         try:
             conversation = Conversation.objects.get(public_id=self.kwargs["public_id"])

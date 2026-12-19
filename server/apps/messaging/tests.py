@@ -258,3 +258,34 @@ class MessageReportModerationTests(APITestCase):
         response = self.client.get("/api/v1/messaging/moderation/message-reports/")
         self.assertEqual(response.status_code, 200)
         self.assertEqual(len(response.data), 1)
+
+
+class MessageSendThrottleTests(APITestCase):
+    def setUp(self):
+        self.sender = User.objects.create_user(username="throttle-sender", password="Strong-pass-928!")
+        self.conversation = Conversation.objects.create(
+            created_by=self.sender,
+            title="محدودیت ارسال",
+            conversation_type=Conversation.ConversationType.PRIVATE,
+        )
+        Participant.objects.create(conversation=self.conversation, user=self.sender)
+        self.client.force_authenticate(self.sender)
+        self.url = f"/api/v1/messaging/conversations/{self.conversation.public_id}/messages/"
+
+    def test_sender_is_limited_to_ten_messages_per_minute(self):
+        for index in range(10):
+            response = self.client.post(self.url, {"body": f"پیام آزمایشی {index}"}, format="json")
+            self.assertEqual(response.status_code, 201)
+        blocked = self.client.post(self.url, {"body": "پیام یازدهم"}, format="json")
+        self.assertEqual(blocked.status_code, 429)
+        self.assertEqual(Message.objects.filter(sender=self.sender).count(), 10)
+
+    def test_reading_messages_is_not_limited_by_send_throttle(self):
+        for index in range(10):
+            Message.objects.create(
+                conversation=self.conversation,
+                sender=self.sender,
+                body=f"پیام قبلی {index}",
+            )
+        response = self.client.get(self.url)
+        self.assertEqual(response.status_code, 200)
