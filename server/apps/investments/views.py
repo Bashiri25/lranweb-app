@@ -16,6 +16,8 @@ class InvestmentProposalListCreateView(generics.ListCreateAPIView):
         idea = serializer.validated_data["idea"]
         if idea.owner_id == self.request.user.id:
             raise ValidationError("مالک ایده نمی‌تواند برای ایده خودش پیشنهاد سرمایه‌گذاری ثبت کند.")
+        if idea.status != "published" or idea.visibility != "public" or not idea.seeking_investment:
+            raise ValidationError("فقط ایده‌های منتشرشده و عمومی که سرمایه‌پذیری را فعال کرده‌اند، پیشنهاد می‌پذیرند.")
         serializer.save(proposer=self.request.user)
 
 class InvestmentProposalDetailView(generics.RetrieveUpdateAPIView):
