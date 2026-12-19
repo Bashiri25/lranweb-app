@@ -123,24 +123,68 @@
     root.scrollTop=root.scrollHeight;
   }
   async function loadGroupManagement(){
-    const panel=$("#liveGroupPanel");panel.hidden=false;
-    const requests=$("#liveJoinRequests"),members=$("#liveGroupMembers");requests.replaceChildren();members.replaceChildren();
-    const ids=(activeConversation?.participants||[]);
-    ids.forEach(p=>{
-      const row=node("div",p.display_name+" · "+p.user_id);row.className="demo-group-member-row";
-      if(p.user_id!==currentUserId){
-        const remove=node("button","حذف عضو");remove.type="button";remove.addEventListener("click",async()=>{try{await api("/api/v1/messaging/community/groups/"+activeId+"/members/remove/",{method:"POST",body:JSON.stringify({user_id:p.user_id})});await loadAll();}catch(e){status(e.message);}});row.append(remove);
-      }members.append(row);
+    const panel=$("#liveGroupPanel"),group=activeConversation?.group||{};
+    panel.hidden=false;
+    const owner=group.is_owner===true;
+    const inviteForm=$("#inviteGroupMemberForm"),transferForm=$("#transferGroupOwnerForm");
+    const requests=$("#liveJoinRequests"),members=$("#liveGroupMembers"),invitations=$("#liveGroupInvitations");
+    const requestHeading=$("#liveGroupRequestsHeading"),invitationHeading=$("#liveGroupInvitationsHeading");
+    const leave=$("#leaveLiveGroup");
+    inviteForm.hidden=!owner;transferForm.hidden=!owner;
+    requests.hidden=!owner;invitations.hidden=!owner;
+    requestHeading.hidden=!owner;invitationHeading.hidden=!owner;
+    leave.hidden=owner;
+    requests.replaceChildren();members.replaceChildren();invitations.replaceChildren();
+    const ownerLabel=group.owner_name?("مالک گروه: "+group.owner_name):"مالک گروه";
+    const policyLabel=({open:"عضویت آزاد",approval:"عضویت با تأیید مالک",invite_only:"فقط با دعوت"})[group.join_policy]||"";
+    $("#liveChatSubtitle").textContent="گپ گروهی · "+(activeConversation.participants||[]).length+" عضو · "+ownerLabel+(policyLabel?" · "+policyLabel:"");
+    (activeConversation.participants||[]).forEach(p=>{
+      const row=node("div",p.display_name+(p.user_id===group.owner_id?" · مالک":""));
+      row.className="demo-group-member-row";
+      if(owner&&p.user_id!==currentUserId){
+        const remove=node("button","حذف عضو");remove.type="button";
+        remove.addEventListener("click",async()=>{
+          if(!confirm("این عضو از گروه حذف شود؟"))return;
+          remove.disabled=true;
+          try{await api("/api/v1/messaging/community/groups/"+activeId+"/members/remove/",{method:"POST",body:JSON.stringify({user_id:p.user_id})});await loadAll();}
+          catch(e){status(e.message);remove.disabled=false;}
+        });
+        row.append(remove);
+      }
+      members.append(row);
     });
+    if(!owner)return;
     try{
       const data=await api("/api/v1/messaging/community/groups/"+activeId+"/join-requests/");
       listOf(data).filter(x=>x.status==="pending").forEach(item=>{
         const row=node("div",item.display_name+" · "+(item.message||"درخواست عضویت"));row.className="demo-group-request-row";
         for(const [label,decision] of [["تأیید","approve"],["رد","reject"]]){
-          const b=node("button",label);b.type="button";b.addEventListener("click",async()=>{try{await api("/api/v1/messaging/community/join-requests/"+item.public_id+"/respond/",{method:"POST",body:JSON.stringify({decision})});await loadAll();}catch(e){status(e.message);}});row.append(b);
-        }requests.append(row);
+          const b=node("button",label);b.type="button";
+          b.addEventListener("click",async()=>{
+            b.disabled=true;
+            try{await api("/api/v1/messaging/community/join-requests/"+item.public_id+"/respond/",{method:"POST",body:JSON.stringify({decision})});await loadAll();}
+            catch(e){status(e.message);b.disabled=false;}
+          });
+          row.append(b);
+        }
+        requests.append(row);
       });
-    }catch(error){requests.append(node("small","درخواست‌ها فقط برای مالک گروه قابل مشاهده‌اند."));}
+      if(!requests.children.length)requests.append(node("small","درخواست در انتظاری وجود ندارد.","muted"));
+    }catch(error){requests.append(node("small",error.message,"form-message"));}
+    try{
+      const sent=await api("/api/v1/messaging/community/groups/"+activeId+"/invitations/");
+      listOf(sent).filter(x=>x.status==="pending").forEach(item=>{
+        const row=node("div",item.display_name+" · دعوت در انتظار");row.className="demo-group-request-row";
+        const cancel=node("button","لغو دعوت");cancel.type="button";
+        cancel.addEventListener("click",async()=>{
+          cancel.disabled=true;
+          try{await api("/api/v1/messaging/community/invitations/"+item.public_id+"/cancel/",{method:"POST",body:"{}"});await loadGroupManagement();}
+          catch(e){status(e.message);cancel.disabled=false;}
+        });
+        row.append(cancel);invitations.append(row);
+      });
+      if(!invitations.children.length)invitations.append(node("small","دعوت در انتظاری وجود ندارد.","muted"));
+    }catch(error){invitations.append(node("small",error.message,"form-message"));}
   }
   document.addEventListener("submit",async event=>{
     const form=event.target;const ids=["newConversationForm","newGroupForm","joinGroupForm","liveChatForm","inviteGroupMemberForm","transferGroupOwnerForm"];
