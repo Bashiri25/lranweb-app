@@ -127,6 +127,7 @@ class CommunityGroupListView(APIView):
                 "public_id": str(group.conversation.public_id),
                 "title": group.conversation.title,
                 "group_type": group.group_type,
+                "description": group.description,
                 "group_type_label": group.get_group_type_display(),
                 "city": group.city or None,
                 "member_count": Participant.objects.filter(
@@ -268,12 +269,14 @@ class CreateCommunityGroupView(APIView):
             created_by=request.user,
             group_type=group_type,
             city=city,
+            description=description,
         )
         return Response({
             "public_id": str(conversation.public_id),
             "title": conversation.title,
             "description": description,
             "group_type": group.group_type,
+            "description": group.description,
             "city": group.city or None,
             "created_by": str(request.user.public_id),
             "detail": "گروه ساخته شد.",
@@ -303,3 +306,63 @@ class JoinCommunityGroupView(APIView):
             "already_member": not created,
             "group_id": str(group.conversation.public_id),
         }, status=200)
+
+
+class PersonalizedCommunitySuggestionsView(APIView):
+    """پیشنهاد گروه و متخصص با رضایت روشن کاربر و اطلاعات پروفایل."""
+    permission_classes = [permissions.IsAuthenticated]
+
+    def get(self, request):
+        user = request.user
+        if not user.allow_personalized_recommendations:
+            return Response({
+                "enabled": False,
+                "detail": "برای دریافت پیشنهادهای شخصی، ابتدا این قابلیت را در تنظیمات حساب فعال کن.",
+                "groups": [],
+                "experts": [],
+            })
+
+        groups = CommunityGroup.objects.filter(is_active=True).select_related(
+            "conversation"
+        )
+        if user.city:
+            groups = groups.filter(Q(city__iexact=user.city) | Q(city=""))
+        group_results = [{
+            "public_id": str(group.conversation.public_id),
+            "title": group.conversation.title,
+            "group_type": group.group_type,
+            "city": group.city or None,
+            "reason": "متناسب با شهر ثبت‌شده در پروفایل" if group.city and group.city.lower() == user.city.lower() else "گروه عمومی",
+        } for group in groups[:10]]
+
+        expert_results = []
+        try:
+            profile = user.expert_profile
+            skills = profile.skills if isinstance(profile.skills, list) else []
+        except Exception:
+            skills = []
+
+        if skills:
+            from apps.experts.models import ExpertProfile
+            experts = ExpertProfile.objects.filter(
+                is_available=True, user__is_active=True
+            ).exclude(user=user)
+            matching = []
+            for expert in experts:
+                common_skills = sorted(set(skills) & set(expert.skills or []))
+                if common_skills:
+                    matching.append({
+                        "public_id": str(expert.public_id),
+                        "display_name": expert.user.display_name or expert.user.username,
+                        "headline": expert.headline,
+                        "matching_skills": common_skills[:5],
+                        "reason": "مهارت‌های مشترک در پروفایل",
+                    })
+            expert_results = matching[:10]
+
+        return Response({
+            "enabled": True,
+            "based_on": ["شهر"] + (["مهارت‌های ثبت‌شده"] if skills else []),
+            "groups": group_results,
+            "experts": expert_results,
+        })

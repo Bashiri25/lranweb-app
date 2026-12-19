@@ -20,6 +20,7 @@ class User(AbstractUser):
     display_name = models.CharField(max_length=120, blank=True)
     city = models.CharField(max_length=100, blank=True)
     auto_join_city_groups = models.BooleanField(default=False)
+    allow_personalized_recommendations = models.BooleanField(default=False)
     roles = models.JSONField(default=list, blank=True)
     is_profile_complete = models.BooleanField(default=False)
     created_at = models.DateTimeField(auto_now_add=True)
