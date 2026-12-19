@@ -347,9 +347,16 @@ class PublicProfileView(APIView):
         profile = User.objects.filter(public_id=public_id, is_active=True).first()
         if profile is None:
             raise NotFound("پروفایل پیدا نشد.")
-        if profile.pk != request.user.pk and profile.profile_visibility != User.ProfileVisibility.PUBLIC:
-            # تا زمان پیاده‌سازی ارتباطات پذیرفته‌شده، پروفایل محدود برای دیگران مخفی می‌ماند.
-            raise NotFound("پروفایل پیدا نشد.")
+        if profile.pk != request.user.pk:
+            if profile.profile_visibility == User.ProfileVisibility.PRIVATE:
+                raise NotFound("پروفایل پیدا نشد.")
+            if profile.profile_visibility == User.ProfileVisibility.FOLLOWERS and not UserConnection.objects.filter(
+                status=UserConnection.Status.ACCEPTED
+            ).filter(
+                (models.Q(requester=profile, recipient=request.user) |
+                 models.Q(requester=request.user, recipient=profile))
+            ).exists():
+                raise NotFound("پروفایل پیدا نشد.")
         return Response({
             "public_id": str(profile.public_id),
             "username": profile.username,
