@@ -127,6 +127,29 @@ class OrganizationAdminPrivacyTests(TestCase):
         response = self.client.get(reverse("admin:organization_equityshare_changelist"))
         self.assertEqual(response.status_code, 200)
 
+    def test_finance_group_gets_finance_access_without_superuser_status(self):
+        from django.contrib.auth.models import Group
+        from django.urls import reverse
+        finance_group = Group.objects.get(name="مدیر مالی مجموعه")
+        self.staff.groups.add(finance_group)
+        self.client.force_login(self.staff)
+        response = self.client.get(reverse("admin:organization_equityshare_changelist"))
+        self.assertEqual(response.status_code, 200)
+        dashboard = self.client.get(reverse("organization-dashboard"))
+        self.assertEqual(dashboard.status_code, 200)
+        self.assertContains(dashboard, "درآمد ثبت‌شده این ماه")
+
+    def test_hr_group_can_manage_members_but_not_finance(self):
+        from django.contrib.auth.models import Group
+        from django.urls import reverse
+        hr_group = Group.objects.get(name="مدیر منابع انسانی مجموعه")
+        self.staff.groups.add(hr_group)
+        self.client.force_login(self.staff)
+        members = self.client.get(reverse("admin:organization_organizationmember_changelist"))
+        equity = self.client.get(reverse("admin:organization_equityshare_changelist"))
+        self.assertEqual(members.status_code, 200)
+        self.assertIn(equity.status_code, (302, 403))
+
 
 class OrganizationDashboardTests(TestCase):
     def setUp(self):
