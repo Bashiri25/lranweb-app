@@ -651,3 +651,96 @@ class TeamTaskActivityListView(generics.ListAPIView):
             raise NotFound("وظیفه پیدا نشد.")
         _task_member_or_404(task, self.request.user)
         return TeamTaskActivity.objects.filter(task=task).select_related("actor")
+
+
+from .models import TeamTaskTimeEntry
+from .serializers import TeamTaskTimeEntrySerializer
+
+
+class TeamTaskTimeEntryListCreateView(generics.ListCreateAPIView):
+    serializer_class = TeamTaskTimeEntrySerializer
+    permission_classes = [permissions.IsAuthenticated]
+
+    def _task(self):
+        task = TeamTask.objects.select_related("team").filter(
+            public_id=self.kwargs["public_id"], team__public_id=self.kwargs["team_id"]
+        ).first()
+        if not task:
+            raise NotFound("وظیفه پیدا نشد.")
+        _task_member_or_404(task, self.request.user)
+        return task
+
+    def get_queryset(self):
+        return TeamTaskTimeEntry.objects.filter(task=self._task()).select_related("user")
+
+    @transaction.atomic
+    def perform_create(self, serializer):
+        task = TeamTask.objects.select_for_update().select_related("team").filter(
+            public_id=self.kwargs["public_id"], team__public_id=self.kwargs["team_id"]
+        ).first()
+        if not task:
+            raise NotFound("وظیفه پیدا نشد.")
+        _task_member_or_404(task, self.request.user)
+        serializer.save(task=task, user=self.request.user)
+
+
+class TeamTaskTimeEntryDetailView(generics.RetrieveUpdateDestroyAPIView):
+    serializer_class = TeamTaskTimeEntrySerializer
+    permission_classes = [permissions.IsAuthenticated]
+    lookup_field = "public_id"
+
+    def get_queryset(self):
+        return TeamTaskTimeEntry.objects.filter(
+            task__public_id=self.kwargs["public_id"], task__team__public_id=self.kwargs["team_id"]
+        ).select_related("task__team", "user")
+
+    def _authorize(self, entry):
+        _task_member_or_404(entry.task, self.request.user)
+        is_manager = entry.task.team.owner_id == self.request.user.id or TeamMembership.objects.filter(
+            team=entry.task.team, user=self.request.user, role=TeamRole.LEAD
+        ).exists()
+        if entry.user_id != self.request.user.id and not is_manager:
+            raise PermissionDenied("فقط ثبت‌کننده یا مدیر تیم می‌تواند این زمان را ویرایش یا حذف کند.")
+
+    def retrieve(self, request, *args, **kwargs):
+        entry = self.get_object()
+        _task_member_or_404(entry.task, request.user)
+        return Response(self.get_serializer(entry).data)
+
+    def update(self, request, *args, **kwargs):
+        entry = self.get_object()
+        self._authorize(entry)
+        serializer = self.get_serializer(entry, data=request.data, partial=kwargs.pop("partial", False))
+        serializer.is_valid(raise_exception=True)
+        serializer.save()
+        return Response(serializer.data)
+
+    def destroy(self, request, *args, **kwargs):
+        entry = self.get_object()
+        self._authorize(entry)
+        entry.delete()
+        return Response(status=204)
+
+
+class TeamTaskTimeReportView(APIView):
+    permission_classes = [permissions.IsAuthenticated]
+
+    def get(self, request, team_id):
+        team = Team.objects.filter(public_id=team_id).first()
+        if not team:
+            raise NotFound("تیم پیدا نشد.")
+        allowed = team.owner_id == request.user.id or TeamMembership.objects.filter(
+            team=team, user=request.user, role=TeamRole.LEAD
+        ).exists()
+        if not allowed:
+            raise PermissionDenied("گزارش زمان فقط برای مالک و سرپرستان تیم قابل مشاهده است.")
+        entries = TeamTaskTimeEntry.objects.filter(task__team=team)
+        by_member = list(entries.values("user_id", "user__display_name").annotate(
+            total_minutes=Sum("duration_minutes"), entry_count=Count("id")
+        ).order_by("-total_minutes"))
+        by_task = list(entries.values("task_id", "task__title").annotate(
+            total_minutes=Sum("duration_minutes"), entry_count=Count("id")
+        ).order_by("-total_minutes"))
+        total = entries.aggregate(total_minutes=Sum("duration_minutes"))["total_minutes"] or 0
+        return Response({"total_minutes": total, "total_hours": round(total / 60, 2),
+                         "by_member": by_member, "by_task": by_task})
