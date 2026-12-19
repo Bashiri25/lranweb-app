@@ -1,5 +1,14 @@
 from django.urls import path
-from .views import InvestmentProposalListCreateView, InvestmentProposalDetailView, InvestmentCampaignView, InvestmentProposalSubmitView, InvestmentProposalTransitionView, EquityHolderListView, EquityChangeCreateView
+from .views import (
+    InvestmentProposalListCreateView,
+    InvestmentProposalDetailView,
+    InvestmentCampaignView,
+    InvestmentProposalSubmitView,
+    InvestmentProposalTransitionView,
+    EquityHolderListView,
+    EquityChangeCreateView,
+)
+
 urlpatterns = [
     path("campaigns/<uuid:public_id>/", InvestmentCampaignView.as_view(), name="investment-campaign"),
     path("proposals/<uuid:public_id>/transition/", InvestmentProposalTransitionView.as_view(), name="investment-proposal-transition"),
