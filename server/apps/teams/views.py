@@ -688,6 +688,7 @@ class TeamTaskTimeEntryDetailView(generics.RetrieveUpdateDestroyAPIView):
     serializer_class = TeamTaskTimeEntrySerializer
     permission_classes = [permissions.IsAuthenticated]
     lookup_field = "public_id"
+    lookup_url_kwarg = "entry_id"
 
     def get_queryset(self):
         return TeamTaskTimeEntry.objects.filter(
