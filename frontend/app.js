@@ -524,6 +524,20 @@
   const liveLoaders={"experts-page":loadExperts,"market-page":loadMarketplace,"profile-page":loadProfile,"notifications-page":loadNotifications};
   document.addEventListener("click",e=>{const link=e.target.closest("[data-route]");if(link&&liveLoaders[link.dataset.route])liveLoaders[link.dataset.route]();});
   loadExperts();loadMarketplace();loadProfile();loadNotifications();
+  // Event registration is a local preview interaction; no booking is sent to a server.
+  const eventKey="ideafarin_demo_events";
+  const joinedEvents=new Set(JSON.parse(localStorage.getItem(eventKey)||"[]"));
+  $("#events-page .events-calendar .event-card").forEach(card=>{
+    const button=$("button",card), title=$("h3",card)?.textContent.trim();
+    if(!button||!title)return;
+    const sync=()=>{button.textContent=joinedEvents.has(title)?"لغو ثبت‌نام نمایشی":"ثبت‌نام نمایشی";button.classList.toggle("btn-glow",joinedEvents.has(title));};
+    sync();
+    button.addEventListener("click",()=>{
+      if(joinedEvents.has(title)){joinedEvents.delete(title);toast("ثبت‌نام نمایشی لغو شد.");}
+      else{joinedEvents.add(title);toast("در فهرست شرکت‌کنندگان نمایشی قرار گرفتی.");}
+      localStorage.setItem(eventKey,JSON.stringify([...joinedEvents]));sync();
+    });
+  });
 
 
   function apiNotice(container, message, kind = "info") {
