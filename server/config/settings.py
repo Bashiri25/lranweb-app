@@ -3,11 +3,19 @@ from datetime import timedelta
 from decouple import config, Csv
 
 BASE_DIR = Path(__file__).resolve().parent.parent
-DEBUG = config("DJANGO_DEBUG", default=True, cast=bool)
-SECRET_KEY = config("DJANGO_SECRET_KEY", default="dev-only-change-this-key-before-deploy")
-if not DEBUG and SECRET_KEY == "dev-only-change-this-key-before-deploy":
-    raise RuntimeError("Set DJANGO_SECRET_KEY when DEBUG=False.")
+
+# Fail closed: production must opt in to DEBUG explicitly.
+DEBUG = config("DJANGO_DEBUG", default=False, cast=bool)
+SECRET_KEY = config("DJANGO_SECRET_KEY", default="")
+if not SECRET_KEY:
+    raise RuntimeError("Set DJANGO_SECRET_KEY to a strong random value.")
+if not DEBUG and len(SECRET_KEY) < 50:
+    raise RuntimeError("DJANGO_SECRET_KEY must contain at least 50 characters when DEBUG=False.")
+
 ALLOWED_HOSTS = config("DJANGO_ALLOWED_HOSTS", default="127.0.0.1,localhost", cast=Csv())
+if not DEBUG and not ALLOWED_HOSTS:
+    raise RuntimeError("Set DJANGO_ALLOWED_HOSTS when DEBUG=False.")
+
 INSTALLED_APPS = [
     "django.contrib.admin", "django.contrib.auth", "django.contrib.contenttypes",
     "django.contrib.sessions", "django.contrib.messages", "django.contrib.staticfiles",
@@ -87,12 +95,21 @@ AI_PROVIDER_KEYS = {
     "openai": config("AI_OPENAI_API_KEY", default=""),
     "compatible": config("AI_COMPATIBLE_API_KEY", default=""),
 }
+
+# Browser and transport security. Production defaults are secure; local development can override them.
 SECURE_CONTENT_TYPE_NOSNIFF = True
 SECURE_REFERRER_POLICY = "same-origin"
 X_FRAME_OPTIONS = "DENY"
-SECURE_DOCUMENT_ROOT = config("PRIVATE_DOCUMENT_ROOT", default=str(BASE_DIR / "private_documents"))
+SECURE_SSL_REDIRECT = config("DJANGO_SECURE_SSL_REDIRECT", default=not DEBUG, cast=bool)
+SESSION_COOKIE_SECURE = config("DJANGO_SESSION_COOKIE_SECURE", default=not DEBUG, cast=bool)
+CSRF_COOKIE_SECURE = config("DJANGO_CSRF_COOKIE_SECURE", default=not DEBUG, cast=bool)
 SESSION_COOKIE_HTTPONLY = True
 CSRF_COOKIE_HTTPONLY = True
+SECURE_HSTS_SECONDS = config("DJANGO_SECURE_HSTS_SECONDS", default=31536000 if not DEBUG else 0, cast=int)
+SECURE_HSTS_INCLUDE_SUBDOMAINS = config("DJANGO_SECURE_HSTS_INCLUDE_SUBDOMAINS", default=not DEBUG, cast=bool)
+SECURE_HSTS_PRELOAD = config("DJANGO_SECURE_HSTS_PRELOAD", default=False, cast=bool)
+SECURE_CROSS_ORIGIN_OPENER_POLICY = "same-origin"
 
-# فایل‌های اسناد محرمانه خارج از MEDIA_ROOT نگهداری می‌شوند.
+SECURE_DOCUMENT_ROOT = config("PRIVATE_DOCUMENT_ROOT", default=str(BASE_DIR / "private_documents"))
 
+# محرمانه‌سازی اسناد: این مسیر خارج از MEDIA_ROOT و خارج از دسترس وب‌سرور عمومی است.
