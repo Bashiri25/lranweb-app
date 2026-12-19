@@ -13,10 +13,10 @@ def create_organization_management_groups(sender, **kwargs):
             "view_user", "view_order",
         },
         "مدیر محتوا": {
-            "view_idea", "add_idea", "change_idea",
-            "view_team", "add_team", "change_team",
-            "view_expertprofile", "add_expertprofile", "change_expertprofile",
-            "view_servicelisting", "add_servicelisting", "change_servicelisting",
+            "view_idea", "change_idea",
+            "view_team", "change_team",
+            "view_expertprofile", "change_expertprofile",
+            "view_servicelisting", "change_servicelisting",
             "view_agreementtemplate", "add_agreementtemplate", "change_agreementtemplate",
         },
         "مدیر بازارگاه": {
