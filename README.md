@@ -44,3 +44,12 @@ python manage.py runserver
 
 ## هشدارهای مهم
 ماژول سهام فقط دفتر ثبت داخلی است و مالکیت حقوقی ایجاد نمی‌کند. توافق‌نامه‌ها فعلاً گردش تأیید داخل پلتفرم‌اند، نه امضای دیجیتال معتبر. پردازش ابری محتوای محرمانه در AI مسدود است؛ اطلاعات حساس هم بدون رضایت صریح ارسال نمی‌شود. پرداخت واقعی، تسویه، احراز هویت حقوقی، ذخیره‌سازی خصوصی فایل و امضای الکترونیکی معتبر هنوز نیازمند پیاده‌سازی و بررسی تخصصی‌اند. شبکه اجتماعی موجود دست‌نخورده باقی می‌ماند. ماژول‌ها پیش از انتشار عمومی نیازمند migrationهای نسخه‌بندی‌شده، تست خودکار و بازبینی امنیتی هستند. هرگز `.env` یا کلیدهای واقعی را در Git ثبت نکن.
+
+
+## Investment module notes
+
+- Investment proposal amounts currently use Iranian rial (IRR) only.
+- Campaign progress counts submitted, under-review, and accepted proposals; it is a proposal commitment metric, not proof of received funds.
+- The equity ledger keeps dated snapshots. The holders endpoint returns the latest snapshot per holder and idea.
+- Equity records are an internal bookkeeping aid and do not establish legal ownership.
+- Real-money collection, escrow, and settlement are not enabled until a licensed payment/financial partner and the required legal controls are in place.
