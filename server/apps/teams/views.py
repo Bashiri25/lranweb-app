@@ -222,7 +222,7 @@ class TeamMembershipRemoveView(APIView):
 
 
 from .models import TeamExpenseRequest
-from .serializers import TeamExpenseRequestSerializer
+from .serializers import TeamExpenseRequestSerializer, TeamBudgetSerializer
 
 
 class TeamExpenseRequestListCreateView(generics.ListCreateAPIView):
