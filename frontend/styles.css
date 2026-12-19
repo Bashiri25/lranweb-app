@@ -63,3 +63,18 @@ button,a,input,select{outline-offset:3px}
 .page-toolbar .page-search{min-width:0}
 .page-view [hidden]{display:none!important}
 @media(max-width:720px){.saved-items-grid{grid-template-columns:1fr}.chat-layout{min-width:0}.chat-window{min-width:0}.chat-messages{max-height:52vh;overflow-y:auto}}
+
+/* Private conversation gate */
+.chat-empty-layout{min-height:440px;align-items:stretch}
+.chat-empty-layout .chat-list{display:flex;flex-direction:column;min-height:440px}
+.privacy-lock{width:34px;height:34px;display:grid;place-items:center;border-radius:11px;background:rgba(113,211,255,.1);color:#83e9ff;font-size:20px}
+.chat-empty-state{margin:auto;padding:28px 18px;text-align:center;max-width:280px}
+.chat-empty-state>span{display:grid;place-items:center;width:58px;height:58px;margin:0 auto 15px;border-radius:19px;background:linear-gradient(145deg,rgba(86,207,255,.16),rgba(150,77,255,.2));color:#a7eaff;font-size:28px}
+.chat-empty-state b{display:block;color:#f0edff;font-size:14px}
+.chat-empty-state p,.chat-placeholder p{color:var(--muted);font-size:12px;line-height:2}
+.chat-placeholder{display:flex;flex-direction:column;align-items:center;justify-content:center;text-align:center;padding:35px;min-height:440px}
+.chat-placeholder-icon{width:78px;height:78px;display:grid;place-items:center;border-radius:25px;background:radial-gradient(circle,rgba(118,84,255,.28),rgba(46,189,255,.08));border:1px solid rgba(151,133,255,.2);font-size:34px;color:#c9a2ff;box-shadow:0 0 42px rgba(117,73,255,.14);margin-bottom:20px}
+.chat-placeholder h2{font-size:21px}
+.chat-placeholder p{max-width:390px}
+.chat-placeholder small{margin-top:12px;color:#8f95bc;font-size:10px}
+@media(max-width:720px){.chat-empty-layout{grid-template-columns:1fr}.chat-empty-layout .chat-list,.chat-placeholder{min-height:250px}.chat-placeholder{padding:25px 18px}}
