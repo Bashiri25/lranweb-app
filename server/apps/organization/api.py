@@ -93,11 +93,11 @@ class ShareTransferListCreateView(APIView):
         member = require_director(request.user)
         rows = ShareTransferRequest.objects.filter(
             organization=member.organization
-        ).select_related("requester__user", "recipient__user", "source_share", "reviewed_by")
+        ).select_related("requester__user", "recipient", "source_share", "reviewed_by")
         data = [{
             "public_id": str(row.public_id),
             "requester": row.requester.user.display_name or row.requester.user.username,
-            "recipient": row.recipient.user.display_name or row.recipient.user.username,
+            "recipient": row.recipient.display_name or row.recipient.username,
             "source_share": str(row.source_share.public_id),
             "percentage": str(row.percentage),
             "reason": row.reason,
@@ -121,7 +121,7 @@ class ShareTransferListCreateView(APIView):
             object_id=str(transfer.public_id),
             summary="درخواست انتقال سهم برای بررسی مدیر دیگر",
             changes={"percentage": str(transfer.percentage),
-                     "recipient_member_id": transfer.recipient_id},
+                     "recipient_user_id": transfer.recipient_id},
         )
         return Response({
             "public_id": str(transfer.public_id),
@@ -178,8 +178,17 @@ class ShareTransferReviewView(APIView):
                         notes="مانده سهم پس از انتقال تأییدشده",
                         recorded_by=request.user,
                     )
+                recipient_member, _ = OrganizationMember.objects.get_or_create(
+                    organization=source.organization, user=transfer.recipient,
+                    defaults={
+                        "member_type": OrganizationMember.MemberType.PARTNER,
+                        "position": "شریک",
+                    },
+                )
+                if recipient_member.status != OrganizationMember.Status.ACTIVE:
+                    raise serializers.ValidationError({"detail": "حساب دریافت‌کننده عضو غیرفعال مجموعه است."})
                 EquityShare.objects.create(
-                    organization=source.organization, member=transfer.recipient,
+                    organization=source.organization, member=recipient_member,
                     percentage=transfer.percentage, effective_from=effective_on,
                     effective_to=original_end,
                     agreement_reference=f"TRANSFER:{transfer.public_id}",
