@@ -57,11 +57,11 @@ class FrontendSmokeTests(unittest.TestCase):
         self.assertEqual([], missing, f"Missing local assets: {missing}")
 
     def test_demo_mode_blocks_api_requests(self):
-        self.assertRegex(self.js, r"const\\s+DEMO_MODE\\s*=\\s*true")
-        guard = re.search(r"async function apiRequest\\s*\\([^)]*\\)\\s*\\{([\\s\\S]*?)\\n\\s*const token", self.js)
+        self.assertRegex(self.js, r"const\s+DEMO_MODE\s*=\s*true")
+        guard = re.search(r"async function apiRequest\s*\([^)]*\)\s*\{([\s\S]*?)\n\s*const token", self.js)
         self.assertIsNotNone(guard, "Could not locate API request guard")
         self.assertIn("if (DEMO_MODE) throw new Error", guard.group(1))
-        fetch_calls = re.findall(r"(?<![\\w.])fetch\\s*\\(", self.js)
+        fetch_calls = re.findall(r"(?<![\w.])fetch\s*\(", self.js)
         self.assertEqual(1, len(fetch_calls), "Only the guarded API helper may contain fetch()")
         self.assertLess(self.js.index("if (DEMO_MODE) throw new Error"), self.js.index("fetch(API_BASE"))
 
