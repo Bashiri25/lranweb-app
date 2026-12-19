@@ -42,6 +42,7 @@ class PlatformAdminRoleTests(TestCase):
         self.assertEqual(response.status_code, 200)
         self.assertNotContains(response, self.owner.email)
         self.assertNotContains(response, self.owner.phone_number or "phone_number")
+        self.assertNotContains(response, "roles")
 
     def test_content_role_cannot_open_private_idea_by_direct_admin_url(self):
         group = Group.objects.get(name="مدیر محتوا")
