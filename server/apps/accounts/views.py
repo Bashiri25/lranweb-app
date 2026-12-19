@@ -77,8 +77,11 @@ class PasswordResetConfirmView(APIView):
             password_validation.validate_password(new_password, user=user)
         except DjangoValidationError as exc:
             raise serializers.ValidationError({"new_password": list(exc.messages)})
+        # تغییر رمز باید تمام نشست‌های قبلی را نیز باطل کند.
         user.set_password(new_password)
         user.save(update_fields=["password"])
+        for outstanding in OutstandingToken.objects.filter(user=user):
+            BlacklistedToken.objects.get_or_create(token=outstanding)
         record_security_event(request, SecurityAuditEvent.EventType.PASSWORD_RESET, user=user)
         return Response({"detail": "رمز عبور با موفقیت تغییر کرد."})
 

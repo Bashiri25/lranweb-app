@@ -17,6 +17,7 @@ class PasswordResetTests(APITestCase):
     def setUp(self):
         self.user = User.objects.create_user(username="reset-user", email="reset@example.test",
                                              password="Old-Strong-Password-928!")
+        self.existing_refresh = RefreshToken.for_user(self.user)
     def test_request_sends_reset_email_for_existing_account(self):
         response = self.client.post("/api/v1/accounts/password/reset/", {"email": "reset@example.test"}, format="json")
         self.assertEqual(response.status_code, 200)
@@ -39,6 +40,7 @@ class PasswordResetTests(APITestCase):
         self.assertEqual(response.status_code, 200)
         self.user.refresh_from_db()
         self.assertTrue(self.user.check_password("New-Strong-Password-928!"))
+        self.assertTrue(BlacklistedToken.objects.filter(token__jti=self.existing_refresh["jti"]).exists())
     def test_invalid_token_is_rejected(self):
         from django.utils.encoding import force_bytes
         from django.utils.http import urlsafe_base64_encode
