@@ -3,12 +3,11 @@ from django.db import transaction
 from django.db.models import Q, Max
 from django.utils import timezone
 from rest_framework import generics, permissions
-from rest_framework.exceptions import NotFound, ValidationError, PermissionDenied
+from rest_framework.exceptions import NotFound, ValidationError, PermissionDenied, Throttled
 from rest_framework.response import Response
 from rest_framework.views import APIView
 from .models import Conversation, Participant, Message, CommunityGroup, MessageReport
 from .serializers import ConversationSerializer, MessageSerializer
-from .throttles import MessageSendThrottle
 
 User = get_user_model()
 
@@ -44,7 +43,6 @@ class ConversationListCreateView(generics.ListCreateAPIView):
 class MessageListCreateView(generics.ListCreateAPIView):
     serializer_class = MessageSerializer
     permission_classes = [permissions.IsAuthenticated]
-    throttle_classes = [MessageSendThrottle]
     def get_conversation(self):
         try:
             conversation = Conversation.objects.get(public_id=self.kwargs["public_id"])
@@ -54,12 +52,30 @@ class MessageListCreateView(generics.ListCreateAPIView):
             raise NotFound("گفتگو پیدا نشد.")
     def get_queryset(self):
         return Message.objects.filter(conversation=self.get_conversation(), deleted_at__isnull=True).select_related("sender")
+    @transaction.atomic
     def perform_create(self, serializer):
+        # قفل ردیف کاربر باعث می‌شود ارسال‌های هم‌زمان همین حساب پشت سر هم بررسی شوند.
+        User.objects.select_for_update().get(pk=self.request.user.pk)
         conversation = self.get_conversation()
         body = serializer.validated_data["body"].strip()
-        if not body: raise ValidationError({"body": "متن پیام نمی‌تواند خالی باشد."})
+        if not body:
+            raise ValidationError({"body": "متن پیام نمی‌تواند خالی باشد."})
+
+        now = timezone.now()
+        recent_messages = Message.objects.filter(
+            sender_id=self.request.user.pk,
+            created_at__gte=now - timezone.timedelta(minutes=1),
+        ).order_by("created_at")
+        if recent_messages.count() >= 10:
+            oldest = recent_messages.values_list("created_at", flat=True).first()
+            wait_seconds = max(1, int((oldest + timezone.timedelta(minutes=1) - now).total_seconds()))
+            raise Throttled(
+                wait=wait_seconds,
+                detail="در هر دقیقه حداکثر ۱۰ پیام می‌توانی ارسال کنی.",
+            )
+
         serializer.save(conversation=conversation, sender=self.request.user)
-        conversation.updated_at = timezone.now()
+        conversation.updated_at = now
         conversation.save(update_fields=["updated_at"])
 
 class MessageDetailView(APIView):
