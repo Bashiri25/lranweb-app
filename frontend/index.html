@@ -32,6 +32,7 @@
         <a href="#workspace-page" data-route="workspace-page"><span>▤</span> فضای پروژه‌ها</a>
         <a href="#messages-page" data-route="messages-page"><span>◌</span> گپ‌ها <i class="nav-count">۳</i></a><a href="#team-page" data-route="team-page"><span>♧</span> پیدا کردن هم‌تیمی</a>
         <a href="#saved-page" data-route="saved-page"><span>♡</span> ذخیره‌شده‌ها</a>
+        <a href="#notifications-page" data-route="notifications-page"><span>♧</span> اعلان‌ها</a>
       </nav>
       <div class="sidebar-bottom">
         <div class="help-card"><span class="help-orb">✧</span><b>ایده‌ای در ذهن داری؟</b><p>همین حالا آن را با جامعه به اشتراک بگذار.</p><a href="#ideas-page" data-route="ideas-page" class="btn btn-small btn-glow">ثبت ایده جدید</a></div>
@@ -45,7 +46,7 @@
         <div class="breadcrumb"><span>فضای نوآوری</span><b>/</b><strong id="breadcrumbCurrent">نمای کلی</strong></div>
         <div class="top-actions">
           <label class="global-search"><span>⌕</span><input id="globalSearch" type="search" placeholder="جست‌وجو در ایده‌ها، افراد و خدمات..."><kbd>⌘ K</kbd></label>
-          <button class="icon-btn notification-btn" aria-label="اعلان‌ها">♧<i></i></button>
+          <button class="icon-btn notification-btn" id="notificationButton" aria-label="اعلان‌ها">♧<i></i></button>
           <button class="btn btn-outline btn-login" id="loginButton">ورود</button><button class="btn btn-glow btn-login" data-route="signup-page">عضویت</button>
         </div>
       </header>
@@ -142,6 +143,7 @@
 
 <section class="page-view" data-page="events-page" id="events-page"><div class="page-heading"><div><span class="eyebrow">EVENTS & MEETUPS</span><h1>رویدادها و وبینارها</h1><p>در رویدادهای تخصصی شرکت کن و شبکه ارتباطی خود را گسترش بده.</p></div><button class="btn btn-glow" data-action="primary">کاوش بیشتر</button></div><div class="events-calendar panel-card"><div class="section-heading"><div><span class="eyebrow">COMMUNITY EVENTS</span><h2>تقویم رویدادها</h2><p>کارگاه‌ها، وبینارها و نشست‌های شبکه‌سازی.</p></div><button class="btn btn-outline">نمای ماهانه</button></div><article class="event-card"><div class="event-date"><b>۲۸</b><span>آذر</span></div><div><h3>کارگاه اعتبارسنجی ایده</h3><p>آنلاین · ساعت ۱۸:۰۰ · ظرفیت محدود</p></div><button class="btn btn-outline">جزئیات</button></article><article class="event-card"><div class="event-date event-date-alt"><b>۰۳</b><span>دی</span></div><div><h3>شبکه‌سازی سازندگان محصول</h3><p>آنلاین · ساعت ۱۷:۳۰</p></div><button class="btn btn-outline">جزئیات</button></article><article class="event-card"><div class="event-date"><b>۱۰</b><span>دی</span></div><div><h3>نشست فرصت‌های سرمایه‌گذاری</h3><p>حضوری و آنلاین · ساعت ۱۶:۰۰</p></div><button class="btn btn-outline">جزئیات</button></article></div></section>
 
+<section class="page-view" data-page="notifications-page" id="notifications-page"><div class="page-heading"><div><span class="eyebrow">YOUR UPDATES</span><h1>اعلان‌ها</h1><p>رویدادها و فعالیت‌های مرتبط با حساب خودت را دنبال کن.</p></div></div><div class="panel-card notification-panel" id="notificationsList" aria-live="polite"></div></section>
 <section class="page-view" data-page="saved-page" id="saved-page"><div class="page-heading"><div><span class="eyebrow">YOUR COLLECTION</span><h1>ذخیره‌شده‌ها</h1><p>محتوا و فرصت‌های موردعلاقه‌ات را یکجا نگه دار.</p></div><button class="btn btn-glow" data-action="primary">کاوش بیشتر</button></div><div class="chip-row"><button class="chip active">همه ذخیره‌ها</button><button class="chip">ایده‌ها</button><button class="chip">متخصصان</button><button class="chip">خدمات</button><button class="chip">رویدادها</button></div><div class="saved-items-grid catalog-grid" id="savedItems" aria-live="polite"></div><div class="empty-state panel-card" id="savedEmpty"><div>♡</div><h2>هنوز چیزی ذخیره نکرده‌ای</h2><p>ایده‌های موردعلاقه‌ات را با زدن علامت قلب ذخیره کن تا اینجا در دسترست باشند.</p><button class="btn btn-glow" data-route-link="ideas-page">کشف ایده‌ها</button></div></section>
       
       
