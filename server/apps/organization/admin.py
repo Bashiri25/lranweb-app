@@ -70,26 +70,12 @@ class OrganizationMemberAdmin(OrganizationAuditAdminMixin, admin.ModelAdmin):
         return False
 
 
-class SuperuserFinanceAdmin(OrganizationAuditAdminMixin, admin.ModelAdmin):
-    """اطلاعات مالکیت و مالی فقط برای مدیر ارشد قابل مشاهده و تغییر است."""
-    def has_module_permission(self, request):
-        return request.user.is_superuser
-
-    def has_view_permission(self, request, obj=None):
-        return request.user.is_superuser
-
-    def has_add_permission(self, request):
-        return request.user.is_superuser
-
-    def has_change_permission(self, request, obj=None):
-        return request.user.is_superuser
-
-    def has_delete_permission(self, request, obj=None):
-        return request.user.is_superuser
+class RoleProtectedFinanceAdmin(OrganizationAuditAdminMixin, admin.ModelAdmin):
+    """دسترسی مالی بر اساس مجوزهای Django Group کنترل می‌شود؛ نه صرفاً is_staff."""
 
 
 @admin.register(EquityShare)
-class EquityShareAdmin(SuperuserFinanceAdmin):
+class EquityShareAdmin(RoleProtectedFinanceAdmin):
     list_display = ("organization", "member", "percentage", "effective_from", "effective_to")
     list_filter = ("organization", "effective_from")
     search_fields = ("member__user__username", "member__user__display_name", "agreement_reference")
