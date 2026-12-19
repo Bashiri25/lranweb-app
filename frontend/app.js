@@ -701,15 +701,20 @@
       form.elements.skills.value=profile.skills||"";
       form.elements.auto_join_city_groups.checked=!!profile.auto_join_city_groups;
       form.elements.allow_personalized_recommendations.checked=!!profile.allow_personalized_recommendations;
-      if(account.username){
-        $("#profileDisplayName").textContent=profile.display_name||account.display_name||account.username;
-        $("#profileUsername").textContent="@"+account.username;
-        $("#profileInitial").textContent=(profile.display_name||account.display_name||account.username).slice(0,1);
-        $("#profileEmail").textContent="ایمیل: "+(account.email||"ثبت نشده");
-        $("#profilePhone").textContent="موبایل: "+(account.phone_number||"ثبت نشده");
-        $("#profileRoles").textContent="نقش‌ها: "+((JSON.parse(sessionStorage.getItem("ideafarin_roles")||"[]")).join("، ")||"ثبت نشده");
-        $("#profileJoined").textContent="نمایشی";
-      }
+      const displayName=profile.display_name||account.display_name||account.username||"پروفایل کاربری";
+      $("#profileDisplayName").textContent=displayName;
+      $("#profileUsername").textContent=profile.headline||profile.city||(account.username?"@"+account.username:"حساب نمایشی");
+      $("#profileInitial").textContent=displayName.slice(0,1);
+      $("#profileEmail").textContent="ایمیل: "+(account.email||"ثبت نشده");
+      $("#profilePhone").textContent="موبایل: "+(account.phone_number||"ثبت نشده");
+      $("#profileRoles").textContent="نقش‌ها: "+((JSON.parse(sessionStorage.getItem("ideafarin_roles")||"[]")).join("، ")||"ثبت نشده");
+      $("#profileJoined").textContent="نمایشی";
+      let interactions={};
+      try{interactions=JSON.parse(localStorage.getItem("ideafarin_demo_community_interactions")||"{}");}catch{}
+      const following=Object.keys(interactions).filter(key=>key.startsWith("follow:")&&interactions[key]).length;
+      const savedPosts=Object.keys(interactions).filter(key=>key.startsWith("save:")&&interactions[key]).length;
+      $("#profileFollowingCount").textContent=new Intl.NumberFormat("fa-IR").format(following);
+      $("#profileSavedPostsCount").textContent=new Intl.NumberFormat("fa-IR").format(savedPosts);
       return;
     }
     if(!accessToken()){ $("#profileMessage").textContent="برای مشاهده پروفایل وارد حساب شو.";return;}
@@ -725,7 +730,7 @@
   $("#profileForm")?.addEventListener("submit",async e=>{
     e.preventDefault();const f=e.currentTarget,b=$("#saveProfile");b.disabled=true;
     const profile={display_name:f.elements.display_name.value.trim(),city:f.elements.city.value.trim(),headline:f.elements.headline.value.trim(),bio:f.elements.bio.value.trim(),skills:f.elements.skills.value.trim(),auto_join_city_groups:f.elements.auto_join_city_groups.checked,allow_personalized_recommendations:f.elements.allow_personalized_recommendations.checked};
-    if(DEMO_MODE){localStorage.setItem("ideafarin_demo_profile",JSON.stringify(profile));$("#profileDisplayName").textContent=profile.display_name||"پروفایل کاربری";$("#profileInitial").textContent=(profile.display_name||"؟").slice(0,1);$("#profileMessage").textContent="تغییرات فقط در همین مرورگر ذخیره شد.";toast("پروفایل نمایشی ذخیره شد.");b.disabled=false;return;}
+    if(DEMO_MODE){localStorage.setItem("ideafarin_demo_profile",JSON.stringify(profile));$("#profileDisplayName").textContent=profile.display_name||"پروفایل کاربری";$("#profileUsername").textContent=profile.headline||profile.city||"حساب نمایشی";$("#profileInitial").textContent=(profile.display_name||"؟").slice(0,1);$("#profileMessage").textContent="تغییرات فقط در همین مرورگر ذخیره شد.";toast("پروفایل نمایشی ذخیره شد.");b.disabled=false;return;}
     $("#profileMessage").textContent="در حال ذخیره...";
     try{await apiRequest("/api/v1/accounts/me/",{method:"PATCH",body:JSON.stringify(profile)});await loadProfile();$("#profileMessage").textContent="تغییرات ذخیره شد.";}
     catch(err){$("#profileMessage").textContent=err.message;}finally{b.disabled=false;}
