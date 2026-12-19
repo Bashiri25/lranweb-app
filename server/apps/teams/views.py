@@ -304,3 +304,47 @@ class TeamExpensePaymentRecordView(APIView):
         item.payment_recorded_at = timezone.now()
         item.save(update_fields=["status", "payment_reference", "payment_recorded_by", "payment_recorded_at", "updated_at"])
         return Response(TeamExpenseRequestSerializer(item).data)
+
+
+from django.db.models import Sum
+from .models import TeamBudget
+
+
+class TeamBudgetView(APIView):
+    permission_classes = [permissions.IsAuthenticated]
+
+    @transaction.atomic
+    def get(self, request, team_id):
+        team = Team.objects.filter(public_id=team_id).first()
+        if not team:
+            raise NotFound("تیم پیدا نشد.")
+        if team.owner_id != request.user.id and not TeamMembership.objects.filter(team=team, user=request.user).exists():
+            raise PermissionDenied("فقط اعضای تیم به اطلاعات بودجه دسترسی دارند.")
+        budget = TeamBudget.objects.filter(team=team).first()
+        if not budget:
+            return Response({"configured": False, "message": "برای این تیم هنوز بودجه‌ای تعیین نشده است."})
+        return Response({"configured": True, **TeamBudgetSerializer(budget).data})
+
+    @transaction.atomic
+    def put(self, request, team_id):
+        team = Team.objects.filter(public_id=team_id).first()
+        if not team:
+            raise NotFound("تیم پیدا نشد.")
+        team = Team.objects.select_for_update().get(pk=team.pk)
+        if team.owner_id != request.user.id:
+            raise PermissionDenied("تنظیم بودجه فقط در اختیار مالک تیم است.")
+        existing = TeamBudget.objects.select_for_update().filter(team=team).first()
+        serializer = TeamBudgetSerializer(data=request.data, instance=existing)
+        serializer.is_valid(raise_exception=True)
+        currency = serializer.validated_data.get("currency", existing.currency if existing else "IRR")
+        committed = TeamExpenseRequest.objects.filter(
+            team=team, status__in=["pending", "approved", "paid_recorded"]
+        ).aggregate(total=Sum("amount"))["total"] or 0
+        if existing and currency != existing.currency and committed:
+            raise ValidationError("تا وقتی درخواست مالی فعال یا پرداخت‌شده وجود دارد، تغییر واحد پول بودجه مجاز نیست.")
+        if currency != (existing.currency if existing else currency):
+            committed = 0
+        if serializer.validated_data["limit_amount"] < committed:
+            raise ValidationError({"limit_amount": "سقف جدید از مجموع تعهدات مالی تیم کمتر است."})
+        budget = serializer.save(team=team, updated_by=request.user)
+        return Response({"configured": True, **TeamBudgetSerializer(budget).data})
