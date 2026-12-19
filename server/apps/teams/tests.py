@@ -96,3 +96,53 @@ class GuestPublicTeamBrowsingTests(TestCase):
         self.assertEqual(listing.status_code, 200)
         self.assertNotIn(str(closed_team.public_id), str(listing.data))
         self.assertEqual(detail.status_code, 404)
+
+from apps.messaging.models import Conversation, Participant
+from .models import TeamMembership, TeamRole
+
+
+class TeamMemberRemovalRevokesChatTests(TestCase):
+    def setUp(self):
+        self.owner = User.objects.create_user(username="remove-owner", password="StrongPass123!")
+        self.member = User.objects.create_user(username="remove-member", password="StrongPass123!")
+        self.outsider = User.objects.create_user(username="remove-outsider", password="StrongPass123!")
+        idea = Idea.objects.create(
+            owner=self.owner, title="Removal idea", summary="Summary", description="Description"
+        )
+        self.team = Team.objects.create(idea=idea, owner=self.owner, title="Removal team")
+        TeamMembership.objects.create(team=self.team, user=self.member, role=TeamRole.MEMBER)
+        self.conversation = Conversation.objects.create(
+            created_by=self.owner,
+            title="Removal team chat",
+            conversation_type=Conversation.ConversationType.TEAM,
+            context_public_id=self.team.public_id,
+        )
+        Participant.objects.create(conversation=self.conversation, user=self.owner)
+        self.member_participant = Participant.objects.create(
+            conversation=self.conversation, user=self.member, is_active=True
+        )
+        self.client = APIClient()
+        self.url = f"/api/v1/teams/{self.team.public_id}/members/{self.member.public_id}/"
+
+    def test_owner_removal_immediately_revokes_team_chat_participant(self):
+        self.client.force_authenticate(self.owner)
+        response = self.client.delete(self.url)
+        self.assertEqual(response.status_code, 204)
+        self.member_participant.refresh_from_db()
+        self.assertFalse(self.member_participant.is_active)
+        self.assertFalse(TeamMembership.objects.filter(team=self.team, user=self.member).exists())
+
+    def test_non_manager_cannot_remove_team_member(self):
+        self.client.force_authenticate(self.outsider)
+        response = self.client.delete(self.url)
+        self.assertEqual(response.status_code, 404)
+        self.assertTrue(TeamMembership.objects.filter(team=self.team, user=self.member).exists())
+
+    def test_member_cannot_read_team_chat_after_removal(self):
+        self.client.force_authenticate(self.owner)
+        self.client.delete(self.url)
+        self.client.force_authenticate(self.member)
+        response = self.client.get(
+            f"/api/v1/messaging/conversations/{self.conversation.public_id}/messages/"
+        )
+        self.assertEqual(response.status_code, 404)
