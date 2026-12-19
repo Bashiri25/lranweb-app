@@ -69,6 +69,18 @@ class PhoneVerificationTests(APITestCase):
         self.assertEqual(record.phone_number, "+989121234567")
         self.assertEqual(len(record.code_digest), 64)
         self.assertFalse(record.code_digest.isdigit())
+    def test_resending_phone_code_invalidates_previous_challenge(self):
+        previous = PhoneVerification.objects.create(
+            user=self.user, phone_number="+989121234567",
+            code_digest=_phone_digest("123456"),
+            expires_at=timezone.now()+timedelta(minutes=3),
+        )
+        with self.assertLogs("apps.accounts.sms", level="WARNING"):
+            response = self.client.post("/api/v1/accounts/phone/send-code/",
+                {"phone_number": "+989121234567"}, format="json")
+        self.assertEqual(response.status_code, 200)
+        previous.refresh_from_db()
+        self.assertIsNotNone(previous.consumed_at)
     def test_correct_code_verifies_the_phone_stored_with_challenge(self):
         code = "123456"
         PhoneVerification.objects.create(user=self.user, phone_number="+989121234567",
