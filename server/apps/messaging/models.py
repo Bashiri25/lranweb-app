@@ -210,3 +210,25 @@ class MessageReport(models.Model):
     class Meta:
         ordering = ["-created_at"]
         constraints = [models.UniqueConstraint(fields=["message", "reporter"], name="unique_message_reporter")]
+
+
+class MessageEdit(models.Model):
+    """نسخه قبلی متن پیام؛ فقط برای اعضای مجاز همان گفتگو قابل مشاهده است."""
+    message = models.ForeignKey(
+        Message,
+        on_delete=models.CASCADE,
+        related_name="edit_history",
+    )
+    editor = models.ForeignKey(
+        settings.AUTH_USER_MODEL,
+        on_delete=models.PROTECT,
+        related_name="message_edits",
+    )
+    previous_body = models.TextField(max_length=5000)
+    edited_at = models.DateTimeField(auto_now_add=True)
+
+    class Meta:
+        ordering = ["-edited_at", "-pk"]
+        indexes = [
+            models.Index(fields=["message", "edited_at"], name="msg_edit_history_idx"),
+        ]
