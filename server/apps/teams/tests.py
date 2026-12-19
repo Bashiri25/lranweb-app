@@ -333,6 +333,7 @@ class TeamTaskDiscussionTests(TestCase):
         TeamMembership.objects.create(team=self.team, user=self.member, role="member")
         self.task = TeamTask.objects.create(team=self.team, title="Task discussion", created_by=self.owner)
         self.client = APIClient()
+        self.list_url = f"/api/v1/teams/{self.team.public_id}/tasks/"
         self.comments_url = f"/api/v1/teams/{self.team.public_id}/tasks/{self.task.public_id}/comments/"
         self.activity_url = f"/api/v1/teams/{self.team.public_id}/tasks/{self.task.public_id}/activity/"
 
