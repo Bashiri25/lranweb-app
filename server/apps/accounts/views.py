@@ -132,7 +132,8 @@ class PhoneVerificationConfirmView(APIView):
         verification.attempts += 1
         verification.save(update_fields=["attempts"])
         if not hmac.compare_digest(verification.code_digest, _phone_digest(code)):
-            raise serializers.ValidationError({"code": "کد واردشده صحیح نیست."})
+            # Return a response so the failed-attempt counter commits with the transaction.
+            return Response({"code": "کد واردشده صحیح نیست."}, status=400)
         if User.objects.filter(phone_number=verification.phone_number).exclude(pk=request.user.pk).exists():
             raise serializers.ValidationError({"phone_number": "این شماره اکنون برای حساب دیگری ثبت شده است."})
         verification.consumed_at = timezone.now()
@@ -186,7 +187,8 @@ class LoginOTPConfirmView(APIView):
         challenge.attempts += 1
         challenge.save(update_fields=["attempts"])
         if not hmac.compare_digest(challenge.code_digest, _phone_digest(code)):
-            raise serializers.ValidationError({"code": "کد ورود صحیح نیست."})
+            # Keep the failed-attempt counter even though the API response is an error.
+            return Response({"code": "کد ورود صحیح نیست."}, status=400)
         challenge.consumed_at = timezone.now()
         challenge.save(update_fields=["consumed_at"])
         refresh = RefreshToken.for_user(user)
