@@ -5,7 +5,7 @@
 <div dir="rtl" style="max-width:1200px;margin:0 auto">
   <h1>مرکز مدیریت مجموعه</h1>
   {% if dashboard_ready %}
-    <p>نمای کلی داخلی {{ organization.name }} ــ اطلاعات مالی و مالکیت فقط برای مدیر ارشد نمایش داده می‌شود.</p>
+    <p>نمای کلی داخلی {{ organization.name }} ــ اطلاعات مالی و مالکیت فقط برای افراد دارای مجوز مالی نمایش داده می‌شود.</p>
     <div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(190px,1fr));gap:14px;margin:22px 0">
       <section class="module" style="padding:18px"><h2>اعضای مجموعه</h2><strong style="font-size:28px">{{ member_count|intcomma }}</strong><p>{{ active_member_count|intcomma }} عضو فعال</p></section>
       {% if can_view_finance %}
