@@ -1,10 +1,12 @@
 from django.contrib import admin
 from django.urls import path, include
 from rest_framework_simplejwt.views import TokenObtainPairView, TokenRefreshView
+from apps.core.views import GlobalSearchView
 
 urlpatterns = [
     path("admin/", admin.site.urls),
     path("api/v1/health/", include("apps.core.urls")),
+    path("api/v1/search/", GlobalSearchView.as_view(), name="global-search"),
     path("api/v1/accounts/", include("apps.accounts.urls")),
     path("api/v1/ideas/", include("apps.ideas.urls")),
     path("api/v1/teams/", include("apps.teams.urls")),
