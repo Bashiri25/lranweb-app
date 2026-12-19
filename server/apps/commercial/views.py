@@ -93,7 +93,7 @@ class DiscountCodeDetailView(generics.RetrieveUpdateAPIView):
     serializer_class = DiscountCodeSerializer
     permission_classes = [IsPlatformManager]
     lookup_field = "public_id"
-    queryset = DiscountCode.objects.select_related("created_by").all()
+    queryset = DiscountCode.objects.select_related("created_by").prefetch_related("redemptions").all()
 
     def perform_update(self, serializer):
         instance = self.get_object()
