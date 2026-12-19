@@ -464,6 +464,8 @@ class TeamTaskListCreateView(generics.ListCreateAPIView):
         ).exists():
             raise ValidationError({"assignee": "مسئول وظیفه باید عضو همین تیم باشد."})
         milestone = serializer.validated_data.get("milestone")
+        blockers = serializer.validated_data.get("blocked_by", [])
+        _validate_task_blockers(team, blockers)
         if milestone and milestone.team_id != team.id:
             raise ValidationError({"milestone": "نقطه عطف باید متعلق به همین تیم باشد."})
         parent = serializer.validated_data.get("parent")
@@ -512,6 +514,8 @@ class TeamTaskDetailView(generics.RetrieveUpdateDestroyAPIView):
         ).exists():
             raise ValidationError({"assignee": "مسئول وظیفه باید عضو همین تیم باشد."})
         milestone = serializer.validated_data.get("milestone", task.milestone)
+        blockers = serializer.validated_data.get("blocked_by", list(task.blocked_by.all()))
+        _validate_task_blockers(task.team, blockers, task=task)
         if milestone and milestone.team_id != task.team_id:
             raise ValidationError({"milestone": "نقطه عطف باید متعلق به همین تیم باشد."})
         parent = serializer.validated_data.get("parent", task.parent)
@@ -817,3 +821,26 @@ class TeamMilestoneDetailView(generics.RetrieveUpdateDestroyAPIView):
         _team_manager_or_403(milestone.team, request.user)
         milestone.delete()
         return Response(status=204)
+
+
+def _validate_task_blockers(team, blockers, task=None):
+    blocker_ids = set()
+    for blocker in blockers:
+        if blocker.team_id != team.id:
+            raise ValidationError({"blocked_by": "همه وظایف وابسته باید متعلق به همین تیم باشند."})
+        if task and blocker.pk == task.pk:
+            raise ValidationError({"blocked_by": "یک وظیفه نمی‌تواند به خودش وابسته باشد."})
+        blocker_ids.add(blocker.pk)
+    if task:
+        # Follow each proposed blocker backwards; reaching this task would create a cycle.
+        pending = list(blockers)
+        visited = set()
+        while pending:
+            current = pending.pop()
+            if current.pk in visited:
+                continue
+            visited.add(current.pk)
+            if current.pk == task.pk:
+                raise ValidationError({"blocked_by": "این وابستگی باعث ایجاد چرخه در برنامه وظایف می‌شود."})
+            pending.extend(current.blocked_by.all())
+    return blocker_ids
