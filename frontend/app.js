@@ -319,7 +319,7 @@
     foot.append(actions);body.append(foot);card.append(art,body);return card;
   }
   async function loadIdeas() {
-    if(!ideaList)return;
+    if(!ideaList || DEMO_MODE)return;
     try{
       const data=await apiRequest("/api/v1/ideas/");
       const ideas=asList(data);
@@ -400,7 +400,7 @@
   };
   // Live expert directory, marketplace, account profile and notifications.
   async function loadExperts(){
-    const root=$("#liveExperts");if(!root)return;
+    const root=$("#liveExperts");if(!root || DEMO_MODE)return;
     try{const rows=asList(await apiRequest("/api/v1/experts/profiles/"));root.replaceChildren();
       if(!rows.length)root.append(safeText("p","متخصص فعالی برای نمایش وجود ندارد.","api-empty-state"));
       rows.forEach(p=>{const card=document.createElement("article");card.className="expert-card";
@@ -410,7 +410,7 @@
     }catch(e){apiNotice(root,"بارگذاری متخصصان ناموفق بود: "+e.message,"error");}
   }
   async function loadMarketplace(){
-    const root=$("#liveMarket");if(!root)return;
+    const root=$("#liveMarket");if(!root || DEMO_MODE)return;
     try{const [products,services]=await Promise.all([apiRequest("/api/v1/marketplace/products/"),apiRequest("/api/v1/experts/services/")]);
       root.replaceChildren();const rows=[...asList(products).map(x=>({...x,kind:"product"})),...asList(services).map(x=>({...x,kind:"service"}))];
       if(!rows.length)root.append(safeText("p","محصول یا خدمت فعالی ثبت نشده است.","api-empty-state"));
@@ -441,7 +441,7 @@
     catch(err){$("#profileMessage").textContent=err.message;}finally{b.disabled=false;}});
   $("#saveProfile")?.addEventListener("click",()=>$("#profileForm")?.requestSubmit());
   async function loadNotifications(){
-    const root=$("#notificationsList");if(!root)return;if(!accessToken()){apiNotice(root,"برای دیدن اعلان‌ها وارد حساب شو.");return;}
+    const root=$("#notificationsList");if(!root || DEMO_MODE)return;if(!accessToken()){apiNotice(root,"برای دیدن اعلان‌ها وارد حساب شو.");return;}
     try{const [data,count]=await Promise.all([apiRequest("/api/v1/notifications/"),apiRequest("/api/v1/notifications/unread-count/")]);root.replaceChildren();
       const bar=document.createElement("div");bar.className="notification-toolbar";bar.append(safeText("span",new Intl.NumberFormat("fa-IR").format(count.unread_count||0)+" اعلان خوانده‌نشده"));
       const all=safeText("button","خواندن همه","btn btn-outline");all.type="button";all.addEventListener("click",async()=>{try{await apiRequest("/api/v1/notifications/read-all/",{method:"POST",body:"{}"});loadNotifications();}catch(e){toast(e.message);}});bar.append(all);root.append(bar);
@@ -483,7 +483,7 @@
 
   async function loadInvestmentHub() {
     const container = $("#investmentOpportunities");
-    if (!container) return;
+    if (!container || DEMO_MODE) return;
     if (!accessToken()) {
       apiNotice(container, "برای مشاهده پیشنهادها و کمپین‌های مرتبط با حساب خودت وارد شو. فرصت‌های عمومی پس از اتصال حساب بارگذاری می‌شوند.");
       return;
@@ -535,7 +535,7 @@
 
   async function loadWorkspace() {
     const overview = $("#workspaceOverview"), board = $("#workspaceKanban");
-    if (!overview || !board) return;
+    if (!overview || !board || DEMO_MODE) return;
     if (!accessToken()) {
       apiNotice(overview, "برای دیدن پروژه‌ها و وظایف اختصاصی خودت وارد حساب شو. داده‌های فعلی صرفاً نمونه طراحی هستند.");
       return;
