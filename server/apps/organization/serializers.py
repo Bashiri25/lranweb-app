@@ -1,5 +1,8 @@
 from rest_framework import serializers
 from django.utils import timezone
+from django.contrib.auth import get_user_model
+User = get_user_model()
+
 from .models import (
     OrganizationMember, EquityShare, DirectorInvestment,
     ShareTransferRequest, OrganizationRequest,
@@ -54,9 +57,9 @@ class ShareTransferCreateSerializer(serializers.ModelSerializer):
         today = timezone.localdate()
         if source.effective_from > today or (source.effective_to and source.effective_to < today):
             raise serializers.ValidationError({"source_share": "این سهم در حال حاضر معتبر نیست."})
-        if recipient.organization_id != member.organization_id or recipient.status != OrganizationMember.Status.ACTIVE:
-            raise serializers.ValidationError({"recipient": "دریافت‌کننده باید عضو فعال همین مجموعه باشد."})
-        if recipient.id == member.id:
+        if not recipient.is_active:
+            raise serializers.ValidationError({"recipient": "حساب دریافت‌کننده فعال نیست."})
+        if recipient.id == member.user_id:
             raise serializers.ValidationError({"recipient": "نمی‌توانید سهم را به خودتان منتقل کنید."})
         if attrs["percentage"] > source.percentage:
             raise serializers.ValidationError({"percentage": "مقدار انتقال از سهم انتخاب‌شده بیشتر است."})
