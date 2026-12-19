@@ -206,3 +206,21 @@ class DocumentUploadValidationTests(TestCase):
         }, format="multipart")
         self.assertEqual(response.status_code, 201)
         self.assertTrue(SecureDocument.objects.filter(title="Allowed upload").exists())
+
+    def test_rejects_content_that_does_not_match_allowed_extension(self):
+        response = self.client.post("/api/v1/documents/", {
+            "title": "Fake PDF",
+            "classification": "limited",
+            "file": SimpleUploadedFile("fake.pdf", b"MZ executable payload"),
+        }, format="multipart")
+        self.assertEqual(response.status_code, 400)
+        self.assertFalse(SecureDocument.objects.filter(title="Fake PDF").exists())
+
+    def test_rejects_invalid_office_archive(self):
+        response = self.client.post("/api/v1/documents/", {
+            "title": "Fake Word document",
+            "classification": "limited",
+            "file": SimpleUploadedFile("fake.docx", b"PK\\x03\\x04not-a-real-office-file"),
+        }, format="multipart")
+        self.assertEqual(response.status_code, 400)
+        self.assertFalse(SecureDocument.objects.filter(title="Fake Word document").exists())
