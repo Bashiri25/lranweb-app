@@ -57,7 +57,8 @@ def validate_and_reserve_discount(code_text, user, scope, amount, currency, targ
 
 @transaction.atomic
 def record_commission_charge(*, scope, category="default", target_type, target_reference,
-                             base_amount, currency="IRR", assessed_at=None):
+                             base_amount, currency="IRR", assessed_at=None,
+                             rule_snapshot=None, rate_snapshot=None, amount_snapshot=None):
     """Create one immutable commission snapshot for a completed/chargeable event.
 
     Call this only when the underlying financial event is actually committed.
@@ -88,9 +89,23 @@ def record_commission_charge(*, scope, category="default", target_type, target_r
             raise ValidationError("این رویداد قبلاً با مبلغ دیگری ثبت شده و قابل محاسبه مجدد نیست.")
         return existing
 
-    rule, rate, fee = calculate_commission(
-        base_amount, scope=scope, category=category, at=assessed_at
-    )
+    if rate_snapshot is not None or amount_snapshot is not None or rule_snapshot is not None:
+        if rate_snapshot is None or amount_snapshot is None:
+            raise ValidationError("برای ثبت تصویر مالی باید نرخ و مبلغ کمیسیون هر دو مشخص باشند.")
+        rate = Decimal(str(rate_snapshot))
+        fee = int(amount_snapshot)
+        if rate < 0 or rate > 100 or fee < 0:
+            raise ValidationError("تصویر نرخ یا مبلغ کمیسیون معتبر نیست.")
+        expected_fee = int((Decimal(base_amount) * rate / Decimal("100")).quantize(
+            Decimal("1"), rounding=ROUND_HALF_UP
+        ))
+        if fee != expected_fee:
+            raise ValidationError("مبلغ کمیسیون با نرخ و مبلغ پایه تصویر مالی تطابق ندارد.")
+        rule = rule_snapshot
+    else:
+        rule, rate, fee = calculate_commission(
+            base_amount, scope=scope, category=category, at=assessed_at
+        )
     return CommissionCharge.objects.create(
         rule=rule, scope=scope, category=category, target_type=target_type,
         target_reference=target_reference, currency=currency,
