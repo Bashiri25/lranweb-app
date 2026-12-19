@@ -9,7 +9,7 @@ class PrivateDocumentStorage(FileSystemStorage):
 
     def __init__(self, location=None, base_url=None):
         super().__init__(
-            location=location or settings.PRIVATE_DOCUMENT_ROOT,
+            location=location or settings.SECURE_DOCUMENT_ROOT,
             base_url=None,
             file_permissions_mode=0o600,
             directory_permissions_mode=0o700,
