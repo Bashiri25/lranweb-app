@@ -9,6 +9,8 @@ from django.utils import timezone
 from .models import CommunityGroup, CommunityGroupInvite, Conversation, Message, MessageAttachment, MessagePin, MessageReaction, Participant, MessageReport
 from apps.documents.models import SecureDocument
 from apps.notifications.models import Notification
+from apps.ideas.models import Idea
+from apps.teams.models import Team, TeamMembership
 
 User = get_user_model()
 
@@ -1544,3 +1546,70 @@ class CommunityGroupMembersTests(APITestCase):
         self.assertEqual(response.status_code, 200)
         self.assertEqual(len(response.data), 1)
         self.assertEqual(response.data[0]["public_id"], str(self.group.conversation.public_id))
+
+class RevokedTeamConversationAccessTests(APITestCase):
+    def setUp(self):
+        self.owner = User.objects.create_user(username="team-chat-owner", password="Strong-pass-928!")
+        self.removed = User.objects.create_user(username="team-chat-removed", password="Strong-pass-928!")
+        idea = Idea.objects.create(
+            owner=self.owner,
+            title="ایده آزمایشی تیم",
+            summary="خلاصه ایده آزمایشی",
+            description="شرح ایده آزمایشی",
+        )
+        self.team = Team.objects.create(
+            idea=idea,
+            owner=self.owner,
+            title="تیم آزمایشی",
+        )
+        TeamMembership.objects.create(team=self.team, user=self.owner, role="owner")
+        membership = TeamMembership.objects.create(team=self.team, user=self.removed)
+        self.conversation = Conversation.objects.create(
+            created_by=self.owner,
+            title="گفتگوی تیم آزمایشی",
+            conversation_type=Conversation.ConversationType.TEAM,
+            context_public_id=self.team.public_id,
+        )
+        Participant.objects.create(conversation=self.conversation, user=self.owner)
+        self.removed_participant = Participant.objects.create(
+            conversation=self.conversation,
+            user=self.removed,
+        )
+        self.message = Message.objects.create(
+            conversation=self.conversation,
+            sender=self.owner,
+            body="پیام تیمی محرمانه",
+        )
+        self.heartbeat_url = f"/api/v1/messaging/conversations/{self.conversation.public_id}/heartbeat/"
+        self.presence_url = f"/api/v1/messaging/conversations/{self.conversation.public_id}/presence/"
+        self.pinned_url = f"/api/v1/messaging/conversations/{self.conversation.public_id}/pinned-messages/"
+        self.messages_url = f"/api/v1/messaging/conversations/{self.conversation.public_id}/messages/"
+        membership.delete()
+
+    def test_removed_team_member_cannot_access_any_conversation_surface(self):
+        self.client.force_authenticate(self.removed)
+        responses = [
+            self.client.get("/api/v1/messaging/conversations/"),
+            self.client.get(self.messages_url),
+            self.client.get(self.presence_url),
+            self.client.post(self.heartbeat_url, {}, format="json"),
+            self.client.get(self.pinned_url),
+            self.client.get(f"/api/v1/messaging/messages/{self.message.public_id}/read-receipts/"),
+            self.client.post(
+                f"/api/v1/messaging/conversations/{self.conversation.public_id}/typing/",
+                {"is_typing": True},
+                format="json",
+            ),
+        ]
+        self.assertEqual([response.status_code for response in responses], [200, 404, 404, 404, 404, 404, 404])
+        self.assertNotIn(
+            str(self.conversation.public_id),
+            [item["public_id"] for item in responses[0].data.get("results", responses[0].data)],
+        )
+
+    def test_team_owner_keeps_access_after_member_is_removed(self):
+        self.client.force_authenticate(self.owner)
+        response = self.client.get(self.messages_url)
+        self.assertEqual(response.status_code, 200)
+        self.assertEqual(response.data["results"][0]["body"], "پیام تیمی محرمانه")
+
