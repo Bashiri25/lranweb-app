@@ -4,6 +4,7 @@ from rest_framework_simplejwt.views import TokenObtainPairView, TokenRefreshView
 from apps.core.views import GlobalSearchView\nfrom apps.organization.views import organization_dashboard
 
 urlpatterns = [
+    path("admin/organization-dashboard/", organization_dashboard, name="organization-dashboard"),
     path("admin/", admin.site.urls),
     path("api/v1/health/", include("apps.core.urls")),
     path("api/v1/search/", GlobalSearchView.as_view(), name="global-search"),
