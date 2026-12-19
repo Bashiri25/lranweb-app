@@ -36,7 +36,7 @@ class MessageSerializer(serializers.ModelSerializer):
         }
 
     def get_attachments(self, obj):
-        attachments = obj.attachments.filter(document__is_active=True).select_related("document")
+        attachments = [item for item in obj.attachments.all() if item.document.is_active]
         return [
             {
                 "document_id": str(item.document.public_id),
