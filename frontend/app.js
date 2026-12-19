@@ -122,11 +122,24 @@
       const body = communityNode("p", post.content);
       const topic = communityNode("span", post.topic, "community-topic-tag");
       const actions = document.createElement("div"); actions.className = "feed-actions";
+      const postId = "local-" + (post.id || post.createdAt || index);
+      article.dataset.communityPostId = postId;
+      const like = communityNode("button", "♡ ۰ پسند", "community-like");
+      like.type = "button"; like.dataset.postId = postId; like.setAttribute("aria-pressed", "false");
+      const commentToggle = communityNode("button", "◌ دیدگاه‌ها", "community-comment-toggle");
+      commentToggle.type = "button"; commentToggle.dataset.postId = postId; commentToggle.setAttribute("aria-expanded", "false");
+      const share = communityNode("button", "↗ اشتراک‌گذاری", "community-share");
+      share.type = "button"; share.dataset.postId = postId;
       const save = communityNode("button", "☆ ذخیره", "community-save");
-      save.type = "button"; save.dataset.postId = "local-" + (post.id || post.createdAt || index); save.setAttribute("aria-pressed", "false");
-      article.dataset.communityPostId = save.dataset.postId;
-      actions.append(save);
-      article.append(head, body, topic, actions);
+      save.type = "button"; save.dataset.postId = postId; save.setAttribute("aria-pressed", "false");
+      actions.append(like, commentToggle, share, save);
+      const comments = document.createElement("div"); comments.className = "community-comments"; comments.dataset.commentsFor = postId; comments.hidden = true;
+      const commentList = document.createElement("div"); commentList.className = "community-comment-list";
+      const commentForm = document.createElement("form"); commentForm.className = "community-comment-form"; commentForm.dataset.postId = postId;
+      const commentInput = document.createElement("input"); commentInput.name = "comment"; commentInput.maxLength = 240; commentInput.required = true; commentInput.placeholder = "دیدگاه خود را بنویس";
+      const commentSubmit = communityNode("button", "ثبت دیدگاه نمایشی", "btn btn-outline"); commentSubmit.type = "submit";
+      commentForm.append(commentInput, commentSubmit); comments.append(commentList, commentForm);
+      article.append(head, body, topic, actions, comments);
       communityFeed.append(article);
     });
     renderCommunityState();
@@ -139,7 +152,7 @@
       const liked = Boolean(item.liked);
       button.setAttribute("aria-pressed", String(liked));
       const count = button.querySelector("span");
-      const base = button.dataset.postId === "sample-1" ? 24 : 17;
+      const base = button.dataset.postId === "sample-1" ? 24 : button.dataset.postId === "sample-2" ? 17 : 0;
       if (count) count.textContent = new Intl.NumberFormat("fa-IR").format(base + (liked ? 1 : 0));
       if (button.firstChild) button.firstChild.textContent = liked ? "♥ " : "♡ ";
     });
@@ -177,8 +190,7 @@
     });
     $$(".feed-post", communityFeed.parentElement).forEach(card => {
       if (card.classList.contains("community-user-post")) return;
-      const topicText = card.querySelector(".tag-row")?.textContent || "";
-      const matches = selected === "all" || topicText.includes(selected);
+      const matches = selected === "all" || card.dataset.topic === selected;
       card.hidden = !matches;
       if (matches) visible++;
     });
