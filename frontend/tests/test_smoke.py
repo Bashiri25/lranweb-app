@@ -127,6 +127,15 @@ class FrontendSmokeTests(unittest.TestCase):
         self.assertIn('id="liveGroupInvitations"', self.html)
         self.assertIn('id="liveGroupRequestsHeading"', self.html)
 
+    def test_community_directory_loads_groups_and_supports_membership(self):
+        messaging = (ROOT / "messaging-live.js").read_text(encoding="utf-8")
+        self.assertIn('id="communityGroupDirectory"', self.html)
+        self.assertIn('id="refreshCommunityGroups"', self.html)
+        self.assertIn('/api/v1/messaging/community/groups/', messaging)
+        self.assertIn('group.is_member', messaging)
+        self.assertIn('/join/', messaging)
+        self.assertIn("درخواست عضویت برای بررسی مالک ارسال شد", messaging)
+
     def test_buttons_declare_explicit_types(self):
         untyped = re.findall(r"<button\b(?![^>]*\btype\s*=)[^>]*>", self.html, re.IGNORECASE)
         self.assertEqual([], untyped, f"Buttons without explicit type: {untyped}")
