@@ -5,6 +5,7 @@ from django.test import override_settings
 from django.utils import timezone
 from rest_framework.test import APITestCase
 from rest_framework_simplejwt.tokens import RefreshToken
+from rest_framework_simplejwt.token_blacklist.models import BlacklistedToken, OutstandingToken
 from .models import PhoneVerification
 from .views import _phone_digest
 
@@ -101,7 +102,7 @@ class LoginAndLogoutTests(APITestCase):
         self.client.force_authenticate(self.user)
         response = self.client.post("/api/v1/accounts/logout/", {"refresh": str(refresh)}, format="json")
         self.assertEqual(response.status_code, 200)
-        self.assertTrue(RefreshToken(str(refresh)).check_blacklist())
+        self.assertTrue(BlacklistedToken.objects.filter(token__jti=refresh["jti"]).exists())
     def test_logout_all_blacklists_all_refresh_tokens(self):
         refresh = RefreshToken.for_user(self.user)
         self.client.force_authenticate(self.user)
