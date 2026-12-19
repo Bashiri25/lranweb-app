@@ -15,7 +15,7 @@ COST_QUANTUM = Decimal("0.00000001")
 
 def _estimated_cost(provider, prompt_chars, max_output_tokens):
     # تخمین محافظه‌کارانه: حدود چهار نویسه برای هر توکن ورودی.
-    input_tokens = (prompt_chars + 3) // 4
+    input_tokens = prompt_chars  # conservative for Persian text and code
     input_cost = Decimal(input_tokens) * provider.input_cost_per_million / MICROTOKEN
     output_cost = Decimal(max_output_tokens) * provider.output_cost_per_million / MICROTOKEN
     return (input_cost + output_cost).quantize(COST_QUANTUM, rounding=ROUND_CEILING)
