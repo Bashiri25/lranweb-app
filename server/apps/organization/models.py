@@ -379,6 +379,8 @@ class ShareTransferRequest(models.Model):
 
     def clean(self):
         super().clean()
+        if self.requester_id and not self.requester.is_director:
+            raise ValidationError({"requester": "فقط مدیران مجموعه می‌توانند درخواست انتقال سهام مدیریتی ثبت کنند."})
         if self.requester_id and self.source_share_id and self.source_share.member_id != self.requester_id:
             raise ValidationError({"source_share": "فقط مالک سهم می‌تواند انتقال آن را درخواست کند."})
         if self.organization_id and self.source_share_id and self.source_share.organization_id != self.organization_id:
@@ -387,8 +389,8 @@ class ShareTransferRequest(models.Model):
             raise ValidationError({"recipient": "دریافت‌کننده متعلق به این مجموعه نیست."})
         if self.requester_id and self.recipient_id and self.requester_id == self.recipient_id:
             raise ValidationError({"recipient": "انتقال سهم به خودتان امکان‌پذیر نیست."})
-        if self.recipient_id and not self.recipient.is_director:
-            raise ValidationError({"recipient": "در نسخه فعلی انتقال سهام مدیریتی فقط به مدیر دیگر مجاز است."})
+        if self.recipient_id and self.recipient.status != OrganizationMember.Status.ACTIVE:
+            raise ValidationError({"recipient": "دریافت‌کننده باید عضو فعال مجموعه باشد."})
 
 
 class OrganizationRequest(models.Model):
