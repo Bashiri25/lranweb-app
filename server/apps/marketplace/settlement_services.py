@@ -1,0 +1,135 @@
+from django.db import transaction
+from django.db.models import Sum
+from django.utils import timezone
+from rest_framework.exceptions import ValidationError
+
+from apps.commercial.models import DiscountRedemption
+from .models import (
+    Order, PaymentTransaction, SellerSettlement, PlatformRevenueEntry,
+)
+
+
+@transaction.atomic
+def create_order_financial_entries(order):
+    """Create one seller settlement per seller and one platform revenue row."""
+    order = Order.objects.select_for_update().get(pk=order.pk)
+    if order.status not in (Order.Status.PAID, Order.Status.PROCESSING, Order.Status.SHIPPED, Order.Status.COMPLETED):
+        raise ValidationError("فقط سفارش پرداخت‌شده می‌تواند وارد دفتر مالی شود.")
+
+    grouped = {}
+    for item in order.items.select_related("seller").all():
+        row = grouped.setdefault(item.seller_id, {
+            "seller": item.seller,
+            "gross": 0,
+            "discount": 0,
+            "commission": 0,
+            "net": 0,
+        })
+        row["gross"] += item.line_total
+        row["discount"] += item.discount_amount
+        row["commission"] += item.commission_amount
+        row["net"] += item.line_total - item.discount_amount - item.commission_amount
+
+    total_commission = sum(row["commission"] for row in grouped.values())
+    for row in grouped.values():
+        SellerSettlement.objects.get_or_create(
+            order=order,
+            seller=row["seller"],
+            defaults={
+                "gross_amount": row["gross"],
+                "discount_amount": row["discount"],
+                "commission_amount": row["commission"],
+                "net_amount": row["net"],
+                "currency": order.currency,
+                "status": SellerSettlement.Status.ON_HOLD,
+            },
+        )
+    PlatformRevenueEntry.objects.get_or_create(
+        order=order,
+        defaults={"commission_amount": total_commission, "currency": order.currency},
+    )
+    return len(grouped)
+
+
+@transaction.atomic
+def confirm_payment_success(payment, provider_reference, *, verified=False):
+    """Call only after a payment-provider adapter has cryptographically verified the callback."""
+    if verified is not True:
+        raise ValidationError("تأیید پرداخت بدون اعتبارسنجی معتبر درگاه مجاز نیست.")
+    reference = str(provider_reference or "").strip()
+    if not reference or len(reference) > 160:
+        raise ValidationError({"provider_reference": "شناسه پیگیری معتبر درگاه الزامی است."})
+
+    payment = PaymentTransaction.objects.select_for_update().select_related("order").get(pk=payment.pk)
+    order = Order.objects.select_for_update().get(pk=payment.order_id)
+    if payment.status == PaymentTransaction.Status.SUCCEEDED:
+        if payment.provider_reference != reference:
+            raise ValidationError("این پرداخت قبلاً با شناسه پیگیری دیگری تأیید شده است.")
+        return payment
+    if payment.status not in (PaymentTransaction.Status.CREATED, PaymentTransaction.Status.PENDING):
+        raise ValidationError("وضعیت این تلاش پرداخت اجازه تأیید موفقیت را نمی‌دهد.")
+    if order.status != Order.Status.PENDING or payment.amount != order.total_amount or payment.currency != order.currency:
+        raise ValidationError("مبلغ، واحد پول یا وضعیت سفارش با پرداخت تطابق ندارد.")
+
+    payment.status = PaymentTransaction.Status.SUCCEEDED
+    payment.provider_reference = reference
+    payment.failure_reason = ""
+    payment.save(update_fields=["status", "provider_reference", "failure_reason", "updated_at"])
+
+    order.status = Order.Status.PAID
+    order.save(update_fields=["status", "updated_at"])
+    DiscountRedemption.objects.select_for_update().filter(
+        target_type="marketplace_order",
+        target_reference=str(order.public_id),
+        status=DiscountRedemption.Status.RESERVED,
+    ).update(status=DiscountRedemption.Status.CONSUMED)
+    create_order_financial_entries(order)
+    return payment
+
+
+@transaction.atomic
+def mark_seller_settlement_paid(settlement, payout_reference, actor):
+    reference = str(payout_reference or "").strip()
+    if not reference or len(reference) > 160:
+        raise ValidationError({"payout_reference": "شناسه پیگیری انتقال وجه الزامی است."})
+    settlement = SellerSettlement.objects.select_for_update().get(pk=settlement.pk)
+    if settlement.status == SellerSettlement.Status.PAID:
+        if settlement.payout_reference == reference:
+            return settlement
+        raise ValidationError("این تسویه قبلاً با شناسه دیگری ثبت شده است.")
+    if settlement.status != SellerSettlement.Status.AVAILABLE:
+        raise ValidationError("فقط مبالغ آماده تسویه قابل ثبت به‌عنوان پرداخت‌شده هستند.")
+    settlement.status = SellerSettlement.Status.PAID
+    settlement.payout_reference = reference
+    settlement.paid_at = timezone.now()
+    settlement.save(update_fields=["status", "payout_reference", "paid_at", "updated_at"])
+
+    from apps.commercial.models import CommercialAuditLog
+    CommercialAuditLog.objects.create(
+        actor=actor,
+        action="seller_settlement.paid",
+        entity_type="seller_settlement",
+        entity_id=str(settlement.public_id),
+        before_data={"status": SellerSettlement.Status.AVAILABLE},
+        after_data={
+            "status": SellerSettlement.Status.PAID,
+            "payout_reference": reference,
+            "net_amount": settlement.net_amount,
+            "currency": settlement.currency,
+        },
+    )
+    return settlement
+
+
+def seller_settlement_totals(seller):
+    rows = SellerSettlement.objects.filter(seller=seller)
+    totals = {}
+    for status_value, key in (
+        (SellerSettlement.Status.ON_HOLD, "on_hold"),
+        (SellerSettlement.Status.AVAILABLE, "available"),
+        (SellerSettlement.Status.PAID, "paid"),
+    ):
+        for row in rows.filter(status=status_value).values("currency").annotate(total=Sum("net_amount")):
+            totals.setdefault(row["currency"], {"on_hold": 0, "available": 0, "paid": 0})
+            totals[row["currency"]][key] = row["total"] or 0
+    return totals
