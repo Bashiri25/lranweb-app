@@ -30,6 +30,7 @@
       if (active) link.setAttribute("aria-current", "page");
       else link.removeAttribute("aria-current");
     });
+    if (route === "saved-page" && typeof renderSavedItems === "function") renderSavedItems();
     const crumb = $("#breadcrumbCurrent");
     if (crumb) crumb.textContent = pageTitles[route];
     $("#sidebar")?.classList.remove("open");
@@ -174,9 +175,26 @@
       localStorage.setItem(savedKey, JSON.stringify([...saved]));
       button.classList.toggle("saved", saved.has(key));
       button.textContent = saved.has(key) ? "♥" : "♡";
+      renderSavedItems();
     });
   });
-  $$(".feed-actions button").forEach(button => button.addEventListener("click", () => {
+  $(".feed-compose").forEach(compose => {
+    const input = $("input", compose), publish = $("button", compose);
+    publish?.addEventListener("click", () => {
+      const value = input?.value.trim();
+      if (!value) { toast("متن مطلب را بنویس."); input?.focus(); return; }
+      const post = document.createElement("article");
+      post.className = "panel-card feed-post";
+      const author = document.createElement("div"); author.className = "feed-author";
+      author.innerHTML = '<span class="avatar avatar-purple">ش</span><div><b>شما</b><small>همین الان · پیش‌نویس محلی</small></div>';
+      const body = document.createElement("p"); body.textContent = value;
+      const note = document.createElement("small"); note.className = "local-draft-note"; note.textContent = "این مطلب فقط در همین نمایش محلی است و هنوز به سرور ارسال نشده.";
+      post.append(author, body, note);
+      compose.after(post); input.value = "";
+      toast("پیش‌نمایش مطلب اضافه شد؛ برای انتشار واقعی باید API وصل شود.");
+    });
+  });
+  $(".feed-actions button").forEach(button => button.addEventListener("click", () => {
     if (button.textContent.includes("پسند")) {
       const liked = button.dataset.liked === "true";
       button.dataset.liked = String(!liked);
@@ -197,9 +215,19 @@
   $$(".auth-form").forEach(form => form.addEventListener("submit", event => {
     event.preventDefault(); toast("فرم آماده است؛ اتصال ثبت‌نام و کد تأیید باید در بک‌اند تکمیل شود.");
   }));
-  $$(".chat-compose").forEach(form => form.addEventListener("submit", event => {
-    event.preventDefault(); const input = $("input", form);
-    if (input?.value.trim()) { toast("ارسال پیام پس از اتصال سرویس گپ فعال می‌شود."); input.value = ""; }
+  $(".chat-compose").forEach(form => form.addEventListener("submit", event => {
+    event.preventDefault();
+    const input = $("input", form), messages = $(".chat-messages", form.closest(".chat-window"));
+    const value = input?.value.trim();
+    if (!value) return;
+    if (messages) {
+      const bubble = document.createElement("div"); bubble.className = "bubble outgoing local-message";
+      const body = document.createElement("span"); body.textContent = value;
+      const meta = document.createElement("small"); meta.textContent = "پیش‌نمایش محلی · ارسال‌نشده";
+      bubble.append(body, meta); messages.append(bubble); messages.scrollTop = messages.scrollHeight;
+    }
+    input.value = "";
+    toast("پیام فقط به‌صورت پیش‌نمایش محلی اضافه شد؛ هنوز ارسال نشده است.");
   }));
   $$(".chat-person").forEach(person => person.addEventListener("click", () => {
     $$(".chat-person").forEach(item => item.classList.toggle("active", item === person));
@@ -208,6 +236,50 @@
     if (header && title) header.textContent = title;
     toast("نمای گفتگو تغییر کرد؛ تاریخچه واقعی از سرور دریافت می‌شود.");
   }));
+
+
+  // Search and filtering are scoped to the current screen.
+  $(".page-view").forEach(view => {
+    const input = $(".page-toolbar input[type=search], .page-search input", view);
+    if (!input) return;
+    input.addEventListener("input", () => {
+      const query = input.value.trim().toLocaleLowerCase("fa");
+      const cards = $(".catalog-card,.expert-card,.idea-card,.product-card,.chat-person", view);
+      cards.forEach(card => { card.hidden = query && !card.textContent.toLocaleLowerCase("fa").includes(query); });
+    });
+  });
+
+  // Saved ideas persist locally and are rendered on the Saved screen.
+  const savedContainer = $("#savedItems"), savedEmpty = $("#savedEmpty");
+  function renderSavedItems() {
+    if (!savedContainer) return;
+    savedContainer.replaceChildren();
+    const savedIds = readSaved();
+    const allCards = $(".idea-card,.catalog-card[data-saveable='true']");
+    let count = 0;
+    savedIds.forEach(key => {
+      const source = allCards.find((card,index) => (card.dataset.savedId || (card.dataset.savedId = "idea-" + index)) === key);
+      if (!source) return;
+      const clone = source.cloneNode(true);
+      clone.classList.add("saved-copy");
+      const bookmark = $(".bookmark", clone);
+      if (bookmark) { bookmark.textContent = "♥"; bookmark.classList.add("saved"); bookmark.setAttribute("aria-label","حذف از ذخیره‌شده‌ها"); }
+      clone.querySelectorAll("button").forEach(button => {
+        if (button.classList.contains("bookmark")) button.addEventListener("click", () => {
+          const next = readSaved().filter(item => item !== key);
+          localStorage.setItem(savedKey, JSON.stringify(next));
+          const original = $("[data-saved-id]").find(card => card.dataset.savedId === key);
+          const originalButton = original && $(".bookmark", original);
+          if (originalButton) { originalButton.textContent = "♡"; originalButton.classList.remove("saved"); }
+          renderSavedItems();
+        });
+      });
+      savedContainer.append(clone); count++;
+    });
+    if (savedEmpty) savedEmpty.hidden = count > 0;
+    savedContainer.hidden = count === 0;
+  }
+  renderSavedItems();
 
   const today = $("#todayLabel");
   if (today) today.textContent = new Intl.DateTimeFormat("fa-IR", {weekday:"long", day:"numeric", month:"long"}).format(new Date());
