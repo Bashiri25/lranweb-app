@@ -1312,3 +1312,77 @@ class MessageReadReceiptsTests(APITestCase):
         response = self.client.get(self.url)
         self.assertEqual(response.status_code, 200)
         self.assertEqual(response.data["read_count"], 0)
+
+
+class MessageReportModerationTests(APITestCase):
+    def setUp(self):
+        self.sender = User.objects.create_user(username="moderation-sender", password="Strong-pass-928!")
+        self.reporter = User.objects.create_user(username="moderation-reporter", password="Strong-pass-928!")
+        self.staff = User.objects.create_user(
+            username="moderation-staff",
+            password="Strong-pass-928!",
+            is_staff=True,
+        )
+        self.conversation = Conversation.objects.create(
+            created_by=self.sender,
+            title="گفتگوی بررسی گزارش",
+            conversation_type=Conversation.ConversationType.PRIVATE,
+        )
+        Participant.objects.create(conversation=self.conversation, user=self.sender)
+        Participant.objects.create(conversation=self.conversation, user=self.reporter)
+        self.message = Message.objects.create(
+            conversation=self.conversation,
+            sender=self.sender,
+            body="پیام گزارش‌شده",
+        )
+        self.report = MessageReport.objects.create(
+            message=self.message,
+            reporter=self.reporter,
+            reason=MessageReport.Reason.SPAM,
+            details="گزارش آزمایشی",
+        )
+
+    def test_regular_user_cannot_list_or_review_reports(self):
+        self.client.force_authenticate(self.reporter)
+        listing = self.client.get("/api/v1/messaging/moderation/message-reports/")
+        review = self.client.patch(
+            f"/api/v1/messaging/moderation/message-reports/{self.report.pk}/",
+            {"status": "actioned"},
+            format="json",
+        )
+        self.assertEqual(listing.status_code, 403)
+        self.assertEqual(review.status_code, 403)
+
+    def test_staff_can_list_pending_reports(self):
+        self.client.force_authenticate(self.staff)
+        response = self.client.get("/api/v1/messaging/moderation/message-reports/")
+        self.assertEqual(response.status_code, 200)
+        self.assertEqual(len(response.data), 1)
+        self.assertEqual(response.data[0]["id"], self.report.pk)
+        self.assertEqual(response.data[0]["status"], MessageReport.Status.PENDING)
+
+    def test_staff_review_records_actor_and_timestamp(self):
+        self.client.force_authenticate(self.staff)
+        response = self.client.patch(
+            f"/api/v1/messaging/moderation/message-reports/{self.report.pk}/",
+            {"status": "actioned"},
+            format="json",
+        )
+        self.assertEqual(response.status_code, 200)
+        self.report.refresh_from_db()
+        self.assertEqual(self.report.status, MessageReport.Status.ACTIONED)
+        self.assertEqual(self.report.reviewed_by, self.staff)
+        self.assertIsNotNone(self.report.reviewed_at)
+
+    def test_pending_is_not_an_allowed_final_review_status(self):
+        self.client.force_authenticate(self.staff)
+        response = self.client.patch(
+            f"/api/v1/messaging/moderation/message-reports/{self.report.pk}/",
+            {"status": "pending"},
+            format="json",
+        )
+        self.assertEqual(response.status_code, 400)
+        self.report.refresh_from_db()
+        self.assertEqual(self.report.status, MessageReport.Status.PENDING)
+        self.assertIsNone(self.report.reviewed_by)
+        self.assertIsNone(self.report.reviewed_at)
