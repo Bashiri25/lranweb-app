@@ -1158,9 +1158,39 @@ class MessagePinTests(APITestCase):
 
     def test_deleted_message_is_removed_from_pinned_list(self):
         MessagePin.objects.create(message=self.message, pinned_by=self.owner)
-        self.message.deleted_at = timezone.now()
-        self.message.save(update_fields=["deleted_at"])
+        self.client.force_authenticate(self.owner)
+        deleted = self.client.delete(
+            f"/api/v1/messaging/messages/{self.message.public_id}/"
+        )
+        self.assertEqual(deleted.status_code, 204)
+        self.assertFalse(MessagePin.objects.filter(message=self.message).exists())
+
         self.client.force_authenticate(self.member)
         response = self.client.get(self.list_url)
         self.assertEqual(response.status_code, 200)
         self.assertEqual(response.data, [])
+
+
+    def test_conversation_cannot_have_more_than_ten_pins(self):
+        pins = [MessagePin.objects.create(message=self.message, pinned_by=self.owner)]
+        for index in range(9):
+            message = Message.objects.create(
+                conversation=self.conversation,
+                sender=self.owner,
+                body=f"پیام سنجاق‌شده {index}",
+            )
+            pins.append(MessagePin.objects.create(message=message, pinned_by=self.owner))
+
+        extra = Message.objects.create(
+            conversation=self.conversation,
+            sender=self.owner,
+            body="پیام یازدهم",
+        )
+        self.client.force_authenticate(self.owner)
+        response = self.client.post(
+            f"/api/v1/messaging/messages/{extra.public_id}/pin/",
+            {},
+            format="json",
+        )
+        self.assertEqual(response.status_code, 400)
+        self.assertEqual(MessagePin.objects.filter(message__conversation=self.conversation).count(), 10)

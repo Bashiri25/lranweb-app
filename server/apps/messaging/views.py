@@ -157,7 +157,7 @@ class MessageDetailView(APIView):
         message.save(update_fields=["body", "edited_at"])
         return Response(MessageSerializer(message, context={"request": request}).data)
     def delete(self, request, public_id):
-        try: message = Message.objects.select_related("conversation").get(public_id=public_id, deleted_at__isnull=True)
+        try: message = Message.objects.select_for_update().select_related("conversation").get(public_id=public_id, deleted_at__isnull=True)
         except Message.DoesNotExist: raise NotFound("پیام پیدا نشد.")
         if not Participant.objects.filter(conversation=message.conversation, user=request.user, is_active=True).exists():
             raise NotFound("پیام پیدا نشد.")
@@ -1212,7 +1212,7 @@ class MessagePinView(APIView):
     permission_classes = [permissions.IsAuthenticated]
 
     def get_message_and_conversation(self, request, public_id):
-        message = Message.objects.select_related("conversation").filter(
+        message = Message.objects.select_for_update().select_related("conversation").filter(
             public_id=public_id,
             deleted_at__isnull=True,
         ).first()
