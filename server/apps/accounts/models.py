@@ -85,3 +85,26 @@ class SecurityAuditEvent(models.Model):
         ordering = ["-created_at"]
         indexes = [models.Index(fields=["user", "-created_at"]),
                    models.Index(fields=["event_type", "-created_at"])]
+
+
+class UserConnection(models.Model):
+    """درخواست ارتباط دوطرفه میان دو حساب کاربری."""
+    class Status(models.TextChoices):
+        PENDING = "pending", "در انتظار"
+        ACCEPTED = "accepted", "پذیرفته‌شده"
+        REJECTED = "rejected", "ردشده"
+
+    public_id = models.UUIDField(default=uuid.uuid4, unique=True, editable=False)
+    requester = models.ForeignKey(User, on_delete=models.CASCADE, related_name="sent_connection_requests")
+    recipient = models.ForeignKey(User, on_delete=models.CASCADE, related_name="received_connection_requests")
+    status = models.CharField(max_length=10, choices=Status.choices, default=Status.PENDING)
+    created_at = models.DateTimeField(auto_now_add=True)
+    responded_at = models.DateTimeField(null=True, blank=True)
+    updated_at = models.DateTimeField(auto_now=True)
+
+    class Meta:
+        ordering = ["-updated_at"]
+        constraints = [
+            models.UniqueConstraint(fields=["requester", "recipient"], name="unique_user_connection_pair"),
+            models.CheckConstraint(condition=~models.Q(requester=models.F("recipient")), name="connection_users_must_differ"),
+        ]
