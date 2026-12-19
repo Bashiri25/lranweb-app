@@ -1,12 +1,12 @@
 from django.db.models import OuterRef, Subquery
 from django.utils import timezone
 from rest_framework import generics, permissions
-from rest_framework.exceptions import PermissionDenied
+from rest_framework.exceptions import PermissionDenied, ValidationError
 from rest_framework.response import Response
 from rest_framework.views import APIView
-from .models import PlatformManagerAccount, CommissionRule, CommissionCharge, SubscriptionPlan, DiscountCode, CommercialAuditLog
+from .models import PlatformManagerAccount, CommissionRule, CommissionCharge, SubscriptionPlan, DiscountCode, CommercialAuditLog, ManagerDecision, ManagerDecisionVote
 from .permissions import IsPlatformManager
-from .serializers import PlatformManagerAccountSerializer, CommissionRuleSerializer, CommissionChargeSerializer, SubscriptionPlanSerializer, DiscountCodeSerializer
+from .serializers import PlatformManagerAccountSerializer, CommissionRuleSerializer, CommissionChargeSerializer, SubscriptionPlanSerializer, DiscountCodeSerializer, ManagerDecisionSerializer
 
 
 def _audit(actor, action, entity_type, entity_id, after_data, before_data=None):
@@ -100,13 +100,8 @@ class SubscriptionPlanListCreateView(generics.ListCreateAPIView):
         instance = serializer.save(created_by=self.request.user)
         _audit(self.request.user, "subscription_plan.created", "subscription_plan", instance.public_id,
                SubscriptionPlanSerializer(instance).data)
-        voting_summary = (
-            f"رأی: {'فعال' if instance.voting_enabled else 'غیرفعال'}، "
-            f"وزن: {instance.voting_weight}، حوزه‌ها: {', '.join(instance.voting_scopes) or 'بدون حق رأی'}، "
-            f"سقف: {instance.votes_per_period} رأی در هر {instance.vote_period_days} روز"
-        )
         _notify_other_managers(self.request.user, "نسخه جدید تنظیمات اشتراک",
-                               f"{instance.title}: {instance.amount} {instance.currency}؛ {voting_summary}", instance.public_id)
+                               f"{instance.title}: {instance.amount} {instance.currency}", instance.public_id)
 
 
 class DiscountCodeListCreateView(generics.ListCreateAPIView):
@@ -147,3 +142,107 @@ class CommercialAuditListView(generics.ListAPIView):
                           "entity_id": row.entity_id, "before": row.before_data,
                           "after": row.after_data, "created_at": row.created_at}
                          for row in rows])
+
+
+
+class ManagerDecisionListCreateView(generics.ListCreateAPIView):
+    serializer_class = ManagerDecisionSerializer
+    permission_classes = [IsPlatformManager]
+    queryset = ManagerDecision.objects.select_related("created_by", "created_by__user").prefetch_related("votes", "votes__manager")
+
+    def perform_create(self, serializer):
+        manager = PlatformManagerAccount.objects.get(user=self.request.user, is_active=True)
+        decision = serializer.save(created_by=manager)
+        _audit(self.request.user, "manager_decision.created", "manager_decision", decision.public_id,
+               ManagerDecisionSerializer(decision).data)
+        _notify_other_managers(self.request.user, "موضوع جدید برای رأی‌گیری",
+                               decision.title, decision.public_id)
+
+
+class ManagerDecisionVoteView(APIView):
+    permission_classes = [IsPlatformManager]
+
+    def post(self, request, public_id):
+        manager = PlatformManagerAccount.objects.get(user=request.user, is_active=True)
+        choice = str(request.data.get("choice", "")).strip().lower()
+        comment = str(request.data.get("comment", "")).strip()
+        if choice not in ManagerDecisionVote.Choice.values:
+            raise ValidationError({"choice": "گزینه رأی معتبر نیست."})
+        if len(comment) > 1000:
+            raise ValidationError({"comment": "توضیح رأی حداکثر ۱۰۰۰ نویسه است."})
+        from django.db import transaction
+        with transaction.atomic():
+            decision = ManagerDecision.objects.select_for_update().filter(public_id=public_id).first()
+            if not decision:
+                raise ValidationError("موضوع رأی‌گیری پیدا نشد.")
+            now = timezone.now()
+            if decision.status != ManagerDecision.Status.OPEN or now < decision.opens_at or now >= decision.closes_at:
+                raise ValidationError("مهلت رأی‌گیری فعال نیست.")
+            vote, created = ManagerDecisionVote.objects.update_or_create(
+                decision=decision, manager=manager,
+                defaults={"choice": choice, "weight_snapshot": manager.voting_weight, "comment": comment},
+            )
+            _audit(request.user, "manager_decision.vote_cast", "manager_decision", decision.public_id,
+                   {"choice": choice, "weight": str(vote.weight_snapshot)})
+        other = PlatformManagerAccount.objects.filter(is_active=True).exclude(pk=manager.pk).select_related("user")
+        from apps.notifications.models import Notification
+        Notification.objects.bulk_create([
+            Notification(
+                recipient=item.user, actor=request.user, notification_type=Notification.Type.SYSTEM,
+                title="رأی جدید در تصمیم مدیریتی", body=decision.title[:500],
+                target_type="manager_decision", target_id=str(decision.public_id),
+            ) for item in other
+        ])
+        return Response(ManagerDecisionSerializer(decision).data)
+
+
+class ManagerDecisionFinalizeView(APIView):
+    permission_classes = [IsPlatformManager]
+
+    def post(self, request, public_id):
+        from decimal import Decimal
+        from django.db import transaction
+        with transaction.atomic():
+            decision = ManagerDecision.objects.select_for_update().filter(public_id=public_id).first()
+            if not decision:
+                raise ValidationError("موضوع رأی‌گیری پیدا نشد.")
+            if decision.status != ManagerDecision.Status.OPEN:
+                return Response(ManagerDecisionSerializer(decision).data)
+            active = list(PlatformManagerAccount.objects.filter(is_active=True))
+            votes = list(decision.votes.select_related("manager"))
+            all_voted = len({vote.manager_id for vote in votes}) >= len(active)
+            if timezone.now() < decision.closes_at and not all_voted:
+                raise ValidationError("پیش از پایان مهلت، تا ثبت رأی همه مدیران امکان نهایی‌سازی وجود ندارد.")
+            total_weight = sum((item.voting_weight for item in active), Decimal("0"))
+            yes_weight = sum((vote.weight_snapshot for vote in votes if vote.choice == ManagerDecisionVote.Choice.YES), Decimal("0"))
+            no_weight = sum((vote.weight_snapshot for vote in votes if vote.choice == ManagerDecisionVote.Choice.NO), Decimal("0"))
+            cast_weight = sum((vote.weight_snapshot for vote in votes), Decimal("0"))
+            quorum = (cast_weight * Decimal("100") / total_weight) if total_weight else Decimal("0")
+            quorum_met = quorum >= decision.quorum_percent
+            if decision.approval_mode == ManagerDecision.ApprovalMode.BOTH:
+                approved = quorum_met and len(active) == 2 and all(
+                    any(v.manager_id == manager.pk and v.choice == ManagerDecisionVote.Choice.YES for v in votes)
+                    for manager in active
+                )
+            elif decision.approval_mode == ManagerDecision.ApprovalMode.EITHER:
+                approved = quorum_met and yes_weight > 0
+            else:
+                decisive = yes_weight + no_weight
+                approval_ratio = (yes_weight * Decimal("100") / decisive) if decisive else Decimal("0")
+                approved = quorum_met and decisive > 0 and approval_ratio >= decision.pass_percent
+            decision.status = ManagerDecision.Status.APPROVED if approved else (
+                ManagerDecision.Status.REJECTED if quorum_met else ManagerDecision.Status.EXPIRED
+            )
+            decision.finalized_at = timezone.now()
+            decision.result_summary = {
+                "total_weight": str(total_weight), "cast_weight": str(cast_weight),
+                "yes_weight": str(yes_weight), "no_weight": str(no_weight),
+                "quorum_percent": str(quorum), "quorum_met": quorum_met,
+                "approval_mode": decision.approval_mode,
+            }
+            decision.save(update_fields=["status", "finalized_at", "result_summary"])
+            _audit(request.user, "manager_decision.finalized", "manager_decision", decision.public_id,
+                   {"status": decision.status, **decision.result_summary})
+        _notify_other_managers(request.user, "نتیجه رأی‌گیری مدیران",
+                               f"{decision.title}: {decision.get_status_display()}", decision.public_id)
+        return Response(ManagerDecisionSerializer(decision).data)
