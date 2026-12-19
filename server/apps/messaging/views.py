@@ -111,3 +111,26 @@ class SyncCityCommunityView(APIView):
                 joined += 1
         return Response({"joined": joined, "city": city,
                          "detail": "گپ‌های فعال شهر با عضویت شما هماهنگ شدند."})
+
+
+class CommunityGroupListView(APIView):
+    """فهرست گروه‌های عمومی فعال را بدون نمایش اطلاعات اعضا ارائه می‌کند."""
+    permission_classes = [permissions.IsAuthenticated]
+
+    def get(self, request):
+        groups = CommunityGroup.objects.filter(
+            is_active=True
+        ).select_related("conversation").order_by("group_type", "city")
+        results = []
+        for group in groups:
+            results.append({
+                "public_id": str(group.conversation.public_id),
+                "title": group.conversation.title,
+                "group_type": group.group_type,
+                "group_type_label": group.get_group_type_display(),
+                "city": group.city or None,
+                "member_count": Participant.objects.filter(
+                    conversation=group.conversation, is_active=True
+                ).count(),
+            })
+        return Response(results)

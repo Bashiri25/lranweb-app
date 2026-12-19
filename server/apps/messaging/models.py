@@ -30,9 +30,18 @@ class Message(models.Model):
 
 
 class CommunityGroup(models.Model):
-    """گروه عمومی شهر؛ مدیریت و ساخت گروه از پنل مدیر انجام می‌شود."""
+    """گروه عمومی شهری یا موضوعی؛ مدیریت و ساخت گروه از پنل مدیر انجام می‌شود."""
+    class GroupType(models.TextChoices):
+        CITY = "city", "شهری"
+        PROFESSIONAL = "professional", "تخصصی"
+        CAREER = "career", "شغلی"
+        ENTREPRENEURSHIP = "entrepreneurship", "کارآفرینی"
+        EDUCATION = "education", "آموزشی"
+        TOPIC = "topic", "موضوعی"
+
     conversation = models.OneToOneField(Conversation, on_delete=models.CASCADE, related_name="community_group")
-    city = models.CharField(max_length=100)
+    group_type = models.CharField(max_length=24, choices=GroupType.choices, default=GroupType.CITY)
+    city = models.CharField(max_length=100, blank=True, default="")
     is_active = models.BooleanField(default=True)
     created_at = models.DateTimeField(auto_now_add=True)
 
@@ -41,4 +50,4 @@ class CommunityGroup(models.Model):
         verbose_name_plural = "گروه‌های شهری"
 
     def __str__(self):
-        return "گپ شهر " + self.city
+        return self.conversation.title or self.get_group_type_display()
