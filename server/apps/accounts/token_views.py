@@ -82,6 +82,8 @@ class SessionTokenRefreshSerializer(TokenRefreshSerializer):
             ).first()
             if session is None:
                 raise InvalidToken("این نشست پایان یافته یا لغو شده است.")
+            if not session.refresh_jti or str(session.refresh_jti) != str(refresh.get("jti")):
+                raise InvalidToken("توکن تمدید دیگر متعلق به این نشست نیست.")
 
             data = super().validate(attrs)
             rotated_refresh = data.get("refresh")
