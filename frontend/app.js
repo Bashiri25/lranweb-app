@@ -378,6 +378,68 @@
   });
   loadIdeas();
 
+
+  // Live expert directory, marketplace, account profile and notifications.
+  async function loadExperts(){
+    const root=$("#liveExperts");if(!root)return;
+    try{const rows=asList(await apiRequest("/api/v1/experts/profiles/"));root.replaceChildren();
+      if(!rows.length)root.append(safeText("p","متخصص فعالی برای نمایش وجود ندارد.","api-empty-state"));
+      rows.forEach(p=>{const card=document.createElement("article");card.className="expert-card";
+        card.append(safeText("div",(p.display_name||"م").slice(0,2),"expert-avatar expert-one"),safeText("h3",p.display_name),safeText("span",p.headline,"expert-role"));
+        const tags=document.createElement("div");tags.className="skill-tags";(p.skills||[]).slice(0,6).forEach(s=>tags.append(safeText("span",s)));card.append(tags);
+        card.append(safeText("small",(p.city||"")+" "+(p.remote_available?"· دورکاری":"")));root.append(card);});
+    }catch(e){apiNotice(root,"بارگذاری متخصصان ناموفق بود: "+e.message,"error");}
+  }
+  async function loadMarketplace(){
+    const root=$("#liveMarket");if(!root)return;
+    try{const [products,services]=await Promise.all([apiRequest("/api/v1/marketplace/products/"),apiRequest("/api/v1/experts/services/")]);
+      root.replaceChildren();const rows=[...asList(products).map(x=>({...x,kind:"product"})),...asList(services).map(x=>({...x,kind:"service"}))];
+      if(!rows.length)root.append(safeText("p","محصول یا خدمت فعالی ثبت نشده است.","api-empty-state"));
+      rows.forEach(item=>{const card=document.createElement("article");card.className="catalog-card";const art=safeText("div",item.kind==="product"?"▣":"✧","catalog-art art-purple");
+        art.append(safeText("small",item.kind==="product"?"PRODUCT":"SERVICE"));const body=document.createElement("div");body.className="catalog-content";
+        body.append(safeText("span",item.kind==="product"?"محصول":"خدمت تخصصی","status status-open"),safeText("h3",item.title),safeText("p",item.description));
+        const foot=document.createElement("div");foot.className="catalog-foot";foot.append(safeText("span",item.store_name||item.provider_name||"ارائه‌دهنده"));
+        foot.append(safeText("b",item.kind==="product"?moneyIRR(item.price_amount):(item.pricing_type==="negotiable"?"قیمت توافقی":(item.price_amount?moneyIRR(item.price_amount):"قیمت توافقی"))));body.append(foot);
+        if(item.kind==="product"&&accessToken()){const btn=safeText("button","ثبت سفارش","btn btn-outline btn-card");btn.type="button";btn.addEventListener("click",()=>openOrderDialog(item));body.append(btn);}
+        if(item.kind==="service"&&accessToken()){const btn=safeText("button","درخواست همکاری","btn btn-outline btn-card");btn.type="button";btn.addEventListener("click",()=>createServiceRequest(item));body.append(btn);}
+        card.append(art,body);root.append(card);});
+    }catch(e){apiNotice(root,"بارگذاری بازار ناموفق بود: "+e.message,"error");}
+  }
+  const moneyIRR=value=>new Intl.NumberFormat("fa-IR").format(Number(value||0))+" ریال";
+  async function loadProfile(){
+    const form=$("#profileForm");if(!form)return;if(!accessToken()){ $("#profileMessage").textContent="برای مشاهده پروفایل وارد حساب شو.";return;}
+    try{const u=await apiRequest("/api/v1/accounts/me/");form.elements.display_name.value=u.display_name||"";form.elements.city.value=u.city||"";
+      form.elements.auto_join_city_groups.checked=!!u.auto_join_city_groups;form.elements.allow_personalized_recommendations.checked=!!u.allow_personalized_recommendations;
+      $("#profileDisplayName").textContent=u.display_name||u.username;$("#profileUsername").textContent="@"+u.username;
+      $("#profileInitial").textContent=(u.display_name||u.username||"؟").slice(0,1);$("#profileEmail").textContent="ایمیل: "+(u.email||"ثبت نشده");
+      $("#profilePhone").textContent="موبایل: "+(u.phone_number||"ثبت نشده")+(u.phone_verified?" · تأییدشده":"");
+      $("#profileRoles").textContent="نقش‌ها: "+((u.roles||[]).join("، ")||"ثبت نشده");$("#profileJoined").textContent=u.date_joined?new Date(u.date_joined).toLocaleDateString("fa-IR"):"—";
+      $("#profileMessage").textContent="";
+    }catch(e){$("#profileMessage").textContent="بارگذاری پروفایل ناموفق بود: "+e.message;}
+  }
+  $("#profileForm")?.addEventListener("submit",async e=>{e.preventDefault();const f=e.currentTarget,b=$("#saveProfile");b.disabled=true;$("#profileMessage").textContent="در حال ذخیره...";
+    try{await apiRequest("/api/v1/accounts/me/",{method:"PATCH",body:JSON.stringify({display_name:f.elements.display_name.value.trim(),city:f.elements.city.value.trim(),auto_join_city_groups:f.elements.auto_join_city_groups.checked,allow_personalized_recommendations:f.elements.allow_personalized_recommendations.checked})});await loadProfile();$("#profileMessage").textContent="تغییرات ذخیره شد.";}
+    catch(err){$("#profileMessage").textContent=err.message;}finally{b.disabled=false;}});
+  $("#saveProfile")?.addEventListener("click",()=>$("#profileForm")?.requestSubmit());
+  async function loadNotifications(){
+    const root=$("#notificationsList");if(!root)return;if(!accessToken()){apiNotice(root,"برای دیدن اعلان‌ها وارد حساب شو.");return;}
+    try{const [data,count]=await Promise.all([apiRequest("/api/v1/notifications/"),apiRequest("/api/v1/notifications/unread-count/")]);root.replaceChildren();
+      const bar=document.createElement("div");bar.className="notification-toolbar";bar.append(safeText("span",new Intl.NumberFormat("fa-IR").format(count.unread_count||0)+" اعلان خوانده‌نشده"));
+      const all=safeText("button","خواندن همه","btn btn-outline");all.type="button";all.addEventListener("click",async()=>{try{await apiRequest("/api/v1/notifications/read-all/",{method:"POST",body:"{}"});loadNotifications();}catch(e){toast(e.message);}});bar.append(all);root.append(bar);
+      const rows=asList(data);if(!rows.length)root.append(safeText("p","اعلان تازه‌ای نداری.","api-empty-state"));
+      rows.forEach(n=>{const row=document.createElement("article");row.className="notification-item"+(n.is_read?"":" unread");row.append(safeText("b",n.title||"اعلان"),safeText("p",n.body||n.message||""),safeText("small",n.created_at?new Date(n.created_at).toLocaleString("fa-IR"):""));
+        if(!n.is_read){const read=safeText("button","خواندم","text-link");read.type="button";read.addEventListener("click",async()=>{try{await apiRequest("/api/v1/notifications/"+n.public_id+"/read/",{method:"POST",body:"{}"});loadNotifications();}catch(e){toast(e.message);}});row.append(read);}root.append(row);});
+    }catch(e){apiNotice(root,"بارگذاری اعلان‌ها ناموفق بود: "+e.message,"error");}
+  }
+  async function createServiceRequest(service){
+    const message=window.prompt("نیاز خودت را برای این خدمت توضیح بده:");if(!message?.trim())return;
+    try{await apiRequest("/api/v1/experts/requests/",{method:"POST",body:JSON.stringify({listing:service.public_id,message:message.trim()})});toast("درخواست همکاری ثبت شد.");}catch(e){toast(e.message);}
+  }
+  $("#notificationButton")?.addEventListener("click",()=>navigate("notifications-page",true));
+  const liveLoaders={"experts-page":loadExperts,"market-page":loadMarketplace,"profile-page":loadProfile,"notifications-page":loadNotifications};
+  document.addEventListener("click",e=>{const link=e.target.closest("[data-route]");if(link&&liveLoaders[link.dataset.route])liveLoaders[link.dataset.route]();});
+  loadExperts();loadMarketplace();loadProfile();loadNotifications();
+
   // Authenticated API integration for investment and project workspaces.
   const accessToken = () => sessionStorage.getItem("ideafarin_access");
   async function apiRequest(path, options = {}) {
