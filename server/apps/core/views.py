@@ -2,6 +2,7 @@ from django.db.models import Q
 from rest_framework import permissions
 from rest_framework.exceptions import ValidationError
 from rest_framework.response import Response
+from rest_framework.throttling import ScopedRateThrottle
 from rest_framework.views import APIView
 
 from apps.ideas.models import Idea, IdeaStatus
@@ -24,6 +25,7 @@ class GlobalSearchView(APIView):
 
     authentication_classes = []
     permission_classes = [permissions.AllowAny]
+    throttle_classes = [ScopedRateThrottle]
     throttle_scope = "global_search"
 
     def get(self, request):
