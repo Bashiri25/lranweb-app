@@ -63,7 +63,7 @@ class OrganizationMemberAdmin(OrganizationAuditAdminMixin, admin.ModelAdmin):
     list_display = ("user", "organization", "member_type", "position", "status", "joined_on")
     list_filter = ("organization", "member_type", "status", "department")
     search_fields = ("user__username", "user__display_name", "position", "department")
-    readonly_fields = ("public_id", "created_at", "updated_at")
+    readonly_fields = ("public_id", "created_at", "updated_at", "is_director")
     autocomplete_fields = ("user", "organization")
 
     def has_delete_permission(self, request, obj=None):
@@ -159,3 +159,44 @@ class OrganizationAuditEventAdmin(RoleProtectedFinanceAdmin):
 
     def has_delete_permission(self, request, obj=None):
         return False
+
+
+class SuperuserOnlyReadOnlyAdmin(admin.ModelAdmin):
+    def has_module_permission(self, request):
+        return request.user.is_superuser
+
+    def has_view_permission(self, request, obj=None):
+        return request.user.is_superuser
+
+    def has_add_permission(self, request):
+        return False
+
+    def has_change_permission(self, request, obj=None):
+        return False
+
+    def has_delete_permission(self, request, obj=None):
+        return False
+
+
+@admin.register(DirectorInvestment)
+class DirectorInvestmentAdmin(SuperuserOnlyReadOnlyAdmin):
+    list_display = ("investor", "idea", "amount", "currency", "status", "created_at")
+    list_filter = ("status", "currency", "created_at")
+    search_fields = ("investor__user__username", "idea__title")
+    readonly_fields = tuple(field.name for field in DirectorInvestment._meta.fields)
+
+
+@admin.register(ShareTransferRequest)
+class ShareTransferRequestAdmin(SuperuserOnlyReadOnlyAdmin):
+    list_display = ("requester", "recipient", "percentage", "status", "created_at", "reviewed_by")
+    list_filter = ("status", "created_at")
+    search_fields = ("requester__user__username", "recipient__user__username")
+    readonly_fields = tuple(field.name for field in ShareTransferRequest._meta.fields)
+
+
+@admin.register(OrganizationRequest)
+class OrganizationRequestAdmin(SuperuserOnlyReadOnlyAdmin):
+    list_display = ("requester", "request_type", "subject", "status", "created_at", "reviewed_by")
+    list_filter = ("request_type", "status", "created_at")
+    search_fields = ("requester__user__username", "subject")
+    readonly_fields = tuple(field.name for field in OrganizationRequest._meta.fields)
