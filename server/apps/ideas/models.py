@@ -78,7 +78,7 @@ class IdeaComment(models.Model):
 
     class Meta:
         ordering = ["created_at"]
-        indexes = [models.Index(fields=["idea", "is_deleted", "created_at"])]
+        indexes = [models.Index(fields=["idea", "is_deleted", "created_at"], name="idea_comment_list_idx")]
 
 
 class IdeaLike(models.Model):
