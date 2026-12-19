@@ -1618,3 +1618,86 @@ class RevokedTeamConversationAccessTests(APITestCase):
         self.assertEqual(response.status_code, 200)
         self.assertEqual(response.data["results"][0]["body"], "پیام تیمی محرمانه")
 
+
+
+class StaleContextConversationAccessTests(APITestCase):
+    """فعال‌بودن Participant نباید دسترسی منقضی‌شده به زمینه‌های کاری را زنده نگه دارد."""
+
+    def setUp(self):
+        import uuid
+        self.owner = User.objects.create_user(
+            username="stale-context-owner",
+            password="Strong-pass-928!",
+        )
+        self.member = User.objects.create_user(
+            username="stale-context-member",
+            password="Strong-pass-928!",
+        )
+        self.conversation = Conversation.objects.create(
+            created_by=self.owner,
+            title="گفتگوی تیمی",
+            conversation_type=Conversation.ConversationType.TEAM,
+            context_public_id=uuid.uuid4(),  # تیم متناظر وجود ندارد؛ دسترسی زمینه‌ای نامعتبر است.
+        )
+        Participant.objects.create(
+            conversation=self.conversation,
+            user=self.member,
+            is_active=True,
+        )
+        self.message = Message.objects.create(
+            conversation=self.conversation,
+            sender=self.member,
+            body="پیام تیمی",
+        )
+        self.client.force_authenticate(self.member)
+
+    def test_stale_team_member_cannot_edit_message(self):
+        response = self.client.post(
+            f"/api/v1/messaging/messages/{self.message.public_id}/",
+            {"body": "تغییر غیرمجاز"},
+            format="json",
+        )
+        self.assertEqual(response.status_code, 404)
+        self.message.refresh_from_db()
+        self.assertEqual(self.message.body, "پیام تیمی")
+
+    def test_stale_team_member_cannot_delete_message(self):
+        response = self.client.delete(
+            f"/api/v1/messaging/messages/{self.message.public_id}/"
+        )
+        self.assertEqual(response.status_code, 404)
+        self.message.refresh_from_db()
+        self.assertIsNone(self.message.deleted_at)
+
+    def test_stale_team_member_cannot_mark_conversation_as_read(self):
+        response = self.client.post(
+            f"/api/v1/messaging/conversations/{self.conversation.public_id}/read/",
+            {},
+            format="json",
+        )
+        self.assertEqual(response.status_code, 404)
+        participant = Participant.objects.get(
+            conversation=self.conversation,
+            user=self.member,
+        )
+        self.assertIsNone(participant.last_read_at)
+
+    def test_stale_team_member_cannot_download_message_attachment(self):
+        document = SecureDocument.objects.create(
+            owner=self.member,
+            title="فایل تیم",
+        )
+        document.file.save(
+            "team-private.txt",
+            SimpleUploadedFile("team-private.txt", b"private-team-data"),
+            save=True,
+        )
+        MessageAttachment.objects.create(
+            message=self.message,
+            document=document,
+            attached_by=self.member,
+        )
+        response = self.client.get(
+            f"/api/v1/messaging/messages/{self.message.public_id}/attachments/{document.public_id}/download/"
+        )
+        self.assertEqual(response.status_code, 404)
