@@ -1,0 +1,89 @@
+from decimal import Decimal
+
+from django.contrib.auth import get_user_model
+from django.core.exceptions import ValidationError
+from django.test import TestCase
+
+from .models import (
+    Organization, OrganizationMember, EquityShare, ProfitShareRule,
+    InternalServiceUsage,
+)
+
+User = get_user_model()
+
+
+class OrganizationManagementTests(TestCase):
+    def setUp(self):
+        self.owner = User.objects.create_user(username="org-owner", password="Strong-Password-928!")
+        self.partner = User.objects.create_user(username="org-partner", password="Strong-Password-928!")
+        self.organization = Organization.objects.create(name="ایده‌آفرین", slug="ideafarin")
+        self.owner_member = OrganizationMember.objects.create(
+            organization=self.organization, user=self.owner,
+            member_type=OrganizationMember.MemberType.FOUNDER, position="مؤسس",
+        )
+        self.partner_member = OrganizationMember.objects.create(
+            organization=self.organization, user=self.partner,
+            member_type=OrganizationMember.MemberType.FOUNDER, position="مؤسس",
+        )
+
+    def test_founders_have_no_implicit_equity(self):
+        self.assertEqual(EquityShare.objects.filter(organization=self.organization).count(), 0)
+
+    def test_equity_is_separate_from_profit_share(self):
+        EquityShare.objects.create(
+            organization=self.organization, member=self.owner_member,
+            percentage=Decimal("60.00"), effective_from="2026-01-01",
+            recorded_by=self.owner,
+        )
+        ProfitShareRule.objects.create(
+            organization=self.organization, member=self.partner_member,
+            scope=ProfitShareRule.Scope.PROJECT, project_code="PROJECT-1",
+            percentage=Decimal("25.00"), effective_from="2026-01-01",
+            recorded_by=self.owner,
+        )
+        self.assertEqual(self.owner_member.equity_shares.get().percentage, Decimal("60.00"))
+        self.assertEqual(self.partner_member.profit_share_rules.get().percentage, Decimal("25.00"))
+
+    def test_equity_total_cannot_exceed_100_percent_on_same_date(self):
+        EquityShare.objects.create(
+            organization=self.organization, member=self.owner_member,
+            percentage=Decimal("70.00"), effective_from="2026-01-01",
+            recorded_by=self.owner,
+        )
+        item = EquityShare(
+            organization=self.organization, member=self.partner_member,
+            percentage=Decimal("40.00"), effective_from="2026-01-01",
+            recorded_by=self.owner,
+        )
+        with self.assertRaises(ValidationError):
+            item.full_clean()
+
+    def test_profit_share_total_cannot_exceed_100_percent_for_same_scope(self):
+        ProfitShareRule.objects.create(
+            organization=self.organization, member=self.owner_member,
+            scope=ProfitShareRule.Scope.ORGANIZATION, percentage=Decimal("70.00"),
+            effective_from="2026-01-01", recorded_by=self.owner,
+        )
+        item = ProfitShareRule(
+            organization=self.organization, member=self.partner_member,
+            scope=ProfitShareRule.Scope.ORGANIZATION, percentage=Decimal("40.00"),
+            effective_from="2026-01-01", recorded_by=self.owner,
+        )
+        with self.assertRaises(ValidationError):
+            item.full_clean()
+
+    def test_internal_free_usage_is_not_recorded_as_cash_revenue(self):
+        usage = InternalServiceUsage.objects.create(
+            organization=self.organization, beneficiary=self.owner,
+            recorded_by=self.owner, service_code="ai_assistant",
+            retail_value=100000, internal_cost=20000, charged_amount=0,
+            charge_type=InternalServiceUsage.ChargeType.INCLUDED,
+        )
+        self.assertEqual(usage.charged_amount, 0)
+        self.assertEqual(usage.internal_cost, 20000)
+
+    def test_membership_is_unique_per_organization_and_user(self):
+        with self.assertRaises(Exception):
+            OrganizationMember.objects.create(
+                organization=self.organization, user=self.owner,
+            )
