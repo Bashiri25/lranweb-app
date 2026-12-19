@@ -126,3 +126,30 @@ class TeamTaskSerializer(serializers.ModelSerializer):
                   "completed_at", "subtask_count", "created_at", "updated_at"]
         read_only_fields = ["public_id", "team", "created_by", "creator_name", "assignee_name",
                             "completed_at", "subtask_count", "created_at", "updated_at"]
+
+
+from .models import TeamTaskComment, TeamTaskActivity
+
+
+class TeamTaskCommentSerializer(serializers.ModelSerializer):
+    author_name = serializers.CharField(source="author.display_name", read_only=True)
+
+    class Meta:
+        model = TeamTaskComment
+        fields = ["public_id", "author", "author_name", "body", "created_at"]
+        read_only_fields = ["public_id", "author", "author_name", "created_at"]
+
+    def validate_body(self, value):
+        value = value.strip()
+        if not value:
+            raise serializers.ValidationError("متن دیدگاه نمی‌تواند خالی باشد.")
+        return value
+
+
+class TeamTaskActivitySerializer(serializers.ModelSerializer):
+    actor_name = serializers.CharField(source="actor.display_name", read_only=True)
+
+    class Meta:
+        model = TeamTaskActivity
+        fields = ["event_type", "details", "actor_name", "created_at"]
+        read_only_fields = fields
