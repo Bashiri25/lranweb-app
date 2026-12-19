@@ -635,3 +635,86 @@ class MyCommunityGroupInvitationsView(APIView):
             "created_at": item.created_at,
             "responded_at": item.responded_at,
         } for item in invitations])
+
+
+class CommunityGroupMemberManagementView(APIView):
+    """خروج، حذف عضو و انتقال مالکیت با کنترل دسترسی مالک فعلی."""
+    permission_classes = [permissions.IsAuthenticated]
+
+    @transaction.atomic
+    def post(self, request, public_id, action):
+        group = CommunityGroup.objects.select_for_update().select_related("conversation").filter(
+            conversation__public_id=public_id, is_active=True
+        ).first()
+        if not group:
+            raise NotFound("گروه پیدا نشد.")
+
+        if action == "leave":
+            if group.created_by_id == request.user.id:
+                raise ValidationError("مالک پیش از خروج باید مالکیت گروه را به عضو دیگری منتقل کند.")
+            participant = Participant.objects.filter(
+                conversation=group.conversation, user=request.user, is_active=True
+            ).first()
+            if not participant:
+                raise NotFound("عضویت فعالی پیدا نشد.")
+            participant.is_active = False
+            participant.save(update_fields=["is_active"])
+            return Response({"left": True, "group_id": str(group.conversation.public_id)})
+
+        if group.created_by_id != request.user.id:
+            raise PermissionDenied("فقط مالک فعلی گروه می‌تواند این عملیات را انجام دهد.")
+
+        target_id = request.data.get("user_id")
+        try:
+            target = User.objects.get(public_id=target_id, is_active=True)
+        except (User.DoesNotExist, ValueError, TypeError):
+            raise ValidationError({"user_id": "کاربر معتبر پیدا نشد."})
+
+        if action == "remove":
+            if target.id == request.user.id:
+                raise ValidationError("مالک نمی‌تواند خودش را حذف کند؛ ابتدا مالکیت را منتقل کن.")
+            participant = Participant.objects.filter(
+                conversation=group.conversation, user=target, is_active=True
+            ).first()
+            if not participant:
+                raise NotFound("عضو فعالی با این شناسه پیدا نشد.")
+            participant.is_active = False
+            participant.save(update_fields=["is_active"])
+            return Response({"removed": True, "user_id": str(target.public_id)})
+
+        if action == "transfer-owner":
+            if target.id == request.user.id:
+                raise ValidationError("این کاربر هم‌اکنون مالک گروه است.")
+            participant = Participant.objects.filter(
+                conversation=group.conversation, user=target, is_active=True
+            ).first()
+            if not participant:
+                raise ValidationError("مالکیت فقط به عضو فعال گروه منتقل می‌شود.")
+            group.created_by = target
+            group.save(update_fields=["created_by"])
+            return Response({
+                "transferred": True,
+                "new_owner_id": str(target.public_id),
+            })
+
+        raise NotFound("عملیات مدیریت اعضا شناخته‌شده نیست.")
+
+
+class CancelCommunityGroupInvitationView(APIView):
+    permission_classes = [permissions.IsAuthenticated]
+
+    @transaction.atomic
+    def post(self, request, public_id):
+        invitation = CommunityGroupInvitation.objects.select_for_update().select_related(
+            "group"
+        ).filter(public_id=public_id).first()
+        if not invitation:
+            raise NotFound("دعوت‌نامه پیدا نشد.")
+        if invitation.group.created_by_id != request.user.id:
+            raise NotFound("دعوت‌نامه پیدا نشد.")
+        if invitation.status != CommunityGroupInvitation.Status.PENDING:
+            raise ValidationError("فقط دعوت‌نامه در انتظار را می‌توان لغو کرد.")
+        invitation.status = CommunityGroupInvitation.Status.CANCELLED
+        invitation.responded_at = timezone.now()
+        invitation.save(update_fields=["status", "responded_at"])
+        return Response({"status": invitation.status})
