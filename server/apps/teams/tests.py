@@ -159,6 +159,10 @@ class TeamExpenseWorkflowTests(TestCase):
         approved = self.client.post(decision_url, {"decision": "approve", "note": "تأیید شد"}, format="json")
         self.assertEqual(approved.status_code, 200)
         self.assertEqual(approved.data["status"], "approved")
+        from apps.notifications.models import Notification
+        result_notice = Notification.objects.filter(recipient=self.member, target_type="team_expense").first()
+        self.assertIsNotNone(result_notice)
+        self.assertIn("نتیجه", result_notice.title)
 
     def test_payment_record_requires_approval_and_reference(self):
         from .models import TeamExpenseRequest
@@ -269,6 +273,7 @@ class TeamTaskWorkflowTests(TestCase):
         self.list_url = f"/api/v1/teams/{self.team.public_id}/tasks/"
 
     def test_lead_can_create_task_assigned_to_team_member(self):
+        from apps.notifications.models import Notification
         self.client.force_authenticate(self.lead)
         response = self.client.post(self.list_url, {
             "title": "طراحی نمونه اولیه", "description": "شرح کار",
@@ -277,6 +282,9 @@ class TeamTaskWorkflowTests(TestCase):
         self.assertEqual(response.status_code, 201)
         self.assertEqual(response.data["assignee"], self.member.id)
         self.assertEqual(response.data["status"], "todo")
+        notification = Notification.objects.get(recipient=self.member)
+        self.assertEqual(notification.target_type, "team_task")
+        self.assertIn("واگذار", notification.title)
 
     def test_cannot_assign_task_to_non_member(self):
         self.client.force_authenticate(self.owner)
