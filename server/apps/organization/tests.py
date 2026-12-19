@@ -374,3 +374,11 @@ class DirectorGovernanceAPITests(TestCase):
             {"decision": "approve", "note": "تأیید شد"}, format="json",
         )
         self.assertEqual(reviewed.status_code, 200)
+
+    def test_organization_cannot_have_more_than_two_active_directors(self):
+        third_user = User.objects.create_user(username="director-three", password="Strong-Password-928!")
+        with self.assertRaises(ValidationError):
+            OrganizationMember.objects.create(
+                organization=self.organization, user=third_user,
+                member_type=OrganizationMember.MemberType.FOUNDER, is_director=True,
+            )
