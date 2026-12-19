@@ -85,7 +85,7 @@ class FrontendSmokeTests(unittest.TestCase):
         self.assertEqual([], missing, f"Missing local assets: {missing}")
 
     def test_demo_mode_blocks_api_requests(self):
-        self.assertRegex(self.js, r"const\s+DEMO_MODE\s*=\s*true")
+        self.assertIn("window.IDEAFARIN_DEMO_MODE !== false", self.js)
         guard = re.search(r"async function apiRequest\s*\([^)]*\)\s*\{([\s\S]*?)\n\s*const token", self.js)
         self.assertIsNotNone(guard, "Could not locate API request guard")
         self.assertIn("if (DEMO_MODE) throw new Error", guard.group(1))
