@@ -1386,3 +1386,87 @@ class MessageReportModerationTests(APITestCase):
         self.assertEqual(self.report.status, MessageReport.Status.PENDING)
         self.assertIsNone(self.report.reviewed_by)
         self.assertIsNone(self.report.reviewed_at)
+
+
+class CommunityGroupArchiveTests(APITestCase):
+    def setUp(self):
+        self.owner = User.objects.create_user(username="archive-owner", password="Strong-pass-928!")
+        self.member = User.objects.create_user(username="archive-member", password="Strong-pass-928!")
+        self.outsider = User.objects.create_user(username="archive-outsider", password="Strong-pass-928!")
+        conversation = Conversation.objects.create(
+            created_by=self.owner,
+            title="گروه بایگانی",
+            conversation_type=Conversation.ConversationType.GROUP,
+        )
+        self.group = CommunityGroup.objects.create(
+            conversation=conversation,
+            created_by=self.owner,
+            group_type=CommunityGroup.GroupType.TOPIC,
+        )
+        Participant.objects.create(conversation=conversation, user=self.owner, role=Participant.Role.ADMIN)
+        Participant.objects.create(conversation=conversation, user=self.member, role=Participant.Role.MEMBER)
+        self.message = Message.objects.create(
+            conversation=conversation,
+            sender=self.owner,
+            body="تاریخچه گروه باید بماند",
+        )
+        self.archive_url = f"/api/v1/messaging/community/groups/{conversation.public_id}/archive/"
+        self.restore_url = f"/api/v1/messaging/community/groups/{conversation.public_id}/restore/"
+        self.messages_url = f"/api/v1/messaging/conversations/{conversation.public_id}/messages/"
+
+    def test_owner_can_archive_group_and_history_remains_readable(self):
+        self.client.force_authenticate(self.owner)
+        response = self.client.post(self.archive_url, {}, format="json")
+        self.assertEqual(response.status_code, 200)
+        self.group.refresh_from_db()
+        self.assertFalse(self.group.is_active)
+        history = self.client.get(self.messages_url)
+        self.assertEqual(history.status_code, 200)
+        self.assertEqual(history.data["results"][0]["body"], "تاریخچه گروه باید بماند")
+
+    def test_archived_group_rejects_new_messages(self):
+        self.group.is_active = False
+        self.group.save(update_fields=["is_active"])
+        self.client.force_authenticate(self.member)
+        response = self.client.post(
+            self.messages_url,
+            {"body": "پیام جدید بعد از بایگانی"},
+            format="json",
+        )
+        self.assertEqual(response.status_code, 400)
+        self.assertEqual(Message.objects.filter(conversation=self.group.conversation).count(), 1)
+
+    def test_regular_member_cannot_archive_or_restore_group(self):
+        self.client.force_authenticate(self.member)
+        archived = self.client.post(self.archive_url, {}, format="json")
+        restored = self.client.post(self.restore_url, {}, format="json")
+        self.assertEqual(archived.status_code, 403)
+        self.assertEqual(restored.status_code, 403)
+        self.assertTrue(self.group.is_active)
+
+    def test_owner_can_restore_archived_group(self):
+        self.group.is_active = False
+        self.group.save(update_fields=["is_active"])
+        self.client.force_authenticate(self.owner)
+        response = self.client.post(self.restore_url, {}, format="json")
+        self.assertEqual(response.status_code, 200)
+        self.group.refresh_from_db()
+        self.assertTrue(self.group.is_active)
+        sent = self.client.post(self.messages_url, {"body": "پیام پس از بازگردانی"}, format="json")
+        self.assertEqual(sent.status_code, 201)
+
+    def test_archived_group_is_hidden_from_public_group_list(self):
+        self.group.is_active = False
+        self.group.save(update_fields=["is_active"])
+        self.client.force_authenticate(self.member)
+        response = self.client.get("/api/v1/messaging/community/groups/")
+        self.assertEqual(response.status_code, 200)
+        self.assertNotIn(
+            str(self.group.conversation.public_id),
+            [item["public_id"] for item in response.data],
+        )
+
+    def test_non_participant_cannot_archive_group(self):
+        self.client.force_authenticate(self.outsider)
+        response = self.client.post(self.archive_url, {}, format="json")
+        self.assertEqual(response.status_code, 404)

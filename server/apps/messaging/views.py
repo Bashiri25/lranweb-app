@@ -81,6 +81,9 @@ class MessageListCreateView(generics.ListCreateAPIView):
         # قفل ردیف کاربر باعث می‌شود ارسال‌های هم‌زمان همین حساب پشت سر هم بررسی شوند.
         User.objects.select_for_update().get(pk=self.request.user.pk)
         conversation = self.get_conversation()
+        group = CommunityGroup.objects.filter(conversation=conversation).first()
+        if group and not group.is_active:
+            raise ValidationError("این گروه بایگانی شده و امکان ارسال پیام جدید در آن وجود ندارد.")
         reply_to_public_id = serializer.validated_data.pop("reply_to_id", None)
         reply_to = None
         if reply_to_public_id is not None:
@@ -1365,4 +1368,62 @@ class MessageReadReceiptsView(APIView):
             "message_id": str(message.public_id),
             "read_count": len(data),
             "read_by": data,
+        })
+
+
+class CommunityGroupArchiveView(APIView):
+    """بایگانی گروه بدون حذف گفتگو یا تاریخچه پیام‌ها."""
+    permission_classes = [permissions.IsAuthenticated]
+
+    @transaction.atomic
+    def post(self, request, public_id):
+        group = CommunityGroup.objects.select_for_update().filter(
+            conversation__public_id=public_id,
+        ).select_related("conversation").first()
+        if not group:
+            raise NotFound("گروه پیدا نشد.")
+        actor = Participant.objects.filter(
+            conversation=group.conversation,
+            user=request.user,
+            is_active=True,
+            role=Participant.Role.ADMIN,
+        ).first()
+        if not actor or group.created_by_id != request.user.id:
+            raise PermissionDenied("فقط مدیر اصلی گروه می‌تواند آن را بایگانی کند.")
+        if group.is_active:
+            group.is_active = False
+            group.save(update_fields=["is_active"])
+        return Response({
+            "archived": True,
+            "group_id": str(group.conversation.public_id),
+            "detail": "گروه بایگانی شد؛ تاریخچه گفتگو حفظ شده است.",
+        })
+
+
+class CommunityGroupRestoreView(APIView):
+    """بازگردانی گروه بایگانی‌شده توسط مدیر اصلی."""
+    permission_classes = [permissions.IsAuthenticated]
+
+    @transaction.atomic
+    def post(self, request, public_id):
+        group = CommunityGroup.objects.select_for_update().filter(
+            conversation__public_id=public_id,
+        ).select_related("conversation").first()
+        if not group:
+            raise NotFound("گروه پیدا نشد.")
+        actor = Participant.objects.filter(
+            conversation=group.conversation,
+            user=request.user,
+            is_active=True,
+            role=Participant.Role.ADMIN,
+        ).first()
+        if not actor or group.created_by_id != request.user.id:
+            raise PermissionDenied("فقط مدیر اصلی گروه می‌تواند آن را بازگردانی کند.")
+        if not group.is_active:
+            group.is_active = True
+            group.save(update_fields=["is_active"])
+        return Response({
+            "archived": False,
+            "group_id": str(group.conversation.public_id),
+            "detail": "گروه دوباره فعال شد.",
         })
