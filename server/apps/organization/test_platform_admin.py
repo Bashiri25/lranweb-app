@@ -83,7 +83,10 @@ class PlatformAdminRoleTests(TestCase):
         )
         self.assertEqual(response.status_code, 200)
         self.assertContains(response, "شرایط محرمانه پیشنهاد سرمایه‌گذاری")
-        self.assertFalse(admin.site._registry[InvestmentProposal].has_change_permission(self.client.request().wsgi_request))
+        from django.test import RequestFactory
+        request = RequestFactory().get("/admin/")
+        request.user = self.staff
+        self.assertFalse(admin.site._registry[InvestmentProposal].has_change_permission(request, proposal))
 
     def test_marketplace_role_can_view_products_but_not_order_shipping_data(self):
         group = Group.objects.get(name="مدیر بازارگاه")
