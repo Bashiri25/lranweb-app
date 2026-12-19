@@ -1,6 +1,6 @@
 from django.utils import timezone
 from rest_framework import serializers
-from .models import CommissionRule, SubscriptionPlan, DiscountCode, PlatformManagerAccount
+from .models import CommissionRule, CommissionCharge, SubscriptionPlan, DiscountCode, PlatformManagerAccount
 
 
 class PlatformManagerAccountSerializer(serializers.ModelSerializer):
@@ -110,3 +110,17 @@ class DiscountCodeSerializer(serializers.ModelSerializer):
         if self.instance and "code" in attrs and attrs["code"] != self.instance.code:
             raise serializers.ValidationError({"code": "کد تخفیف پس از ایجاد قابل تغییر نیست."})
         return attrs
+
+
+
+class CommissionChargeSerializer(serializers.ModelSerializer):
+    scope_label = serializers.CharField(source="get_scope_display", read_only=True)
+
+    class Meta:
+        model = CommissionCharge
+        fields = [
+            "public_id", "scope", "scope_label", "category", "target_type",
+            "target_reference", "currency", "base_amount", "rate_percent",
+            "commission_amount", "assessed_at", "created_at",
+        ]
+        read_only_fields = fields
