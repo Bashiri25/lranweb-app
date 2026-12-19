@@ -68,7 +68,7 @@
     const root=$("#liveChatMessages");root.replaceChildren();
     if(!items.length){root.append(node("p","هنوز پیامی در این گفتگو نیست.","muted"));return;}
     items.forEach(message=>{
-      const mine=(activeConversation?.participants||[]).find(p=>p.user_id===currentUserId)?.display_name===message.sender_name;
+      const mine=message.sender_id===currentUserId;
       const bubble=node("article","demo-chat-bubble"+(mine?" mine":""));bubble.dataset.messageId=message.public_id;
       bubble.append(node("b",message.sender_name),node("p",message.body),node("small",new Date(message.created_at).toLocaleString("fa-IR")+(message.edited_at?" · ویرایش‌شده":"")));
       const actions=node("div","");actions.className="demo-chat-message-actions";
