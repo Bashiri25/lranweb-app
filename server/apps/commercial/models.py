@@ -1,0 +1,138 @@
+import uuid
+from django.conf import settings
+from django.db import models
+from django.db.models import Q
+
+
+class PlatformManagerAccount(models.Model):
+    class Slot(models.TextChoices):
+        FIRST = "manager_1", "مدیر کل اول"
+        SECOND = "manager_2", "مدیر کل دوم"
+
+    user = models.OneToOneField(settings.AUTH_USER_MODEL, on_delete=models.PROTECT, related_name="platform_manager_account")
+    slot = models.CharField(max_length=12, choices=Slot.choices, unique=True)
+    is_active = models.BooleanField(default=True)
+    created_at = models.DateTimeField(auto_now_add=True)
+    updated_at = models.DateTimeField(auto_now=True)
+
+    class Meta:
+        verbose_name = "حساب مدیر کل"
+        verbose_name_plural = "حساب‌های مدیر کل"
+
+    def __str__(self):
+        return f"{self.get_slot_display()} - {self.user}"
+
+
+class CommissionRule(models.Model):
+    class Scope(models.TextChoices):
+        MARKETPLACE = "marketplace", "بازارگاه"
+        SERVICES = "services", "خدمات"
+        EXPERTS = "experts", "خدمات متخصصان"
+        INVESTMENTS = "investments", "سرمایه‌گذاری"
+        GENERAL = "general", "عمومی"
+
+    public_id = models.UUIDField(default=uuid.uuid4, unique=True, editable=False)
+    scope = models.CharField(max_length=20, choices=Scope.choices)
+    category = models.CharField(max_length=100, default="default")
+    rate_percent = models.DecimalField(max_digits=5, decimal_places=2)
+    effective_at = models.DateTimeField()
+    created_by = models.ForeignKey(settings.AUTH_USER_MODEL, on_delete=models.PROTECT, related_name="created_commission_rules")
+    created_at = models.DateTimeField(auto_now_add=True)
+
+    class Meta:
+        ordering = ["scope", "category", "-effective_at"]
+        constraints = [
+            models.UniqueConstraint(fields=["scope", "category", "effective_at"], name="commercial_commission_version_uniq"),
+            models.CheckConstraint(condition=Q(rate_percent__gte=0) & Q(rate_percent__lte=100), name="commercial_commission_rate_range"),
+        ]
+        indexes = [models.Index(fields=["scope", "category", "-effective_at"])]
+
+
+class SubscriptionPlan(models.Model):
+    public_id = models.UUIDField(default=uuid.uuid4, unique=True, editable=False)
+    code = models.SlugField(max_length=60)
+    title = models.CharField(max_length=120)
+    description = models.CharField(max_length=500, blank=True)
+    amount = models.PositiveBigIntegerField()
+    currency = models.CharField(max_length=3, default="IRR")
+    billing_period_days = models.PositiveSmallIntegerField(default=30)
+    effective_at = models.DateTimeField()
+    is_active = models.BooleanField(default=True)
+    created_by = models.ForeignKey(settings.AUTH_USER_MODEL, on_delete=models.PROTECT, related_name="created_subscription_plans")
+    created_at = models.DateTimeField(auto_now_add=True)
+
+    class Meta:
+        ordering = ["code", "-effective_at"]
+        constraints = [models.UniqueConstraint(fields=["code", "effective_at"], name="commercial_plan_version_uniq")]
+        indexes = [models.Index(fields=["code", "-effective_at"])]
+
+
+class DiscountCode(models.Model):
+    class Scope(models.TextChoices):
+        MARKETPLACE = "marketplace", "خرید از بازارگاه"
+        SUBSCRIPTION = "subscription", "اشتراک"
+        BOTH = "both", "بازارگاه و اشتراک"
+
+    class DiscountType(models.TextChoices):
+        PERCENT = "percent", "درصدی"
+        FIXED = "fixed", "مبلغ ثابت"
+
+    public_id = models.UUIDField(default=uuid.uuid4, unique=True, editable=False)
+    code = models.CharField(max_length=40, unique=True)
+    title = models.CharField(max_length=120, blank=True)
+    scope = models.CharField(max_length=16, choices=Scope.choices, default=Scope.BOTH)
+    discount_type = models.CharField(max_length=10, choices=DiscountType.choices)
+    value = models.DecimalField(max_digits=12, decimal_places=2)
+    currency = models.CharField(max_length=3, default="IRR")
+    min_order_amount = models.PositiveBigIntegerField(default=0)
+    starts_at = models.DateTimeField()
+    expires_at = models.DateTimeField(null=True, blank=True)
+    max_redemptions = models.PositiveIntegerField(null=True, blank=True)
+    max_per_user = models.PositiveSmallIntegerField(default=1)
+    is_active = models.BooleanField(default=True)
+    created_by = models.ForeignKey(settings.AUTH_USER_MODEL, on_delete=models.PROTECT, related_name="created_discount_codes")
+    created_at = models.DateTimeField(auto_now_add=True)
+    updated_at = models.DateTimeField(auto_now=True)
+
+    class Meta:
+        ordering = ["-created_at"]
+        constraints = [
+            models.CheckConstraint(condition=Q(value__gt=0), name="commercial_discount_value_positive"),
+            models.CheckConstraint(condition=Q(max_per_user__gte=1), name="commercial_discount_user_limit_positive"),
+        ]
+        indexes = [models.Index(fields=["code", "is_active"]), models.Index(fields=["starts_at", "expires_at"])]
+
+    def save(self, *args, **kwargs):
+        self.code = self.code.strip().upper()
+        super().save(*args, **kwargs)
+
+
+class DiscountRedemption(models.Model):
+    public_id = models.UUIDField(default=uuid.uuid4, unique=True, editable=False)
+    discount_code = models.ForeignKey(DiscountCode, on_delete=models.PROTECT, related_name="redemptions")
+    user = models.ForeignKey(settings.AUTH_USER_MODEL, on_delete=models.PROTECT, related_name="discount_redemptions")
+    target_type = models.CharField(max_length=24)
+    target_reference = models.CharField(max_length=80)
+    original_amount = models.PositiveBigIntegerField()
+    discount_amount = models.PositiveBigIntegerField()
+    final_amount = models.PositiveBigIntegerField()
+    created_at = models.DateTimeField(auto_now_add=True)
+
+    class Meta:
+        ordering = ["-created_at"]
+        indexes = [models.Index(fields=["discount_code", "user", "-created_at"])]
+
+
+class CommercialAuditLog(models.Model):
+    public_id = models.UUIDField(default=uuid.uuid4, unique=True, editable=False)
+    actor = models.ForeignKey(settings.AUTH_USER_MODEL, on_delete=models.PROTECT, related_name="commercial_audit_events")
+    action = models.CharField(max_length=40)
+    entity_type = models.CharField(max_length=40)
+    entity_id = models.CharField(max_length=80)
+    before_data = models.JSONField(default=dict, blank=True)
+    after_data = models.JSONField(default=dict, blank=True)
+    created_at = models.DateTimeField(auto_now_add=True)
+
+    class Meta:
+        ordering = ["-created_at"]
+        indexes = [models.Index(fields=["entity_type", "entity_id", "-created_at"])]
