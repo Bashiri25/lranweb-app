@@ -26,7 +26,10 @@ class PaymentIntentTests(APITestCase):
   other=User.objects.create_user(username="other-payment-buyer",password="Strong-Password-928!")
   self.client.force_authenticate(other)
   response=self.client.post("/api/v1/marketplace/orders/"+str(self.order.public_id)+"/payment-intent/",{"idempotency_key":"payment-attempt-003"},format="json")
-  self.assertEqual(response.status_code,400)
+  self.assertEqual(response.status_code,404)
+  missing=self.client.post("/api/v1/marketplace/orders/00000000-0000-0000-0000-000000000001/payment-intent/",{"idempotency_key":"payment-attempt-004"},format="json")
+  self.assertEqual(missing.status_code,404)
+  self.assertEqual(response.data,missing.data)
 
 
 class SellerOrderPrivacyTests(APITestCase):
@@ -48,6 +51,7 @@ class SellerOrderPrivacyTests(APITestCase):
   self.assertEqual(len(rows),1)
   self.assertEqual(len(rows[0]["items"]),1)
   self.assertEqual(rows[0]["items"][0]["product_title"],"محصول اول")
+  self.assertEqual(rows[0]["total_amount"],1000)
   self.assertNotContains(response,"محصول محرمانه")
 
 
@@ -80,7 +84,10 @@ class OrderCancellationTests(APITestCase):
   other=User.objects.create_user(username="not-order-owner",password="Strong-Password-928!")
   self.client.force_authenticate(other)
   response=self.client.post(self.url,{},format="json")
-  self.assertEqual(response.status_code,400)
+  self.assertEqual(response.status_code,404)
+  missing=self.client.post("/api/v1/marketplace/orders/00000000-0000-0000-0000-000000000001/cancel/",{},format="json")
+  self.assertEqual(missing.status_code,404)
+  self.assertEqual(response.data,missing.data)
   self.product.refresh_from_db()
   self.assertEqual(self.product.stock_quantity,1)
 
