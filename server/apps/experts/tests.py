@@ -35,3 +35,43 @@ class GuestExpertDirectoryTests(APITestCase):
         }, format="json")
         self.assertEqual(detail.status_code, 404)
         self.assertEqual(request.status_code, 401)
+
+
+class AuthenticatedServiceEnumerationTests(APITestCase):
+    def setUp(self):
+        self.provider = User.objects.create_user(username="private-service-owner", password="Strong-pass-928!")
+        self.other = User.objects.create_user(username="private-service-outsider", password="Strong-pass-928!")
+        self.private_service = ServiceListing.objects.create(
+            provider=self.provider,
+            title="خدمت محرمانه",
+            description="این خدمت منتشر نشده است",
+            category="فناوری",
+            status=ServiceListing.Status.DRAFT,
+        )
+        self.active_service = ServiceListing.objects.create(
+            provider=self.provider,
+            title="خدمت عمومی",
+            description="خدمت فعال",
+            category="فناوری",
+            status=ServiceListing.Status.ACTIVE,
+        )
+
+    def test_authenticated_non_owner_cannot_enumerate_private_service(self):
+        self.client.force_authenticate(self.other)
+        response = self.client.get(
+            f"/api/v1/experts/services/{self.private_service.public_id}/"
+        )
+        self.assertEqual(response.status_code, 404)
+
+    def test_authenticated_non_owner_can_read_active_service_but_cannot_edit(self):
+        self.client.force_authenticate(self.other)
+        detail = self.client.get(
+            f"/api/v1/experts/services/{self.active_service.public_id}/"
+        )
+        update = self.client.patch(
+            f"/api/v1/experts/services/{self.active_service.public_id}/",
+            {"title": "ویرایش غیرمجاز"},
+            format="json",
+        )
+        self.assertEqual(detail.status_code, 200)
+        self.assertEqual(update.status_code, 403)
