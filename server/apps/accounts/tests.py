@@ -230,6 +230,24 @@ class UserConnectionAPITests(APITestCase):
         self.assertEqual(accepted.status_code, 200)
         self.assertEqual(accepted.data["status"], UserConnection.Status.ACCEPTED)
 
+    def test_reverse_accepted_connection_prevents_duplicate_request(self):
+        UserConnection.objects.create(
+            requester=self.receiver, recipient=self.sender,
+            status=UserConnection.Status.ACCEPTED,
+        )
+        self.client.force_authenticate(self.sender)
+        response = self.client.post("/api/v1/accounts/connections/", {
+            "user_id": str(self.receiver.public_id),
+        }, format="json")
+        self.assertEqual(response.status_code, 400)
+        self.assertEqual(
+            UserConnection.objects.filter(
+                models.Q(requester=self.sender, recipient=self.receiver) |
+                models.Q(requester=self.receiver, recipient=self.sender)
+            ).count(),
+            1,
+        )
+
     def test_only_recipient_can_respond_to_pending_request(self):
         connection = UserConnection.objects.create(requester=self.sender, recipient=self.receiver)
         self.client.force_authenticate(self.sender)
