@@ -111,6 +111,17 @@ class LoginAndLogoutTests(APITestCase):
         self.assertEqual(response.status_code, 200)
         self.assertIn("access", response.data)
         self.assertIn("refresh", response.data)
+    def test_wrong_login_code_persists_attempt_count(self):
+        PhoneVerification.objects.create(
+            user=self.user, phone_number=self.user.phone_number, purpose="login",
+            code_digest=_phone_digest("246810"),
+            expires_at=timezone.now()+timedelta(minutes=3),
+        )
+        response = self.client.post("/api/v1/accounts/login/otp/confirm/", {
+            "phone_number": self.user.phone_number, "code": "000000",
+        }, format="json")
+        self.assertEqual(response.status_code, 400)
+        self.assertEqual(PhoneVerification.objects.get(user=self.user, purpose="login").attempts, 1)
     def test_logout_blacklists_refresh_token(self):
         refresh = RefreshToken.for_user(self.user)
         self.client.force_authenticate(self.user)
