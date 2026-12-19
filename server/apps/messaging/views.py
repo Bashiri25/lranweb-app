@@ -370,7 +370,28 @@ class CommunityGroupInvitationListCreateView(APIView):
     """مدیریت دعوت اعضا توسط مالک گروه و مشاهده دعوت‌های دریافتی."""
     permission_classes = [permissions.IsAuthenticated]
 
-    def get(self, request):
+    def get(self, request, public_id=None):
+        if public_id is not None:
+            group = CommunityGroup.objects.filter(
+                conversation__public_id=public_id, is_active=True
+            ).select_related("conversation").first()
+            if not group:
+                raise NotFound("گروه پیدا نشد.")
+            if group.created_by_id != request.user.id:
+                raise PermissionDenied("فقط مالک گروه می‌تواند دعوت‌نامه‌های گروه را ببیند.")
+            invitations = CommunityGroupInvitation.objects.filter(
+                group=group
+            ).select_related("invited_user", "invited_by")
+            return Response([{
+                "public_id": str(item.public_id),
+                "user_id": str(item.invited_user.public_id),
+                "display_name": item.invited_user.display_name or item.invited_user.username,
+                "message": item.message,
+                "status": item.status,
+                "created_at": item.created_at,
+                "responded_at": item.responded_at,
+            } for item in invitations])
+
         invitations = CommunityGroupInvitation.objects.filter(
             invited_user=request.user
         ).select_related("group", "group__conversation", "invited_by")
