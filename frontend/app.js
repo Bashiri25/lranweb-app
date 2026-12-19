@@ -701,6 +701,7 @@
       form.elements.headline.value=profile.headline||"";
       form.elements.bio.value=profile.bio||"";
       form.elements.skills.value=profile.skills||"";
+      form.elements.profile_visibility.value=profile.profile_visibility||"public";
       form.elements.auto_join_city_groups.checked=!!profile.auto_join_city_groups;
       form.elements.allow_personalized_recommendations.checked=!!profile.allow_personalized_recommendations;
       const displayName=profile.display_name||account.display_name||account.username||"پروفایل کاربری";
@@ -750,7 +751,7 @@
   }
   $("#profileForm")?.addEventListener("submit",async e=>{
     e.preventDefault();const f=e.currentTarget,b=$("#saveProfile");b.disabled=true;
-    const profile={display_name:f.elements.display_name.value.trim(),city:f.elements.city.value.trim(),headline:f.elements.headline.value.trim(),bio:f.elements.bio.value.trim(),skills:f.elements.skills.value.trim(),auto_join_city_groups:f.elements.auto_join_city_groups.checked,allow_personalized_recommendations:f.elements.allow_personalized_recommendations.checked};
+    const profile={display_name:f.elements.display_name.value.trim(),city:f.elements.city.value.trim(),headline:f.elements.headline.value.trim(),bio:f.elements.bio.value.trim(),skills:f.elements.skills.value.trim(),profile_visibility:f.elements.profile_visibility.value,auto_join_city_groups:f.elements.auto_join_city_groups.checked,allow_personalized_recommendations:f.elements.allow_personalized_recommendations.checked};
     if(DEMO_MODE){localStorage.setItem("ideafarin_demo_profile",JSON.stringify(profile));$("#profileDisplayName").textContent=profile.display_name||"پروفایل کاربری";$("#profileUsername").textContent=profile.headline||profile.city||"حساب نمایشی";$("#profileInitial").textContent=(profile.display_name||"؟").slice(0,1);$("#profileHeadlineView").textContent=profile.headline||"";$("#profileBioView").textContent=profile.bio||"";$("#profileSkillsView").textContent=profile.skills?"مهارت‌ها: "+profile.skills:"";$("#profileMessage").textContent="تغییرات فقط در همین مرورگر ذخیره شد.";renderCommunityPosts();toast("پروفایل نمایشی ذخیره شد.");b.disabled=false;return;}
     $("#profileMessage").textContent="در حال ذخیره...";
     try{await apiRequest("/api/v1/accounts/me/",{method:"PATCH",body:JSON.stringify(profile)});await loadProfile();$("#profileMessage").textContent="تغییرات ذخیره شد.";}
