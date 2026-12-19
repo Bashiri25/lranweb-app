@@ -5,7 +5,7 @@ from .models import (PlatformManagerAccount, CommissionRule, SubscriptionPlan,
 
 @admin.register(PlatformManagerAccount)
 class PlatformManagerAccountAdmin(admin.ModelAdmin):
-    list_display = ("slot", "user", "is_active", "created_at")
+    list_display = ("slot", "user", "is_active", "voting_weight", "created_at")
     list_filter = ("slot", "is_active")
 
     def has_add_permission(self, request):
