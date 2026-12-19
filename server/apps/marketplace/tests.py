@@ -96,3 +96,88 @@ class PaymentLedgerAdminSafetyTests(APITestCase):
    "public_id","order","buyer","amount","currency","provider","status",
    "idempotency_key","provider_reference","failure_reason","created_at","updated_at"
   })
+
+
+class SellerSettlementWorkflowTests(APITestCase):
+ def setUp(self):
+  from apps.commercial.models import PlatformManagerAccount, CommissionRule
+  from .models import PlatformRevenueEntry, SellerSettlement
+  self.buyer=User.objects.create_user(username="settlement-buyer",password="Strong-Password-928!")
+  self.seller_user=User.objects.create_user(username="settlement-seller",password="Strong-Password-928!")
+  self.manager=User.objects.create_user(username="settlement-manager",password="Strong-Password-928!")
+  PlatformManagerAccount.objects.create(user=self.manager,slot=PlatformManagerAccount.Slot.FIRST)
+  self.seller=SellerProfile.objects.create(user=self.seller_user,store_name="فروشگاه تسویه",is_active=True)
+  self.product=Product.objects.create(seller=self.seller,title="کالای تسویه",description="شرح",category="عمومی",price_amount=10000,stock_quantity=5,status=Product.Status.ACTIVE)
+  self.order=Order.objects.create(
+   buyer=self.buyer,total_amount=9000,subtotal_amount=10000,discount_amount=1000,
+   commission_amount=900,commission_rate="10.00",currency="IRR",
+   shipping_name="گیرنده",shipping_phone="09120000000",shipping_address="آدرس",
+  )
+  self.item=OrderItem.objects.create(
+   order=self.order,product=self.product,seller=self.seller,product_title=self.product.title,
+   unit_price=10000,quantity=1,line_total=10000,discount_amount=1000,
+   commission_rate="10.00",commission_amount=900,
+  )
+  self.payment=PaymentTransaction.objects.create(
+   order=self.order,buyer=self.buyer,amount=9000,currency="IRR",
+   provider="test-provider",idempotency_key="settlement-payment-001",
+  )
+  self.SellerSettlement=SellerSettlement
+  self.PlatformRevenueEntry=PlatformRevenueEntry
+
+ def test_payment_must_be_verified_before_settlement_is_created(self):
+  from .settlement_services import confirm_payment_success
+  from rest_framework.exceptions import ValidationError
+  with self.assertRaises(ValidationError):
+   confirm_payment_success(self.payment,"gateway-ref-001",verified=False)
+  self.assertEqual(self.SellerSettlement.objects.count(),0)
+  self.order.refresh_from_db()
+  self.assertEqual(self.order.status,Order.Status.PENDING)
+
+ def test_verified_payment_creates_reconciled_ledgers_idempotently(self):
+  from .settlement_services import confirm_payment_success
+  confirm_payment_success(self.payment,"gateway-ref-002",verified=True)
+  confirm_payment_success(self.payment,"gateway-ref-002",verified=True)
+  self.order.refresh_from_db()
+  self.assertEqual(self.order.status,Order.Status.PAID)
+  self.assertEqual(self.SellerSettlement.objects.count(),1)
+  settlement=self.SellerSettlement.objects.get(order=self.order,seller=self.seller)
+  self.assertEqual(settlement.gross_amount,10000)
+  self.assertEqual(settlement.discount_amount,1000)
+  self.assertEqual(settlement.commission_amount,900)
+  self.assertEqual(settlement.net_amount,8100)
+  self.assertEqual(settlement.status,self.SellerSettlement.Status.ON_HOLD)
+  self.assertEqual(self.PlatformRevenueEntry.objects.get(order=self.order).commission_amount,900)
+
+ def test_delivery_confirmation_releases_seller_balance_and_manager_records_payout(self):
+  from .settlement_services import confirm_payment_success
+  from apps.notifications.models import Notification
+  from apps.commercial.models import CommercialAuditLog
+  confirm_payment_success(self.payment,"gateway-ref-003",verified=True)
+  self.client.force_authenticate(self.seller_user)
+  processing=self.client.post(f"/api/v1/marketplace/orders/{self.order.public_id}/fulfillment/",{"status":"processing"},format="json")
+  self.assertEqual(processing.status_code,200)
+  shipped=self.client.post(f"/api/v1/marketplace/orders/{self.order.public_id}/fulfillment/",{"status":"shipped","shipment_reference":"TRACK-001"},format="json")
+  self.assertEqual(shipped.status_code,200)
+  self.client.force_authenticate(self.buyer)
+  delivered=self.client.post(f"/api/v1/marketplace/orders/{self.order.public_id}/confirm-delivery/",{},format="json")
+  self.assertEqual(delivered.status_code,200)
+  settlement=self.SellerSettlement.objects.get(order=self.order,seller=self.seller)
+  self.assertEqual(settlement.status,self.SellerSettlement.Status.AVAILABLE)
+  balance=self.client.get("/api/v1/marketplace/seller/settlements/")
+  self.assertEqual(balance.status_code,404)
+  self.client.force_authenticate(self.seller_user)
+  balance=self.client.get("/api/v1/marketplace/seller/settlements/")
+  self.assertEqual(balance.status_code,200)
+  self.assertEqual(balance.data["totals"]["IRR"]["available"],8100)
+  denied=self.client.post(f"/api/v1/marketplace/manager/settlements/{settlement.public_id}/mark-paid/",{"payout_reference":"BANK-001"},format="json")
+  self.assertEqual(denied.status_code,403)
+  self.client.force_authenticate(self.manager)
+  paid=self.client.post(f"/api/v1/marketplace/manager/settlements/{settlement.public_id}/mark-paid/",{"payout_reference":"BANK-001"},format="json")
+  self.assertEqual(paid.status_code,200)
+  self.assertEqual(paid.data["status"],self.SellerSettlement.Status.PAID)
+  self.assertTrue(CommercialAuditLog.objects.filter(entity_type="seller_settlement",action="seller_settlement.paid").exists())
+  self.assertTrue(Notification.objects.filter(recipient=self.seller_user,target_type="seller_settlement").exists())
+  summary=self.client.get("/api/v1/marketplace/manager/finance-summary/")
+  self.assertEqual(summary.status_code,200)
+  self.assertEqual(summary.data["platform_commission_revenue"][0]["commission_total"],900)
