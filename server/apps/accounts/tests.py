@@ -50,32 +50,33 @@ class PasswordResetTests(APITestCase):
 class PhoneVerificationTests(APITestCase):
     def setUp(self):
         self.user = User.objects.create_user(username="phone-user", password="Strong-Password-928!")
-        self.user.phone_number = "+989121234567"
-        self.user.save(update_fields=["phone_number"])
         self.client.force_authenticate(self.user)
-    def test_send_code_creates_hashed_verification(self):
+    def test_send_code_creates_hashed_verification_for_submitted_phone(self):
         with self.assertLogs("apps.accounts.sms", level="WARNING"):
-            response = self.client.post("/api/v1/accounts/phone/send-code/", {}, format="json")
+            response = self.client.post("/api/v1/accounts/phone/send-code/",
+                {"phone_number": "+989121234567"}, format="json")
         self.assertEqual(response.status_code, 200)
         record = PhoneVerification.objects.get(user=self.user)
+        self.assertEqual(record.phone_number, "+989121234567")
         self.assertEqual(len(record.code_digest), 64)
         self.assertFalse(record.code_digest.isdigit())
-    def test_correct_code_verifies_phone(self):
+    def test_correct_code_verifies_the_phone_stored_with_challenge(self):
         code = "123456"
-        PhoneVerification.objects.create(user=self.user, code_digest=_phone_digest(code),
-                                         expires_at=timezone.now()+timedelta(minutes=3))
+        PhoneVerification.objects.create(user=self.user, phone_number="+989121234567",
+            code_digest=_phone_digest(code), expires_at=timezone.now()+timedelta(minutes=3))
         response = self.client.post("/api/v1/accounts/phone/verify/", {"code": code}, format="json")
         self.assertEqual(response.status_code, 200)
         self.user.refresh_from_db()
         self.assertTrue(self.user.phone_verified)
+        self.assertEqual(self.user.phone_number, "+989121234567")
     def test_wrong_code_increments_attempt_count(self):
-        PhoneVerification.objects.create(user=self.user, code_digest=_phone_digest("123456"),
-                                         expires_at=timezone.now()+timedelta(minutes=3))
+        PhoneVerification.objects.create(user=self.user, phone_number="+989121234567",
+            code_digest=_phone_digest("123456"), expires_at=timezone.now()+timedelta(minutes=3))
         response = self.client.post("/api/v1/accounts/phone/verify/", {"code": "000000"}, format="json")
         self.assertEqual(response.status_code, 400)
         self.assertEqual(PhoneVerification.objects.get(user=self.user).attempts, 1)
     def test_expired_code_is_rejected(self):
-        PhoneVerification.objects.create(user=self.user, code_digest=_phone_digest("123456"),
-                                         expires_at=timezone.now()-timedelta(seconds=1))
+        PhoneVerification.objects.create(user=self.user, phone_number="+989121234567",
+            code_digest=_phone_digest("123456"), expires_at=timezone.now()-timedelta(seconds=1))
         response = self.client.post("/api/v1/accounts/phone/verify/", {"code": "123456"}, format="json")
         self.assertEqual(response.status_code, 400)

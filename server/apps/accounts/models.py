@@ -36,6 +36,7 @@ class User(AbstractUser):
 class PhoneVerification(models.Model):
     # کد خام ذخیره نمی‌شود؛ فقط هش وابسته به کلید محرمانه سرور نگهداری می‌شود.
     user = models.ForeignKey(User, on_delete=models.CASCADE, related_name="phone_verifications")
+    phone_number = models.CharField(max_length=16, validators=[phone_validator])
     code_digest = models.CharField(max_length=64)
     created_at = models.DateTimeField(auto_now_add=True)
     expires_at = models.DateTimeField()
