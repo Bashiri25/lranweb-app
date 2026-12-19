@@ -934,7 +934,8 @@
       return;
     }
     if(!accessToken()){ $("#profileMessage").textContent="برای مشاهده پروفایل وارد حساب شو.";return;}
-    try{const u=await apiRequest("/api/v1/accounts/me/");form.elements.display_name.value=u.display_name||"";form.elements.city.value=u.city||"";
+    try{const u=await apiRequest("/api/v1/accounts/me/");form.elements.display_name.value=u.display_name||"";form.elements.city.value=u.city||"";form.elements.headline.value=u.headline||"";form.elements.bio.value=u.bio||"";form.elements.skills.value=u.skills||"";form.elements.profile_visibility.value=u.profile_visibility||"public";
+      $("#profileHeadlineView").textContent=u.headline||"";$("#profileBioView").textContent=u.bio||"";$("#profileSkillsView").textContent=u.skills?"مهارت‌ها: "+u.skills:"";
       form.elements.auto_join_city_groups.checked=!!u.auto_join_city_groups;form.elements.allow_personalized_recommendations.checked=!!u.allow_personalized_recommendations;
       $("#profileDisplayName").textContent=u.display_name||u.username;$("#profileUsername").textContent="@"+u.username;
       $("#profileInitial").textContent=(u.display_name||u.username||"؟").slice(0,1);$("#profileEmail").textContent="ایمیل: "+(u.email||"ثبت نشده");
