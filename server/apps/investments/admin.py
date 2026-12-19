@@ -19,13 +19,29 @@ class SuperuserReadOnlyAdmin(admin.ModelAdmin):
         return False
 
 
+class InvestmentProposalReadOnlyAdmin(admin.ModelAdmin):
+    def has_module_permission(self, request):
+        return request.user.is_superuser or request.user.has_perm("investments.view_investmentproposal")
+
+    def has_view_permission(self, request, obj=None):
+        return request.user.is_superuser or request.user.has_perm("investments.view_investmentproposal")
+
+    def has_add_permission(self, request):
+        return False
+
+    def has_change_permission(self, request, obj=None):
+        return False
+
+    def has_delete_permission(self, request, obj=None):
+        return False
+
+
 @admin.register(InvestmentProposal)
-class InvestmentProposalAdmin(SuperuserReadOnlyAdmin):
+class InvestmentProposalAdmin(InvestmentProposalReadOnlyAdmin):
     list_display = ("public_id", "idea", "proposer", "amount", "currency", "equity_percent", "status", "created_at")
     list_filter = ("status", "currency", "created_at")
     search_fields = ("idea__title", "proposer__username", "public_id")
-    fields = ("public_id", "idea", "proposer", "amount", "currency", "equity_percent", "status", "created_at", "updated_at")
-    readonly_fields = fields
+    readonly_fields = tuple(field.name for field in InvestmentProposal._meta.fields)
 
 
 @admin.register(InvestmentCampaign)
@@ -60,7 +76,7 @@ class EquityChangeAdmin(SuperuserReadOnlyAdmin):
 
 
 @admin.register(InvestmentProposalEvent)
-class InvestmentProposalEventAdmin(SuperuserReadOnlyAdmin):
+class InvestmentProposalEventAdmin(InvestmentProposalReadOnlyAdmin):
     list_display = ("proposal", "actor", "from_status", "to_status", "created_at")
     list_filter = ("from_status", "to_status", "created_at")
     search_fields = ("proposal__public_id", "actor__username")
