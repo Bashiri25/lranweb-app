@@ -108,6 +108,12 @@ class OrganizationMember(models.Model):
             if active_directors.count() >= 2:
                 raise ValidationError({"is_director": "هر مجموعه حداکثر دو مدیر فعال دارد."})
 
+    def save(self, *args, **kwargs):
+        with transaction.atomic():
+            Organization.objects.select_for_update().get(pk=self.organization_id)
+            self.full_clean()
+            return super().save(*args, **kwargs)
+
     def __str__(self):
         return f"{self.user} - {self.organization}"
 
