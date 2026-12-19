@@ -23,46 +23,24 @@
     "signup-page":"عضویت","role-page":"انتخاب نقش"
   };
   const demoChatKey="ideafarin_demo_private_chats";
-  const readDemoChats=()=>{try{const data=JSON.parse(localStorage.getItem(demoChatKey)||"[]");return Array.isArray(data)?data.filter(chat=>chat&&typeof chat.userId==="string"&&Array.isArray(chat.messages)):[];}catch{return [];}};
+  const demoChatUsers=[{id:"user-negar",name:"نگار محمدی"},{id:"user-ali",name:"علی کاظمی"}];
+  const currentDemoUserId="local-owner";
+  const readDemoChats=()=>{try{const data=JSON.parse(localStorage.getItem(demoChatKey)||"[]");return Array.isArray(data)?data.filter(chat=>chat&&typeof chat.id==="string"&&Array.isArray(chat.messages)&&(chat.type==="group"?Array.isArray(chat.memberIds)&&chat.memberIds.includes(currentDemoUserId):typeof chat.userId==="string")):[];}catch{return [];}};
   const writeDemoChats=chats=>{try{localStorage.setItem(demoChatKey,JSON.stringify(chats));return true;}catch{toast("ذخیره گفت‌وگو در این مرورگر ممکن نیست.");return false;}};
   let activeDemoChatId=null;
   function renderDemoChats(){
-    const list=$("#demoConversationList"),empty=$("#demoChatEmpty"),active=$("#demoChatActive");
-    if(!list||!empty||!active)return;
-    const chats=readDemoChats(),users=[{id:"user-negar",name:"نگار محمدی",role:"طراح محصول"},{id:"user-ali",name:"علی کاظمی",role:"توسعه‌دهنده وب"}];
-    list.replaceChildren();
-    if(!chats.length){const state=document.createElement("div");state.className="chat-empty-state";state.append(communityNode("span","◌"),communityNode("b","هنوز گفت‌وگویی نداری"),communityNode("p","از صفحه جامعه، برای یک نفر گپ خصوصی شروع کن."));list.append(state);}
-    chats.forEach(chat=>{
-      const user=users.find(item=>item.id===chat.userId);if(!user)return;
-      const button=communityNode("button", "", "demo-conversation-item");button.type="button";button.dataset.chatId=chat.id;
-      button.append(communityNode("span",user.name.slice(0,1),"avatar avatar-purple"));
-      const details=document.createElement("span");details.append(communityNode("b",user.name),communityNode("small",chat.messages.at(-1)?.text||"گفت‌وگوی خصوصی"));button.append(details);
-      if(chat.id===activeDemoChatId)button.classList.add("active");list.append(button);
-    });
-    const chat=chats.find(item=>item.id===activeDemoChatId);
-    empty.hidden=!!chat;active.hidden=!chat;
-    if(!chat){activeDemoChatId=null;return;}
-    const user=users.find(item=>item.id===chat.userId);$("#demoChatTitle").textContent=user?.name||"گفت‌وگو";
-    const messages=$("#demoChatMessages");messages.replaceChildren();
-    const search=($("#demoChatSearch")?.value||"").trim().toLocaleLowerCase("fa");
-    const pinned=$("#demoChatPinned"),pinnedMessage=chat.messages.find(item=>item.id===chat.pinnedMessageId);
-    pinned.replaceChildren();pinned.hidden=!pinnedMessage;
-    if(pinnedMessage){pinned.append(communityNode("b","پیام سنجاق‌شده"),communityNode("span",pinnedMessage.text));}
-    chat.messages.filter(message=>!search||message.text.toLocaleLowerCase("fa").includes(search)).forEach(message=>{
-      const bubble=document.createElement("article");bubble.className="demo-chat-bubble"+(message.from==="me"?" mine":"");bubble.dataset.messageId=message.id;
-      if(message.replyTo){const original=chat.messages.find(item=>item.id===message.replyTo);if(original)bubble.append(communityNode("blockquote","پاسخ به: "+original.text.slice(0,100),"demo-chat-reply-preview"));}
-      bubble.append(communityNode("p",message.text));
-      if(message.reaction)bubble.append(communityNode("span",message.reaction,"demo-chat-reaction"));
-      bubble.append(communityNode("small",new Date(message.createdAt).toLocaleString("fa-IR")));
-      const controls=document.createElement("div");controls.className="demo-chat-message-actions";
-      const addAction=(label,action)=>{const button=communityNode("button",label);button.type="button";button.dataset.chatAction=action;button.dataset.messageId=message.id;controls.append(button);};
-      addAction("پاسخ","reply");addAction("واکنش","react");addAction(chat.pinnedMessageId===message.id?"برداشتن سنجاق":"سنجاق","pin");
-      if(message.from==="me"){addAction("ویرایش","edit");addAction("حذف","delete");}
-      bubble.append(controls);messages.append(bubble);
-    });
-    if(search&&!messages.children.length)messages.append(communityNode("p","پیامی با این عبارت پیدا نشد.","muted"));
-    messages.scrollTop=messages.scrollHeight;
+    const list=$("#demoConversationList"),empty=$("#demoChatEmpty"),active=$("#demoChatActive");if(!list||!empty||!active)return;
+    const chats=readDemoChats();list.replaceChildren();
+    if(!chats.length){const state=document.createElement("div");state.className="chat-empty-state";state.append(communityNode("span","◌"),communityNode("b","هنوز گفت‌وگویی نداری"),communityNode("p","از صفحه جامعه، برای یک نفر گپ خصوصی شروع کن یا یک گروه محلی بساز."));list.append(state);}
+    chats.forEach(chat=>{const group=chat.type==="group",user=demoChatUsers.find(item=>item.id===chat.userId);if(!group&&!user)return;const title=group?chat.name:user.name;const button=communityNode("button","","demo-conversation-item");button.type="button";button.dataset.chatId=chat.id;button.append(communityNode("span",group?"گ":user.name.slice(0,1),"avatar avatar-purple"));const details=document.createElement("span");details.append(communityNode("b",title),communityNode("small",chat.messages.at(-1)?.text||(group?"گپ گروهی":"گفت‌وگوی خصوصی")));button.append(details);if(chat.id===activeDemoChatId)button.classList.add("active");list.append(button);});
+    const chat=chats.find(item=>item.id===activeDemoChatId);empty.hidden=!!chat;active.hidden=!chat;if(!chat){activeDemoChatId=null;return;}
+    const group=chat.type==="group",user=demoChatUsers.find(item=>item.id===chat.userId);$("#demoChatTitle").textContent=group?chat.name:(user?.name||"گفت‌وگو");$("#demoChatSubtitle").textContent=group?"گپ گروهی · "+chat.memberIds.length+" عضو · فقط محلی":"گپ خصوصی · فقط در این مرورگر";
+    $("#demoGroupMembersToggle").hidden=!group;$("#demoGroupMembers").hidden=true;if(group)renderDemoGroupMembers(chat);
+    const messages=$("#demoChatMessages");messages.replaceChildren();const search=($("#demoChatSearch")?.value||"").trim().toLocaleLowerCase("fa");const pinned=$("#demoChatPinned"),pinnedMessage=chat.messages.find(item=>item.id===chat.pinnedMessageId);pinned.replaceChildren();pinned.hidden=!pinnedMessage;if(pinnedMessage)pinned.append(communityNode("b","پیام سنجاق‌شده"),communityNode("span",pinnedMessage.text));
+    chat.messages.filter(message=>!search||message.text.toLocaleLowerCase("fa").includes(search)).forEach(message=>{const bubble=document.createElement("article");bubble.className="demo-chat-bubble"+(message.from==="me"?" mine":"");bubble.dataset.messageId=message.id;if(message.replyTo){const original=chat.messages.find(item=>item.id===message.replyTo);if(original)bubble.append(communityNode("blockquote","پاسخ به: "+original.text.slice(0,100),"demo-chat-reply-preview"));}bubble.append(communityNode("p",message.text));if(message.reaction)bubble.append(communityNode("span",message.reaction,"demo-chat-reaction"));bubble.append(communityNode("small",new Date(message.createdAt).toLocaleString("fa-IR")+(message.editedAt?" · ویرایش‌شده":"")));const controls=document.createElement("div");controls.className="demo-chat-message-actions";const addAction=(label,action)=>{const button=communityNode("button",label);button.type="button";button.dataset.chatAction=action;button.dataset.messageId=message.id;controls.append(button);};addAction("پاسخ","reply");addAction("واکنش","react");addAction(chat.pinnedMessageId===message.id?"برداشتن سنجاق":"سنجاق","pin");if(message.from==="me"){addAction("ویرایش","edit");addAction("حذف","delete");}bubble.append(controls);messages.append(bubble);});
+    if(search&&!messages.children.length)messages.append(communityNode("p","پیامی با این عبارت پیدا نشد.","muted"));messages.scrollTop=messages.scrollHeight;
   }
+  function renderDemoGroupMembers(chat){const target=$("#demoGroupMemberList");if(!target)return;target.replaceChildren();chat.memberIds.forEach(memberId=>{const person=memberId===currentDemoUserId?{name:"شما"}:demoChatUsers.find(item=>item.id===memberId);if(!person)return;const row=document.createElement("div");row.className="demo-group-member-row";row.append(communityNode("span",person.name+(memberId===chat.ownerId?" · مدیر":"")));if(chat.ownerId===currentDemoUserId&&memberId!==currentDemoUserId){const remove=communityNode("button","حذف عضو");remove.type="button";remove.dataset.removeMember=memberId;row.append(remove);}target.append(row);});}
   function navigate(route, push = false) {
     if (!pageTitles[route]) route = "home";
     $$(".page-view").forEach(view => view.classList.toggle("active", view.dataset.page === route));
@@ -88,8 +66,8 @@
     if(startChat){
       const userId=startChat.dataset.userId,state=readCommunityInteractions();
       if(state["blocked:"+userId]){toast("برای شروع گفتگو ابتدا محدودیت این کاربر را بردار.");return;}
-      const chats=readDemoChats();let chat=chats.find(item=>item.userId===userId);
-      if(!chat){chat={id:"chat-"+userId,userId,messages:[]};chats.unshift(chat);if(!writeDemoChats(chats))return;}
+      const chats=readDemoChats();let chat=chats.find(item=>item.type!=="group"&&item.userId===userId);
+      if(!chat){chat={id:"chat-"+userId,userId,type:"private",messages:[]};chats.unshift(chat);if(!writeDemoChats(chats))return;}
       activeDemoChatId=chat.id;navigate("messages-page",true);renderDemoChats();return;
     }
     const conversationButton=event.target.closest(".demo-conversation-item");
@@ -126,6 +104,10 @@
     }
   });
 
+  $("#demoGroupForm")?.addEventListener("submit",event=>{event.preventDefault();const name=$("#demoGroupName")?.value.trim();if(!name)return;const selected=$("input[name=groupMember]:checked").map(input=>input.value);const memberIds=[currentDemoUserId,...new Set(selected)];if(memberIds.length<3){toast("برای ساخت گروه، دست‌کم دو عضو دیگر انتخاب کن.");return;}const chats=readDemoChats(),group={id:"group-"+Date.now(),type:"group",name,ownerId:currentDemoUserId,memberIds,messages:[],createdAt:new Date().toISOString()};chats.unshift(group);if(writeDemoChats(chats)){activeDemoChatId=group.id;event.target.reset();renderDemoChats();toast("گروه محلی ساخته شد؛ فقط اعضای ثبت‌شده آن را می‌بینند.");}});
+  $("#demoGroupMembersToggle")?.addEventListener("click",()=>{$("#demoGroupMembers").hidden=!$("#demoGroupMembers").hidden;});
+  $("#demoGroupMemberList")?.addEventListener("click",event=>{const button=event.target.closest("[data-remove-member]");if(!button||!activeDemoChatId)return;const chats=readDemoChats(),group=chats.find(item=>item.id===activeDemoChatId&&item.type==="group");if(!group||group.ownerId!==currentDemoUserId)return;group.memberIds=group.memberIds.filter(id=>id!==button.dataset.removeMember);if(writeDemoChats(chats)){renderDemoChats();$("#demoGroupMembers").hidden=false;toast("عضو از گروه محلی حذف شد.");}});
+  $("#demoGroupAddForm")?.addEventListener("submit",event=>{event.preventDefault();if(!activeDemoChatId)return;const select=$("#demoGroupAddSelect"),memberId=select.value;if(!memberId)return;const chats=readDemoChats(),group=chats.find(item=>item.id===activeDemoChatId&&item.type==="group");if(!group||group.ownerId!==currentDemoUserId)return;if(group.memberIds.includes(memberId)){toast("این فرد از قبل عضو گروه است.");return;}group.memberIds.push(memberId);if(writeDemoChats(chats)){select.value="";renderDemoChats();$("#demoGroupMembers").hidden=false;toast("عضو به گروه محلی اضافه شد.");}});
   let demoReplyToId=null,demoEditMessageId=null;
   $("#demoChatSearch")?.addEventListener("input",renderDemoChats);
   $("#demoChatMessages")?.addEventListener("click",event=>{
