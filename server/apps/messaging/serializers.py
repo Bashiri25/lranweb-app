@@ -21,11 +21,14 @@ class MessageSerializer(serializers.ModelSerializer):
         return obj.sender.display_name or obj.sender.username
 
 class ConversationSerializer(serializers.ModelSerializer):
-    participants = ParticipantSerializer(many=True, read_only=True)
+    participants = serializers.SerializerMethodField()
     last_message = serializers.SerializerMethodField()
     class Meta:
         model = Conversation
         fields = ["public_id", "title", "conversation_type", "context_public_id", "participants", "last_message", "created_at", "updated_at"]
+    def get_participants(self, obj):
+        active = obj.participants.filter(is_active=True).select_related("user")
+        return ParticipantSerializer(active, many=True).data
     def get_last_message(self, obj):
         msg = obj.messages.filter(deleted_at__isnull=True).order_by("-created_at").first()
         return MessageSerializer(msg).data if msg else None
