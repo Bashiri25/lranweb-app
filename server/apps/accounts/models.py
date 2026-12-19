@@ -13,11 +13,20 @@ class UserRole(models.TextChoices):
     SELLER = "seller", "فروشنده"
 
 class User(AbstractUser):
+    class ProfileVisibility(models.TextChoices):
+        PUBLIC = "public", "عمومی"
+        FOLLOWERS = "followers", "فقط دنبال‌کنندگان"
+        PRIVATE = "private", "خصوصی"
+
     public_id = models.UUIDField(default=uuid.uuid4, unique=True, editable=False)
     email = models.EmailField(blank=True)
     phone_number = models.CharField(max_length=16, blank=True, null=True, unique=True, validators=[phone_validator])
     phone_verified = models.BooleanField(default=False)
     display_name = models.CharField(max_length=120, blank=True)
+    headline = models.CharField(max_length=140, blank=True, default="")
+    bio = models.CharField(max_length=500, blank=True, default="")
+    skills = models.CharField(max_length=240, blank=True, default="")
+    profile_visibility = models.CharField(max_length=12, choices=ProfileVisibility.choices, default=ProfileVisibility.PUBLIC)
     city = models.CharField(max_length=100, blank=True)
     auto_join_city_groups = models.BooleanField(default=False)
     allow_personalized_recommendations = models.BooleanField(default=False)
