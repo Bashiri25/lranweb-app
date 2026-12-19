@@ -1,0 +1,85 @@
+from html.parser import HTMLParser
+from pathlib import Path
+import re
+import unittest
+
+ROOT = Path(__file__).resolve().parents[1]
+HTML = ROOT / "index.html"
+CSS = ROOT / "styles.css"
+JS = ROOT / "app.js"
+
+
+class MarkupAudit(HTMLParser):
+    def __init__(self):
+        super().__init__(convert_charrefs=True)
+        self.ids, self.pages, self.routes, self.assets = [], [], [], []
+
+    def handle_starttag(self, tag, attrs):
+        attrs = dict(attrs)
+        if attrs.get("id"):
+            self.ids.append(attrs["id"])
+        if attrs.get("data-page"):
+            self.pages.append(attrs["data-page"])
+        for attr in ("data-route", "data-route-link"):
+            if attrs.get(attr):
+                self.routes.append(attrs[attr])
+        if tag in {"script", "link"}:
+            asset = attrs.get("src") if tag == "script" else attrs.get("href")
+            if asset and not asset.startswith(("http://", "https://", "//", "#")):
+                self.assets.append(asset.split("?", 1)[0])
+
+
+class FrontendSmokeTests(unittest.TestCase):
+    @classmethod
+    def setUpClass(cls):
+        cls.html = HTML.read_text(encoding="utf-8")
+        cls.css = CSS.read_text(encoding="utf-8")
+        cls.js = JS.read_text(encoding="utf-8")
+        cls.parser = MarkupAudit()
+        cls.parser.feed(cls.html)
+        cls.parser.close()
+
+    def test_no_duplicate_html_ids(self):
+        duplicates = sorted({x for x in self.parser.ids if self.parser.ids.count(x) > 1})
+        self.assertEqual([], duplicates, f"Duplicate HTML IDs: {duplicates}")
+
+    def test_page_routes_are_unique(self):
+        duplicates = sorted({x for x in self.parser.pages if self.parser.pages.count(x) > 1})
+        self.assertEqual([], duplicates, f"Duplicate page routes: {duplicates}")
+        self.assertGreaterEqual(len(self.parser.pages), 17)
+
+    def test_navigation_targets_exist(self):
+        missing = sorted(set(self.parser.routes) - set(self.parser.pages))
+        self.assertEqual([], missing, f"Navigation targets without page sections: {missing}")
+
+    def test_local_assets_exist(self):
+        missing = [x for x in self.parser.assets if not (ROOT / x).is_file()]
+        self.assertEqual([], missing, f"Missing local assets: {missing}")
+
+    def test_demo_mode_blocks_api_requests(self):
+        self.assertRegex(self.js, r"const\s+DEMO_MODE\s*=\s*true")
+        guard = re.search(r"async function apiRequest\s*\([^)]*\)\s*\{([\s\S]*?)\n\s*const token", self.js)
+        self.assertIsNotNone(guard, "Could not locate API request guard")
+        self.assertIn("if (DEMO_MODE) throw new Error", guard.group(1))
+        fetch_calls = re.findall(r"(?<![\w.])fetch\s*\(", self.js)
+        self.assertEqual(1, len(fetch_calls), "Only the guarded API helper may contain fetch()")
+        self.assertLess(self.js.index("if (DEMO_MODE) throw new Error"), self.js.index("fetch(API_BASE"))
+
+    def test_private_chat_preview_has_no_seeded_conversations(self):
+        start = self.html.find('id="messages-page"')
+        self.assertGreaterEqual(start, 0)
+        end = self.html.find("</section>", start)
+        chat_section = self.html[start:end]
+        self.assertIn("هیچ گفت‌وگوی خصوصی نمونه‌ای", chat_section)
+        self.assertNotIn("data-conversation-id", chat_section)
+
+    def test_buttons_declare_explicit_types(self):
+        untyped = re.findall(r"<button\b(?![^>]*\btype\s*=)[^>]*>", self.html, re.IGNORECASE)
+        self.assertEqual([], untyped, f"Buttons without explicit type: {untyped}")
+
+    def test_css_braces_are_balanced(self):
+        self.assertEqual(self.css.count("{"), self.css.count("}"))
+
+
+if __name__ == "__main__":
+    unittest.main()
