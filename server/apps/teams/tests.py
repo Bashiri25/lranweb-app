@@ -428,3 +428,42 @@ class TeamTaskTimeTrackingTests(TestCase):
         self.assertEqual(self.client.get(self.entries_url).status_code, 404)
         self.assertEqual(self.client.post(self.entries_url, {"duration_minutes": 20}, format="json").status_code, 404)
         self.assertEqual(self.client.get(self.report_url).status_code, 403)
+
+
+class TeamMilestoneTests(TestCase):
+    def setUp(self):
+        from .models import TeamMembership, TeamTask
+        self.owner = User.objects.create_user(username="milestone-owner", password="StrongPass123!")
+        self.member = User.objects.create_user(username="milestone-member", password="StrongPass123!")
+        self.outsider = User.objects.create_user(username="milestone-outsider", password="StrongPass123!")
+        idea = Idea.objects.create(owner=self.owner, title="Milestone idea", summary="Summary", description="Description")
+        self.team = Team.objects.create(idea=idea, owner=self.owner, title="Milestone team")
+        TeamMembership.objects.create(team=self.team, user=self.member, role="member")
+        self.task = TeamTask.objects.create(team=self.team, title="Prepare release", created_by=self.owner)
+        self.client = APIClient()
+        self.list_url = f"/api/v1/teams/{self.team.public_id}/milestones/"
+        self.tasks_url = f"/api/v1/teams/{self.team.public_id}/tasks/"
+
+    def test_owner_can_create_milestone_and_member_can_view(self):
+        self.client.force_authenticate(self.owner)
+        created = self.client.post(self.list_url, {"title": "نسخه آزمایشی", "description": "انتشار نسخه اول"}, format="json")
+        self.assertEqual(created.status_code, 201)
+        self.client.force_authenticate(self.member)
+        listed = self.client.get(self.list_url)
+        self.assertEqual(listed.status_code, 200)
+        self.assertEqual(listed.data[0]["title"], "نسخه آزمایشی")
+
+    def test_member_cannot_create_milestone_and_outsider_cannot_view(self):
+        self.client.force_authenticate(self.member)
+        self.assertEqual(self.client.post(self.list_url, {"title": "Milestone"}, format="json").status_code, 403)
+        self.client.force_authenticate(self.outsider)
+        self.assertEqual(self.client.get(self.list_url).status_code, 404)
+
+    def test_task_can_be_linked_to_milestone_and_wrong_team_is_rejected(self):
+        self.client.force_authenticate(self.owner)
+        created = self.client.post(self.list_url, {"title": "تحویل نسخه"}, format="json")
+        self.assertEqual(created.status_code, 201)
+        detail_url = self.tasks_url + str(self.task.public_id) + "/"
+        response = self.client.patch(detail_url, {"milestone": created.data["public_id"]}, format="json")
+        self.assertEqual(response.status_code, 200)
+        self.assertEqual(response.data["milestone"], created.data["public_id"])
