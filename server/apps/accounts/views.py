@@ -243,6 +243,32 @@ class SessionRevokeView(APIView):
                               details={"session_jti": jti})
         return Response({"detail": "نشست انتخاب‌شده باطل شد."})
 
+class PublicProfileView(APIView):
+    """نمایش حداقلی پروفایل؛ اطلاعات تماس و شناسه‌های داخلی افشا نمی‌شوند."""
+    permission_classes = [permissions.IsAuthenticated]
+
+    def get(self, request, public_id):
+        profile = User.objects.filter(public_id=public_id, is_active=True).first()
+        if profile is None:
+            raise serializers.ValidationError({"detail": "پروفایل پیدا نشد."}, code=404)
+        if profile.pk != request.user.pk and profile.profile_visibility != User.ProfileVisibility.PUBLIC:
+            # تا زمان پیاده‌سازی ارتباطات پذیرفته‌شده، پروفایل محدود برای دیگران مخفی می‌ماند.
+            from rest_framework.exceptions import NotFound
+            raise NotFound("پروفایل پیدا نشد.")
+        return Response({
+            "public_id": str(profile.public_id),
+            "username": profile.username,
+            "display_name": profile.display_name or profile.username,
+            "headline": profile.headline,
+            "bio": profile.bio,
+            "skills": profile.skills,
+            "city": profile.city,
+            "roles": profile.roles,
+            "created_at": profile.date_joined,
+            "is_me": profile.pk == request.user.pk,
+        })
+
+
 class CurrentUserView(generics.RetrieveUpdateAPIView):
     serializer_class = CurrentUserSerializer
     permission_classes = [permissions.IsAuthenticated]
