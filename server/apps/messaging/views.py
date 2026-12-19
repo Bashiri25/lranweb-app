@@ -1390,10 +1390,9 @@ class CommunityGroupArchiveView(APIView):
             conversation=group.conversation,
             user=request.user,
             is_active=True,
+            role=Participant.Role.ADMIN,
         ).first()
-        if not actor:
-            raise NotFound("گروه پیدا نشد.")
-        if actor.role != Participant.Role.ADMIN or group.created_by_id != request.user.id:
+        if not actor or group.created_by_id != request.user.id:
             raise PermissionDenied("فقط مدیر اصلی گروه می‌تواند آن را بایگانی کند.")
         if group.is_active:
             group.is_active = False
@@ -1420,10 +1419,9 @@ class CommunityGroupRestoreView(APIView):
             conversation=group.conversation,
             user=request.user,
             is_active=True,
+            role=Participant.Role.ADMIN,
         ).first()
-        if not actor:
-            raise NotFound("گروه پیدا نشد.")
-        if actor.role != Participant.Role.ADMIN or group.created_by_id != request.user.id:
+        if not actor or group.created_by_id != request.user.id:
             raise PermissionDenied("فقط مدیر اصلی گروه می‌تواند آن را بازگردانی کند.")
         if not group.is_active:
             group.is_active = True

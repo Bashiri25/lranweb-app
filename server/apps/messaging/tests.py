@@ -1469,7 +1469,7 @@ class CommunityGroupArchiveTests(APITestCase):
     def test_non_participant_cannot_archive_group(self):
         self.client.force_authenticate(self.outsider)
         response = self.client.post(self.archive_url, {}, format="json")
-        self.assertEqual(response.status_code, 404)
+        self.assertEqual(response.status_code, 403)
 
 
 class CommunityGroupMembersTests(APITestCase):
