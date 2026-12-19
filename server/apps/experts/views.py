@@ -42,10 +42,13 @@ class ServiceListCreateView(generics.ListCreateAPIView):
 
 class ServiceDetailView(generics.RetrieveUpdateDestroyAPIView):
     serializer_class = ServiceListingSerializer
-    permission_classes = [permissions.IsAuthenticated]
+    permission_classes = [permissions.IsAuthenticatedOrReadOnly]
     lookup_field = "public_id"
     def get_queryset(self):
-        return ServiceListing.objects.select_related("provider")
+        qs = ServiceListing.objects.select_related("provider")
+        if not self.request.user.is_authenticated:
+            return qs.filter(status=ServiceListing.Status.ACTIVE)
+        return qs
     def get_object(self):
         obj = super().get_object()
         if obj.provider_id != self.request.user.id:
