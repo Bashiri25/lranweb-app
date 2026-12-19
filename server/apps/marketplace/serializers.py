@@ -18,6 +18,13 @@ class ProductSerializer(serializers.ModelSerializer):
 class OrderItemSerializer(serializers.ModelSerializer):
     class Meta:
         model = OrderItem
+        fields = ["product", "product_title", "unit_price", "quantity", "line_total", "discount_amount"]
+        read_only_fields = fields
+
+
+class SellerOrderItemSerializer(serializers.ModelSerializer):
+    class Meta:
+        model = OrderItem
         fields = ["product", "product_title", "unit_price", "quantity", "line_total", "discount_amount", "commission_rate", "commission_amount"]
         read_only_fields = fields
 
@@ -26,8 +33,8 @@ class OrderSerializer(serializers.ModelSerializer):
     discount_code = serializers.CharField(source="discount_code.code", read_only=True, allow_null=True)
     class Meta:
         model = Order
-        fields = ["public_id", "status", "total_amount", "subtotal_amount", "discount_amount", "commission_rate", "commission_amount", "discount_code", "currency", "shipping_name", "shipping_phone", "shipping_address", "shipping_postal_code", "items", "created_at"]
-        read_only_fields = ["public_id", "status", "total_amount", "subtotal_amount", "discount_amount", "commission_rate", "commission_amount", "discount_code", "currency", "items", "created_at"]
+        fields = ["public_id", "status", "total_amount", "subtotal_amount", "discount_amount", "discount_code", "currency", "shipping_name", "shipping_phone", "shipping_address", "shipping_postal_code", "items", "created_at"]
+        read_only_fields = ["public_id", "status", "total_amount", "subtotal_amount", "discount_amount", "discount_code", "currency", "items", "created_at"]
 
 class SellerOrderSerializer(serializers.ModelSerializer):
     items = serializers.SerializerMethodField()
@@ -43,7 +50,7 @@ class SellerOrderSerializer(serializers.ModelSerializer):
         if request is None or not request.user.is_authenticated:
             return []
         seller_items = order.items.filter(seller__user=request.user)
-        return OrderItemSerializer(seller_items, many=True).data
+        return SellerOrderItemSerializer(seller_items, many=True).data
 
 
 class PaymentTransactionSerializer(serializers.ModelSerializer):
