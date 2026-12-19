@@ -611,3 +611,40 @@ class ConversationParticipantVisibilityTests(APITestCase):
 
         payload = next(item for item in response.data["results"] if item["public_id"] == str(conversation.public_id))
         self.assertEqual(payload["unread_count"], 1)
+
+
+class MessagingUserSearchTests(APITestCase):
+    def setUp(self):
+        self.viewer = User.objects.create_user(username="search-viewer", password="Strong-pass-928!")
+        self.match = User.objects.create_user(
+            username="ali-dev", password="Strong-pass-928!",
+            display_name="علی توسعه‌دهنده", email="private@example.com",
+            phone_number="+989121234567",
+        )
+        self.inactive = User.objects.create_user(
+            username="ali-inactive", password="Strong-pass-928!",
+            display_name="علی غیرفعال", is_active=False,
+        )
+
+    def test_search_returns_minimal_active_user_data_without_contact_details(self):
+        self.client.force_authenticate(self.viewer)
+        response = self.client.get("/api/v1/messaging/users/search/?q=علی")
+
+        self.assertEqual(response.status_code, 200)
+        self.assertEqual(len(response.data), 1)
+        result = response.data[0]
+        self.assertEqual(result["public_id"], str(self.match.public_id))
+        self.assertEqual(result["display_name"], "علی توسعه‌دهنده")
+        self.assertEqual(result["username"], "ali-dev")
+        self.assertNotIn("email", result)
+        self.assertNotIn("phone_number", result)
+        self.assertNotEqual(result["public_id"], str(self.viewer.public_id))
+
+    def test_search_requires_at_least_two_characters(self):
+        self.client.force_authenticate(self.viewer)
+        response = self.client.get("/api/v1/messaging/users/search/?q=a")
+        self.assertEqual(response.status_code, 400)
+
+    def test_search_requires_authentication(self):
+        response = self.client.get("/api/v1/messaging/users/search/?q=ali")
+        self.assertEqual(response.status_code, 401)
