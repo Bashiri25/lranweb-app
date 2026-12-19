@@ -233,6 +233,11 @@ class ServiceRequestConversationView(APIView):
         provider = service_request.listing.provider
         if request.user.id not in [customer.id, provider.id]:
             raise NotFound("گفتگو پیدا نشد.")
+        if service_request.status in [
+            ServiceRequest.Status.REJECTED,
+            ServiceRequest.Status.CANCELLED,
+        ]:
+            raise NotFound("گفتگو پیدا نشد.")
 
         conversation, created = Conversation.objects.get_or_create(
             conversation_type=Conversation.ConversationType.SERVICE,
