@@ -15,6 +15,7 @@ class Migration(migrations.Migration):
             name="UserSession",
             fields=[
                 ("id", models.UUIDField(default=uuid.uuid4, editable=False, primary_key=True, serialize=False)),
+                ("refresh_jti", models.CharField(blank=True, db_index=True, max_length=255)),
                 ("ip_address", models.GenericIPAddressField(blank=True, null=True)),
                 ("user_agent", models.CharField(blank=True, max_length=512)),
                 ("created_at", models.DateTimeField(auto_now_add=True)),
