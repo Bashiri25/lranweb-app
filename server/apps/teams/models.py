@@ -219,3 +219,19 @@ class TeamTaskActivity(models.Model):
     class Meta:
         ordering = ["-created_at"]
         indexes = [models.Index(fields=["task", "-created_at"], name="task_activity_timeline_idx")]
+
+
+class TeamTaskTimeEntry(models.Model):
+    """A member's manually recorded effort on a team task."""
+    public_id = models.UUIDField(default=uuid.uuid4, unique=True, editable=False)
+    task = models.ForeignKey(TeamTask, on_delete=models.CASCADE, related_name="time_entries")
+    user = models.ForeignKey(settings.AUTH_USER_MODEL, on_delete=models.PROTECT, related_name="team_task_time_entries")
+    duration_minutes = models.PositiveIntegerField()
+    note = models.CharField(max_length=500, blank=True)
+    created_at = models.DateTimeField(auto_now_add=True)
+    updated_at = models.DateTimeField(auto_now=True)
+
+    class Meta:
+        ordering = ["-created_at"]
+        indexes = [models.Index(fields=["task", "created_at"], name="task_time_entry_idx")]
+        constraints = [models.CheckConstraint(condition=models.Q(duration_minutes__gt=0), name="task_time_duration_positive")]
