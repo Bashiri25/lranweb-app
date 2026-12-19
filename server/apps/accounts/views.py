@@ -4,6 +4,7 @@ import secrets
 from datetime import timedelta
 from django.conf import settings
 from django.contrib.auth import get_user_model, password_validation
+from django.db import transaction
 from django.contrib.auth.tokens import default_token_generator
 from django.core.exceptions import ValidationError as DjangoValidationError
 from django.core.mail import send_mail
@@ -198,6 +199,7 @@ class LogoutView(APIView):
     permission_classes = [permissions.IsAuthenticated]
     throttle_classes = [SessionManagementThrottle]
 
+    @transaction.atomic
     def post(self, request):
         token_value = request.data.get("refresh")
         if not isinstance(token_value, str) or not token_value:
@@ -206,11 +208,14 @@ class LogoutView(APIView):
             token = RefreshToken(token_value)
             if str(token["user_id"]) != str(request.user.pk):
                 raise serializers.ValidationError({"refresh": "این توکن متعلق به حساب فعلی نیست."})
-            session = UserSession.objects.filter(
+            access_session_id = request.auth.get("sid") if request.auth else None
+            if not access_session_id or str(token.get("sid")) != str(access_session_id):
+                raise serializers.ValidationError({"refresh": "توکن تمدید متعلق به نشست فعلی نیست."})
+            session = UserSession.objects.select_for_update().filter(
                 id=token.get("sid"), user=request.user, revoked_at__isnull=True
             ).first()
-            if session is None:
-                raise serializers.ValidationError({"refresh": "نشست معتبر نیست."})
+            if session is None or not session.refresh_jti or str(session.refresh_jti) != str(token.get("jti")):
+                raise serializers.ValidationError({"refresh": "نشست معتبر نیست یا توکن تمدید قدیمی است."})
             token.blacklist()
             session.revoked_at = timezone.now()
             session.save(update_fields=["revoked_at"])
