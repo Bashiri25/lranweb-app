@@ -26,7 +26,7 @@ class GuestExpertDirectoryTests(APITestCase):
         self.assertEqual(experts.status_code, 200)
         self.assertEqual(services.status_code, 200)
         self.assertEqual(detail.status_code, 200)
-        self.assertEqual(len(services.data), 1)
+        self.assertEqual(len(services.data.get("results", services.data)), 1)
 
     def test_guest_cannot_view_draft_service_or_submit_service_request(self):
         detail = self.client.get("/api/v1/experts/services/" + str(self.draft_service.public_id) + "/")
