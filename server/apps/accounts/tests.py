@@ -7,6 +7,8 @@ from rest_framework.test import APITestCase
 from rest_framework_simplejwt.tokens import RefreshToken
 from rest_framework_simplejwt.token_blacklist.models import BlacklistedToken, OutstandingToken
 from .models import PhoneVerification
+from apps.ideas.models import Idea
+from apps.messaging.models import Conversation, Message, Participant
 from .views import _phone_digest
 
 User = get_user_model()
@@ -99,6 +101,68 @@ class LoginAndLogoutTests(APITestCase):
         self.assertEqual(response.status_code, 200)
         self.assertIn("access", response.data)
         self.assertIn("refresh", response.data)
+    def test_logout_preserves_account_and_user_content_for_later_login(self):
+        idea = Idea.objects.create(
+            owner=self.user,
+            title="ایده آزمایشی",
+            summary="خلاصه ایده برای آزمون ماندگاری",
+            description="اطلاعاتی که نباید با خروج حذف شوند.",
+        )
+        conversation = Conversation.objects.create(
+            created_by=self.user,
+            title="گفتگوی خصوصی آزمایشی",
+            conversation_type=Conversation.ConversationType.PRIVATE,
+        )
+        Participant.objects.create(conversation=conversation, user=self.user)
+        message = Message.objects.create(
+            conversation=conversation,
+            sender=self.user,
+            body="این پیام پس از خروج هم باید باقی بماند.",
+        )
+
+        refresh = RefreshToken.for_user(self.user)
+        self.client.force_authenticate(self.user)
+        response = self.client.post(
+            "/api/v1/accounts/logout/", {"refresh": str(refresh)}, format="json"
+        )
+
+        self.assertEqual(response.status_code, 200)
+        self.user.refresh_from_db()
+        self.assertTrue(User.objects.filter(pk=self.user.pk, is_active=True).exists())
+        self.assertTrue(Idea.objects.filter(pk=idea.pk, owner=self.user).exists())
+        self.assertTrue(Conversation.objects.filter(pk=conversation.pk, created_by=self.user).exists())
+        self.assertTrue(Message.objects.filter(pk=message.pk, conversation=conversation).exists())
+        self.assertTrue(Participant.objects.filter(conversation=conversation, user=self.user).exists())
+        self.assertTrue(BlacklistedToken.objects.filter(token__jti=refresh["jti"]).exists())
+
+    def test_otp_login_after_logout_returns_the_existing_account(self):
+        old_public_id = self.user.public_id
+        refresh = RefreshToken.for_user(self.user)
+        self.client.force_authenticate(self.user)
+        logout = self.client.post(
+            "/api/v1/accounts/logout/", {"refresh": str(refresh)}, format="json"
+        )
+        self.assertEqual(logout.status_code, 200)
+
+        self.client.force_authenticate(user=None)
+        code = "864209"
+        PhoneVerification.objects.create(
+            user=self.user,
+            phone_number=self.user.phone_number,
+            purpose="login",
+            code_digest=_phone_digest(code),
+            expires_at=timezone.now() + timedelta(minutes=3),
+        )
+        login = self.client.post(
+            "/api/v1/accounts/login/otp/confirm/",
+            {"phone_number": self.user.phone_number, "code": code},
+            format="json",
+        )
+
+        self.assertEqual(login.status_code, 200)
+        self.assertEqual(login.data["user"]["public_id"], str(old_public_id))
+        self.assertEqual(User.objects.filter(phone_number=self.user.phone_number).count(), 1)
+
     def test_logout_blacklists_refresh_token(self):
         refresh = RefreshToken.for_user(self.user)
         self.client.force_authenticate(self.user)
