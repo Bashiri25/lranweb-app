@@ -131,6 +131,9 @@ class OrderCreateView(APIView):
             order.discount_code = redemption.discount_code if redemption else None
             if final_amount == 0:
                 order.status = Order.Status.PAID
+                if redemption:
+                    redemption.status = "consumed"
+                    redemption.save(update_fields=["status"])
             order.save(update_fields=[
                 "subtotal_amount", "discount_amount", "total_amount", "commission_rate",
                 "commission_amount", "discount_code", "status", "updated_at"
@@ -225,6 +228,11 @@ class OrderCancelView(APIView):
         payments.filter(status=PaymentTransaction.Status.CREATED).update(
             status=PaymentTransaction.Status.EXPIRED
         )
+        from apps.commercial.models import DiscountRedemption
+        DiscountRedemption.objects.select_for_update().filter(
+            target_type="marketplace_order", target_reference=str(order.public_id),
+            status=DiscountRedemption.Status.RESERVED,
+        ).update(status=DiscountRedemption.Status.RELEASED)
         order.status = Order.Status.CANCELLED
         order.save(update_fields=["status", "updated_at"])
         return Response({
