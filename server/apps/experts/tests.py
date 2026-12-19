@@ -75,3 +75,26 @@ class AuthenticatedServiceEnumerationTests(APITestCase):
         )
         self.assertEqual(detail.status_code, 200)
         self.assertEqual(update.status_code, 403)
+
+
+class GuestServiceSearchPrivacyTests(APITestCase):
+    def setUp(self):
+        self.provider = User.objects.create_user(username="service-search-owner", password="Strong-pass-928!")
+        ServiceListing.objects.create(
+            provider=self.provider, title="خدمت عمومی جست‌وجو",
+            description="قابل مشاهده", category="فناوری",
+            status=ServiceListing.Status.ACTIVE,
+        )
+        self.private_service = ServiceListing.objects.create(
+            provider=self.provider, title="خدمت محرمانه جست‌وجو",
+            description="پیش‌نویس خصوصی", category="فناوری",
+            status=ServiceListing.Status.DRAFT,
+        )
+
+    def test_guest_service_search_does_not_return_private_drafts(self):
+        public = self.client.get("/api/v1/experts/services/?q=عمومی جست‌وجو")
+        private = self.client.get("/api/v1/experts/services/?q=محرمانه جست‌وجو")
+        self.assertEqual(public.status_code, 200)
+        self.assertEqual(len(public.data.get("results", public.data)), 1)
+        self.assertEqual(private.status_code, 200)
+        self.assertEqual(len(private.data.get("results", private.data)), 0)
