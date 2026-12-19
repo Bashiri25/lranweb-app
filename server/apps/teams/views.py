@@ -157,3 +157,65 @@ class TeamRequestReviewView(APIView):
         item.reviewed_at = timezone.now()
         item.save(update_fields=["status", "reviewed_by", "decision_note", "reviewed_at", "updated_at"])
         return Response(TeamRequestSerializer(item).data)
+
+
+from .serializers import TeamMembershipSerializer
+
+
+class TeamMembershipListView(generics.ListAPIView):
+    serializer_class = TeamMembershipSerializer
+    permission_classes = [permissions.IsAuthenticated]
+
+    def get_queryset(self):
+        team = Team.objects.filter(public_id=self.kwargs["team_id"]).first()
+        if not team:
+            raise NotFound("تیم پیدا نشد.")
+        if team.owner_id != self.request.user.id and not TeamMembership.objects.filter(
+            team=team, user=self.request.user, role=TeamRole.LEAD
+        ).exists():
+            raise PermissionDenied("فهرست اعضا فقط برای مالک و سرپرستان قابل مشاهده است.")
+        return TeamMembership.objects.filter(team=team).select_related("user")
+
+
+class TeamMembershipRoleView(APIView):
+    permission_classes = [permissions.IsAuthenticated]
+
+    @transaction.atomic
+    def patch(self, request, team_id, membership_id):
+        team = Team.objects.filter(public_id=team_id).first()
+        if not team:
+            raise NotFound("تیم پیدا نشد.")
+        Team.objects.select_for_update().get(pk=team.pk)
+        if team.owner_id != request.user.id:
+            raise PermissionDenied("فقط مالک تیم می‌تواند نقش اعضا را تغییر دهد.")
+        membership = TeamMembership.objects.select_for_update().filter(
+            team=team, public_id=membership_id
+        ).first()
+        if not membership:
+            raise NotFound("عضویت پیدا نشد.")
+        role = request.data.get("role")
+        if role not in (TeamRole.LEAD, TeamRole.MEMBER):
+            raise ValidationError({"role": "نقش مجاز فقط lead یا member است؛ مالکیت از این مسیر منتقل نمی‌شود."})
+        membership.role = role
+        membership.save(update_fields=["role"])
+        return Response(TeamMembershipSerializer(membership).data)
+
+
+class TeamMembershipRemoveView(APIView):
+    permission_classes = [permissions.IsAuthenticated]
+
+    @transaction.atomic
+    def delete(self, request, team_id, membership_id):
+        team = Team.objects.filter(public_id=team_id).first()
+        if not team:
+            raise NotFound("تیم پیدا نشد.")
+        Team.objects.select_for_update().get(pk=team.pk)
+        if team.owner_id != request.user.id:
+            raise PermissionDenied("فقط مالک تیم می‌تواند عضویت دیگران را لغو کند.")
+        membership = TeamMembership.objects.select_for_update().filter(
+            team=team, public_id=membership_id
+        ).first()
+        if not membership:
+            raise NotFound("عضویت پیدا نشد.")
+        membership.delete()
+        return Response(status=204)
