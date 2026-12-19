@@ -1,7 +1,7 @@
 from django.contrib import admin
 from django.urls import path, include
 from rest_framework_simplejwt.views import TokenObtainPairView, TokenRefreshView
-from apps.core.views import GlobalSearchView
+from apps.core.views import GlobalSearchView\nfrom apps.organization.views import organization_dashboard
 
 urlpatterns = [
     path("admin/", admin.site.urls),
