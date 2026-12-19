@@ -29,6 +29,33 @@
       <section class="module" style="padding:18px"><h2>استفاده داخلی از خدمات</h2><strong style="font-size:28px">{{ internal_usage_count|intcomma }}</strong><p>هزینه داخلی: {% if internal_usage_cost != None %}{{ internal_usage_cost|intcomma }}{% else %}محاسبه نشده{% endif %} {{ organization.currency }}</p></section>
       {% endif %}
     </div>
+    {% if is_director %}
+    <section class="module" style="padding:16px;margin:18px 0">
+      <h2>صندوق درخواست‌های مدیران</h2>
+      <p>درخواست‌های کارکنان و انتقال سهام برای هر دو مدیر نمایش داده می‌شود.</p>
+      <div style="display:flex;flex-wrap:wrap;gap:12px">
+        <strong>درخواست‌های کارکنان در انتظار: {{ pending_requests_count|intcomma }}</strong>
+        <strong>انتقال سهام در انتظار تأیید: {{ pending_transfers_count|intcomma }}</strong>
+        <strong>پیشنهادهای سرمایه‌گذاری شخصی من: {{ personal_investment_count|intcomma }}</strong>
+      </div>
+      <h3>درخواست‌های کارکنان</h3>
+      {% if pending_requests %}
+        <table style="width:100%"><thead><tr><th>درخواست‌دهنده</th><th>موضوع</th><th>نوع</th><th>تاریخ</th></tr></thead><tbody>
+        {% for item in pending_requests %}
+          <tr><td>{{ item.requester.user.display_name|default:item.requester.user.username }}</td><td>{{ item.subject }}</td><td>{{ item.get_request_type_display }}</td><td>{{ item.created_at|date:"Y/m/d H:i" }}</td></tr>
+        {% endfor %}
+        </tbody></table>
+      {% else %}<p>درخواست در انتظار بررسی وجود ندارد.</p>{% endif %}
+      <h3>درخواست‌های انتقال سهام</h3>
+      {% if pending_transfers %}
+        <table style="width:100%"><thead><tr><th>درخواست‌دهنده</th><th>دریافت‌کننده</th><th>درصد</th><th>دلیل</th></tr></thead><tbody>
+        {% for item in pending_transfers %}
+          <tr><td>{{ item.requester.user.display_name|default:item.requester.user.username }}</td><td>{{ item.recipient.display_name|default:item.recipient.username }}</td><td>{{ item.percentage }}٪</td><td>{{ item.reason|truncatechars:90 }}</td></tr>
+        {% endfor %}
+        </tbody></table>
+      {% else %}<p>درخواست انتقال سهام در انتظار وجود ندارد.</p>{% endif %}
+    </section>
+    {% endif %}
     {% if can_view_finance %}
     <div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(300px,1fr));gap:18px">
       <section class="module">
