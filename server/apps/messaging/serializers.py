@@ -30,7 +30,8 @@ class MessageSerializer(serializers.ModelSerializer):
         return {
             "public_id": str(original.public_id),
             "sender_name": original.sender.display_name or original.sender.username,
-            "body": original.body[:180],
+            "body": None if original.deleted_at else original.body[:180],
+            "deleted": original.deleted_at is not None,
         }
 
     def get_reactions(self, obj):

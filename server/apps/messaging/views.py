@@ -71,7 +71,7 @@ class MessageListCreateView(generics.ListCreateAPIView):
         except (Conversation.DoesNotExist, Participant.DoesNotExist):
             raise NotFound("گفتگو پیدا نشد.")
     def get_queryset(self):
-        return Message.objects.filter(conversation=self.get_conversation(), deleted_at__isnull=True).select_related("sender").prefetch_related("reactions")
+        return Message.objects.filter(conversation=self.get_conversation(), deleted_at__isnull=True).select_related("sender", "reply_to", "reply_to__sender").prefetch_related("reactions")
     @transaction.atomic
     def perform_create(self, serializer):
         # قفل ردیف کاربر باعث می‌شود ارسال‌های هم‌زمان همین حساب پشت سر هم بررسی شوند.
