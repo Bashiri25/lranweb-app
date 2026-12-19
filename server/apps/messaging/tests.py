@@ -338,3 +338,69 @@ class CommunityGroupJoinPolicyTests(APITestCase):
         self.assertEqual(response.status_code, 201)
         group = CommunityGroup.objects.get(conversation__public_id=response.data["public_id"])
         self.assertEqual(group.join_policy, CommunityGroup.JoinPolicy.APPROVAL)
+
+
+
+class CommunityGroupVisibilityAndSyncTests(APITestCase):
+    def setUp(self):
+        self.owner = User.objects.create_user(username="visibility-owner", password="Strong-pass-928!")
+        self.member = User.objects.create_user(
+            username="visibility-member", password="Strong-pass-928!",
+            city="کرج", auto_join_city_groups=True,
+        )
+        self.open_conversation = Conversation.objects.create(
+            created_by=self.owner, title="گروه آزاد قابل مشاهده",
+            conversation_type=Conversation.ConversationType.GROUP,
+        )
+        self.open_group = CommunityGroup.objects.create(
+            conversation=self.open_conversation, created_by=self.owner,
+            city="کرج", join_policy=CommunityGroup.JoinPolicy.OPEN,
+        )
+        self.invite_conversation = Conversation.objects.create(
+            created_by=self.owner, title="گروه محرمانه دعوتی",
+            conversation_type=Conversation.ConversationType.GROUP,
+        )
+        self.invite_group = CommunityGroup.objects.create(
+            conversation=self.invite_conversation, created_by=self.owner,
+            city="کرج", join_policy=CommunityGroup.JoinPolicy.INVITE_ONLY,
+        )
+        self.approval_conversation = Conversation.objects.create(
+            created_by=self.owner, title="گروه نیازمند تأیید",
+            conversation_type=Conversation.ConversationType.GROUP,
+        )
+        self.approval_group = CommunityGroup.objects.create(
+            conversation=self.approval_conversation, created_by=self.owner,
+            city="کرج", join_policy=CommunityGroup.JoinPolicy.APPROVAL,
+        )
+        for conversation in [self.open_conversation, self.invite_conversation, self.approval_conversation]:
+            Participant.objects.create(conversation=conversation, user=self.owner)
+
+    def test_nonmember_cannot_discover_invite_only_group(self):
+        self.client.force_authenticate(self.member)
+        response = self.client.get("/api/v1/messaging/community/groups/")
+        self.assertEqual(response.status_code, 200)
+        visible_ids = {item["public_id"] for item in response.data}
+        self.assertIn(str(self.open_conversation.public_id), visible_ids)
+        self.assertIn(str(self.approval_conversation.public_id), visible_ids)
+        self.assertNotIn(str(self.invite_conversation.public_id), visible_ids)
+
+    def test_invite_only_group_is_visible_to_its_members(self):
+        Participant.objects.create(conversation=self.invite_conversation, user=self.member)
+        self.client.force_authenticate(self.member)
+        response = self.client.get("/api/v1/messaging/community/groups/")
+        visible_ids = {item["public_id"] for item in response.data}
+        self.assertIn(str(self.invite_conversation.public_id), visible_ids)
+
+    def test_city_auto_sync_only_joins_open_groups(self):
+        self.client.force_authenticate(self.member)
+        response = self.client.post("/api/v1/messaging/community/city/sync/", {}, format="json")
+        self.assertEqual(response.status_code, 200)
+        self.assertTrue(Participant.objects.filter(
+            conversation=self.open_conversation, user=self.member, is_active=True
+        ).exists())
+        self.assertFalse(Participant.objects.filter(
+            conversation=self.invite_conversation, user=self.member, is_active=True
+        ).exists())
+        self.assertFalse(Participant.objects.filter(
+            conversation=self.approval_conversation, user=self.member, is_active=True
+        ).exists())
