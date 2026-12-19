@@ -141,7 +141,8 @@
       const topic = communityNode("span", post.topic, "community-topic-tag");
       const actions = document.createElement("div"); actions.className = "feed-actions";
       const save = communityNode("button", "☆ ذخیره", "community-save");
-      save.type = "button"; save.dataset.postId = "local-" + index; save.setAttribute("aria-pressed", "false");
+      save.type = "button"; save.dataset.postId = "local-" + (post.id || post.createdAt || index); save.setAttribute("aria-pressed", "false");
+      article.dataset.communityPostId = save.dataset.postId;
       actions.append(save);
       article.append(head, body, topic, actions);
       communityFeed.append(article);
@@ -211,7 +212,7 @@
     const topic = String(data.get("topic") || "گفت‌وگو");
     if (content.length < 3) { toast("متن مطلب باید دست‌کم ۳ نویسه باشد."); communityText?.focus(); return; }
     const posts = readCommunityPosts();
-    posts.unshift({content, topic, createdAt:new Date().toISOString()});
+    posts.unshift({id:"post-"+Date.now().toString(36)+"-"+Math.random().toString(36).slice(2,8),content,topic,createdAt:new Date().toISOString()});
     try {
       localStorage.setItem(communityStorageKey, JSON.stringify(posts.slice(0, 30)));
       communityForm.reset();
@@ -500,8 +501,7 @@
       const postId = key.slice(5);
       let source = null;
       if (postId.startsWith("local-")) {
-        const index = Number(postId.slice(6));
-        source = $(".community-user-post")[index] || null;
+        source = document.querySelector('.community-user-post[data-community-post-id="' + postId + '"]') || null;
       } else {
         source = document.querySelector('.feed-post [data-post-id="' + postId + '"]')?.closest(".feed-post") || null;
       }
@@ -696,6 +696,9 @@
       const account=JSON.parse(localStorage.getItem("ideafarin_demo_account")||"{}");
       form.elements.display_name.value=profile.display_name||account.display_name||"";
       form.elements.city.value=profile.city||"";
+      form.elements.headline.value=profile.headline||"";
+      form.elements.bio.value=profile.bio||"";
+      form.elements.skills.value=profile.skills||"";
       form.elements.auto_join_city_groups.checked=!!profile.auto_join_city_groups;
       form.elements.allow_personalized_recommendations.checked=!!profile.allow_personalized_recommendations;
       if(account.username){
@@ -721,7 +724,7 @@
   }
   $("#profileForm")?.addEventListener("submit",async e=>{
     e.preventDefault();const f=e.currentTarget,b=$("#saveProfile");b.disabled=true;
-    const profile={display_name:f.elements.display_name.value.trim(),city:f.elements.city.value.trim(),auto_join_city_groups:f.elements.auto_join_city_groups.checked,allow_personalized_recommendations:f.elements.allow_personalized_recommendations.checked};
+    const profile={display_name:f.elements.display_name.value.trim(),city:f.elements.city.value.trim(),headline:f.elements.headline.value.trim(),bio:f.elements.bio.value.trim(),skills:f.elements.skills.value.trim(),auto_join_city_groups:f.elements.auto_join_city_groups.checked,allow_personalized_recommendations:f.elements.allow_personalized_recommendations.checked};
     if(DEMO_MODE){localStorage.setItem("ideafarin_demo_profile",JSON.stringify(profile));$("#profileDisplayName").textContent=profile.display_name||"پروفایل کاربری";$("#profileInitial").textContent=(profile.display_name||"؟").slice(0,1);$("#profileMessage").textContent="تغییرات فقط در همین مرورگر ذخیره شد.";toast("پروفایل نمایشی ذخیره شد.");b.disabled=false;return;}
     $("#profileMessage").textContent="در حال ذخیره...";
     try{await apiRequest("/api/v1/accounts/me/",{method:"PATCH",body:JSON.stringify(profile)});await loadProfile();$("#profileMessage").textContent="تغییرات ذخیره شد.";}
