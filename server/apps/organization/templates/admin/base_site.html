@@ -1,0 +1,7 @@
+{% extends "admin/base.html" %}
+{% block branding %}
+<div id="site-name" style="display:flex;align-items:center;gap:18px;flex-wrap:wrap">
+  <a href="{% url 'admin:index' %}">مدیریت ایده‌آفرین</a>
+  <a href="{% url 'organization-dashboard' %}" style="font-size:13px;font-weight:normal">مرکز مدیریت مجموعه</a>
+</div>
+{% endblock %}
