@@ -172,3 +172,37 @@ class GuestPublicDocumentAccessTests(TestCase):
         self.assertEqual(public_response.status_code, 200)
         self.assertEqual(b"".join(public_response.streaming_content), b"public-content")
         self.assertEqual(private_response.status_code, 404)
+
+
+class DocumentUploadValidationTests(TestCase):
+    def setUp(self):
+        self.owner = User.objects.create_user(username="upload-owner", password="StrongPass123!")
+        self.client = APIClient()
+        self.client.force_authenticate(self.owner)
+
+    def test_rejects_executable_file_extension(self):
+        response = self.client.post("/api/v1/documents/", {
+            "title": "Unsafe upload",
+            "classification": "limited",
+            "file": SimpleUploadedFile("payload.exe", b"not-an-executable"),
+        }, format="multipart")
+        self.assertEqual(response.status_code, 400)
+        self.assertFalse(SecureDocument.objects.filter(title="Unsafe upload").exists())
+
+    def test_rejects_file_larger_than_limit(self):
+        response = self.client.post("/api/v1/documents/", {
+            "title": "Oversized upload",
+            "classification": "limited",
+            "file": SimpleUploadedFile("large.pdf", b"x" * (25 * 1024 * 1024 + 1)),
+        }, format="multipart")
+        self.assertEqual(response.status_code, 400)
+        self.assertFalse(SecureDocument.objects.filter(title="Oversized upload").exists())
+
+    def test_accepts_allowed_document_extension(self):
+        response = self.client.post("/api/v1/documents/", {
+            "title": "Allowed upload",
+            "classification": "limited",
+            "file": SimpleUploadedFile("brief.pdf", b"%PDF-1.4 sample"),
+        }, format="multipart")
+        self.assertEqual(response.status_code, 201)
+        self.assertTrue(SecureDocument.objects.filter(title="Allowed upload").exists())
