@@ -23,7 +23,7 @@
   };
   function navigate(route, push = false) {
     if (!pageTitles[route]) route = "home";
-    $$(".page-view").forEach(view => view.classList.toggle("active", view.dataset.page === route));
+    $$$(".page-view").forEach(view => view.classList.toggle("active", view.dataset.page === route));
     $$(".side-nav [data-route], .mobile-dock [data-route]").forEach(link => {
       const active = link.dataset.route === route;
       link.classList.toggle("active", active);
@@ -180,7 +180,7 @@
       renderSavedItems();
     });
   });
-  $(".feed-compose").forEach(compose => {
+  $$(".feed-compose").forEach(compose => {
     const input = $("input", compose), publish = $("button", compose);
     publish?.addEventListener("click", () => {
       const value = input?.value.trim();
@@ -196,7 +196,7 @@
       toast("پیش‌نمایش مطلب اضافه شد؛ برای انتشار واقعی باید API وصل شود.");
     });
   });
-  $(".feed-actions button").forEach(button => button.addEventListener("click", () => {
+  $$(".feed-actions button").forEach(button => button.addEventListener("click", () => {
     if (button.textContent.includes("پسند")) {
       const liked = button.dataset.liked === "true";
       button.dataset.liked = String(!liked);
@@ -217,7 +217,7 @@
   $$(".auth-form").forEach(form => form.addEventListener("submit", event => {
     event.preventDefault(); toast("فرم آماده است؛ اتصال ثبت‌نام و کد تأیید باید در بک‌اند تکمیل شود.");
   }));
-  $(".chat-compose").forEach(form => form.addEventListener("submit", event => {
+  $$(".chat-compose").forEach(form => form.addEventListener("submit", event => {
     event.preventDefault();
     const input = $("input", form), messages = $(".chat-messages", form.closest(".chat-window"));
     const value = input?.value.trim();
@@ -241,7 +241,7 @@
 
 
   // Search and filtering are scoped to the current screen.
-  $(".page-view").forEach(view => {
+  $$(".page-view").forEach(view => {
     const input = $(".page-toolbar input[type=search], .page-search input", view);
     if (!input) return;
     input.addEventListener("input", () => {
