@@ -379,6 +379,33 @@
   loadIdeas();
 
 
+  // Authenticated API integration for investment and project workspaces.
+  const accessToken = () => sessionStorage.getItem("ideafarin_access");
+  async function apiRequest(path, options = {}) {
+    const token = accessToken();
+    const response = await fetch(API_BASE + path, {
+      ...options,
+      headers: {
+        "Content-Type":"application/json",
+        ...(token ? {Authorization:"Bearer " + token} : {}),
+        ...(options.headers || {})
+      }
+    });
+    const data = response.status === 204 ? null : await response.json().catch(() => ({}));
+    if (!response.ok) {
+      const error = new Error(data.detail || data.non_field_errors?.[0] || "دریافت اطلاعات از سرور ناموفق بود.");
+      error.status = response.status; throw error;
+    }
+    return data;
+  }
+  const asList = data => Array.isArray(data) ? data : (data?.results || []);
+  const money = value => new Intl.NumberFormat("fa-IR").format(Number(value || 0)) + " ریال";
+  const safeText = (tag, text, className) => {
+    const node = document.createElement(tag);
+    if (className) node.className = className;
+    node.textContent = text == null ? "" : String(text);
+    return node;
+  };
   // Live expert directory, marketplace, account profile and notifications.
   async function loadExperts(){
     const root=$("#liveExperts");if(!root)return;
@@ -435,33 +462,7 @@
   document.addEventListener("click",e=>{const link=e.target.closest("[data-route]");if(link&&liveLoaders[link.dataset.route])liveLoaders[link.dataset.route]();});
   loadExperts();loadMarketplace();loadProfile();loadNotifications();
 
-  // Authenticated API integration for investment and project workspaces.
-  const accessToken = () => sessionStorage.getItem("ideafarin_access");
-  async function apiRequest(path, options = {}) {
-    const token = accessToken();
-    const response = await fetch(API_BASE + path, {
-      ...options,
-      headers: {
-        "Content-Type":"application/json",
-        ...(token ? {Authorization:"Bearer " + token} : {}),
-        ...(options.headers || {})
-      }
-    });
-    const data = response.status === 204 ? null : await response.json().catch(() => ({}));
-    if (!response.ok) {
-      const error = new Error(data.detail || data.non_field_errors?.[0] || "دریافت اطلاعات از سرور ناموفق بود.");
-      error.status = response.status; throw error;
-    }
-    return data;
-  }
-  const asList = data => Array.isArray(data) ? data : (data?.results || []);
-  const money = value => new Intl.NumberFormat("fa-IR").format(Number(value || 0)) + " ریال";
-  const safeText = (tag, text, className) => {
-    const node = document.createElement(tag);
-    if (className) node.className = className;
-    node.textContent = text == null ? "" : String(text);
-    return node;
-  };
+
   function apiNotice(container, message, kind = "info") {
     if (!container) return;
     let note = $(".api-notice", container);
