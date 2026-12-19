@@ -27,6 +27,10 @@ class IdeaListCreateView(generics.ListCreateAPIView):
             qs = qs.filter(industry__iexact=industry)
         if stage:
             qs = qs.filter(stage=stage)
+        if params.get("seeking_team") == "true":
+            qs = qs.filter(seeking_team=True)
+        if params.get("seeking_investment") == "true":
+            qs = qs.filter(seeking_investment=True)
         if search:
             qs = qs.filter(Q(title__icontains=search) | Q(summary__icontains=search) | Q(description__icontains=search) | Q(industry__icontains=search) | Q(problem__icontains=search) | Q(solution__icontains=search) | Q(target_audience__icontains=search))
         return qs
