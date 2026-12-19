@@ -19,14 +19,45 @@ from apps.notifications.models import Notification
 
 User = get_user_model()
 
+
+def user_can_access_conversation(user, conversation):
+    """عضویت فعال به‌تنهایی کافی نیست؛ عضویت جاری تیم نیز باید معتبر باشد."""
+    participant_is_active = Participant.objects.filter(
+        conversation=conversation,
+        user=user,
+        is_active=True,
+    ).exists()
+    if not participant_is_active:
+        return False
+    if conversation.conversation_type == Conversation.ConversationType.TEAM:
+        from apps.teams.models import Team, TeamMembership
+        team = Team.objects.filter(public_id=conversation.context_public_id).first()
+        if not team:
+            return False
+        return team.owner_id == user.id or TeamMembership.objects.filter(
+            team=team,
+            user=user,
+        ).exists()
+    return True
+
+
 class ConversationListCreateView(generics.ListCreateAPIView):
     serializer_class = ConversationSerializer
     permission_classes = [permissions.IsAuthenticated]
     def get_queryset(self):
-        return Conversation.objects.filter(
+        conversations = Conversation.objects.filter(
             participants__user=self.request.user,
             participants__is_active=True,
-        ).annotate(
+        )
+        from apps.teams.models import Team, TeamMembership
+        current_team_ids = Team.objects.filter(
+            Q(owner=self.request.user) | Q(memberships__user=self.request.user)
+        ).values("public_id")
+        conversations = conversations.filter(
+            ~Q(conversation_type=Conversation.ConversationType.TEAM)
+            | Q(context_public_id__in=current_team_ids)
+        )
+        return conversations.annotate(
             unread_count=Count(
                 "messages",
                 filter=(
@@ -83,7 +114,8 @@ class MessageListCreateView(generics.ListCreateAPIView):
     def get_conversation(self):
         try:
             conversation = Conversation.objects.get(public_id=self.kwargs["public_id"])
-            Participant.objects.get(conversation=conversation, user=self.request.user, is_active=True)
+            if not user_can_access_conversation(self.request.user, conversation):
+                raise NotFound("گفتگو پیدا نشد.")
             return conversation
         except (Conversation.DoesNotExist, Participant.DoesNotExist):
             raise NotFound("گفتگو پیدا نشد.")
@@ -571,9 +603,7 @@ class MessageReportCreateView(APIView):
             raise NotFound("پیام پیدا نشد.")
         if message.sender_id == request.user.id:
             raise ValidationError("نمی‌توانی پیام خودت را گزارش کنی.")
-        if not Participant.objects.filter(
-            conversation=message.conversation, user=request.user, is_active=True
-        ).exists():
+        if not user_can_access_conversation(request.user, message.conversation):
             raise NotFound("پیام پیدا نشد.")
         reason = request.data.get("reason")
         if reason not in {choice[0] for choice in MessageReport.Reason.choices}:
@@ -833,11 +863,7 @@ class MessageReactionView(APIView):
             public_id=public_id,
             deleted_at__isnull=True,
         ).select_related("conversation").prefetch_related("reactions").first()
-        if not message or not Participant.objects.filter(
-            conversation=message.conversation,
-            user=request.user,
-            is_active=True,
-        ).exists():
+        if not message or not user_can_access_conversation(request.user, message.conversation):
             raise NotFound("پیام پیدا نشد.")
         return message
 
@@ -961,8 +987,8 @@ class MessageAttachmentDownloadView(APIView):
             message__conversation__participants__is_active=True,
             document__public_id=document_public_id,
             document__is_active=True,
-        ).select_related("document", "message").first()
-        if not attachment:
+        ).select_related("document", "message", "message__conversation").first()
+        if not attachment or not user_can_access_conversation(request.user, attachment.message.conversation):
             raise NotFound("پیوست پیدا نشد.")
         document = attachment.document
         if not document.file:
@@ -1238,7 +1264,7 @@ class MessagePinView(APIView):
             user=request.user,
             is_active=True,
         ).first()
-        if not participant:
+        if not participant or not user_can_access_conversation(request.user, message.conversation):
             raise NotFound("پیام پیدا نشد.")
 
         group = CommunityGroup.objects.filter(conversation=message.conversation).first()
@@ -1321,7 +1347,7 @@ class MessageSearchView(generics.ListAPIView):
             participants__user=self.request.user,
             participants__is_active=True,
         ).distinct().first()
-        if not conversation:
+        if not conversation or not user_can_access_conversation(self.request.user, conversation):
             raise NotFound("گفتگو پیدا نشد.")
 
         query = self.request.query_params.get("q", "")
@@ -1354,11 +1380,7 @@ class MessageReadReceiptsView(APIView):
         if not message:
             raise NotFound("پیام پیدا نشد.")
 
-        is_member = Participant.objects.filter(
-            conversation=message.conversation,
-            user=request.user,
-            is_active=True,
-        ).exists()
+        is_member = user_can_access_conversation(request.user, message.conversation)
         if not is_member:
             raise NotFound("پیام پیدا نشد.")
 
