@@ -296,10 +296,10 @@ class DirectorGovernanceAPITests(TestCase):
         )
         self.client.force_authenticate(self.director_one)
         created = self.client.post("/api/v1/organization/share-transfers/", {
-            "source_share": source.pk, "recipient": external_recipient.pk,
+            "source_share": str(source.public_id), "recipient": external_recipient.username,
             "percentage": "10.00", "reason": "انتقال بخشی از سهم",
         }, format="json")
-        self.assertEqual(created.status_code, 201)
+        self.assertEqual(created.status_code, 201, created.data)
         transfer = ShareTransferRequest.objects.get(public_id=created.data["public_id"])
         self.assertEqual(transfer.status, ShareTransferRequest.Status.PENDING)
         self.assertIsNone(transfer.effective_on)
