@@ -118,7 +118,7 @@
         const c=await api("/api/v1/messaging/community/groups/create/",{method:"POST",body:JSON.stringify({title:d.get("title"),description:d.get("description"),join_policy:d.get("join_policy"),group_type:"topic"})});form.reset();await loadAll();await openConversation(c.public_id);
       }else if(form.id==="joinGroupForm"){
         const id=String(d.get("group_id")||"").trim();
-        await api("/api/v1/messaging/community/groups/"+id+"/join-requests/",{method:"POST",body:JSON.stringify({message:d.get("message")||""})});form.reset();status("درخواست عضویت ثبت شد.");
+        const result=await api("/api/v1/messaging/community/groups/"+id+"/join/",{method:"POST",body:JSON.stringify({message:d.get("message")||""})});form.reset();status(result.joined?"عضویت در گروه انجام شد.":"درخواست عضویت برای تأیید مالک ثبت شد.");
       }else if(form.id==="liveChatForm"){
         if(!activeId)throw new Error("ابتدا یک گفتگو انتخاب کن.");
         await api("/api/v1/messaging/conversations/"+activeId+"/messages/",{method:"POST",body:JSON.stringify({body:d.get("body")})});form.reset();await openConversation(activeId);await loadAll();
