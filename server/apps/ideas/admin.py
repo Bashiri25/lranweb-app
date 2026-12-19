@@ -1,5 +1,5 @@
 from django.contrib import admin
-from .models import Idea, IdeaBookmark
+from .models import Idea, IdeaBookmark, IdeaComment, IdeaLike
 
 @admin.register(Idea)
 class IdeaAdmin(admin.ModelAdmin):
