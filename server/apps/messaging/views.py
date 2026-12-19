@@ -43,7 +43,7 @@ class ConversationListCreateView(generics.ListCreateAPIView):
         ids = request.data.get("participant_ids", [])
         if not isinstance(ids, list) or not ids or len(ids) > 20:
             raise ValidationError({"participant_ids": "حداقل یک و حداکثر ۲۰ عضو دیگر مشخص کن."})
-        users = list(User.objects.filter(public_id__in=ids))
+        users = list(User.objects.filter(public_id__in=ids, is_active=True))
         if len(users) != len(set(ids)) or request.user in users:
             raise ValidationError({"participant_ids": "شناسه اعضا نامعتبر یا تکراری است."})
         conversation = Conversation.objects.create(created_by=request.user, title=request.data.get("title", "")[:160])
