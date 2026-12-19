@@ -1,0 +1,83 @@
+from html.parser import HTMLParser
+from pathlib import Path
+import re
+import unittest
+
+ROOT = Path(__file__).resolve().parents[2]
+HTML = ROOT / "index.html"
+CSS = ROOT / "styles.css"
+JS = ROOT / "app.js"
+
+
+class MarkupAudit(HTMLParser):
+    def __init__(self):
+        super().__init__(convert_charrefs=True)
+        self.ids = []
+        self.pages = []
+        self.routes = []
+        self.assets = []
+
+    def handle_starttag(self, tag, attrs):
+        attrs = dict(attrs)
+        if attrs.get("id"):
+            self.ids.append(attrs["id"])
+        if attrs.get("data-page"):
+            self.pages.append(attrs["data-page"])
+        if attrs.get("data-route"):
+            self.routes.append(attrs["data-route"])
+        if attrs.get("data-route-link"):
+            self.routes.append(attrs["data-route-link"])
+        if tag in {"script", "link"}:
+            asset = attrs.get("src") if tag == "script" else attrs.get("href")
+            if asset and not asset.startswith(("http://", "https://", "//", "#")):
+                self.assets.append(asset.split("?", 1)[0])
+
+
+class FrontendSmokeTests(unittest.TestCase):
+    @classmethod
+    def setUpClass(cls):
+        cls.html = HTML.read_text(encoding="utf-8")
+        cls.css = CSS.read_text(encoding="utf-8")
+        cls.js = JS.read_text(encoding="utf-8")
+        cls.parser = MarkupAudit()
+        cls.parser.feed(cls.html)
+        cls.parser.close()
+
+    def test_no_duplicate_html_ids(self):
+        duplicates = sorted({item for item in self.parser.ids if self.parser.ids.count(item) > 1})
+        self.assertEqual([], duplicates, f"Duplicate HTML IDs: {duplicates}")
+
+    def test_page_routes_are_unique(self):
+        duplicates = sorted({item for item in self.parser.pages if self.parser.pages.count(item) > 1})
+        self.assertEqual([], duplicates, f"Duplicate page routes: {duplicates}")
+        self.assertGreaterEqual(len(self.parser.pages), 17)
+
+    def test_navigation_targets_exist(self):
+        missing = sorted(set(self.parser.routes) - set(self.parser.pages))
+        self.assertEqual([], missing, f"Navigation targets without page sections: {missing}")
+
+    def test_local_assets_exist(self):
+        missing = [asset for asset in self.parser.assets if not (ROOT / asset).is_file()]
+        self.assertEqual([], missing, f"Missing local assets: {missing}")
+
+    def test_demo_mode_blocks_api_requests(self):
+        self.assertRegex(self.js, r"const\\s+DEMO_MODE\\s*=\\s*true")
+        guard = re.search(r"async function apiRequest\\s*\\([^)]*\\)\\s*\\{([\\s\\S]*?)\\n\\s*const token", self.js)
+        self.assertIsNotNone(guard, "Could not locate API request guard")
+        self.assertIn("if (DEMO_MODE) throw new Error", guard.group(1))
+        self.assertNotRegex(self.js, r"(?<![\\w.])fetch\\s*\\(")
+
+    def test_private_chat_preview_has_no_seeded_conversations(self):
+        start = self.html.find('id="messages-page"')
+        self.assertGreaterEqual(start, 0)
+        end = self.html.find("</section>", start)
+        chat_section = self.html[start:end]
+        self.assertIn("هیچ گفت‌وگوی خصوصی نمونه‌ای", chat_section)
+        self.assertNotIn("data-conversation-id", chat_section)
+
+    def test_css_braces_are_balanced(self):
+        self.assertEqual(self.css.count("{"), self.css.count("}"))
+
+
+if __name__ == "__main__":
+    unittest.main()
