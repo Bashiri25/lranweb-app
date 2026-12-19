@@ -293,6 +293,10 @@ class InvestmentConversationView(APIView):
             Participant.objects.get_or_create(conversation=conversation, user=owner)
             Participant.objects.get_or_create(conversation=conversation, user=investor)
 
+        if not Participant.objects.filter(
+            conversation=conversation, user=request.user, is_active=True
+        ).exists():
+            raise NotFound("گفتگو پیدا نشد.")
         return Response(ConversationSerializer(conversation).data, status=200)
 
 
@@ -320,10 +324,18 @@ class TeamConversationView(APIView):
             },
         )
         for user_id in allowed_ids:
-            Participant.objects.get_or_create(
-                conversation=conversation, user_id=user_id,
+            participant, _ = Participant.objects.get_or_create(
+                conversation=conversation,
+                user_id=user_id,
                 defaults={"is_active": True},
             )
+            if not participant.is_active:
+                participant.is_active = True
+                participant.save(update_fields=["is_active"])
+        if not Participant.objects.filter(
+            conversation=conversation, user=request.user, is_active=True
+        ).exists():
+            raise NotFound("گفتگو پیدا نشد.")
         return Response(ConversationSerializer(conversation).data, status=201 if created else 200)
 
 
@@ -355,6 +367,10 @@ class ServiceRequestConversationView(APIView):
         )
         Participant.objects.get_or_create(conversation=conversation, user=customer)
         Participant.objects.get_or_create(conversation=conversation, user=provider)
+        if not Participant.objects.filter(
+            conversation=conversation, user=request.user, is_active=True
+        ).exists():
+            raise NotFound("گفتگو پیدا نشد.")
         return Response(ConversationSerializer(conversation).data, status=201 if created else 200)
 
 
