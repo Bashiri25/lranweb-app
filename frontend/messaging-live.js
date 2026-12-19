@@ -26,11 +26,47 @@
     const other=(c.participants||[]).find(p=>p.user_id!==currentUserId);
     return other?.display_name||"گفتگوی خصوصی";
   };
+  function renderCommunityGroups(items){
+    const root=$("#communityGroupDirectory");if(!root)return;
+    root.replaceChildren();
+    if(!items.length){root.append(node("p","فعلاً گروه قابل عضویتی وجود ندارد.","muted"));return;}
+    items.forEach(group=>{
+      const row=node("article","");row.className="community-directory-item";
+      const title=node("b",group.title||"گروه بدون عنوان");
+      const policy=({open:"عضویت آزاد",approval:"با تأیید مالک",invite_only:"فقط با دعوت"})[group.join_policy]||"";
+      const meta=node("small",(group.group_type_label||group.group_type||"گروه")+(group.city?" · "+group.city:"")+" · "+Number(group.member_count||0)+" عضو · "+policy,"muted");
+      row.append(title,meta);
+      if(group.is_member){
+        row.append(node("small","عضو این گروه هستی.","status status-open"));
+      }else{
+        const join=node("button",group.join_policy==="approval"?"درخواست عضویت":"عضویت در گروه","community-join-button");
+        join.type="button";
+        join.addEventListener("click",async()=>{
+          join.disabled=true;
+          try{
+            const result=await api("/api/v1/messaging/community/groups/"+group.public_id+"/join/",{method:"POST",body:JSON.stringify({})});
+            status(result.joined?"به گروه پیوستی.":"درخواست عضویت برای بررسی مالک ارسال شد.");
+            await loadCommunityGroups();
+            await loadAll();
+          }catch(error){status(error.message);join.disabled=false;}
+        });
+        row.append(join);
+      }
+      root.append(row);
+    });
+  }
+  async function loadCommunityGroups(){
+    const root=$("#communityGroupDirectory");if(!root)return;
+    try{
+      const data=await api("/api/v1/messaging/community/groups/");
+      renderCommunityGroups(listOf(data));
+    }catch(error){root.replaceChildren(node("small",error.message,"form-message"));}
+  }
   async function loadAll(){
     if(!token()||token()==="local-demo-session"){status("برای دیدن گفتگوهای واقعی، از حساب کاربری سرور وارد شو.");$("#liveConversationList").replaceChildren(node("p","ورود به حساب واقعی لازم است.","muted"));return;}
     try{
-      const [me,rows,invitations]=await Promise.all([api("/api/v1/accounts/me/"),api("/api/v1/messaging/conversations/"),api("/api/v1/messaging/community/invitations/mine/")]);
-      currentUserId=me.public_id;conversations=listOf(rows);renderList();renderInvitations(listOf(invitations));
+      const [me,rows,invitations,groups]=await Promise.all([api("/api/v1/accounts/me/"),api("/api/v1/messaging/conversations/"),api("/api/v1/messaging/community/invitations/mine/"),api("/api/v1/messaging/community/groups/")]);
+      currentUserId=me.public_id;conversations=listOf(rows);renderList();renderInvitations(listOf(invitations));renderCommunityGroups(listOf(groups));
       if(activeId&&conversations.some(c=>c.public_id===activeId))await openConversation(activeId);
       else if(activeId){activeId=null;showEmpty();}
       status("");
@@ -215,6 +251,7 @@
     const item=event.target.closest("[data-live-conversation]");
     if(item){event.preventDefault();event.stopImmediatePropagation();await openConversation(item.dataset.liveConversation);return;}
     if(event.target.closest("#refreshConversations")){event.preventDefault();event.stopImmediatePropagation();await loadAll();return;}
+    if(event.target.closest("#refreshCommunityGroups")){event.preventDefault();event.stopImmediatePropagation();await loadCommunityGroups();return;}
     if(event.target.closest("#liveChatClose")){activeId=null;showEmpty();return;}
     if(event.target.closest("#liveGroupManage")){$("#liveGroupPanel").hidden=!$("#liveGroupPanel").hidden;return;}
     if(event.target.closest("#leaveLiveGroup")&&activeId){if(!confirm("از این گروه خارج شوی؟"))return;try{await api("/api/v1/messaging/community/groups/"+activeId+"/members/leave/",{method:"POST",body:"{}"});activeId=null;showEmpty();await loadAll();}catch(e){status(e.message);}}
