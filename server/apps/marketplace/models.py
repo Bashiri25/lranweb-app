@@ -75,6 +75,8 @@ class OrderItem(models.Model):
     discount_amount = models.PositiveBigIntegerField(default=0)
     commission_rate = models.DecimalField(max_digits=5, decimal_places=2, default=0)
     commission_amount = models.PositiveBigIntegerField(default=0)
+    fulfillment_status = models.CharField(max_length=12, choices=[("unfulfilled", "در انتظار آماده‌سازی"), ("processing", "در حال آماده‌سازی"), ("shipped", "ارسال‌شده"), ("delivered", "تحویل‌شده")], default="unfulfilled")
+    shipment_reference = models.CharField(max_length=160, blank=True)
     class Meta:
         constraints = [models.CheckConstraint(condition=models.Q(quantity__gt=0), name="order_item_quantity_positive")]
 
