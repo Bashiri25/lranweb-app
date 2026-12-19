@@ -284,6 +284,97 @@
   renderSavedItems();
 
 
+
+  // Live idea discovery, details, bookmarking and draft publishing.
+  let activeIdeaId = null;
+  const ideaList = $("#liveIdeas");
+  const ideaModal = $("#ideaCreateModal");
+  $("#openIdeaCreate")?.addEventListener("click", () => {
+    if (!accessToken()) { openLogin(); toast("برای ثبت ایده ابتدا وارد حساب شو."); return; }
+    ideaModal.hidden = false; $("input[name=title]",ideaModal)?.focus();
+  });
+  $("#closeIdeaCreate")?.addEventListener("click", () => { ideaModal.hidden = true; });
+  ideaModal?.addEventListener("click", event => { if(event.target===ideaModal) ideaModal.hidden=true; });
+
+  function renderIdeaCard(idea) {
+    const card=document.createElement("article");card.className="catalog-card live-idea-card";
+    card.dataset.publicId=idea.public_id;
+    const art=safeText("div","✧","catalog-art art-purple");
+    art.append(safeText("small",idea.industry || "ایده و نوآوری"));
+    const body=document.createElement("div");body.className="catalog-content";
+    const meta=document.createElement("div");meta.className="card-meta";
+    meta.append(safeText("span",idea.seeking_investment?"پذیرای سرمایه":"ایده منتشرشده","status status-open"));
+    meta.append(safeText("span",new Date(idea.created_at).toLocaleDateString("fa-IR")));
+    body.append(meta,safeText("h3",idea.title),safeText("p",idea.summary));
+    const tags=document.createElement("div");tags.className="tag-row";
+    (idea.tags||[]).slice(0,5).forEach(tag=>tags.append(safeText("span",tag)));
+    if(tags.childElementCount)body.append(tags);
+    const foot=document.createElement("div");foot.className="catalog-foot";
+    foot.append(safeText("span","نویسنده: "+(idea.owner_name||"کاربر")));
+    const actions=document.createElement("div");actions.className="idea-card-actions";
+    const detail=safeText("button","مشاهده جزئیات ←","text-link");detail.type="button";
+    detail.addEventListener("click",()=>loadIdeaDetail(idea.public_id));
+    actions.append(detail);
+    if(accessToken()){
+      const bookmark=safeText("button","ذخیره","text-link");bookmark.type="button";
+      bookmark.addEventListener("click",async()=>{
+        try{const result=await apiRequest("/api/v1/ideas/"+idea.public_id+"/bookmark/",{method:"POST"});toast(result.bookmarked?"ایده ذخیره شد.":"از ذخیره‌ها حذف شد.");}
+        catch(error){toast(error.message);}
+      });actions.append(bookmark);
+    }
+    foot.append(actions);body.append(foot);card.append(art,body);return card;
+  }
+  async function loadIdeas() {
+    if(!ideaList)return;
+    try{
+      const data=await apiRequest("/api/v1/ideas/");
+      const ideas=asList(data);
+      ideaList.replaceChildren();
+      if(!ideas.length){ideaList.append(safeText("p","هنوز ایده منتشرشده‌ای برای نمایش وجود ندارد.","api-empty-state"));return;}
+      ideas.forEach(idea=>ideaList.append(renderIdeaCard(idea)));
+    }catch(error){apiNotice(ideaList,"بارگذاری ایده‌ها ممکن نشد: "+error.message,"error");}
+  }
+  async function loadIdeaDetail(publicId) {
+    try{
+      const idea=await apiRequest("/api/v1/ideas/"+encodeURIComponent(publicId)+"/");
+      activeIdeaId=idea.public_id;
+      const root=$("#liveIdeaDetail");if(!root)return;
+      root.replaceChildren();
+      const main=document.createElement("article");main.className="detail-main panel-card";
+      main.append(safeText("div","✧ · "+(idea.industry||"ایده و نوآوری"),"detail-cover art-ai"));
+      main.append(safeText("div",idea.status==="published"?"منتشرشده":"پیش‌نویس","status status-open"));
+      main.append(safeText("h2",idea.title),safeText("p",idea.summary),safeText("h3","توضیحات"),safeText("p",idea.description));
+      if(idea.problem)main.append(safeText("h3","مسئله"),safeText("p",idea.problem));
+      if(idea.solution)main.append(safeText("h3","راهکار"),safeText("p",idea.solution));
+      main.append(safeText("small","ایجادکننده: "+(idea.owner_name||"کاربر")));
+      const actions=document.createElement("div");actions.className="detail-actions";
+      if(accessToken() && idea.status!=="published"){
+        const publish=safeText("button","انتشار ایده","btn btn-glow");publish.type="button";
+        publish.addEventListener("click",async()=>{
+          publish.disabled=true;
+          try{await apiRequest("/api/v1/ideas/"+idea.public_id+"/publish/",{method:"POST",body:"{}"});toast("ایده منتشر شد.");await loadIdeaDetail(idea.public_id);await loadIdeas();}
+          catch(error){toast(error.message);publish.disabled=false;}
+        });actions.append(publish);
+      }
+      const back=safeText("button","بازگشت به فهرست","btn btn-outline");back.type="button";back.addEventListener("click",()=>navigate("ideas-page",true));
+      actions.append(back);main.append(actions);root.append(main);
+      navigate("idea-detail",true);
+    }catch(error){toast("دریافت جزئیات ایده ناموفق بود: "+error.message);}
+  }
+  $("#ideaCreateForm")?.addEventListener("submit",async event=>{
+    event.preventDefault();
+    const form=event.currentTarget,data=new FormData(form),message=$("#ideaCreateMessage"),button=$("button[type=submit]",form);
+    const payload={title:data.get("title").trim(),summary:data.get("summary").trim(),description:data.get("description").trim(),industry:data.get("industry").trim(),stage:data.get("stage"),seeking_team:data.has("seeking_team"),seeking_investment:data.has("seeking_investment"),tags:[]};
+    button.disabled=true;message.textContent="در حال ذخیره...";
+    try{
+      const idea=await apiRequest("/api/v1/ideas/",{method:"POST",body:JSON.stringify(payload)});
+      form.reset();ideaModal.hidden=true;message.textContent="";toast("پیش‌نویس ایده ثبت شد.");
+      await loadIdeas();await loadIdeaDetail(idea.public_id);
+    }catch(error){message.textContent=error.message||"ثبت ایده انجام نشد.";}
+    finally{button.disabled=false;}
+  });
+  loadIdeas();
+
   // Authenticated API integration for investment and project workspaces.
   const accessToken = () => sessionStorage.getItem("ideafarin_access");
   async function apiRequest(path, options = {}) {
