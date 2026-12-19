@@ -106,82 +106,160 @@
   communityText?.addEventListener("input", () => {
     if (communityCount) communityCount.textContent = new Intl.NumberFormat("fa-IR").format(communityText.value.length) + " از ۶۰۰";
   });
-  communityForm?.addEventListener("submit", event => {
-    event.preventDefault();
-    const content = String(new FormData(communityForm).get("content") || "").trim();
-    const topic = String(new FormData(communityForm).get("topic") || "گفت‌وگو");
-    if (content.length < 3) { toast("متن مطلب باید دست‌کم ۳ نویسه باشد."); communityText?.focus(); return; }
-    const posts = readCommunityPosts();
-    posts.unshift({content, topic, createdAt: new Date().toISOString()});
-    try {
-      localStorage.setItem(communityStorageKey, JSON.stringify(posts.slice(0, 30)));
-      communityForm.reset();
-      if (communityCount) communityCount.textContent = "۰ از ۶۰۰";
-      renderCommunityPosts();
-
-  // Demo-only likes and comments. Nothing is sent to the backend.
   const communityInteractionKey = "ideafarin_demo_community_interactions";
+  const communityFilter = $("#communityFilter");
+  const communityResultCount = $("#communityResultCount");
   const readCommunityInteractions = () => {
     try {
       const value = JSON.parse(localStorage.getItem(communityInteractionKey) || "{}");
-      return value && typeof value === "object" ? value : {};
+      return value && typeof value === "object" && !Array.isArray(value) ? value : {};
     } catch { return {}; }
   };
   const writeCommunityInteractions = value => {
     try { localStorage.setItem(communityInteractionKey, JSON.stringify(value)); return true; }
     catch { toast("ذخیره‌سازی مرورگر در دسترس نیست."); return false; }
   };
-  const samplePostIds = ["sample-1", "sample-2"];
-  const renderSampleInteractions = () => {
+  const communityNode = (tag, value, className) => {
+    const node = document.createElement(tag);
+    if (className) node.className = className;
+    node.textContent = value == null ? "" : String(value);
+    return node;
+  };
+  const renderCommunityPosts = () => {
+    if (!communityFeed) return;
+    communityFeed.replaceChildren();
+    const posts = readCommunityPosts();
+    posts.forEach((post, index) => {
+      const article = document.createElement("article");
+      article.className = "panel-card feed-post community-user-post";
+      article.dataset.topic = post.topic;
+      const head = document.createElement("div"); head.className = "feed-author";
+      const identity = document.createElement("div");
+      identity.append(communityNode("b", "پیش‌نمایش محلی"), communityNode("small", new Date(post.createdAt).toLocaleString("fa-IR")));
+      head.append(communityNode("span", "ش", "avatar avatar-purple"), identity, communityNode("span", "فقط در این مرورگر", "community-local-label"));
+      const body = communityNode("p", post.content);
+      const topic = communityNode("span", post.topic, "community-topic-tag");
+      const actions = document.createElement("div"); actions.className = "feed-actions";
+      const save = communityNode("button", "☆ ذخیره", "community-save");
+      save.type = "button"; save.dataset.postId = "local-" + index; save.setAttribute("aria-pressed", "false");
+      actions.append(save);
+      article.append(head, body, topic, actions);
+      communityFeed.append(article);
+    });
+    renderCommunityState();
+    applyCommunityFilter();
+  };
+  const renderCommunityState = () => {
     const state = readCommunityInteractions();
-    samplePostIds.forEach(id => {
-      const card = document.querySelector('[data-post-id="' + id + '"].community-like')?.closest(".feed-post");
-      if (!card) return;
-      const button = card.querySelector(".community-like");
-      const item = state[id] || {};
-      const base = id === "sample-1" ? 24 : 17;
+    $$(".community-like").forEach(button => {
+      const item = state[button.dataset.postId] || {};
       const liked = Boolean(item.liked);
       button.setAttribute("aria-pressed", String(liked));
-      button.querySelector("span").textContent = new Intl.NumberFormat("fa-IR").format(base + (liked ? 1 : 0));
-      button.firstChild.textContent = liked ? "♥ " : "♡ ";
-      const list = card.querySelector(".community-comment-list");
-      if (list) {
-        list.replaceChildren();
-        (Array.isArray(item.comments) ? item.comments : []).forEach(comment => {
-          const row = document.createElement("p");
-          row.className = "community-comment";
-          row.append(safeText("b", "دیدگاه نمایشی"), safeText("span", comment));
-          list.append(row);
-        });
-      }
+      const count = button.querySelector("span");
+      const base = button.dataset.postId === "sample-1" ? 24 : 17;
+      if (count) count.textContent = new Intl.NumberFormat("fa-IR").format(base + (liked ? 1 : 0));
+      if (button.firstChild) button.firstChild.textContent = liked ? "♥ " : "♡ ";
+    });
+    $$(".community-follow").forEach(button => {
+      const followed = Boolean(state["follow:" + button.dataset.userId]);
+      button.setAttribute("aria-pressed", String(followed));
+      button.textContent = followed ? "دنبال می‌کنی" : "دنبال‌کردن";
+    });
+    $$(".community-save").forEach(button => {
+      const saved = Boolean(state["save:" + button.dataset.postId]);
+      button.setAttribute("aria-pressed", String(saved));
+      button.textContent = saved ? "★ ذخیره‌شده" : "☆ ذخیره";
+    });
+    $$(".community-comments").forEach(panel => {
+      const item = state[panel.dataset.commentsFor] || {};
+      const list = $(".community-comment-list", panel);
+      if (!list) return;
+      list.replaceChildren();
+      (Array.isArray(item.comments) ? item.comments : []).forEach(comment => {
+        const row = communityNode("p", "", "community-comment");
+        row.append(communityNode("b", "دیدگاه نمایشی"), communityNode("span", comment));
+        list.append(row);
+      });
     });
   };
+  const applyCommunityFilter = () => {
+    if (!communityFeed) return;
+    const selected = communityFilter?.value || "all";
+    const cards = $$(".community-user-post", communityFeed);
+    let visible = 0;
+    cards.forEach(card => {
+      const show = selected === "all" || card.dataset.topic === selected;
+      card.hidden = !show;
+      if (show) visible++;
+    });
+    $$(".feed-post", communityFeed.parentElement).forEach(card => {
+      if (card.classList.contains("community-user-post")) return;
+      const topicText = card.querySelector(".tag-row")?.textContent || "";
+      const matches = selected === "all" || topicText.includes(selected);
+      card.hidden = !matches;
+      if (matches) visible++;
+    });
+    if (communityResultCount) communityResultCount.textContent = new Intl.NumberFormat("fa-IR").format(visible) + " مطلب در این فیلتر";
+  };
+  communityText?.addEventListener("input", () => {
+    if (communityCount) communityCount.textContent = new Intl.NumberFormat("fa-IR").format(communityText.value.length) + " از ۶۰۰";
+  });
+  communityForm?.addEventListener("submit", event => {
+    event.preventDefault();
+    const data = new FormData(communityForm);
+    const content = String(data.get("content") || "").trim();
+    const topic = String(data.get("topic") || "گفت‌وگو");
+    if (content.length < 3) { toast("متن مطلب باید دست‌کم ۳ نویسه باشد."); communityText?.focus(); return; }
+    const posts = readCommunityPosts();
+    posts.unshift({content, topic, createdAt:new Date().toISOString()});
+    try {
+      localStorage.setItem(communityStorageKey, JSON.stringify(posts.slice(0, 30)));
+      communityForm.reset();
+      if (communityCount) communityCount.textContent = "۰ از ۶۰۰";
+      if (communityFilter) communityFilter.value = "all";
+      renderCommunityPosts();
+      toast("مطلب در پیش‌نمایش همین مرورگر ذخیره شد.");
+    } catch { toast("ذخیره‌سازی مرورگر در دسترس نیست؛ مطلب ذخیره نشد."); }
+  });
+  communityFilter?.addEventListener("change", applyCommunityFilter);
   document.addEventListener("click", event => {
     const like = event.target.closest(".community-like");
-    if (like) {
-      const state = readCommunityInteractions(), id = like.dataset.postId;
-      state[id] = state[id] || {liked:false,comments:[]};
-      state[id].liked = !state[id].liked;
-      if (writeCommunityInteractions(state)) renderSampleInteractions();
+    const follow = event.target.closest(".community-follow");
+    const save = event.target.closest(".community-save");
+    if (like || follow || save) {
+      const state = readCommunityInteractions();
+      if (like) {
+        const id = like.dataset.postId;
+        state[id] = state[id] || {liked:false,comments:[]};
+        state[id].liked = !state[id].liked;
+      } else if (follow) {
+        const key = "follow:" + follow.dataset.userId;
+        state[key] = !state[key];
+      } else {
+        const key = "save:" + save.dataset.postId;
+        state[key] = !state[key];
+      }
+      if (writeCommunityInteractions(state)) {
+        renderCommunityState();
+        if (save) toast(state["save:" + save.dataset.postId] ? "مطلب در ذخیره‌شده‌های محلی قرار گرفت." : "مطلب از ذخیره‌شده‌های محلی برداشته شد.");
+      }
       return;
     }
     const toggle = event.target.closest(".community-comment-toggle");
     if (toggle) {
       const panel = document.querySelector('[data-comments-for="' + toggle.dataset.postId + '"]');
-      if (!panel) return;
-      panel.hidden = !panel.hidden;
-      toggle.setAttribute("aria-expanded", String(!panel.hidden));
+      if (panel) {
+        panel.hidden = !panel.hidden;
+        toggle.setAttribute("aria-expanded", String(!panel.hidden));
+      }
       return;
     }
     const share = event.target.closest(".community-share");
     if (share) {
       const card = share.closest(".feed-post");
-      const textToShare = card?.querySelector(":scope > p")?.textContent || "";
-      if (navigator.clipboard?.writeText) {
-        navigator.clipboard.writeText(textToShare).then(() => toast("متن مطلب کپی شد.")).catch(() => toast("امکان کپی خودکار وجود ندارد."));
-      } else {
-        toast("قابلیت کپی در این مرورگر در دسترس نیست.");
-      }
+      const value = card?.querySelector(":scope > p")?.textContent || "";
+      if (navigator.clipboard?.writeText) navigator.clipboard.writeText(value).then(() => toast("متن مطلب کپی شد.")).catch(() => toast("امکان کپی خودکار وجود ندارد."));
+      else toast("قابلیت کپی در این مرورگر در دسترس نیست.");
     }
   });
   document.addEventListener("submit", event => {
@@ -197,20 +275,11 @@
     state[id].comments.push(comment);
     if (writeCommunityInteractions(state)) {
       input.value = "";
-      renderSampleInteractions();
-      toast("دیدگاه در پیش‌نمایش همین مرورگر ثبت شد.");
-    }
-  });
-  renderSampleInteractions();
-
-      toast("مطلب در پیش‌نمایش همین مرورگر ذخیره شد.");
-    } catch {
-      toast("ذخیره‌سازی مرورگر در دسترس نیست؛ مطلب ذخیره نشد.");
+      renderCommunityState();
+      toast("دیدگاه فقط در پیش‌نمایش همین مرورگر ثبت شد.");
     }
   });
   renderCommunityPosts();
-
-  window.addEventListener("popstate", () => navigate(location.hash.slice(1) || "home"));
 
   const menuToggle = $("#menuToggle");
   menuToggle?.addEventListener("click", () => {
