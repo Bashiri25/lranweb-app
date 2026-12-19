@@ -164,6 +164,7 @@ class TeamTask(models.Model):
     team = models.ForeignKey(Team, on_delete=models.CASCADE, related_name="tasks")
     parent = models.ForeignKey("self", on_delete=models.CASCADE, null=True, blank=True, related_name="subtasks")
     milestone = models.ForeignKey("TeamMilestone", on_delete=models.SET_NULL, null=True, blank=True, related_name="tasks")
+    blocked_by = models.ManyToManyField("self", symmetrical=False, blank=True, related_name="blocks")
     title = models.CharField(max_length=180)
     description = models.TextField(blank=True)
     status = models.CharField(max_length=16, choices=Status.choices, default=Status.TODO)
