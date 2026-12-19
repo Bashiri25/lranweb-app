@@ -86,3 +86,35 @@ class TeamRequest(models.Model):
             models.UniqueConstraint(fields=["team", "requester"], condition=models.Q(status="pending"),
                                     name="unique_pending_team_requester"),
         ]
+
+
+class TeamExpenseRequest(models.Model):
+    class Status(models.TextChoices):
+        PENDING = "pending", "در انتظار تأیید"
+        APPROVED = "approved", "تأییدشده"
+        REJECTED = "rejected", "ردشده"
+        PAID_RECORDED = "paid_recorded", "پرداخت ثبت‌شده"
+
+    public_id = models.UUIDField(default=uuid.uuid4, unique=True, editable=False)
+    team = models.ForeignKey(Team, on_delete=models.CASCADE, related_name="expense_requests")
+    requester = models.ForeignKey(settings.AUTH_USER_MODEL, on_delete=models.PROTECT, related_name="team_expense_requests")
+    title = models.CharField(max_length=160)
+    description = models.TextField()
+    amount = models.DecimalField(max_digits=14, decimal_places=2)
+    currency = models.CharField(max_length=3, default="IRR")
+    status = models.CharField(max_length=20, choices=Status.choices, default=Status.PENDING)
+    reviewed_by = models.ForeignKey(settings.AUTH_USER_MODEL, on_delete=models.PROTECT, null=True, blank=True, related_name="reviewed_team_expenses")
+    decision_note = models.CharField(max_length=500, blank=True)
+    reviewed_at = models.DateTimeField(null=True, blank=True)
+    payment_reference = models.CharField(max_length=160, blank=True)
+    payment_recorded_by = models.ForeignKey(settings.AUTH_USER_MODEL, on_delete=models.PROTECT, null=True, blank=True, related_name="recorded_team_expense_payments")
+    payment_recorded_at = models.DateTimeField(null=True, blank=True)
+    created_at = models.DateTimeField(auto_now_add=True)
+    updated_at = models.DateTimeField(auto_now=True)
+
+    class Meta:
+        ordering = ["-created_at"]
+        indexes = [models.Index(fields=["team", "status", "created_at"], name="team_exp_status_created_idx")]
+        constraints = [
+            models.CheckConstraint(condition=models.Q(amount__gt=0), name="team_expense_amount_positive"),
+        ]
