@@ -212,6 +212,8 @@ class RevokedParticipantSerializationTests(APITestCase):
 
 
 import tempfile
+from types import SimpleNamespace
+from unittest.mock import patch
 from django.core.files.uploadedfile import SimpleUploadedFile
 from .models import MessageAttachment
 
@@ -243,7 +245,8 @@ class MessageAttachmentSecurityTests(APITestCase):
     def tearDown(self):
         self.temp_storage.cleanup()
 
-    def test_sender_uploads_valid_file_but_it_stays_pending(self):
+    @patch("apps.messaging.views.scan_message_attachment", return_value=MessageAttachment.ScanStatus.PENDING)
+    def test_sender_uploads_valid_file_but_it_stays_pending(self, mocked_scan):
         self.client.force_authenticate(self.sender)
         response = self.client.post(self.attachments_url, {
             "file": SimpleUploadedFile("report.pdf", b"%PDF-1.7 safe sample"),
@@ -317,3 +320,52 @@ class MessageAttachmentSecurityTests(APITestCase):
         self.client.force_authenticate(self.member)
         response = self.client.get(f"/api/v1/messaging/attachments/{attachment.public_id}/download/")
         self.assertEqual(response.status_code, 404)
+
+
+class MessageAttachmentScannerTests(APITestCase):
+    def setUp(self):
+        self.user = User.objects.create_user(username="scanner-owner", password="Strong-pass-928!")
+        conversation = Conversation.objects.create(
+            created_by=self.user, title="Scanner test",
+            conversation_type=Conversation.ConversationType.PRIVATE,
+        )
+        message = Message.objects.create(conversation=conversation, sender=self.user, body="scan")
+        self.temp_storage = tempfile.TemporaryDirectory()
+        self.storage = MessageAttachment._meta.get_field("file").storage
+        self.storage._location = self.temp_storage.name
+        self.storage.__dict__.pop("location", None)
+        self.attachment = MessageAttachment.objects.create(
+            message=message, uploaded_by=self.user, original_name="scan.pdf",
+            content_type="application/pdf", size=19,
+        )
+        self.attachment.file.save(
+            "scan.pdf", SimpleUploadedFile("scan.pdf", b"%PDF-1.7 safe sample"), save=True
+        )
+
+    def tearDown(self):
+        self.temp_storage.cleanup()
+
+    @patch("apps.messaging.scanning.subprocess.run", return_value=SimpleNamespace(returncode=0))
+    def test_clean_scan_releases_attachment(self, mocked_run):
+        from .scanning import scan_message_attachment
+        result = scan_message_attachment(self.attachment)
+        self.attachment.refresh_from_db()
+        self.assertEqual(result, MessageAttachment.ScanStatus.CLEAN)
+        self.assertEqual(self.attachment.scan_status, MessageAttachment.ScanStatus.CLEAN)
+
+    @patch("apps.messaging.scanning.subprocess.run", return_value=SimpleNamespace(returncode=1))
+    def test_infected_scan_rejects_and_deletes_file(self, mocked_run):
+        from .scanning import scan_message_attachment
+        result = scan_message_attachment(self.attachment)
+        self.attachment.refresh_from_db()
+        self.assertEqual(result, MessageAttachment.ScanStatus.REJECTED)
+        self.assertEqual(self.attachment.scan_status, MessageAttachment.ScanStatus.REJECTED)
+        self.assertFalse(self.attachment.file)
+
+    @patch("apps.messaging.scanning.subprocess.run", side_effect=FileNotFoundError)
+    def test_missing_scanner_keeps_attachment_pending(self, mocked_run):
+        from .scanning import scan_message_attachment
+        result = scan_message_attachment(self.attachment)
+        self.attachment.refresh_from_db()
+        self.assertEqual(result, MessageAttachment.ScanStatus.PENDING)
+        self.assertEqual(self.attachment.scan_status, MessageAttachment.ScanStatus.PENDING)
