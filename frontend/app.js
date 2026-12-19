@@ -838,7 +838,12 @@
   }
   async function loadMarketplace(){
     const root=$("#liveMarket");if(!root || DEMO_MODE)return;
-    try{const [products,services]=await Promise.all([apiRequest("/api/v1/marketplace/products/"),apiRequest("/api/v1/experts/services/")]);
+    try{
+      const query=new URLSearchParams();
+      const search=$("#marketSearch")?.value.trim(),category=$("#marketCategoryFilter")?.value;
+      if(search)query.set("q",search);if(category)query.set("category",category);
+      const suffix=query.toString()?"?"+query.toString():"";
+      const [products,services]=await Promise.all([apiRequest("/api/v1/marketplace/products/"+suffix),apiRequest("/api/v1/experts/services/"+suffix)]);
       root.replaceChildren();const rows=[...asList(products).map(x=>({...x,kind:"product"})),...asList(services).map(x=>({...x,kind:"service"}))];
       if(!rows.length)root.append(safeText("p","محصول یا خدمت فعالی ثبت نشده است.","api-empty-state"));
       rows.forEach(item=>{const card=document.createElement("article");card.className="catalog-card";const art=safeText("div",item.kind==="product"?"▣":"✧","catalog-art art-purple");
@@ -847,7 +852,15 @@
         const foot=document.createElement("div");foot.className="catalog-foot";foot.append(safeText("span",item.store_name||item.provider_name||"ارائه‌دهنده"));
         foot.append(safeText("b",item.kind==="product"?moneyIRR(item.price_amount):(item.pricing_type==="negotiable"?"قیمت توافقی":(item.price_amount?moneyIRR(item.price_amount):"قیمت توافقی"))));body.append(foot);
         if(item.kind==="service"&&accessToken()&&item.status==="draft"){const publish=safeText("button","انتشار خدمت","btn btn-outline btn-card");publish.type="button";publish.addEventListener("click",async()=>{publish.disabled=true;try{await apiRequest("/api/v1/experts/services/"+encodeURIComponent(item.public_id)+"/publish/",{method:"POST",body:"{}"});toast("خدمت منتشر شد.");await loadMarketplace();}catch(error){toast(error.message);publish.disabled=false;}});body.append(publish);}
-        if(item.kind==="product"&&accessToken()){const btn=safeText("button","ثبت سفارش","btn btn-outline btn-card");btn.type="button";btn.addEventListener("click",()=>openOrderDialog(item));body.append(btn);}
+        if(item.kind==="product"&&accessToken()){
+          if(item.status==="draft"){
+            const publish=safeText("button","انتشار آگهی","btn btn-outline btn-card");publish.type="button";
+            publish.addEventListener("click",async()=>{publish.disabled=true;try{await apiRequest("/api/v1/marketplace/products/"+encodeURIComponent(item.public_id)+"/publish/",{method:"POST",body:"{}"});toast("آگهی منتشر شد.");await loadMarketplace();}catch(error){toast(error.message);publish.disabled=false;}});
+            body.append(publish);
+          }else{
+            const btn=safeText("button","ثبت سفارش","btn btn-outline btn-card");btn.type="button";btn.addEventListener("click",()=>openOrderDialog(item));body.append(btn);
+          }
+        }
         card.append(art,body);root.append(card);});
     }catch(e){apiNotice(root,"بارگذاری بازار ناموفق بود: "+e.message,"error");}
   }
@@ -1137,6 +1150,8 @@
   });
 
   $("#notificationButton")?.addEventListener("click",()=>navigate("notifications-page",true));
+  $("#marketSearch")?.addEventListener("input",()=>loadMarketplace());
+  $("#marketCategoryFilter")?.addEventListener("change",()=>loadMarketplace());
   const liveLoaders={"experts-page":loadExperts,"market-page":loadMarketplace,"profile-page":loadProfile,"notifications-page":loadNotifications};
   document.addEventListener("click",e=>{const link=e.target.closest("[data-route]");if(link&&liveLoaders[link.dataset.route])liveLoaders[link.dataset.route]();});
   loadExperts();loadMarketplace();loadProfile();loadNotifications();
