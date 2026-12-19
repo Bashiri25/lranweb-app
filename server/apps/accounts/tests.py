@@ -74,6 +74,17 @@ class PhoneVerificationTests(APITestCase):
         self.user.refresh_from_db()
         self.assertTrue(self.user.phone_verified)
         self.assertEqual(self.user.phone_number, "+989121234567")
+    def test_phone_verification_challenge_cannot_be_reused(self):
+        PhoneVerification.objects.create(
+            user=self.user, phone_number="+989121234567",
+            code_digest=_phone_digest("123456"),
+            expires_at=timezone.now()+timedelta(minutes=3),
+        )
+        first = self.client.post("/api/v1/accounts/phone/verify/", {"code": "123456"}, format="json")
+        second = self.client.post("/api/v1/accounts/phone/verify/", {"code": "123456"}, format="json")
+        self.assertEqual(first.status_code, 200)
+        self.assertEqual(second.status_code, 400)
+
     def test_wrong_code_increments_attempt_count(self):
         PhoneVerification.objects.create(user=self.user, phone_number="+989121234567",
             code_digest=_phone_digest("123456"), expires_at=timezone.now()+timedelta(minutes=3))
