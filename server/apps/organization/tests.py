@@ -273,6 +273,8 @@ class DirectorGovernanceAPITests(TestCase):
         self.assertEqual(DirectorInvestment.objects.filter(organization=self.organization).count(), 2)
         self.assertEqual(DirectorInvestment.objects.filter(investor=self.member_one).count(), 1)
         self.assertEqual(DirectorInvestment.objects.filter(investor=self.member_two).count(), 1)
+        from apps.notifications.models import Notification
+        self.assertEqual(Notification.objects.filter(recipient=self.employee).count(), 2)
 
     def test_employee_cannot_submit_director_personal_investment(self):
         self.client.force_authenticate(self.employee)
@@ -298,6 +300,8 @@ class DirectorGovernanceAPITests(TestCase):
         transfer = ShareTransferRequest.objects.get(public_id=created.data["public_id"])
         self.assertEqual(transfer.status, ShareTransferRequest.Status.PENDING)
         self.assertIsNone(transfer.effective_on)
+        from apps.notifications.models import Notification
+        self.assertTrue(Notification.objects.filter(recipient=self.director_two, target_type="share_transfer").exists())
         self.client.force_authenticate(self.director_one)
         self_approval = self.client.post(
             f"/api/v1/organization/share-transfers/{transfer.public_id}/review/",
@@ -346,6 +350,9 @@ class DirectorGovernanceAPITests(TestCase):
         self.assertEqual(created.status_code, 201)
         request_id = created.data["public_id"]
         self.assertEqual(OrganizationRequest.objects.get(public_id=request_id).requester, self.employee_member)
+        from apps.notifications.models import Notification
+        self.assertTrue(Notification.objects.filter(recipient=self.director_one, target_type="organization_request").exists())
+        self.assertTrue(Notification.objects.filter(recipient=self.director_two, target_type="organization_request").exists())
 
         self.client.force_authenticate(self.director_one)
         director_one_list = self.client.get("/api/v1/organization/requests/")
