@@ -1,4 +1,8 @@
+import logging
+
 from .models import SecurityAuditEvent
+
+logger = logging.getLogger(__name__)
 
 def record_security_event(request, event_type, *, user=None, success=True, details=None):
     """ثبت حداقلی رویداد؛ رمز، OTP و JWT در این جدول ذخیره نمی‌شوند."""
@@ -15,4 +19,4 @@ def record_security_event(request, event_type, *, user=None, success=True, detai
         )
     except Exception:
         # خطای audit نباید مسیر اصلی احراز هویت را از کار بیندازد.
-        return
+        logger.exception("ثبت رویداد امنیتی ناموفق بود: %s", event_type)

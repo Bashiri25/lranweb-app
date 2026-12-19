@@ -98,7 +98,7 @@ class PhoneVerificationSendView(APIView):
         if User.objects.filter(phone_number=phone).exclude(pk=request.user.pk).exists():
             raise serializers.ValidationError({"phone_number": "این شماره قبلاً برای حساب دیگری ثبت شده است."})
         now = timezone.now()
-        if PhoneVerification.objects.filter(user=request.user, created_at__gte=now-timedelta(minutes=10)).count() >= 3:
+        if PhoneVerification.objects.filter(user=request.user, purpose="verification", created_at__gte=now-timedelta(minutes=10)).count() >= 3:
             return Response({"detail": "تعداد درخواست‌ها بیش از حد مجاز است. بعداً تلاش کنید."}, status=429)
         code = f"{secrets.randbelow(1_000_000):06d}"
         verification = PhoneVerification.objects.create(user=request.user, phone_number=phone,
