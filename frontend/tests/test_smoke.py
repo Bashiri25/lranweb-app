@@ -119,6 +119,14 @@ class FrontendSmokeTests(unittest.TestCase):
         self.assertNotIn('placeholder="شناسه عمومی کاربر"', self.html)
         self.assertIn("ابتدا یک کاربر را از نتایج جست‌وجو انتخاب کن", messaging)
 
+    def test_group_management_is_role_aware_and_can_cancel_pending_invitations(self):
+        messaging = (ROOT / "messaging-live.js").read_text(encoding="utf-8")
+        self.assertIn('activeConversation.group?.is_owner', messaging)
+        self.assertIn('/community/groups/"+activeId+"/invitations/', messaging)
+        self.assertIn('/community/invitations/"+item.public_id+"/cancel/', messaging)
+        self.assertIn('id="liveGroupInvitations"', self.html)
+        self.assertIn('id="liveGroupRequestsHeading"', self.html)
+
     def test_buttons_declare_explicit_types(self):
         untyped = re.findall(r"<button\b(?![^>]*\btype\s*=)[^>]*>", self.html, re.IGNORECASE)
         self.assertEqual([], untyped, f"Buttons without explicit type: {untyped}")
