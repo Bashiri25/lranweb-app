@@ -84,11 +84,11 @@ class MessageListCreateView(generics.ListCreateAPIView):
         now = timezone.now()
         recent_messages = Message.objects.filter(
             sender_id=self.request.user.pk,
-            created_at__gte=now - timezone.timedelta(minutes=1),
+            created_at__gte=now - timedelta(minutes=1),
         ).order_by("created_at")
         if recent_messages.count() >= 10:
             oldest = recent_messages.values_list("created_at", flat=True).first()
-            wait_seconds = max(1, int((oldest + timezone.timedelta(minutes=1) - now).total_seconds()))
+            wait_seconds = max(1, int((oldest + timedelta(minutes=1) - now).total_seconds()))
             raise Throttled(
                 wait=wait_seconds,
                 detail="در هر دقیقه حداکثر ۱۰ پیام می‌توانی ارسال کنی.",
