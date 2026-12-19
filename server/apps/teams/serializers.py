@@ -120,14 +120,33 @@ class TeamTaskSerializer(serializers.ModelSerializer):
     assignee_name = serializers.CharField(source="assignee.display_name", read_only=True)
     creator_name = serializers.CharField(source="created_by.display_name", read_only=True)
     subtask_count = serializers.IntegerField(read_only=True)
+    is_overdue = serializers.SerializerMethodField()
+    dependencies_satisfied = serializers.SerializerMethodField()
 
     class Meta:
         model = TeamTask
         fields = ["public_id", "team", "parent", "milestone", "blocked_by", "title", "description", "status", "priority",
-                  "assignee", "assignee_name", "created_by", "creator_name", "due_at",
-                  "completed_at", "subtask_count", "created_at", "updated_at"]
+                  "assignee", "assignee_name", "created_by", "creator_name", "planned_start_at", "due_at", "estimated_minutes",
+                  "completed_at", "subtask_count", "is_overdue", "dependencies_satisfied", "created_at", "updated_at"]
         read_only_fields = ["public_id", "team", "created_by", "creator_name", "assignee_name",
-                            "completed_at", "subtask_count", "created_at", "updated_at"]
+                            "completed_at", "subtask_count", "is_overdue", "dependencies_satisfied", "created_at", "updated_at"]
+
+    def get_is_overdue(self, obj):
+        from django.utils import timezone
+        return bool(obj.due_at and obj.due_at < timezone.now() and obj.status not in [TeamTask.Status.DONE, TeamTask.Status.CANCELLED])
+
+    def get_dependencies_satisfied(self, obj):
+        return not obj.blocked_by.exclude(status=TeamTask.Status.DONE).exists()
+
+    def validate(self, attrs):
+        planned_start = attrs.get("planned_start_at", getattr(self.instance, "planned_start_at", None))
+        due_at = attrs.get("due_at", getattr(self.instance, "due_at", None))
+        if planned_start and due_at and due_at < planned_start:
+            raise serializers.ValidationError({"due_at": "مهلت انجام نمی‌تواند قبل از زمان شروع برنامه‌ریزی‌شده باشد."})
+        estimate = attrs.get("estimated_minutes", getattr(self.instance, "estimated_minutes", None))
+        if estimate is not None and not 1 <= estimate <= 525600:
+            raise serializers.ValidationError({"estimated_minutes": "زمان تخمینی باید بین ۱ تا ۵۲۵۶۰۰ دقیقه باشد."})
+        return attrs
 
 
 from .models import TeamTaskComment, TeamTaskActivity
