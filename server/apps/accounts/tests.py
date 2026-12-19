@@ -38,6 +38,14 @@ class PasswordResetTests(APITestCase):
         self.assertEqual(len(mail.outbox), 1)
         self.assertIn("uid=", mail.outbox[0].body)
         self.assertIn("token=", mail.outbox[0].body)
+    def test_duplicate_email_does_not_issue_ambiguous_reset_links(self):
+        User.objects.create_user(username="reset-user-two", email="RESET@example.test",
+                                  password="Another-Strong-Password-928!")
+        response = self.client.post("/api/v1/accounts/password/reset/",
+            {"email": "reset@example.test"}, format="json")
+        self.assertEqual(response.status_code, 200)
+        self.assertEqual(len(mail.outbox), 0)
+
     def test_unknown_email_returns_same_generic_response(self):
         response = self.client.post("/api/v1/accounts/password/reset/", {"email": "missing@example.test"}, format="json")
         self.assertEqual(response.status_code, 200)
