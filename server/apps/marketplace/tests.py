@@ -243,7 +243,7 @@ class CommissionRateVersionIsolationTests(APITestCase):
   self.product=Product.objects.create(seller=self.seller,title="محصول نسخه‌بندی",description="شرح",category="عمومی",price_amount=10000,stock_quantity=5,status=Product.Status.ACTIVE)
   self.first_rule=CommissionRule.objects.create(
    scope=CommissionRule.Scope.MARKETPLACE,category="عمومی",rate_percent="5.00",
-   effective_at=timezone.now()-timezone.timedelta(days=1),created_by=self.buyer,
+   effective_at=timezone.now()-timedelta(days=1),created_by=self.buyer,
   )
   self.client.force_authenticate(self.buyer)
 
