@@ -628,3 +628,10 @@ input::placeholder,textarea::placeholder{color:#8192a7}
 .demo-group-request-row{display:flex;align-items:center;justify-content:space-between;gap:8px;padding:9px 0;border-bottom:1px solid var(--line);font-size:10px}
 .demo-group-request-row button{border:1px solid var(--line);border-radius:7px;padding:5px 8px;background:transparent;color:var(--text);font-size:9px;cursor:pointer}
 .demo-group-request-row button[data-decision=approve]{color:#9fe0c6}
+
+
+.user-search-results{display:flex;flex-direction:column;gap:6px;margin:6px 0 10px}
+.user-search-results:empty{display:none}
+.user-search-choice{width:100%;text-align:right;padding:9px 11px;border:1px solid var(--line);border-radius:9px;background:rgba(255,255,255,.035);color:var(--text);font:inherit;font-size:11px;cursor:pointer;transition:border-color .18s,background .18s}
+.user-search-choice:hover,.user-search-choice:focus-visible{border-color:var(--accent);background:rgba(110,120,255,.1);outline:none}
+.user-search-results small{font-size:10px;color:var(--muted);padding:4px 2px}
