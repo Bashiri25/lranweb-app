@@ -58,3 +58,45 @@ class TeamInvitationPrivacyTests(TestCase):
             {"decision": "accept"}, format="json"
         )
         self.assertEqual(response.status_code, 200)
+
+
+class TeamRequestWorkflowTests(TestCase):
+    def setUp(self):
+        self.owner = User.objects.create_user(username="request-owner", password="StrongPass123!")
+        self.lead = User.objects.create_user(username="request-lead", password="StrongPass123!")
+        self.member = User.objects.create_user(username="request-member", password="StrongPass123!")
+        self.outsider = User.objects.create_user(username="request-outsider", password="StrongPass123!")
+        idea = Idea.objects.create(owner=self.owner, title="Request workflow", summary="Summary", description="Description")
+        self.team = Team.objects.create(idea=idea, owner=self.owner, title="Request team")
+        from .models import TeamMembership
+        TeamMembership.objects.create(team=self.team, user=self.lead, role="lead")
+        TeamMembership.objects.create(team=self.team, user=self.member, role="member")
+        self.client = APIClient()
+        self.list_url = f"/api/v1/teams/{self.team.public_id}/requests/"
+
+    def test_member_can_submit_and_only_managers_can_review(self):
+        self.client.force_authenticate(self.member)
+        created = self.client.post(self.list_url, {"subject": "مرخصی", "description": "درخواست مرخصی"}, format="json")
+        self.assertEqual(created.status_code, 201)
+        request_id = created.data["public_id"]
+        review_url = f"/api/v1/teams/requests/{request_id}/review/"
+        self.client.force_authenticate(self.outsider)
+        self.assertEqual(self.client.post(review_url, {"decision": "approve"}, format="json").status_code, 403)
+        self.client.force_authenticate(self.lead)
+        reviewed = self.client.post(review_url, {"decision": "approve", "note": "موافقت شد"}, format="json")
+        self.assertEqual(reviewed.status_code, 200)
+        self.assertEqual(reviewed.data["status"], "approved")
+
+    def test_member_cannot_see_other_members_requests(self):
+        from .models import TeamRequest
+        TeamRequest.objects.create(team=self.team, requester=self.member, subject="درخواست شخصی", description="شرح")
+        self.client.force_authenticate(self.outsider)
+        self.assertEqual(self.client.get(self.list_url).status_code, 200)
+        self.assertEqual(len(self.client.get(self.list_url).data), 0)
+
+    def test_member_cannot_create_duplicate_pending_requests(self):
+        from .models import TeamRequest
+        TeamRequest.objects.create(team=self.team, requester=self.member, subject="اول", description="شرح")
+        self.client.force_authenticate(self.member)
+        response = self.client.post(self.list_url, {"subject": "دوم", "description": "شرح"}, format="json")
+        self.assertEqual(response.status_code, 400)
