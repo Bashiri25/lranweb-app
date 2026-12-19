@@ -32,3 +32,16 @@ class User(AbstractUser):
         if not isinstance(self.roles, list) or any(role not in allowed for role in self.roles):
             from django.core.exceptions import ValidationError
             raise ValidationError({"roles": "نقش‌های انتخاب‌شده معتبر نیستند."})
+
+class PhoneVerification(models.Model):
+    # کد خام ذخیره نمی‌شود؛ فقط هش وابسته به کلید محرمانه سرور نگهداری می‌شود.
+    user = models.ForeignKey(User, on_delete=models.CASCADE, related_name="phone_verifications")
+    code_digest = models.CharField(max_length=64)
+    created_at = models.DateTimeField(auto_now_add=True)
+    expires_at = models.DateTimeField()
+    attempts = models.PositiveSmallIntegerField(default=0)
+    consumed_at = models.DateTimeField(null=True, blank=True)
+
+    class Meta:
+        ordering = ["-created_at"]
+        indexes = [models.Index(fields=["user", "created_at"])]

@@ -1,7 +1,11 @@
+from datetime import timedelta
 from django.contrib.auth import get_user_model
 from django.core import mail
 from django.test import override_settings
+from django.utils import timezone
 from rest_framework.test import APITestCase
+from .models import PhoneVerification
+from .views import _phone_digest
 
 User = get_user_model()
 
@@ -12,15 +16,13 @@ class PasswordResetTests(APITestCase):
         self.user = User.objects.create_user(username="reset-user", email="reset@example.test",
                                              password="Old-Strong-Password-928!")
     def test_request_sends_reset_email_for_existing_account(self):
-        response = self.client.post("/api/v1/accounts/password/reset/",
-                                    {"email": "reset@example.test"}, format="json")
+        response = self.client.post("/api/v1/accounts/password/reset/", {"email": "reset@example.test"}, format="json")
         self.assertEqual(response.status_code, 200)
         self.assertEqual(len(mail.outbox), 1)
         self.assertIn("uid=", mail.outbox[0].body)
         self.assertIn("token=", mail.outbox[0].body)
     def test_unknown_email_returns_same_generic_response(self):
-        response = self.client.post("/api/v1/accounts/password/reset/",
-                                    {"email": "missing@example.test"}, format="json")
+        response = self.client.post("/api/v1/accounts/password/reset/", {"email": "missing@example.test"}, format="json")
         self.assertEqual(response.status_code, 200)
         self.assertEqual(len(mail.outbox), 0)
     def test_valid_token_changes_password(self):
@@ -42,4 +44,38 @@ class PasswordResetTests(APITestCase):
         response = self.client.post("/api/v1/accounts/password/reset/confirm/", {
             "uid": uid, "token": "invalid-token", "new_password": "New-Strong-Password-928!"
         }, format="json")
+        self.assertEqual(response.status_code, 400)
+
+@override_settings(SMS_BACKEND="console", DEBUG=True)
+class PhoneVerificationTests(APITestCase):
+    def setUp(self):
+        self.user = User.objects.create_user(username="phone-user", password="Strong-Password-928!")
+        self.user.phone_number = "+989121234567"
+        self.user.save(update_fields=["phone_number"])
+        self.client.force_authenticate(self.user)
+    def test_send_code_creates_hashed_verification(self):
+        with self.assertLogs("apps.accounts.sms", level="WARNING"):
+            response = self.client.post("/api/v1/accounts/phone/send-code/", {}, format="json")
+        self.assertEqual(response.status_code, 200)
+        record = PhoneVerification.objects.get(user=self.user)
+        self.assertEqual(len(record.code_digest), 64)
+        self.assertFalse(record.code_digest.isdigit())
+    def test_correct_code_verifies_phone(self):
+        code = "123456"
+        PhoneVerification.objects.create(user=self.user, code_digest=_phone_digest(code),
+                                         expires_at=timezone.now()+timedelta(minutes=3))
+        response = self.client.post("/api/v1/accounts/phone/verify/", {"code": code}, format="json")
+        self.assertEqual(response.status_code, 200)
+        self.user.refresh_from_db()
+        self.assertTrue(self.user.phone_verified)
+    def test_wrong_code_increments_attempt_count(self):
+        PhoneVerification.objects.create(user=self.user, code_digest=_phone_digest("123456"),
+                                         expires_at=timezone.now()+timedelta(minutes=3))
+        response = self.client.post("/api/v1/accounts/phone/verify/", {"code": "000000"}, format="json")
+        self.assertEqual(response.status_code, 400)
+        self.assertEqual(PhoneVerification.objects.get(user=self.user).attempts, 1)
+    def test_expired_code_is_rejected(self):
+        PhoneVerification.objects.create(user=self.user, code_digest=_phone_digest("123456"),
+                                         expires_at=timezone.now()-timedelta(seconds=1))
+        response = self.client.post("/api/v1/accounts/phone/verify/", {"code": "123456"}, format="json")
         self.assertEqual(response.status_code, 400)
