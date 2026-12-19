@@ -1,0 +1,52 @@
+# فرانت‌اند پلتفرم نوآوری
+
+رابط کاربری فارسی، راست‌چین و واکنش‌گرا با HTML، CSS و JavaScript ساده.
+
+## وضعیت فعلی
+این شاخه فعلاً در **حالت پیش‌نمایش مستقل (Demo Mode)** اجرا می‌شود و هیچ درخواست شبکه‌ای به بک‌اند ارسال نمی‌کند. داده‌های نمونه صرفاً برای بررسی طراحی و تعاملات رابط هستند و داده واقعی کاربران محسوب نمی‌شوند.
+
+## صفحات
+۱۷ صفحه شامل خانه، ایده‌ها، جزئیات ایده، متخصصان، هم‌تیمی، بازار، سرمایه‌گذاری، فضای پروژه‌ها، جامعه، گپ‌ها، پروفایل، آموزش، رویدادها، ذخیره‌شده‌ها، عضویت، انتخاب نقش و اعلان‌ها.
+
+## اجرا
+از ریشه مخزن:
+```bash
+cd frontend
+python -m http.server 5500
+```
+سپس در مرورگر باز کن:
+`http://localhost:5500`
+
+## حالت نمایشی
+- ناوبری، جست‌وجوی سراسری و صفحه‌ای، فیلترها و ذخیره‌سازی محلی در مرورگر قابل آزمایش‌اند.
+- ثبت‌نام نمایشی، ورود/خروج نمایشی، ویرایش پروفایل، ساخت پیش‌نویس ایده و خدمت و ثبت‌نام نمایشی رویدادها در مرورگر انجام می‌شوند.
+- ورود نمایشی صرفاً برای آزمایش رابط است؛ اعتبارسنجی هویت یا حساب واقعی انجام نمی‌شود.
+- داده‌ها و تغییرات محلی ممکن است در مرورگر باقی بمانند، اما به سرور ارسال نمی‌شوند.
+- چت فقط پیش‌نمایش محلی است؛ ارسال پیام واقعی، پرداخت، ثبت سفارش واقعی و عملیات سرور برای حساب/پروژه وجود ندارد.
+- پیش‌نویس‌ها و تغییرات محلی فقط در مرورگر فعلی ذخیره می‌شوند و بین دستگاه‌ها همگام نیستند.
+- هیچ بک‌اندی برای اجرای صفحات ضروری نیست.
+
+## یادداشت توسعه
+اتصال API عمداً در این مرحله غیرفعال است. برای بازگرداندن اتصال در مرحله بعد، باید حالت Demo Mode به‌صورت آگاهانه تغییر کند و هر endpoint پیش از استفاده با قرارداد واقعی بک‌اند تطبیق داده شود.
+
+
+## Image sources and usage
+Decorative photography is loaded from the original hosts (not copied into this repository). The selected Unsplash photographs are marked free to use under the Unsplash License on their source pages:
+- [Startup team meeting](https://unsplash.com/photos/six-colleagues-collaborating-around-a-conference-table-with-laptops-RdEFWm0N84o)
+- [Two colleagues collaborating](https://unsplash.com/photos/two-colleagues-collaborating-on-a-project-at-a-laptop-tRvuRPE8cr4)
+- [Four-person creative team](https://unsplash.com/photos/four-smiling-people-standing-in-a-modern-office-e6rPqzAteII)
+- [Student working online](https://unsplash.com/photos/man-working-on-a-laptop-at-a-desk-l_pGKO3rVx4/)
+- [Online learning workspace](https://unsplash.com/photos/laptop-displaying-a-profile-page-with-a-plant-CAAFsWZT9cY)
+- [Student note-taking](https://unsplash.com/photos/a-young-woman-studying-and-writing-notes-at-a-desk-Juj-Mi2b0DA)
+- [Solar farm in green field](https://unsplash.com/photos/solar-panels-in-green-field-HGBCAbRBIME)
+- [Prototype electronics lab](https://geomiq.com/blog/what-is-rapid-prototyping/)
+
+Images are used as decorative section backgrounds; the interface remains usable if a third-party image host is unavailable. Product-specific and individual expert portraits are intentionally not fabricated.
+
+
+## Photo-led UI updates
+- Reduced decorative Unicode icons in primary navigation, role selection, statistic cards, product cards, service/idea artwork and CTA areas.
+- Added contextual photography for headphones, laptops, cameras, tablets, AI/electronics, green energy, design services, collaboration, and workspace scenes.
+- Kept only functional control symbols (for example close, save, menu, and notification affordances) where a photograph would make the control less clear.
+- Image delivery uses remote Unsplash image URLs; images are not bundled locally and require internet access.
+- Unsplash photo pages: [headphones](https://unsplash.com/photos/black-sony-headphones-resting-on-a-surface-LIoUyojwBjs), [laptop and headphones](https://unsplash.com/photos/black-wireless-headphones-beside-macbook-pro-FnR2U1lXsBQ), [headphone photography](https://unsplash.com/s/photos/headphone).
