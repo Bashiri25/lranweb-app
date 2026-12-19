@@ -1326,3 +1326,43 @@ class MessageSearchView(generics.ListAPIView):
         ).prefetch_related(
             "reactions", "attachments__document"
         ).order_by("-created_at", "-pk")
+
+
+class MessageReadReceiptsView(APIView):
+    """نمایش اعضایی که پیام مشخص را خوانده‌اند؛ فقط برای اعضای همان گفتگو."""
+    permission_classes = [permissions.IsAuthenticated]
+
+    def get(self, request, public_id):
+        message = Message.objects.filter(
+            public_id=public_id,
+            deleted_at__isnull=True,
+        ).select_related("conversation").first()
+        if not message:
+            raise NotFound("پیام پیدا نشد.")
+
+        is_member = Participant.objects.filter(
+            conversation=message.conversation,
+            user=request.user,
+            is_active=True,
+        ).exists()
+        if not is_member:
+            raise NotFound("پیام پیدا نشد.")
+
+        readers = Participant.objects.filter(
+            conversation=message.conversation,
+            is_active=True,
+            last_read_at__gte=message.created_at,
+        ).exclude(user_id=message.sender_id).select_related("user").order_by("last_read_at")
+        data = [
+            {
+                "user_id": str(item.user.public_id),
+                "display_name": item.user.display_name or item.user.username,
+                "read_at": item.last_read_at,
+            }
+            for item in readers
+        ]
+        return Response({
+            "message_id": str(message.public_id),
+            "read_count": len(data),
+            "read_by": data,
+        })

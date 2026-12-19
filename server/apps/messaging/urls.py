@@ -1,5 +1,5 @@
 from django.urls import path
-from .views import MessageSearchView, MessagePinView, ConversationPinnedMessagesView, CommunityGroupSettingsView, ConversationPresenceView, ConversationPresenceHeartbeatView, ConversationTypingView, ConversationNotificationSettingsView, MessageAttachmentDownloadView, MessageAttachmentView, MessageReactionView, CommunityGroupInviteCreateView, CommunityGroupInviteRevokeView, JoinCommunityGroupInviteView, TransferCommunityGroupOwnershipView, MessageReportModerationView, MessageReportCreateView, ConversationListCreateView, MessageListCreateView, MessageDetailView, ConversationReadView, SyncCityCommunityView, CommunityGroupListView, CreateCommunityGroupView, JoinCommunityGroupView, PersonalizedCommunitySuggestionsView, CommunityGroupMemberRoleView, CommunityGroupMemberRemoveView, LeaveCommunityGroupView, InvestmentConversationView, TeamConversationView, ServiceRequestConversationView
+from .views import MessageReadReceiptsView, MessageSearchView, MessagePinView, ConversationPinnedMessagesView, CommunityGroupSettingsView, ConversationPresenceView, ConversationPresenceHeartbeatView, ConversationTypingView, ConversationNotificationSettingsView, MessageAttachmentDownloadView, MessageAttachmentView, MessageReactionView, CommunityGroupInviteCreateView, CommunityGroupInviteRevokeView, JoinCommunityGroupInviteView, TransferCommunityGroupOwnershipView, MessageReportModerationView, MessageReportCreateView, ConversationListCreateView, MessageListCreateView, MessageDetailView, ConversationReadView, SyncCityCommunityView, CommunityGroupListView, CreateCommunityGroupView, JoinCommunityGroupView, PersonalizedCommunitySuggestionsView, CommunityGroupMemberRoleView, CommunityGroupMemberRemoveView, LeaveCommunityGroupView, InvestmentConversationView, TeamConversationView, ServiceRequestConversationView
 
 urlpatterns = [
     path("community/suggestions/", PersonalizedCommunitySuggestionsView.as_view(), name="community-suggestions"),
@@ -28,6 +28,7 @@ urlpatterns = [
     path("conversations/<uuid:public_id>/typing/", ConversationTypingView.as_view(), name="conversation-typing"),
     path("conversations/<uuid:public_id>/pinned-messages/", ConversationPinnedMessagesView.as_view(), name="conversation-pinned-messages"),
     path("messages/<uuid:public_id>/", MessageDetailView.as_view(), name="message-detail"),
+    path("messages/<uuid:public_id>/read-receipts/", MessageReadReceiptsView.as_view(), name="message-read-receipts"),
     path("messages/<uuid:public_id>/report/", MessageReportCreateView.as_view(), name="message-report"),
     path("messages/<uuid:public_id>/pin/", MessagePinView.as_view(), name="message-pin"),
     path("messages/<uuid:public_id>/reactions/", MessageReactionView.as_view(), name="message-reactions"),

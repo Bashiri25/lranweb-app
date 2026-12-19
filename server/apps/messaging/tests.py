@@ -1258,3 +1258,57 @@ class MessageSearchTests(APITestCase):
         too_long = self.client.get(self.url, {"q": "پ" * 101})
         self.assertEqual(too_short.status_code, 400)
         self.assertEqual(too_long.status_code, 400)
+
+
+class MessageReadReceiptsTests(APITestCase):
+    def setUp(self):
+        self.sender = User.objects.create_user(username="receipt-sender", password="Strong-pass-928!")
+        self.reader = User.objects.create_user(username="receipt-reader", password="Strong-pass-928!")
+        self.other = User.objects.create_user(username="receipt-other", password="Strong-pass-928!")
+        self.outsider = User.objects.create_user(username="receipt-outsider", password="Strong-pass-928!")
+        self.conversation = Conversation.objects.create(
+            created_by=self.sender,
+            title="گفتگوی رسید خواندن",
+            conversation_type=Conversation.ConversationType.GROUP,
+        )
+        Participant.objects.create(conversation=self.conversation, user=self.sender)
+        self.reader_participant = Participant.objects.create(conversation=self.conversation, user=self.reader)
+        Participant.objects.create(conversation=self.conversation, user=self.other)
+        self.message = Message.objects.create(
+            conversation=self.conversation,
+            sender=self.sender,
+            body="پیام آزمایشی",
+        )
+        self.url = f"/api/v1/messaging/messages/{self.message.public_id}/read-receipts/"
+
+    def test_member_can_see_only_members_who_read_message(self):
+        self.reader_participant.last_read_at = self.message.created_at + timedelta(seconds=2)
+        self.reader_participant.save(update_fields=["last_read_at"])
+        self.client.force_authenticate(self.sender)
+        response = self.client.get(self.url)
+        self.assertEqual(response.status_code, 200)
+        self.assertEqual(response.data["read_count"], 1)
+        self.assertEqual(response.data["read_by"][0]["user_id"], str(self.reader.public_id))
+
+    def test_outsider_cannot_see_read_receipts(self):
+        self.client.force_authenticate(self.outsider)
+        response = self.client.get(self.url)
+        self.assertEqual(response.status_code, 404)
+
+    def test_read_marker_before_message_does_not_count(self):
+        self.reader_participant.last_read_at = self.message.created_at - timedelta(seconds=2)
+        self.reader_participant.save(update_fields=["last_read_at"])
+        self.client.force_authenticate(self.sender)
+        response = self.client.get(self.url)
+        self.assertEqual(response.status_code, 200)
+        self.assertEqual(response.data["read_count"], 0)
+
+    def test_sender_is_not_counted_as_reader(self):
+        Participant.objects.filter(
+            conversation=self.conversation,
+            user=self.sender,
+        ).update(last_read_at=self.message.created_at + timedelta(seconds=1))
+        self.client.force_authenticate(self.sender)
+        response = self.client.get(self.url)
+        self.assertEqual(response.status_code, 200)
+        self.assertEqual(response.data["read_count"], 0)
