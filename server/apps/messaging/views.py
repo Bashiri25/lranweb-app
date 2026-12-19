@@ -4,6 +4,7 @@ from django.db import transaction
 from django.db.models import Q, Max
 from django.utils import timezone
 from rest_framework import generics, permissions
+from rest_framework.throttling import ScopedRateThrottle
 from rest_framework.exceptions import NotFound, ValidationError, PermissionDenied
 from rest_framework.response import Response
 from rest_framework.views import APIView
@@ -385,6 +386,11 @@ class MessageAttachmentListCreateView(APIView):
     """فهرست و آپلود پیوست‌های پیام؛ دسترسی فقط برای اعضای فعال گپ."""
 
     permission_classes = [permissions.IsAuthenticated]
+    throttle_scope = "message_attachment_upload"
+
+    def get_throttles(self):
+        # فهرست‌خوانی گپ را محدود نکن؛ فقط آپلود فایل نرخ مستقل دارد.
+        return [ScopedRateThrottle()] if self.request.method == "POST" else []
 
     def get_message_for_member(self, request, conversation_id, message_id):
         try:
