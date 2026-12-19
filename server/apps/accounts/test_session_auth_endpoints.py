@@ -1,4 +1,7 @@
+from datetime import timedelta
+
 from django.contrib.auth import get_user_model
+from django.utils import timezone
 from django.test import TestCase
 from rest_framework.test import APIClient
 from rest_framework_simplejwt.tokens import RefreshToken
@@ -95,8 +98,7 @@ class OneTimeLoginCodeConsumptionTests(TestCase):
             phone_number=user.phone_number,
             purpose="login",
             code_digest=_phone_digest("246810"),
-            expires_at=__import__("django.utils.timezone", fromlist=["now"]).now()
-            + __import__("datetime").timedelta(minutes=3),
+            expires_at=timezone.now() + timedelta(minutes=3),
         )
         client = APIClient()
         first = client.post(
