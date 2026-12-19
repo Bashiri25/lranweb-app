@@ -279,6 +279,13 @@ class EquityTransferRespondView(APIView):
         action = request.data.get("action")
         is_recipient = actor.id == transfer.to_holder_id
         is_owner = actor.id == transfer.idea.owner_id
+        is_sender = actor.id == transfer.from_holder_id
+        if action == "cancel":
+            if not is_sender:
+                raise PermissionDenied("فقط انتقال‌دهنده می‌تواند درخواست را لغو کند.")
+            transfer.status = EquityTransfer.Status.CANCELLED
+            transfer.save(update_fields=["status", "updated_at"])
+            return Response({"status": transfer.status})
         if not (is_recipient or is_owner):
             raise PermissionDenied("فقط دریافت‌کننده سهام یا مالک ایده می‌تواند پاسخ دهد.")
         if action == "reject":
