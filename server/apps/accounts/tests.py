@@ -319,6 +319,37 @@ class UserConnectionAPITests(APITestCase):
         self.assertEqual(accepted.status_code, 200)
         self.assertEqual(accepted.data["status"], UserConnection.Status.ACCEPTED)
 
+    def test_rejected_request_can_be_sent_again(self):
+        connection = UserConnection.objects.create(
+            requester=self.sender, recipient=self.receiver,
+            status=UserConnection.Status.PENDING,
+        )
+        self.client.force_authenticate(self.receiver)
+        rejected = self.client.post(
+            f"/api/v1/accounts/connections/{connection.public_id}/respond/",
+            {"decision": "reject"}, format="json",
+        )
+        self.assertEqual(rejected.status_code, 200)
+        self.client.force_authenticate(self.sender)
+        resent = self.client.post("/api/v1/accounts/connections/", {
+            "user_id": str(self.receiver.public_id),
+        }, format="json")
+        self.assertEqual(resent.status_code, 201)
+        connection.refresh_from_db()
+        self.assertEqual(connection.status, UserConnection.Status.PENDING)
+        self.assertIsNone(connection.responded_at)
+
+    def test_recipient_cannot_delete_pending_request(self):
+        connection = UserConnection.objects.create(
+            requester=self.sender, recipient=self.receiver,
+        )
+        self.client.force_authenticate(self.receiver)
+        response = self.client.delete(
+            f"/api/v1/accounts/connections/{connection.public_id}/",
+        )
+        self.assertEqual(response.status_code, 404)
+        self.assertTrue(UserConnection.objects.filter(pk=connection.pk).exists())
+
     def test_reverse_accepted_connection_prevents_duplicate_request(self):
         UserConnection.objects.create(
             requester=self.receiver, recipient=self.sender,
