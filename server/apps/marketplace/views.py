@@ -243,3 +243,137 @@ class OrderCancelView(APIView):
             "detail": "سفارش لغو شد و موجودی اقلام به فروشگاه‌ها بازگشت.",
             "status": order.status,
         })
+
+
+class SellerFulfillmentUpdateView(APIView):
+    permission_classes = [permissions.IsAuthenticated]
+
+    @transaction.atomic
+    def post(self, request, public_id):
+        from .models import OrderItem
+        new_status = str(request.data.get("status", "")).strip()
+        if new_status not in ("processing", "shipped"):
+            raise ValidationError({"status": "وضعیت مجاز فقط آماده‌سازی یا ارسال است."})
+        try:
+            order = Order.objects.select_for_update().get(
+                public_id=public_id, items__seller__user=request.user
+            )
+        except Order.DoesNotExist:
+            raise ValidationError("سفارش فروشگاه پیدا نشد.")
+        if order.status not in (Order.Status.PAID, Order.Status.PROCESSING, Order.Status.SHIPPED):
+            raise ValidationError("وضعیت سفارش اجازه تغییر فرایند ارسال را نمی‌دهد.")
+        seller_items = list(OrderItem.objects.select_for_update().filter(
+            order=order, seller__user=request.user
+        ))
+        if not seller_items:
+            raise ValidationError("قلمی از این سفارش متعلق به فروشگاه شما نیست.")
+        reference = str(request.data.get("shipment_reference", "")).strip()
+        if len(reference) > 160:
+            raise ValidationError({"shipment_reference": "شناسه مرسوله بیش از حد طولانی است."})
+        for item in seller_items:
+            if new_status == "processing" and item.fulfillment_status != "unfulfilled":
+                raise ValidationError("فقط اقلام آماده‌نشده را می‌توان وارد مرحله آماده‌سازی کرد.")
+            if new_status == "shipped" and item.fulfillment_status not in ("processing", "shipped"):
+                raise ValidationError("ابتدا باید اقلام را در حال آماده‌سازی ثبت کنید.")
+            item.fulfillment_status = new_status
+            if new_status == "shipped" and reference:
+                item.shipment_reference = reference
+            item.save(update_fields=["fulfillment_status", "shipment_reference"])
+        all_statuses = set(order.items.values_list("fulfillment_status", flat=True))
+        if all_statuses and all_statuses.issubset({"shipped", "delivered"}):
+            order.status = Order.Status.SHIPPED
+        else:
+            order.status = Order.Status.PROCESSING
+        order.save(update_fields=["status", "updated_at"])
+        return Response({
+            "order_status": order.status,
+            "updated_items": len(seller_items),
+            "items": SellerOrderSerializer(order, context={"request": request}).data["items"],
+        })
+
+
+class ConfirmOrderDeliveryView(APIView):
+    permission_classes = [permissions.IsAuthenticated]
+
+    @transaction.atomic
+    def post(self, request, public_id):
+        from .models import OrderItem, SellerSettlement
+        try:
+            order = Order.objects.select_for_update().get(public_id=public_id, buyer=request.user)
+        except Order.DoesNotExist:
+            raise ValidationError("سفارش پیدا نشد.")
+        if order.status != Order.Status.SHIPPED:
+            raise ValidationError("تا زمانی که همه فروشندگان سفارش را ارسال نکرده‌اند، تحویل قابل تأیید نیست.")
+        items = list(OrderItem.objects.select_for_update().filter(order=order))
+        if not items or any(item.fulfillment_status != "shipped" for item in items):
+            raise ValidationError("همه اقلام سفارش باید ارسال شده باشند.")
+        for item in items:
+            item.fulfillment_status = "delivered"
+            item.save(update_fields=["fulfillment_status"])
+        order.status = Order.Status.COMPLETED
+        order.save(update_fields=["status", "updated_at"])
+        SellerSettlement.objects.filter(
+            order=order, status=SellerSettlement.Status.ON_HOLD
+        ).update(status=SellerSettlement.Status.AVAILABLE, updated_at=timezone.now())
+        return Response({"status": order.status, "detail": "تحویل سفارش تأیید شد و سهم فروشندگان آماده تسویه است."})
+
+
+class SellerSettlementListView(APIView):
+    permission_classes = [permissions.IsAuthenticated]
+
+    def get(self, request):
+        from .models import SellerSettlement
+        from .serializers import SellerSettlementSerializer
+        from .settlement_services import seller_settlement_totals
+        seller = SellerProfile.objects.filter(user=request.user).first()
+        if seller is None:
+            return Response({"detail": "حساب فروشندگی پیدا نشد."}, status=404)
+        rows = SellerSettlement.objects.filter(seller=seller).select_related("order", "seller")
+        return Response({
+            "totals": seller_settlement_totals(seller),
+            "results": SellerSettlementSerializer(rows[:100], many=True).data,
+        })
+
+
+class ManagerSettlementListView(generics.ListAPIView):
+    from apps.commercial.permissions import IsPlatformManager
+    permission_classes = [IsPlatformManager]
+    from .models import SellerSettlement
+    from .serializers import SellerSettlementSerializer
+    serializer_class = SellerSettlementSerializer
+    queryset = SellerSettlement.objects.select_related("seller", "seller__user", "order").all()
+
+
+class PlatformFinanceSummaryView(APIView):
+    from apps.commercial.permissions import IsPlatformManager
+    permission_classes = [IsPlatformManager]
+
+    def get(self, request):
+        from django.db.models import Sum
+        from .models import SellerSettlement, PlatformRevenueEntry
+        revenue = list(PlatformRevenueEntry.objects.values("currency").annotate(
+            commission_total=Sum("commission_amount"), orders=Count("id")
+        ).order_by("currency"))
+        settlement_rows = SellerSettlement.objects.values("currency", "status").annotate(
+            amount=Sum("net_amount"), count=Count("id")
+        ).order_by("currency", "status")
+        return Response({"platform_commission_revenue": revenue, "seller_settlements": list(settlement_rows)})
+
+
+class MarkSellerSettlementPaidView(APIView):
+    from apps.commercial.permissions import IsPlatformManager
+    permission_classes = [IsPlatformManager]
+
+    @transaction.atomic
+    def post(self, request, public_id):
+        from .models import SellerSettlement
+        from .serializers import SellerSettlementSerializer
+        from .settlement_services import mark_seller_settlement_paid
+        try:
+            settlement = SellerSettlement.objects.get(public_id=public_id)
+        except SellerSettlement.DoesNotExist:
+            raise ValidationError("رکورد تسویه پیدا نشد.")
+        updated = mark_seller_settlement_paid(
+            settlement, request.data.get("payout_reference"), request.user
+        )
+        return Response(SellerSettlementSerializer(updated).data)
