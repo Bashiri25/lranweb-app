@@ -2,7 +2,7 @@ from django.contrib.auth import get_user_model
 from django.test import TestCase
 from rest_framework.test import APIClient
 from apps.ideas.models import Idea
-from .models import Team, TeamInvitation
+from .models import Team, TeamInvitation, TeamMembership
 
 User = get_user_model()
 
@@ -58,3 +58,72 @@ class TeamInvitationPrivacyTests(TestCase):
             {"decision": "accept"}, format="json"
         )
         self.assertEqual(response.status_code, 200)
+
+
+class TeamMembershipLifecycleTests(TestCase):
+    def setUp(self):
+        self.owner = User.objects.create_user(username="team-lifecycle-owner", password="StrongPass123!")
+        self.invited = User.objects.create_user(username="team-lifecycle-invited", password="StrongPass123!")
+        self.idea = Idea.objects.create(
+            owner=self.owner,
+            title="Team lifecycle idea",
+            summary="Summary",
+            description="Description",
+        )
+        self.client = APIClient()
+
+    def test_team_creator_is_added_as_owner_member(self):
+        self.client.force_authenticate(self.owner)
+        response = self.client.post(
+            "/api/v1/teams/",
+            {
+                "idea": self.idea.pk,
+                "title": "New team",
+                "description": "A new team",
+                "collaboration_type": "remote",
+                "is_open": True,
+            },
+            format="json",
+        )
+        self.assertEqual(response.status_code, 201)
+        team = Team.objects.get(public_id=response.data["public_id"])
+        membership = TeamMembership.objects.get(team=team, user=self.owner)
+        self.assertEqual(membership.role, "owner")
+        self.assertEqual(team.memberships.count(), 1)
+
+    def test_accepting_invitation_creates_one_member_record(self):
+        team = Team.objects.create(idea=self.idea, owner=self.owner, title="Invite team")
+        invitation = TeamInvitation.objects.create(
+            team=team,
+            invited_user=self.invited,
+            invited_by=self.owner,
+        )
+        self.client.force_authenticate(self.invited)
+        response = self.client.post(
+            f"/api/v1/teams/invitations/{invitation.public_id}/respond/",
+            {"decision": "accept"},
+            format="json",
+        )
+        self.assertEqual(response.status_code, 200)
+        self.assertEqual(
+            TeamMembership.objects.filter(team=team, user=self.invited).count(),
+            1,
+        )
+        invitation.refresh_from_db()
+        self.assertEqual(invitation.status, TeamInvitation.Status.ACCEPTED)
+
+    def test_declined_invitation_does_not_create_membership(self):
+        team = Team.objects.create(idea=self.idea, owner=self.owner, title="Decline team")
+        invitation = TeamInvitation.objects.create(
+            team=team,
+            invited_user=self.invited,
+            invited_by=self.owner,
+        )
+        self.client.force_authenticate(self.invited)
+        response = self.client.post(
+            f"/api/v1/teams/invitations/{invitation.public_id}/respond/",
+            {"decision": "decline"},
+            format="json",
+        )
+        self.assertEqual(response.status_code, 200)
+        self.assertFalse(TeamMembership.objects.filter(team=team, user=self.invited).exists())
