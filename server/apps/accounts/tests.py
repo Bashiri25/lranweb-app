@@ -103,7 +103,7 @@ class LoginAndLogoutTests(APITestCase):
     def test_logout_blacklists_refresh_token(self):
         tokens = create_session_tokens(self.user)
         refresh = RefreshToken(tokens["refresh"])
-        self.client.force_authenticate(self.user)
+        self.client.credentials(HTTP_AUTHORIZATION=f"Bearer {tokens['access']}")
         response = self.client.post("/api/v1/accounts/logout/", {"refresh": str(refresh)}, format="json")
         self.assertEqual(response.status_code, 200)
         self.assertTrue(BlacklistedToken.objects.filter(token__jti=refresh["jti"]).exists())
