@@ -39,20 +39,29 @@ class CommercialManagerAccessTests(APITestCase):
         }, format="json").status_code, 403)
         self.assertEqual(self.client.post("/api/v1/commercial/discount-codes/", {}, format="json").status_code, 403)
 
-    def test_both_managers_can_set_subscription_prices(self):
+    def test_both_managers_can_set_versioned_subscription_prices(self):
         url = "/api/v1/commercial/subscription-plans/"
-        for manager, code, amount in ((self.manager_one, "basic", 99000), (self.manager_two, "pro", 199000)):
-            self.client.force_authenticate(manager)
-            response = self.client.post(url, {
-                "code": code, "title": code.title(), "amount": amount,
-                "currency": "IRR", "billing_period_days": 30,
-                "effective_at": timezone.now().isoformat(),
-            }, format="json")
-            self.assertEqual(response.status_code, 201)
+        self.client.force_authenticate(self.manager_one)
+        older = self.client.post(url, {
+            "code": "basic", "title": "اشتراک پایه", "amount": 99000,
+            "currency": "IRR", "billing_period_days": 30,
+            "effective_at": (timezone.now() - timedelta(days=1)).isoformat(),
+        }, format="json")
+        self.assertEqual(older.status_code, 201)
+        self.client.force_authenticate(self.manager_two)
+        newer = self.client.post(url, {
+            "code": "basic", "title": "اشتراک پایه", "amount": 129000,
+            "currency": "IRR", "billing_period_days": 30,
+            "effective_at": timezone.now().isoformat(),
+        }, format="json")
+        self.assertEqual(newer.status_code, 201)
+        manager_history = self.client.get(url)
+        self.assertEqual(len(manager_history.data["results"]), 2)
         self.client.force_authenticate(None)
         public_list = self.client.get(url)
         self.assertEqual(public_list.status_code, 200)
-        self.assertEqual(len(public_list.data["results"]), 2)
+        self.assertEqual(len(public_list.data["results"]), 1)
+        self.assertEqual(public_list.data["results"][0]["amount"], 129000)
 
     def test_manager_can_create_and_disable_discount_code(self):
         self.client.force_authenticate(self.manager_two)
