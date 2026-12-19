@@ -1,6 +1,6 @@
 from django.utils import timezone
 from rest_framework import serializers
-from .models import CommissionRule, CommissionCharge, SubscriptionPlan, DiscountCode, PlatformManagerAccount
+from .models import CommissionRule, CommissionCharge, SubscriptionPlan, DiscountCode, PlatformManagerAccount, ManagerDecision, ManagerDecisionVote
 
 
 class PlatformManagerAccountSerializer(serializers.ModelSerializer):
@@ -8,7 +8,7 @@ class PlatformManagerAccountSerializer(serializers.ModelSerializer):
     display_name = serializers.CharField(source="user.display_name", read_only=True)
     class Meta:
         model = PlatformManagerAccount
-        fields = ["slot", "username", "display_name", "is_active", "created_at"]
+        fields = ["slot", "username", "display_name", "is_active", "voting_weight", "created_at"]
         read_only_fields = fields
 
 
@@ -35,9 +35,7 @@ class SubscriptionPlanSerializer(serializers.ModelSerializer):
         model = SubscriptionPlan
         fields = [
             "public_id", "code", "title", "description", "amount", "currency",
-            "billing_period_days", "features", "voting_enabled", "voting_weight",
-            "voting_scopes", "votes_per_period", "vote_period_days",
-            "effective_at", "is_active", "created_by_name", "created_at",
+            "billing_period_days", "features", "effective_at", "is_active", "created_by_name", "created_at",
         ]
         read_only_fields = ["public_id", "created_by_name", "created_at"]
 
@@ -54,19 +52,6 @@ class SubscriptionPlanSerializer(serializers.ModelSerializer):
                 raise serializers.ValidationError({"features": "نام هر قابلیت باید متنی و حداکثر ۸۰ نویسه باشد."})
             if not isinstance(value, (bool, int, float, str, list, dict, type(None))):
                 raise serializers.ValidationError({"features": f"مقدار قابلیت «{key}» معتبر نیست."})
-        weight = attrs.get("voting_weight", 1)
-        if weight < 0 or weight > 1000:
-            raise serializers.ValidationError({"voting_weight": "وزن رأی باید بین صفر تا ۱۰۰۰ باشد."})
-        scopes = attrs.get("voting_scopes", [])
-        allowed_scopes = {"platform", "ideas", "investments", "communities", "teams", "polls"}
-        if (
-            not isinstance(scopes, list)
-            or any(not isinstance(scope, str) or scope not in allowed_scopes for scope in scopes)
-            or len(scopes) != len(set(scopes))
-        ):
-            raise serializers.ValidationError({"voting_scopes": "حوزه‌های رأی‌گیری انتخاب‌شده معتبر نیستند."})
-        if attrs.get("vote_period_days", 30) < 1:
-            raise serializers.ValidationError({"vote_period_days": "دوره محدودیت رأی باید حداقل یک روز باشد."})
         attrs["code"] = attrs.get("code", "").strip().lower()
         attrs["currency"] = attrs.get("currency", "IRR").upper()
         return attrs
@@ -124,3 +109,57 @@ class CommissionChargeSerializer(serializers.ModelSerializer):
             "commission_amount", "assessed_at", "created_at",
         ]
         read_only_fields = fields
+
+
+class ManagerDecisionVoteSerializer(serializers.ModelSerializer):
+    manager_slot = serializers.CharField(source="manager.get_slot_display", read_only=True)
+
+    class Meta:
+        model = ManagerDecisionVote
+        fields = ["manager_slot", "choice", "weight_snapshot", "comment", "cast_at"]
+        read_only_fields = ["manager_slot", "weight_snapshot", "cast_at"]
+
+
+class ManagerDecisionSerializer(serializers.ModelSerializer):
+    created_by_slot = serializers.CharField(source="created_by.get_slot_display", read_only=True)
+    votes = ManagerDecisionVoteSerializer(many=True, read_only=True)
+    yes_weight = serializers.SerializerMethodField()
+    no_weight = serializers.SerializerMethodField()
+    abstain_weight = serializers.SerializerMethodField()
+
+    class Meta:
+        model = ManagerDecision
+        fields = [
+            "public_id", "title", "description", "scope", "approval_mode",
+            "quorum_percent", "pass_percent", "created_by_slot", "status",
+            "opens_at", "closes_at", "finalized_at", "result_summary",
+            "yes_weight", "no_weight", "abstain_weight", "votes", "created_at",
+        ]
+        read_only_fields = [
+            "public_id", "created_by_slot", "status", "finalized_at",
+            "result_summary", "yes_weight", "no_weight", "abstain_weight",
+            "votes", "created_at",
+        ]
+
+    def validate(self, attrs):
+        opens = attrs.get("opens_at", timezone.now())
+        closes = attrs.get("closes_at")
+        if closes and closes <= opens:
+            raise serializers.ValidationError({"closes_at": "مهلت رأی‌گیری باید بعد از زمان شروع باشد."})
+        for field in ("quorum_percent", "pass_percent"):
+            value = attrs.get(field, 50)
+            if value < 0 or value > 100:
+                raise serializers.ValidationError({field: "مقدار باید بین صفر تا ۱۰۰ باشد."})
+        return attrs
+
+    def _weight(self, obj, choice):
+        return sum((v.weight_snapshot for v in obj.votes.filter(choice=choice)), start=0)
+
+    def get_yes_weight(self, obj):
+        return str(self._weight(obj, ManagerDecisionVote.Choice.YES))
+
+    def get_no_weight(self, obj):
+        return str(self._weight(obj, ManagerDecisionVote.Choice.NO))
+
+    def get_abstain_weight(self, obj):
+        return str(self._weight(obj, ManagerDecisionVote.Choice.ABSTAIN))
