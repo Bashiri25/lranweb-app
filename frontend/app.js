@@ -401,7 +401,6 @@
         const foot=document.createElement("div");foot.className="catalog-foot";foot.append(safeText("span",item.store_name||item.provider_name||"ارائه‌دهنده"));
         foot.append(safeText("b",item.kind==="product"?moneyIRR(item.price_amount):(item.pricing_type==="negotiable"?"قیمت توافقی":(item.price_amount?moneyIRR(item.price_amount):"قیمت توافقی"))));body.append(foot);
         if(item.kind==="product"&&accessToken()){const btn=safeText("button","ثبت سفارش","btn btn-outline btn-card");btn.type="button";btn.addEventListener("click",()=>openOrderDialog(item));body.append(btn);}
-        if(item.kind==="service"&&accessToken()){const btn=safeText("button","درخواست همکاری","btn btn-outline btn-card");btn.type="button";btn.addEventListener("click",()=>createServiceRequest(item));body.append(btn);}
         card.append(art,body);root.append(card);});
     }catch(e){apiNotice(root,"بارگذاری بازار ناموفق بود: "+e.message,"error");}
   }
@@ -430,10 +429,6 @@
       rows.forEach(n=>{const row=document.createElement("article");row.className="notification-item"+(n.is_read?"":" unread");row.append(safeText("b",n.title||"اعلان"),safeText("p",n.body||n.message||""),safeText("small",n.created_at?new Date(n.created_at).toLocaleString("fa-IR"):""));
         if(!n.is_read){const read=safeText("button","خواندم","text-link");read.type="button";read.addEventListener("click",async()=>{try{await apiRequest("/api/v1/notifications/"+n.public_id+"/read/",{method:"POST",body:"{}"});loadNotifications();}catch(e){toast(e.message);}});row.append(read);}root.append(row);});
     }catch(e){apiNotice(root,"بارگذاری اعلان‌ها ناموفق بود: "+e.message,"error");}
-  }
-  async function createServiceRequest(service){
-    const message=window.prompt("نیاز خودت را برای این خدمت توضیح بده:");if(!message?.trim())return;
-    try{await apiRequest("/api/v1/experts/requests/",{method:"POST",body:JSON.stringify({listing:service.public_id,message:message.trim()})});toast("درخواست همکاری ثبت شد.");}catch(e){toast(e.message);}
   }
   $("#notificationButton")?.addEventListener("click",()=>navigate("notifications-page",true));
   const liveLoaders={"experts-page":loadExperts,"market-page":loadMarketplace,"profile-page":loadProfile,"notifications-page":loadNotifications};
