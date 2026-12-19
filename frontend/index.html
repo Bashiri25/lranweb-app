@@ -128,12 +128,17 @@
 <section class="page-view" data-page="messages-page" id="messages-page"><div class="page-heading"><div><span class="eyebrow">MESSAGING CENTER</span><h1>پیام‌ها و گفتگوها</h1><p>گفتگوهای فردی و گروهی پروژه‌ها را در یک فضای امن دنبال کن.</p></div><button type="button" class="btn btn-glow" data-action="primary">کاوش بیشتر</button></div><div class="chat-layout chat-empty-layout">
   <aside class="chat-list panel-card">
     <div class="chat-list-head"><h2>گپ‌های من</h2><span class="privacy-lock" aria-label="حریم خصوصی">⌑</span></div>
-    <div class="chat-empty-state"><span>◌</span><b>فهرست گپ‌های مجاز شما</b><p>فقط گفتگوهایی نمایش داده می‌شوند که عضویت شما در آن‌ها از سمت سرور تأیید شده باشد.</p></div>
+    <p class="chat-privacy-note">فقط گپ‌هایی که خودت در آن‌ها عضو شده‌ای در این فهرست محلی دیده می‌شوند.</p>
+    <div id="demoConversationList" class="demo-conversation-list"><div class="chat-empty-state"><span>◌</span><b>هنوز گفت‌وگویی نداری</b><p>از صفحه جامعه، برای یک نفر گپ خصوصی شروع کن.</p></div></div>
   </aside>
-  <section class="chat-window panel-card chat-placeholder">
-    <h2>فضای گفت‌وگوی امن</h2>
-    <p>پس از اتصال سرویس گپ، فقط عنوان و محتوای گفتگوهای مجاز برای اعضای همان گپ بارگذاری می‌شود.</p>
-    <small>در این نسخه هیچ گفت‌وگوی خصوصی نمونه‌ای به کاربران نمایش داده نمی‌شود.</small>
+  <section class="chat-window panel-card chat-placeholder" id="demoChatWindow" aria-live="polite">
+    <div id="demoChatEmpty" class="chat-empty-state"><span>⌑</span><b>گفت‌وگوی خصوصی</b><p>برای شروع، از پروفایل یک نفر گزینه «شروع گپ خصوصی» را انتخاب کن.</p><small>این نسخه فقط پیش‌نمایش محلی است و پیام واقعی ارسال نمی‌کند.</small></div>
+    <div id="demoChatActive" class="demo-chat-active" hidden>
+      <header class="demo-chat-header"><div><h2 id="demoChatTitle">گفت‌وگو</h2><small>گپ خصوصی · فقط در این مرورگر</small></div><button type="button" class="btn btn-outline" id="demoChatClose">بستن گفتگو</button></header>
+      <div id="demoChatMessages" class="demo-chat-messages"></div>
+      <form id="demoChatForm" class="demo-chat-form"><label class="sr-only" for="demoChatInput">متن پیام</label><textarea id="demoChatInput" maxlength="2000" rows="2" placeholder="پیامت را بنویس..." required></textarea><button type="submit" class="btn btn-glow">ثبت پیام</button></form>
+      <small class="chat-demo-warning">پیام‌ها فقط روی همین مرورگر ذخیره می‌شوند؛ هنوز به شخص مقابل ارسال نمی‌شوند.</small>
+    </div>
   </section>
 </div></section>
 
