@@ -115,7 +115,7 @@ class SyncCityCommunityView(APIView):
 
 class CommunityGroupListView(APIView):
     """فهرست گروه‌های عمومی فعال را بدون نمایش اطلاعات اعضا ارائه می‌کند."""
-    permission_classes = [permissions.IsAuthenticated]
+    permission_classes = [permissions.AllowAny]
 
     def get(self, request):
         groups = CommunityGroup.objects.filter(
