@@ -118,6 +118,91 @@
       communityForm.reset();
       if (communityCount) communityCount.textContent = "۰ از ۶۰۰";
       renderCommunityPosts();
+
+  // Demo-only likes and comments. Nothing is sent to the backend.
+  const communityInteractionKey = "ideafarin_demo_community_interactions";
+  const readCommunityInteractions = () => {
+    try {
+      const value = JSON.parse(localStorage.getItem(communityInteractionKey) || "{}");
+      return value && typeof value === "object" ? value : {};
+    } catch { return {}; }
+  };
+  const writeCommunityInteractions = value => {
+    try { localStorage.setItem(communityInteractionKey, JSON.stringify(value)); return true; }
+    catch { toast("ذخیره‌سازی مرورگر در دسترس نیست."); return false; }
+  };
+  const samplePostIds = ["sample-1", "sample-2"];
+  const renderSampleInteractions = () => {
+    const state = readCommunityInteractions();
+    samplePostIds.forEach(id => {
+      const card = document.querySelector('[data-post-id="' + id + '"].community-like')?.closest(".feed-post");
+      if (!card) return;
+      const button = card.querySelector(".community-like");
+      const item = state[id] || {};
+      const base = id === "sample-1" ? 24 : 17;
+      const liked = Boolean(item.liked);
+      button.setAttribute("aria-pressed", String(liked));
+      button.querySelector("span").textContent = new Intl.NumberFormat("fa-IR").format(base + (liked ? 1 : 0));
+      button.firstChild.textContent = liked ? "♥ " : "♡ ";
+      const list = card.querySelector(".community-comment-list");
+      if (list) {
+        list.replaceChildren();
+        (Array.isArray(item.comments) ? item.comments : []).forEach(comment => {
+          const row = document.createElement("p");
+          row.className = "community-comment";
+          row.append(safeText("b", "دیدگاه نمایشی"), safeText("span", comment));
+          list.append(row);
+        });
+      }
+    });
+  };
+  document.addEventListener("click", event => {
+    const like = event.target.closest(".community-like");
+    if (like) {
+      const state = readCommunityInteractions(), id = like.dataset.postId;
+      state[id] = state[id] || {liked:false,comments:[]};
+      state[id].liked = !state[id].liked;
+      if (writeCommunityInteractions(state)) renderSampleInteractions();
+      return;
+    }
+    const toggle = event.target.closest(".community-comment-toggle");
+    if (toggle) {
+      const panel = document.querySelector('[data-comments-for="' + toggle.dataset.postId + '"]');
+      if (!panel) return;
+      panel.hidden = !panel.hidden;
+      toggle.setAttribute("aria-expanded", String(!panel.hidden));
+      return;
+    }
+    const share = event.target.closest(".community-share");
+    if (share) {
+      const card = share.closest(".feed-post");
+      const textToShare = card?.querySelector(":scope > p")?.textContent || "";
+      if (navigator.clipboard?.writeText) {
+        navigator.clipboard.writeText(textToShare).then(() => toast("متن مطلب کپی شد.")).catch(() => toast("امکان کپی خودکار وجود ندارد."));
+      } else {
+        toast("قابلیت کپی در این مرورگر در دسترس نیست.");
+      }
+    }
+  });
+  document.addEventListener("submit", event => {
+    const form = event.target.closest(".community-comment-form");
+    if (!form) return;
+    event.preventDefault();
+    const input = form.elements.comment;
+    const comment = String(input.value || "").trim();
+    if (comment.length < 2) { toast("دیدگاه خیلی کوتاه است."); input.focus(); return; }
+    const state = readCommunityInteractions(), id = form.dataset.postId;
+    state[id] = state[id] || {liked:false,comments:[]};
+    state[id].comments = Array.isArray(state[id].comments) ? state[id].comments : [];
+    state[id].comments.push(comment);
+    if (writeCommunityInteractions(state)) {
+      input.value = "";
+      renderSampleInteractions();
+      toast("دیدگاه در پیش‌نمایش همین مرورگر ثبت شد.");
+    }
+  });
+  renderSampleInteractions();
+
       toast("مطلب در پیش‌نمایش همین مرورگر ذخیره شد.");
     } catch {
       toast("ذخیره‌سازی مرورگر در دسترس نیست؛ مطلب ذخیره نشد.");
