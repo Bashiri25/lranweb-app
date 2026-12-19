@@ -54,6 +54,12 @@ class CommunityGroup(models.Model):
     description = models.TextField(blank=True, default="")
     group_type = models.CharField(max_length=24, choices=GroupType.choices, default=GroupType.CITY)
     city = models.CharField(max_length=100, blank=True, default="")
+    class JoinPolicy(models.TextChoices):
+        OPEN = "open", "عضویت آزاد"
+        APPROVAL = "approval", "نیازمند تأیید مالک"
+        INVITE_ONLY = "invite_only", "فقط با دعوت"
+
+    join_policy = models.CharField(max_length=16, choices=JoinPolicy.choices, default=JoinPolicy.OPEN)
     is_active = models.BooleanField(default=True)
     created_at = models.DateTimeField(auto_now_add=True)
 
