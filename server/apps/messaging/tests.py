@@ -183,3 +183,38 @@ class CommunityGroupModerationTests(APITestCase):
             f"/api/v1/messaging/community/groups/{self.group.conversation.public_id}/members/{self.owner.public_id}/"
         )
         self.assertEqual(response.status_code, 403)
+
+
+class MessageReportTests(APITestCase):
+    def setUp(self):
+        self.sender = User.objects.create_user(username="report-sender", password="Strong-pass-928!")
+        self.reporter = User.objects.create_user(username="report-user", password="Strong-pass-928!")
+        self.outsider = User.objects.create_user(username="report-outsider", password="Strong-pass-928!")
+        self.conversation = Conversation.objects.create(
+            created_by=self.sender, title="گفتگو برای گزارش",
+            conversation_type=Conversation.ConversationType.PRIVATE,
+        )
+        Participant.objects.create(conversation=self.conversation, user=self.sender)
+        Participant.objects.create(conversation=self.conversation, user=self.reporter)
+        self.message = Message.objects.create(conversation=self.conversation, sender=self.sender, body="پیام نمونه")
+    def test_participant_can_report_message(self):
+        self.client.force_authenticate(self.reporter)
+        response = self.client.post(f"/api/v1/messaging/messages/{self.message.public_id}/report/", {"reason": "spam"}, format="json")
+        self.assertEqual(response.status_code, 201)
+        self.assertEqual(MessageReport.objects.count(), 1)
+    def test_duplicate_report_does_not_create_second_record(self):
+        self.client.force_authenticate(self.reporter)
+        url = f"/api/v1/messaging/messages/{self.message.public_id}/report/"
+        self.client.post(url, {"reason": "spam"}, format="json")
+        response = self.client.post(url, {"reason": "scam"}, format="json")
+        self.assertEqual(response.status_code, 200)
+        self.assertEqual(MessageReport.objects.count(), 1)
+    def test_non_participant_cannot_report_message(self):
+        self.client.force_authenticate(self.outsider)
+        response = self.client.post(f"/api/v1/messaging/messages/{self.message.public_id}/report/", {"reason": "spam"}, format="json")
+        self.assertEqual(response.status_code, 404)
+        self.assertEqual(MessageReport.objects.count(), 0)
+    def test_sender_cannot_report_own_message(self):
+        self.client.force_authenticate(self.sender)
+        response = self.client.post(f"/api/v1/messaging/messages/{self.message.public_id}/report/", {"reason": "spam"}, format="json")
+        self.assertEqual(response.status_code, 400)

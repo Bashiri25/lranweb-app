@@ -69,3 +69,28 @@ class CommunityGroup(models.Model):
 
     def __str__(self):
         return self.conversation.title or self.get_group_type_display()
+
+
+class MessageReport(models.Model):
+    class Reason(models.TextChoices):
+        SPAM = "spam", "هرزنامه"
+        HARASSMENT = "harassment", "آزار و تهدید"
+        SCAM = "scam", "کلاهبرداری"
+        INAPPROPRIATE = "inappropriate", "محتوای نامناسب"
+        OTHER = "other", "سایر"
+    class Status(models.TextChoices):
+        PENDING = "pending", "در انتظار بررسی"
+        REVIEWED = "reviewed", "بررسی‌شده"
+        DISMISSED = "dismissed", "ردشده"
+        ACTIONED = "actioned", "اقدام انجام شد"
+    message = models.ForeignKey(Message, on_delete=models.CASCADE, related_name="reports")
+    reporter = models.ForeignKey(settings.AUTH_USER_MODEL, on_delete=models.CASCADE, related_name="message_reports")
+    reason = models.CharField(max_length=20, choices=Reason.choices)
+    details = models.CharField(max_length=1000, blank=True, default="")
+    status = models.CharField(max_length=12, choices=Status.choices, default=Status.PENDING)
+    reviewed_by = models.ForeignKey(settings.AUTH_USER_MODEL, on_delete=models.PROTECT, null=True, blank=True, related_name="reviewed_message_reports")
+    reviewed_at = models.DateTimeField(null=True, blank=True)
+    created_at = models.DateTimeField(auto_now_add=True)
+    class Meta:
+        ordering = ["-created_at"]
+        constraints = [models.UniqueConstraint(fields=["message", "reporter"], name="unique_message_reporter")]

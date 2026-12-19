@@ -6,7 +6,7 @@ from rest_framework import generics, permissions
 from rest_framework.exceptions import NotFound, ValidationError, PermissionDenied
 from rest_framework.response import Response
 from rest_framework.views import APIView
-from .models import Conversation, Participant, Message, CommunityGroup
+from .models import Conversation, Participant, Message, CommunityGroup, MessageReport
 from .serializers import ConversationSerializer, MessageSerializer
 
 User = get_user_model()
@@ -459,3 +459,33 @@ class LeaveCommunityGroupView(APIView):
         participant.is_active = False
         participant.save(update_fields=["is_active"])
         return Response({"left": True})
+
+
+class MessageReportCreateView(APIView):
+    permission_classes = [permissions.IsAuthenticated]
+    def post(self, request, public_id):
+        message = Message.objects.select_related("conversation").filter(
+            public_id=public_id, deleted_at__isnull=True
+        ).first()
+        if not message:
+            raise NotFound("پیام پیدا نشد.")
+        if message.sender_id == request.user.id:
+            raise ValidationError("نمی‌توانی پیام خودت را گزارش کنی.")
+        if not Participant.objects.filter(
+            conversation=message.conversation, user=request.user, is_active=True
+        ).exists():
+            raise NotFound("پیام پیدا نشد.")
+        reason = request.data.get("reason")
+        if reason not in {choice[0] for choice in MessageReport.Reason.choices}:
+            raise ValidationError({"reason": "دلیل گزارش معتبر نیست."})
+        details = request.data.get("details", "")
+        if not isinstance(details, str) or len(details) > 1000:
+            raise ValidationError({"details": "توضیحات باید متن و حداکثر ۱۰۰۰ نویسه باشد."})
+        report, created = MessageReport.objects.get_or_create(
+            message=message, reporter=request.user,
+            defaults={"reason": reason, "details": details.strip()},
+        )
+        return Response({
+            "report_id": report.pk, "status": report.status, "created": created,
+            "detail": "گزارش ثبت شد." if created else "این پیام را قبلاً گزارش کرده‌ای.",
+        }, status=201 if created else 200)
