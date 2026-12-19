@@ -2,15 +2,27 @@ from datetime import timedelta
 from django.contrib.auth import get_user_model
 from django.db import models
 from django.core import mail
-from django.test import override_settings
+from django.test import override_settings, RequestFactory
 from django.utils import timezone
 from rest_framework.test import APITestCase
 from rest_framework_simplejwt.tokens import RefreshToken
 from rest_framework_simplejwt.token_blacklist.models import BlacklistedToken, OutstandingToken
-from .models import PhoneVerification, UserConnection
+from .models import PhoneVerification, UserConnection, SecurityAuditEvent
 from .views import _phone_digest
+from .audit import record_security_event
 
 User = get_user_model()
+
+
+class SecurityAuditTests(APITestCase):
+    def test_audit_uses_remote_addr_not_untrusted_forwarded_header(self):
+        request = RequestFactory().post("/login/")
+        request.META["REMOTE_ADDR"] = "192.0.2.10"
+        request.META["HTTP_X_FORWARDED_FOR"] = "203.0.113.99"
+        request.user = User.objects.create_user(username="audit-user", password="Strong-Password-928!")
+        record_security_event(request, SecurityAuditEvent.EventType.OTP_LOGIN)
+        event = SecurityAuditEvent.objects.get(user=request.user)
+        self.assertEqual(event.ip_address, "192.0.2.10")
 
 @override_settings(EMAIL_BACKEND="django.core.mail.backends.locmem.EmailBackend",
                    PASSWORD_RESET_FRONTEND_URL="https://example.test/reset")
