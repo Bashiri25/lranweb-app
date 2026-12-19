@@ -53,3 +53,47 @@ def validate_and_reserve_discount(code_text, user, scope, amount, currency, targ
         discount_amount=discount, final_amount=final_amount,
     )
     return redemption, discount, final_amount
+
+
+@transaction.atomic
+def record_commission_charge(*, scope, category="default", target_type, target_reference,
+                             base_amount, currency="IRR", assessed_at=None):
+    """Create one immutable commission snapshot for a completed/chargeable event.
+
+    Call this only when the underlying financial event is actually committed.
+    Replays return the original snapshot; they never reprice it with today's rate.
+    """
+    from .models import CommissionCharge
+
+    target_type = str(target_type).strip().lower()
+    target_reference = str(target_reference).strip()
+    currency = str(currency).strip().upper()
+    if not target_type or len(target_type) > 40 or not target_reference or len(target_reference) > 100:
+        raise ValidationError("شناسه رویداد مالی برای ثبت کمیسیون معتبر نیست.")
+    if len(currency) != 3:
+        raise ValidationError({"currency": "واحد پول باید کد سه‌حرفی باشد."})
+    try:
+        base_amount = int(base_amount)
+    except (TypeError, ValueError):
+        raise ValidationError({"base_amount": "مبلغ پایه معتبر نیست."})
+    if base_amount < 0:
+        raise ValidationError({"base_amount": "مبلغ پایه نمی‌تواند منفی باشد."})
+
+    assessed_at = assessed_at or timezone.now()
+    existing = CommissionCharge.objects.select_for_update().filter(
+        scope=scope, target_type=target_type, target_reference=target_reference
+    ).first()
+    if existing:
+        if existing.base_amount != base_amount or existing.currency != currency:
+            raise ValidationError("این رویداد قبلاً با مبلغ دیگری ثبت شده و قابل محاسبه مجدد نیست.")
+        return existing
+
+    rule, rate, fee = calculate_commission(
+        base_amount, scope=scope, category=category, at=assessed_at
+    )
+    return CommissionCharge.objects.create(
+        rule=rule, scope=scope, category=category, target_type=target_type,
+        target_reference=target_reference, currency=currency,
+        base_amount=base_amount, rate_percent=rate,
+        commission_amount=fee, assessed_at=assessed_at,
+    )
