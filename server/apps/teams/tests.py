@@ -41,7 +41,12 @@ class TeamInvitationPrivacyTests(TestCase):
     def test_non_manager_cannot_list_private_team_invitations(self):
         self.client.force_authenticate(self.other)
         response = self.client.get(self.url)
-        self.assertEqual(response.status_code, 403)
+        self.assertEqual(response.status_code, 404)
+        missing = self.client.get(
+            "/api/v1/teams/00000000-0000-0000-0000-000000000001/invitations/"
+        )
+        self.assertEqual(missing.status_code, 404)
+        self.assertEqual(response.data, missing.data)
 
     def test_only_invited_user_can_respond(self):
         self.client.force_authenticate(self.other)
