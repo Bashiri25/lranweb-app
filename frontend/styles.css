@@ -970,3 +970,62 @@ body{background:#f3f5f4;color:var(--text);font-family:'Vazirmatn',Tahoma,sans-se
   .expert-grid{grid-template-columns:repeat(2,minmax(0,1fr))}
   .split-sections{grid-template-columns:1fr}
 }
+
+
+/* Shared surfaces for every internal view */
+.page-heading h1,.page-heading h2{color:#203329}
+.page-heading p{color:#7d8981}
+.page-toolbar{background:#fff;border-color:#e4e9e6;box-shadow:none}
+.page-toolbar input,.page-toolbar select,.page-search,.page-search input,
+.page-toolbar .page-search{background:#fff;color:#26372d;border-color:#e0e7e2}
+.page-toolbar input::placeholder,.page-search input::placeholder{color:#a0aaa3}
+.panel-card,.catalog-card,.chat-window,.chat-list,.workspace-panel,
+.profile-panel,.events-calendar,.notification-panel,.empty-state,.role-card,
+.task-card,.board-card,.feed-compose,.feed-post,.kanban-column,.kanban-task,
+.community-compose,.community-user-post,.community-comments,.community-comment,
+.investment-hero,.learning-hero,.workspace-overview,.modal-card,.modal-content{
+  background:#fff!important;color:#26372d;border:1px solid #e4e9e6;
+  box-shadow:0 2px 8px rgba(20,38,29,.025);
+}
+.chat-list-head{border-bottom-color:#edf0ed}
+.chat-empty-state p,.detail-main p,.page-heading p{color:#78867d}
+.profile-edit-form label,.auth-form label,.login-modal label,
+.community-compose-label,.community-topic-label{color:#52645a}
+.profile-edit-form input,.profile-edit-form textarea,.profile-edit-form select,
+.auth-form input,.auth-form textarea,.auth-form select,
+.community-compose textarea,.community-comment-form input,
+.demo-chat-search-label input,.demo-group-form input:not([type=checkbox]),
+.demo-group-members select,.demo-group-form fieldset{
+  background:#fbfcfb!important;color:#26372d!important;
+  border:1px solid #dfe7e1!important;border-radius:9px
+}
+input,textarea,select{background-color:#fff;color:#26372d;border-color:#dfe7e1}
+input::placeholder,textarea::placeholder{color:#9aa59e}
+.profile-edit-form label,.auth-form label{color:#5d6d63}
+.profile-cover{background:#e8f0eb!important}
+.event-date{background:#eaf3ee;color:#176b59}
+.notification-panel:empty:after{color:#89958d}
+.empty-state{color:#78867d}
+.role-card.selected{outline-color:#4b9474}
+.kanban-column{background:#f7f9f7!important}
+.kanban-task{background:#fff!important}
+.community-compose{gap:12px}
+.community-compose textarea{min-height:110px}
+.community-comment{background:#f5f8f6!important;color:#35473d}
+.community-tools select{background:#fff;color:#35473d;border-color:#dfe7e1}
+.community-follow,.community-save{background:#fff;color:#52665a;border-color:#dfe7e1}
+.community-like[aria-pressed=true]{color:#a85c62;background:#fbf0ef;border-color:#efd9d8}
+.community-feed-empty,.api-empty-state{color:#829087}
+.api-empty-state{border-color:#dce6df;background:#fff}
+.api-notice[data-kind=error]{background:#fff5f3;border-color:#f0d7d1;color:#92564a}
+.mobile-dock{background:rgba(255,255,255,.98);border-top-color:#e4e9e6}
+.mobile-dock a{color:#7b8980}
+.mobile-dock a.active{color:#176b59}
+.search-hit{outline:2px solid #4d9676}
+.modal-card,.modal-content{background:#fff!important}
+.toast{background:#243a30;color:#fff}
+@media(max-width:760px){
+  .sidebar{background:#fff}
+  .page-toolbar{padding:10px}
+  .page-heading{align-items:flex-start;flex-direction:column;padding:19px 0 15px}
+}
