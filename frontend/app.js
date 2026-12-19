@@ -148,7 +148,7 @@
     home:"نمای کلی","ideas-page":"فهرست ایده‌ها","idea-detail":"جزئیات ایده",
     "experts-page":"متخصصان","investment-page":"سرمایه‌گذاری","workspace-page":"فضای پروژه‌ها",
     "messages-page":"گپ‌ها","profile-page":"پروفایل من","learning-page":"آموزش",
-    "events-page":"رویدادها","saved-page":"ذخیره‌شده‌ها"
+    "events-page":"رویدادها","saved-page":"ذخیره‌شده‌ها","market-page":"بازار خدمات","community-page":"جامعه و شبکه‌سازی","team-page":"پیدا کردن هم‌تیمی","signup-page":"عضویت","role-page":"انتخاب نقش"
   };
   function navigate(route) {
     if (!pageTitles[route]) route = "home";
@@ -174,7 +174,9 @@
   window.addEventListener("popstate", () => navigate(location.hash.replace("#","") || "home"));
   const initialRoute = location.hash.replace("#","") || "home";
   navigate(pageTitles[initialRoute] ? initialRoute : "home");
-  $$(".chat-compose").forEach(form => form.addEventListener("submit", event => {
+  $(".auth-form").forEach(form => form.addEventListener("submit", event => { event.preventDefault(); toast("اتصال ثبت‌نام و تأیید شماره در مرحله بعد انجام می‌شود."); }));
+  $(".role-card").forEach(card => card.addEventListener("click", () => { $(".role-card").forEach(item => item.classList.remove("selected")); card.classList.add("selected"); }));
+  $(".chat-compose").forEach(form => form.addEventListener("submit", event => {
     event.preventDefault(); const input = $("input",form);
     if(input.value.trim()) { toast("ارسال پیام پس از اتصال سرویس گفتگو فعال می‌شود."); input.value=""; }
   }));
