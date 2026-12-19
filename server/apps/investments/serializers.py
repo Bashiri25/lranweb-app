@@ -80,3 +80,13 @@ class InvestmentProposalEventSerializer(serializers.ModelSerializer):
         from .models import InvestmentProposalEvent
         model = InvestmentProposalEvent
         fields = ["from_status", "to_status", "note", "actor_display", "created_at"]
+
+
+class EquityTransferSerializer(serializers.ModelSerializer):
+    class Meta:
+        from .models import EquityTransfer
+        model = EquityTransfer
+        fields = ["public_id", "idea", "from_holder", "to_holder", "shares", "note",
+                  "recipient_approved", "owner_approved", "status", "created_at", "updated_at"]
+        read_only_fields = ["public_id", "from_holder", "recipient_approved", "owner_approved",
+                            "status", "created_at", "updated_at"]
