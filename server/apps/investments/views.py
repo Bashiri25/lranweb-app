@@ -93,6 +93,8 @@ class InvestmentCampaignView(APIView):
         if not (campaign.idea.status == "published" and campaign.idea.visibility == "public"):
             if campaign.idea.owner_id != self.request.user.id:
                 raise NotFound("کمپین سرمایه‌گذاری پیدا نشد.")
+        if not campaign.is_active and campaign.idea.owner_id != self.request.user.id:
+            raise NotFound("کمپین سرمایه‌گذاری پیدا نشد.")
         return campaign
 
     def get(self, request, public_id):
