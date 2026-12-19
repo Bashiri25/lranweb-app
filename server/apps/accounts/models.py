@@ -1,0 +1,31 @@
+import uuid
+from django.contrib.auth.models import AbstractUser
+from django.db import models
+
+
+class UserRole(models.TextChoices):
+    IDEA_OWNER = "idea_owner", "ایده‌پرداز"
+    SPECIALIST = "specialist", "متخصص"
+    INVESTOR = "investor", "سرمایه‌گذار"
+    EDUCATOR = "educator", "مدرس"
+    SELLER = "seller", "فروشنده"
+
+
+class User(AbstractUser):
+    public_id = models.UUIDField(default=uuid.uuid4, unique=True, editable=False)
+    email = models.EmailField(blank=True)
+    phone_number = models.CharField(max_length=20, blank=True, null=True, unique=True)
+    phone_verified = models.BooleanField(default=False)
+    display_name = models.CharField(max_length=120, blank=True)
+    roles = models.JSONField(default=list, blank=True)
+    is_profile_complete = models.BooleanField(default=False)
+
+    def __str__(self):
+        return self.display_name or self.username
+
+    def clean(self):
+        super().clean()
+        allowed = {choice.value for choice in UserRole}
+        if not isinstance(self.roles, list) or any(role not in allowed for role in self.roles):
+            from django.core.exceptions import ValidationError
+            raise ValidationError({"roles": "نقش‌های انتخاب‌شده معتبر نیستند."})
