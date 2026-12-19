@@ -66,7 +66,14 @@ class InvestmentProposalTransitionTests(APITestCase):
     def test_unrelated_user_cannot_change_proposal(self):
         self.client.force_authenticate(self.other)
         url = "/api/v1/investments/proposals/" + str(self.proposal.public_id) + "/transition/"
-        self.assertEqual(self.client.post(url, {"action": "reject"}, format="json").status_code, 403)
+        existing = self.client.post(url, {"action": "reject"}, format="json")
+        missing = self.client.post(
+            "/api/v1/investments/proposals/00000000-0000-0000-0000-000000000001/transition/",
+            {"action": "reject"}, format="json"
+        )
+        self.assertEqual(existing.status_code, 404)
+        self.assertEqual(missing.status_code, 404)
+        self.assertEqual(existing.data, missing.data)
 
     def test_investor_can_withdraw_own_proposal(self):
         self.client.force_authenticate(self.investor)
