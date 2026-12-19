@@ -1,5 +1,7 @@
 (() => {
   "use strict";
+  // حالت پیش‌نمایش باید کاملاً محلی بماند؛ listenerهای API در این حالت نصب نمی‌شوند.
+  if (window.IDEAFARIN_DEMO_MODE !== false) return;
   const base=(window.IDEAFARIN_API_BASE||"http://localhost:8000").replace(/\/$/,"");
   const tokenKey="ideafarin_access", refreshKey="ideafarin_refresh";
   const request=async(path,options={})=>{
