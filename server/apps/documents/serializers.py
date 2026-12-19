@@ -1,3 +1,5 @@
+import io
+import zipfile
 from pathlib import Path
 from rest_framework import serializers
 from .models import SecureDocument, DocumentAccess
@@ -18,6 +20,48 @@ class SecureDocumentSerializer(serializers.ModelSerializer):
             raise serializers.ValidationError("نوع فایل مجاز نیست.")
         if uploaded_file.size > self.MAX_FILE_SIZE:
             raise serializers.ValidationError("حجم فایل نباید بیشتر از ۲۵ مگابایت باشد.")
+
+        # پسوند و Content-Type ارسالی مرورگر قابل اعتماد نیست؛ امضای واقعی فایل را بررسی کن.
+        header = uploaded_file.read(16)
+        uploaded_file.seek(0)
+        valid = False
+        if suffix == ".pdf":
+            valid = header.startswith(b"%PDF-")
+        elif suffix == ".png":
+            valid = header.startswith(b"\\x89PNG\\r\\n\\x1a\\n")
+        elif suffix in {".jpg", ".jpeg"}:
+            valid = header.startswith(b"\\xff\\xd8\\xff")
+        elif suffix == ".webp":
+            valid = header.startswith(b"RIFF") and header[8:12] == b"WEBP"
+        elif suffix == ".rtf":
+            valid = header.startswith(b"{\\\\rtf")
+        elif suffix in {".txt", ".csv"}:
+            sample = uploaded_file.read(4096)
+            uploaded_file.seek(0)
+            try:
+                sample.decode("utf-8-sig")
+                valid = b"\\x00" not in sample
+            except UnicodeDecodeError:
+                valid = False
+        elif suffix in {".docx", ".xlsx", ".pptx", ".odt", ".ods"}:
+            try:
+                with zipfile.ZipFile(uploaded_file) as archive:
+                    names = set(archive.namelist())
+                    required = {
+                        ".docx": "word/document.xml",
+                        ".xlsx": "xl/workbook.xml",
+                        ".pptx": "ppt/presentation.xml",
+                        ".odt": "content.xml",
+                        ".ods": "content.xml",
+                    }[suffix]
+                    valid = required in names and "[Content_Types].xml" in names if suffix in {".docx", ".xlsx", ".pptx"} else required in names
+            except (zipfile.BadZipFile, KeyError, OSError):
+                valid = False
+            finally:
+                uploaded_file.seek(0)
+
+        if not valid:
+            raise serializers.ValidationError("محتوای فایل با پسوند اعلام‌شده مطابقت ندارد.")
         return uploaded_file
 
     class Meta:
