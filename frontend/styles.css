@@ -514,3 +514,14 @@ input::placeholder,textarea::placeholder{color:#8192a7}
 .feed-actions button[aria-pressed="true"]{color:#f3a5bd;border-color:rgba(243,165,189,.35)}
 .saved-community-post{padding:14px}
 @media(max-width:520px){.community-tools{align-items:flex-start;flex-direction:column}.community-tools label{width:100%;justify-content:space-between}.community-tools select{max-width:65%}}
+
+
+.profile-edit-form textarea{width:100%;min-height:84px;resize:vertical;border:1px solid var(--line);border-radius:10px;background:#111d2c;color:var(--text);padding:11px;line-height:1.9}
+.profile-network-summary{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px;margin:6px 0 12px}
+.profile-network-summary>div{display:grid;gap:4px;padding:13px;border:1px solid var(--line);border-radius:12px;background:rgba(255,255,255,.025)}
+.profile-network-summary b{font-size:20px;color:#e5e8ff;font-variant-numeric:tabular-nums}
+.profile-network-summary small{font-size:10px;color:var(--muted)}
+.profile-public-details{display:grid;gap:7px;margin:12px 0;padding:14px;border:1px solid var(--line);border-radius:12px;background:rgba(255,255,255,.02)}
+.profile-public-details p{margin:0;white-space:pre-wrap;overflow-wrap:anywhere;line-height:1.9;color:#b9c5d6;font-size:12px}
+#profileHeadlineView{font-weight:700;color:#e5e8ff}
+#profileSkillsView{color:#91d7c2}
