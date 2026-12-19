@@ -1,0 +1,47 @@
+name: Bootstrap database migrations
+
+on:
+  push:
+    branches: [main]
+    paths:
+      - "server/apps/**/models.py"
+      - "server/apps/**/apps.py"
+      - "server/config/settings.py"
+      - "server/requirements.txt"
+      - ".github/workflows/bootstrap-migrations.yml"
+
+permissions:
+  contents: write
+
+jobs:
+  generate:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: true
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+          cache: pip
+          cache-dependency-path: server/requirements.txt
+      - name: Install dependencies
+        working-directory: server
+        run: pip install -r requirements.txt
+      - name: Generate migration files
+        working-directory: server
+        env:
+          DJANGO_DEBUG: "True"
+          DJANGO_SECRET_KEY: "migration-bootstrap-only-key-not-for-production"
+        run: python manage.py makemigrations accounts ideas teams experts marketplace workspace notifications documents messaging ai_gateway investments legal
+      - name: Commit generated migrations
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add server/apps/*/migrations/*.py
+          if git diff --cached --quiet; then
+            echo "No new migration files."
+            exit 0
+          fi
+          git commit -m "Add generated Django database migrations [skip ci]"
+          git push origin HEAD:main
