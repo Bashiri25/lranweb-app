@@ -99,6 +99,40 @@ class EquityLedgerTests(APITestCase):
         self.assertEqual(response.status_code, 400)
 
 
+class InvestmentProposalEventPrivacyTests(APITestCase):
+    def setUp(self):
+        self.owner = User.objects.create_user(username="event-owner", password="Strong-Password-928!")
+        self.investor = User.objects.create_user(username="event-investor", password="Strong-Password-928!")
+        self.other = User.objects.create_user(username="event-outsider", password="Strong-Password-928!")
+        self.idea = Idea.objects.create(owner=self.owner, title="ایده رویداد", summary="خلاصه",
+            description="شرح", status=IdeaStatus.PUBLISHED, visibility=Visibility.PUBLIC)
+        self.proposal = InvestmentProposal.objects.create(
+            idea=self.idea, proposer=self.investor, amount=1000,
+            status=InvestmentProposal.Status.SUBMITTED
+        )
+        InvestmentProposalEvent.objects.create(
+            proposal=self.proposal, actor=self.owner,
+            from_status=InvestmentProposal.Status.SUBMITTED,
+            to_status=InvestmentProposal.Status.UNDER_REVIEW, note="بررسی"
+        )
+        self.url = "/api/v1/investments/proposals/" + str(self.proposal.public_id) + "/events/"
+
+    def test_investor_can_read_own_proposal_events(self):
+        self.client.force_authenticate(self.investor)
+        response = self.client.get(self.url)
+        self.assertEqual(response.status_code, 200)
+        self.assertEqual(len(response.data["results"]), 1)
+
+    def test_idea_owner_can_read_proposal_events(self):
+        self.client.force_authenticate(self.owner)
+        self.assertEqual(self.client.get(self.url).status_code, 200)
+
+    def test_unrelated_user_cannot_discover_proposal_events(self):
+        self.client.force_authenticate(self.other)
+        response = self.client.get(self.url)
+        self.assertEqual(response.status_code, 404)
+
+
 class InvestmentProposalEditPermissionTests(APITestCase):
     def setUp(self):
         self.owner = User.objects.create_user(username="edit-owner", password="Strong-Password-928!")
