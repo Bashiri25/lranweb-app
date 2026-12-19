@@ -234,6 +234,7 @@ class SellerSettlementWorkflowTests(APITestCase):
 
 class CommissionRateVersionIsolationTests(APITestCase):
  def setUp(self):
+  from datetime import timedelta
   from django.utils import timezone
   from apps.commercial.models import CommissionRule
   self.buyer=User.objects.create_user(username="commission-version-buyer",password="Strong-Password-928!")
@@ -265,7 +266,7 @@ class CommissionRateVersionIsolationTests(APITestCase):
 
   second_rule=CommissionRule.objects.create(
    scope=CommissionRule.Scope.MARKETPLACE,category="عمومی",rate_percent="10.00",
-   effective_at=first_order.commission_pricing_at+timezone.timedelta(microseconds=1),created_by=self.buyer,
+   effective_at=first_order.commission_pricing_at+timedelta(microseconds=1),created_by=self.buyer,
   )
   second_response=self.create_order("second")
   self.assertEqual(second_response.status_code,201)
