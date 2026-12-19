@@ -21,10 +21,21 @@ class ConversationListCreateView(generics.ListCreateAPIView):
         ids = request.data.get("participant_ids", [])
         if not isinstance(ids, list) or not ids or len(ids) > 20:
             raise ValidationError({"participant_ids": "حداقل یک و حداکثر ۲۰ عضو دیگر مشخص کن."})
+        if any(not isinstance(value, str) for value in ids) or len(ids) != len(set(ids)):
+            raise ValidationError({"participant_ids": "شناسه اعضا باید معتبر و بدون تکرار باشد."})
         users = list(User.objects.filter(public_id__in=ids))
-        if len(users) != len(set(ids)) or request.user in users:
-            raise ValidationError({"participant_ids": "شناسه اعضا نامعتبر یا تکراری است."})
-        conversation = Conversation.objects.create(created_by=request.user, title=request.data.get("title", "")[:160])
+        if len(users) != len(ids) or request.user in users:
+            raise ValidationError({"participant_ids": "شناسه اعضا نامعتبر است یا خودت را انتخاب کرده‌ای."})
+        title = request.data.get("title", "")
+        if not isinstance(title, str) or len(title) > 160:
+            raise ValidationError({"title": "عنوان گفتگو باید متن و حداکثر ۱۶۰ نویسه باشد."})
+        conversation_type = (
+            Conversation.ConversationType.PRIVATE if len(users) == 1
+            else Conversation.ConversationType.GROUP
+        )
+        conversation = Conversation.objects.create(
+            created_by=request.user, title=title.strip(), conversation_type=conversation_type
+        )
         Participant.objects.create(conversation=conversation, user=request.user)
         Participant.objects.bulk_create([Participant(conversation=conversation, user=user) for user in users])
         return Response(ConversationSerializer(conversation).data, status=201)

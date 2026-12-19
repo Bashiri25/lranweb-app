@@ -103,3 +103,38 @@ class MessagePrivacyTests(APITestCase):
         )
         self.assertEqual(response.status_code, 200)
         self.assertEqual(len(response.data["results"]), 1)
+
+
+class ConversationCreationTests(APITestCase):
+    def setUp(self):
+        self.owner = User.objects.create_user(username="conversation-owner", password="Strong-pass-928!")
+        self.first = User.objects.create_user(username="conversation-first", password="Strong-pass-928!")
+        self.second = User.objects.create_user(username="conversation-second", password="Strong-pass-928!")
+        self.client.force_authenticate(self.owner)
+
+    def test_one_other_participant_creates_private_conversation(self):
+        response = self.client.post("/api/v1/messaging/conversations/", {
+            "participant_ids": [str(self.first.public_id)],
+            "title": "گفتگوی خصوصی",
+        }, format="json")
+        self.assertEqual(response.status_code, 201)
+        conversation = Conversation.objects.get(public_id=response.data["public_id"])
+        self.assertEqual(conversation.conversation_type, Conversation.ConversationType.PRIVATE)
+
+    def test_multiple_other_participants_create_group_conversation(self):
+        response = self.client.post("/api/v1/messaging/conversations/", {
+            "participant_ids": [str(self.first.public_id), str(self.second.public_id)],
+            "title": "گفتگوی چندنفره",
+        }, format="json")
+        self.assertEqual(response.status_code, 201)
+        conversation = Conversation.objects.get(public_id=response.data["public_id"])
+        self.assertEqual(conversation.conversation_type, Conversation.ConversationType.GROUP)
+        self.assertEqual(conversation.participants.count(), 3)
+
+    def test_duplicate_participant_ids_are_rejected(self):
+        public_id = str(self.first.public_id)
+        response = self.client.post("/api/v1/messaging/conversations/", {
+            "participant_ids": [public_id, public_id],
+        }, format="json")
+        self.assertEqual(response.status_code, 400)
+        self.assertFalse(Conversation.objects.exists())
