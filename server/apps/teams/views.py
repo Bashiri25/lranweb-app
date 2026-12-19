@@ -355,5 +355,55 @@ class TeamBudgetView(APIView):
             committed = 0
         if serializer.validated_data["limit_amount"] < committed:
             raise ValidationError({"limit_amount": "سقف جدید از مجموع تعهدات مالی تیم کمتر است."})
+        old_limit = existing.limit_amount if existing else None
+        old_currency = existing.currency if existing else ""
         budget = serializer.save(team=team, updated_by=request.user)
+        if old_limit != budget.limit_amount or old_currency != budget.currency:
+            TeamBudgetChange.objects.create(team=team, changed_by=request.user, previous_limit=old_limit,
+                new_limit=budget.limit_amount, previous_currency=old_currency, new_currency=budget.currency)
         return Response({"configured": True, **TeamBudgetSerializer(budget).data})
+
+
+from .models import TeamBudgetChange
+
+
+class TeamBudgetHistoryView(APIView):
+    permission_classes = [permissions.IsAuthenticated]
+
+    def get(self, request, team_id):
+        team = Team.objects.filter(public_id=team_id).first()
+        if not team:
+            raise NotFound("تیم پیدا نشد.")
+        allowed = team.owner_id == request.user.id or TeamMembership.objects.filter(team=team, user=request.user, role=TeamRole.LEAD).exists()
+        if not allowed:
+            raise PermissionDenied("تاریخچه بودجه فقط برای مالک و سرپرستان تیم قابل مشاهده است.")
+        rows = TeamBudgetChange.objects.filter(team=team).select_related("changed_by")
+        return Response([{"previous_limit": row.previous_limit, "new_limit": row.new_limit,
+            "previous_currency": row.previous_currency, "new_currency": row.new_currency,
+            "changed_by": row.changed_by.display_name, "created_at": row.created_at} for row in rows])
+
+
+class TeamExpenseReportView(APIView):
+    permission_classes = [permissions.IsAuthenticated]
+
+    def get(self, request, team_id):
+        team = Team.objects.filter(public_id=team_id).first()
+        if not team:
+            raise NotFound("تیم پیدا نشد.")
+        allowed = team.owner_id == request.user.id or TeamMembership.objects.filter(team=team, user=request.user, role=TeamRole.LEAD).exists()
+        if not allowed:
+            raise PermissionDenied("گزارش مالی فقط برای مالک و سرپرستان تیم قابل مشاهده است.")
+        expenses = TeamExpenseRequest.objects.filter(team=team)
+        status_filter = request.query_params.get("status")
+        if status_filter:
+            valid = [choice[0] for choice in TeamExpenseRequest.Status.choices]
+            if status_filter not in valid:
+                raise ValidationError({"status": "وضعیت درخواست معتبر نیست."})
+            expenses = expenses.filter(status=status_filter)
+        currency = request.query_params.get("currency")
+        if currency:
+            expenses = expenses.filter(currency=currency.upper())
+        from django.db.models import Count
+        summary = expenses.values("currency", "status").annotate(total_amount=Sum("amount"), count=Count("id")).order_by("currency", "status")
+        return Response({"summary": list(summary), "expenses": TeamExpenseRequestSerializer(
+            expenses.select_related("requester", "reviewed_by", "payment_recorded_by"), many=True).data})
