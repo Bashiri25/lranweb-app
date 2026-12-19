@@ -6,7 +6,7 @@ from django.utils import timezone
 from rest_framework.test import APITestCase
 from rest_framework_simplejwt.tokens import RefreshToken
 from rest_framework_simplejwt.token_blacklist.models import BlacklistedToken, OutstandingToken
-from .models import PhoneVerification
+from .models import PhoneVerification, UserConnection
 from .views import _phone_digest
 
 User = get_user_model()
@@ -203,3 +203,66 @@ class ProfessionalProfileAPITests(APITestCase):
         self.client.force_authenticate(self.viewer)
         response = self.client.get(f"/api/v1/accounts/profiles/{self.owner.public_id}/")
         self.assertEqual(response.status_code, 404)
+
+
+class UserConnectionAPITests(APITestCase):
+    def setUp(self):
+        self.sender = User.objects.create_user(username="connection-sender", password="Strong-Password-928!")
+        self.receiver = User.objects.create_user(
+            username="connection-receiver", password="Strong-Password-928!",
+            profile_visibility=User.ProfileVisibility.FOLLOWERS,
+            headline="طراح محصول",
+        )
+
+    def test_user_can_send_and_recipient_can_accept_connection_request(self):
+        self.client.force_authenticate(self.sender)
+        sent = self.client.post("/api/v1/accounts/connections/", {
+            "user_id": str(self.receiver.public_id),
+        }, format="json")
+        self.assertEqual(sent.status_code, 201)
+        self.client.force_authenticate(self.receiver)
+        listing = self.client.get("/api/v1/accounts/connections/")
+        self.assertEqual(len(listing.data["incoming"]), 1)
+        accepted = self.client.post(
+            f"/api/v1/accounts/connections/{sent.data['public_id']}/respond/",
+            {"decision": "accept"}, format="json",
+        )
+        self.assertEqual(accepted.status_code, 200)
+        self.assertEqual(accepted.data["status"], UserConnection.Status.ACCEPTED)
+
+    def test_only_recipient_can_respond_to_pending_request(self):
+        connection = UserConnection.objects.create(requester=self.sender, recipient=self.receiver)
+        self.client.force_authenticate(self.sender)
+        response = self.client.post(
+            f"/api/v1/accounts/connections/{connection.public_id}/respond/",
+            {"decision": "accept"}, format="json",
+        )
+        self.assertEqual(response.status_code, 404)
+
+    def test_duplicate_pending_request_is_rejected(self):
+        UserConnection.objects.create(requester=self.sender, recipient=self.receiver)
+        self.client.force_authenticate(self.sender)
+        response = self.client.post("/api/v1/accounts/connections/", {
+            "user_id": str(self.receiver.public_id),
+        }, format="json")
+        self.assertEqual(response.status_code, 400)
+
+    def test_accepted_connection_can_view_followers_only_profile(self):
+        connection = UserConnection.objects.create(
+            requester=self.sender, recipient=self.receiver,
+            status=UserConnection.Status.ACCEPTED,
+        )
+        self.client.force_authenticate(self.sender)
+        response = self.client.get(f"/api/v1/accounts/profiles/{self.receiver.public_id}/")
+        self.assertEqual(response.status_code, 200)
+        self.assertEqual(response.data["headline"], "طراح محصول")
+
+    def test_connection_can_be_removed_by_either_party_after_acceptance(self):
+        connection = UserConnection.objects.create(
+            requester=self.sender, recipient=self.receiver,
+            status=UserConnection.Status.ACCEPTED,
+        )
+        self.client.force_authenticate(self.receiver)
+        response = self.client.delete(f"/api/v1/accounts/connections/{connection.public_id}/")
+        self.assertEqual(response.status_code, 204)
+        self.assertFalse(UserConnection.objects.filter(pk=connection.pk).exists())
