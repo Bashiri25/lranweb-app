@@ -183,3 +183,29 @@ class TeamConversationMembershipSyncTests(APITestCase):
         self.assertTrue(
             Participant.objects.get(conversation=conversation, user=active_member).is_active
         )
+
+
+class RevokedParticipantSerializationTests(APITestCase):
+    def setUp(self):
+        self.owner = User.objects.create_user(username="serial-owner", password="Strong-pass-928!")
+        self.active = User.objects.create_user(username="serial-active", password="Strong-pass-928!")
+        self.removed = User.objects.create_user(username="serial-removed", password="Strong-pass-928!")
+        self.conversation = Conversation.objects.create(
+            created_by=self.owner, title="Member visibility test",
+            conversation_type=Conversation.ConversationType.PRIVATE,
+        )
+        Participant.objects.create(conversation=self.conversation, user=self.owner, is_active=True)
+        Participant.objects.create(conversation=self.conversation, user=self.active, is_active=True)
+        Participant.objects.create(conversation=self.conversation, user=self.removed, is_active=False)
+
+    def test_conversation_payload_contains_only_active_participants(self):
+        self.client.force_authenticate(self.owner)
+        response = self.client.get("/api/v1/messaging/conversations/")
+        self.assertEqual(response.status_code, 200)
+        results = response.data.get("results", response.data)
+        conversation_data = next(
+            item for item in results if item["public_id"] == str(self.conversation.public_id)
+        )
+        participant_ids = {item["user_id"] for item in conversation_data["participants"]}
+        self.assertEqual(participant_ids, {str(self.owner.public_id), str(self.active.public_id)})
+        self.assertNotIn(str(self.removed.public_id), participant_ids)
