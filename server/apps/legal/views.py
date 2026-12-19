@@ -38,26 +38,44 @@ class AgreementListCreateView(generics.ListCreateAPIView):
 
 class AgreementRespondView(APIView):
     permission_classes = [permissions.IsAuthenticated]
+
+    @transaction.atomic
     def post(self, request, public_id):
-        try: party = AgreementParty.objects.select_related("agreement").get(agreement__public_id=public_id, user=request.user)
-        except AgreementParty.DoesNotExist: raise NotFound("توافق پیدا نشد.")
-        if party.accepted_at or party.declined_at: raise ValidationError("پاسخ این کاربر قبلاً ثبت شده است.")
-        if party.agreement.expires_at and party.agreement.expires_at <= timezone.now():
-            party.agreement.status = Agreement.Status.EXPIRED
-            party.agreement.save(update_fields=["status"])
-            raise ValidationError("مهلت توافق به پایان رسیده است.")
+        try:
+            party = AgreementParty.objects.select_for_update().select_related("agreement").get(
+                agreement__public_id=public_id,
+                user=request.user,
+            )
+        except AgreementParty.DoesNotExist:
+            raise NotFound("توافق پیدا نشد.")
+
+        agreement = Agreement.objects.select_for_update().get(pk=party.agreement_id)
+        if party.accepted_at or party.declined_at:
+            raise ValidationError("پاسخ این کاربر قبلاً ثبت شده است.")
+        if agreement.status != Agreement.Status.PENDING:
+            raise ValidationError("این توافق دیگر در انتظار پاسخ نیست.")
+        if agreement.expires_at and agreement.expires_at <= timezone.now():
+            agreement.status = Agreement.Status.EXPIRED
+            agreement.save(update_fields=["status"])
+            return Response({"detail": "مهلت توافق به پایان رسیده است."}, status=400)
+
         decision = request.data.get("decision")
+        now = timezone.now()
         if decision == "accept":
-            party.accepted_at = timezone.now()
+            party.accepted_at = now
             party.signature_method = "platform_ack"
         elif decision == "decline":
-            party.declined_at = timezone.now()
+            party.declined_at = now
         else:
             raise ValidationError({"decision": "مقدار accept یا decline مجاز است."})
-        party.save()
+
+        party.save(update_fields=["accepted_at", "declined_at", "signature_method"])
         if decision == "decline":
-            party.agreement.status = Agreement.Status.DECLINED
-        elif not party.agreement.parties.filter(accepted_at__isnull=True, declined_at__isnull=True).exists():
-            party.agreement.status = Agreement.Status.ACCEPTED
-        party.agreement.save(update_fields=["status"])
+            agreement.status = Agreement.Status.DECLINED
+        elif not agreement.parties.filter(
+            accepted_at__isnull=True,
+            declined_at__isnull=True,
+        ).exists():
+            agreement.status = Agreement.Status.ACCEPTED
+        agreement.save(update_fields=["status"])
         return Response(AgreementPartySerializer(party).data)
