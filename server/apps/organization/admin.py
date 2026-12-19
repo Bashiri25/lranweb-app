@@ -54,6 +54,9 @@ class OrganizationAdmin(OrganizationAuditAdminMixin, admin.ModelAdmin):
     search_fields = ("name", "slug")
     readonly_fields = ("public_id", "created_at", "updated_at")
 
+    def has_delete_permission(self, request, obj=None):
+        return False
+
 
 @admin.register(OrganizationMember)
 class OrganizationMemberAdmin(OrganizationAuditAdminMixin, admin.ModelAdmin):
@@ -62,6 +65,9 @@ class OrganizationMemberAdmin(OrganizationAuditAdminMixin, admin.ModelAdmin):
     search_fields = ("user__username", "user__display_name", "position", "department")
     readonly_fields = ("public_id", "created_at", "updated_at")
     autocomplete_fields = ("user", "organization")
+
+    def has_delete_permission(self, request, obj=None):
+        return False
 
 
 class SuperuserFinanceAdmin(OrganizationAuditAdminMixin, admin.ModelAdmin):
