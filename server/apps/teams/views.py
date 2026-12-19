@@ -556,3 +556,74 @@ class TeamTaskSubtaskListView(generics.ListAPIView):
         return TeamTask.objects.filter(parent=task).select_related("assignee", "created_by").annotate(
             subtask_count=Count("subtasks")
         )
+
+
+from .models import TeamTaskComment, TeamTaskActivity
+from .serializers import TeamTaskCommentSerializer, TeamTaskActivitySerializer
+
+
+def _task_member_or_404(task, user):
+    if task.team.owner_id != user.id and not TeamMembership.objects.filter(team=task.team, user=user).exists():
+        raise NotFound("وظیفه پیدا نشد.")
+
+
+class TeamTaskCommentListCreateView(generics.ListCreateAPIView):
+    serializer_class = TeamTaskCommentSerializer
+    permission_classes = [permissions.IsAuthenticated]
+
+    def _task(self):
+        task = TeamTask.objects.select_related("team").filter(
+            public_id=self.kwargs["public_id"], team__public_id=self.kwargs["team_id"]
+        ).first()
+        if not task:
+            raise NotFound("وظیفه پیدا نشد.")
+        _task_member_or_404(task, self.request.user)
+        return task
+
+    def get_queryset(self):
+        return TeamTaskComment.objects.filter(task=self._task()).select_related("author")
+
+    def perform_create(self, serializer):
+        task = self._task()
+        comment = serializer.save(task=task, author=self.request.user)
+        TeamTaskActivity.objects.create(
+            task=task, actor=self.request.user,
+            event_type=TeamTaskActivity.EventType.COMMENTED,
+            details={"comment_id": str(comment.public_id)}
+        )
+
+
+class TeamTaskCommentDeleteView(generics.DestroyAPIView):
+    permission_classes = [permissions.IsAuthenticated]
+    lookup_field = "public_id"
+
+    def get_queryset(self):
+        return TeamTaskComment.objects.filter(
+            task__public_id=self.kwargs["public_id"],
+            task__team__public_id=self.kwargs["team_id"]
+        ).select_related("task__team", "author")
+
+    def destroy(self, request, *args, **kwargs):
+        comment = self.get_object()
+        _task_member_or_404(comment.task, request.user)
+        is_manager = comment.task.team.owner_id == request.user.id or TeamMembership.objects.filter(
+            team=comment.task.team, user=request.user, role=TeamRole.LEAD
+        ).exists()
+        if comment.author_id != request.user.id and not is_manager:
+            raise PermissionDenied("فقط نویسنده دیدگاه یا مدیر تیم می‌تواند آن را حذف کند.")
+        comment.delete()
+        return Response(status=204)
+
+
+class TeamTaskActivityListView(generics.ListAPIView):
+    serializer_class = TeamTaskActivitySerializer
+    permission_classes = [permissions.IsAuthenticated]
+
+    def get_queryset(self):
+        task = TeamTask.objects.select_related("team").filter(
+            public_id=self.kwargs["public_id"], team__public_id=self.kwargs["team_id"]
+        ).first()
+        if not task:
+            raise NotFound("وظیفه پیدا نشد.")
+        _task_member_or_404(task, self.request.user)
+        return TeamTaskActivity.objects.filter(task=task).select_related("actor")
