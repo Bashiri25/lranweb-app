@@ -110,18 +110,19 @@ class TeamBudgetSerializer(serializers.ModelSerializer):
         return value
 
 
-from .models import TeamTask
+from .models import TeamTask, TeamMilestone
 
 
 class TeamTaskSerializer(serializers.ModelSerializer):
     parent = serializers.SlugRelatedField(slug_field="public_id", queryset=TeamTask.objects.all(), required=False, allow_null=True)
+    milestone = serializers.SlugRelatedField(slug_field="public_id", queryset=TeamMilestone.objects.all(), required=False, allow_null=True)
     assignee_name = serializers.CharField(source="assignee.display_name", read_only=True)
     creator_name = serializers.CharField(source="created_by.display_name", read_only=True)
     subtask_count = serializers.IntegerField(read_only=True)
 
     class Meta:
         model = TeamTask
-        fields = ["public_id", "team", "parent", "title", "description", "status", "priority",
+        fields = ["public_id", "team", "parent", "milestone", "title", "description", "status", "priority",
                   "assignee", "assignee_name", "created_by", "creator_name", "due_at",
                   "completed_at", "subtask_count", "created_at", "updated_at"]
         read_only_fields = ["public_id", "team", "created_by", "creator_name", "assignee_name",
@@ -173,3 +174,21 @@ class TeamTaskTimeEntrySerializer(serializers.ModelSerializer):
 
     def validate_note(self, value):
         return value.strip()
+
+
+class TeamMilestoneSerializer(serializers.ModelSerializer):
+    created_by_name = serializers.CharField(source="created_by.display_name", read_only=True)
+    task_count = serializers.IntegerField(read_only=True)
+    completed_task_count = serializers.IntegerField(read_only=True)
+
+    class Meta:
+        model = TeamMilestone
+        fields = ["public_id", "title", "description", "due_at", "status", "created_by_name",
+                  "task_count", "completed_task_count", "created_at", "updated_at"]
+        read_only_fields = ["public_id", "created_by_name", "task_count", "completed_task_count", "created_at", "updated_at"]
+
+    def validate_title(self, value):
+        value = value.strip()
+        if not value:
+            raise serializers.ValidationError("عنوان نقطه عطف الزامی است.")
+        return value
