@@ -113,3 +113,29 @@ class OrganizationAdminPrivacyTests(TestCase):
         self.client.force_login(self.superuser)
         response = self.client.get(reverse("admin:organization_equityshare_changelist"))
         self.assertEqual(response.status_code, 200)
+
+
+class OrganizationDashboardTests(TestCase):
+    def setUp(self):
+        from django.urls import reverse
+        self.owner = User.objects.create_superuser(
+            username="dashboard-root", email="dashboard@example.test",
+            password="Strong-Password-928!",
+        )
+        self.staff = User.objects.create_user(
+            username="dashboard-staff", password="Strong-Password-928!", is_staff=True
+        )
+        self.organization = Organization.objects.create(name="ایده‌آفرین", slug="dashboard-ideafarin")
+        self.dashboard_url = reverse("organization-dashboard")
+
+    def test_dashboard_is_available_to_superuser(self):
+        self.client.force_login(self.owner)
+        response = self.client.get(self.dashboard_url)
+        self.assertEqual(response.status_code, 200)
+        self.assertContains(response, "مرکز مدیریت مجموعه")
+        self.assertContains(response, "هنوز سهم مالکیتی ثبت نشده است")
+
+    def test_dashboard_is_not_available_to_regular_staff(self):
+        self.client.force_login(self.staff)
+        response = self.client.get(self.dashboard_url)
+        self.assertIn(response.status_code, (302, 403))
