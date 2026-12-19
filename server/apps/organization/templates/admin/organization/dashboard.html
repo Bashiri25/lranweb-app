@@ -8,11 +8,14 @@
     <p>نمای کلی داخلی {{ organization.name }} ــ اطلاعات مالی و مالکیت فقط برای مدیر ارشد نمایش داده می‌شود.</p>
     <div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(190px,1fr));gap:14px;margin:22px 0">
       <section class="module" style="padding:18px"><h2>اعضای مجموعه</h2><strong style="font-size:28px">{{ member_count|intcomma }}</strong><p>{{ active_member_count|intcomma }} عضو فعال</p></section>
+      {% if can_view_finance %}
       <section class="module" style="padding:18px"><h2>جمع مالکیت فعلی</h2><strong style="font-size:28px">{{ equity_total|floatformat:2 }}٪</strong><p>از ۱۰۰ درصد</p></section>
       <section class="module" style="padding:18px"><h2>درآمد ثبت‌شده این ماه</h2><strong style="font-size:24px">{{ month_income|intcomma }}</strong><p>{{ organization.currency }}</p></section>
       <section class="module" style="padding:18px"><h2>هزینه ثبت‌شده این ماه</h2><strong style="font-size:24px">{{ month_expenses|intcomma }}</strong><p>{{ organization.currency }}</p></section>
-      <section class="module" style="padding:18px"><h2>استفاده داخلی از خدمات</h2><strong style="font-size:28px">{{ internal_usage_count|intcomma }}</strong><p>هزینه داخلی: {{ internal_usage_cost|intcomma }} {{ organization.currency }}</p></section>
+      <section class="module" style="padding:18px"><h2>استفاده داخلی از خدمات</h2><strong style="font-size:28px">{{ internal_usage_count|intcomma }}</strong><p>هزینه داخلی: {% if internal_usage_cost != None %}{{ internal_usage_cost|intcomma }}{% else %}محاسبه نشده{% endif %} {{ organization.currency }}</p></section>
+      {% endif %}
     </div>
+    {% if can_view_finance %}
     <div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(300px,1fr));gap:18px">
       <section class="module">
         <h2 style="padding:12px">سهام مالکیت معتبر در {{ today|date:"Y/m/d" }}</h2>
@@ -43,6 +46,7 @@
         </tbody></table>{% else %}<p style="padding:12px">هنوز رویدادی ثبت نشده است.</p>{% endif %}
       </section>
     </div>
+    {% endif %}
     <p style="margin-top:20px"><a class="button" href="{% url 'admin:index' %}">بازگشت به پنل مدیریت</a></p>
   {% else %}
     <section class="module"><p>هنوز مجموعه‌ای تعریف نشده است. ابتدا از بخش «مجموعه‌ها» یک مجموعه ایجاد کنید.</p><a href="{% url 'admin:organization_organization_add' %}">ایجاد مجموعه</a></section>
