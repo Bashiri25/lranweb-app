@@ -28,3 +28,16 @@ python -m http.server 5500
 
 ## یادداشت توسعه
 اتصال API عمداً در این مرحله غیرفعال است. برای بازگرداندن اتصال در مرحله بعد، باید حالت Demo Mode به‌صورت آگاهانه تغییر کند و هر endpoint پیش از استفاده با قرارداد واقعی بک‌اند تطبیق داده شود.
+
+
+## Image sources and usage
+Decorative photography is loaded from the original hosts (not copied into this repository). The selected Unsplash photographs are marked free to use under the Unsplash License on their source pages:
+- [Startup team meeting](https://unsplash.com/photos/six-colleagues-collaborating-around-a-conference-table-with-laptops-RdEFWm0N84o)
+- [Two colleagues collaborating](https://unsplash.com/photos/two-colleagues-collaborating-on-a-project-at-a-laptop-tRvuRPE8cr4)
+- [Four-person creative team](https://unsplash.com/photos/four-smiling-people-standing-in-a-modern-office-e6rPqzAteII)
+- [Student working online](https://unsplash.com/photos/man-working-on-a-laptop-at-a-desk-l_pGKO3rVx4/)
+- [Online learning workspace](https://unsplash.com/photos/laptop-displaying-a-profile-page-with-a-plant-CAAFsWZT9cY)
+- [Student note-taking](https://unsplash.com/photos/a-young-woman-studying-and-writing-notes-at-a-desk-Juj-Mi2b0DA)
+- [Prototype electronics lab](https://geomiq.com/blog/what-is-rapid-prototyping/)
+
+Images are used as decorative section backgrounds; the interface remains usable if a third-party image host is unavailable. Product-specific and individual expert portraits are intentionally not fabricated.
