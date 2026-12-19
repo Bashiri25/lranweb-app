@@ -562,6 +562,6 @@ class ConversationParticipantVisibilityTests(APITestCase):
         response = self.client.get("/api/v1/messaging/conversations/")
 
         self.assertEqual(response.status_code, 200)
-        payload = next(item for item in response.data if item["public_id"] == str(conversation.public_id))
+        payload = next(item for item in response.data["results"] if item["public_id"] == str(conversation.public_id))
         participant_ids = {item["user_id"] for item in payload["participants"]}
         self.assertEqual(participant_ids, {str(owner.public_id)})
