@@ -14,6 +14,8 @@ def current_commission(scope, category="default", at=None):
 
 def calculate_commission(amount, scope="marketplace", category="default", at=None):
     rule = current_commission(scope, category, at)
+    if not rule and category != "default":
+        rule = current_commission(scope, "default", at)
     rate = rule.rate_percent if rule else Decimal("0.00")
     fee = int((Decimal(amount) * rate / Decimal("100")).quantize(Decimal("1"), rounding=ROUND_HALF_UP))
     return rule, rate, fee
