@@ -131,3 +131,57 @@ class TeamMembershipManagementTests(TestCase):
         self.client.force_authenticate(self.lead)
         remove_url = f"/api/v1/teams/{self.team.public_id}/members/{self.membership.public_id}/"
         self.assertEqual(self.client.delete(remove_url).status_code, 403)
+
+
+class TeamExpenseWorkflowTests(TestCase):
+    def setUp(self):
+        from .models import TeamMembership, TeamExpenseRequest
+        self.owner = User.objects.create_user(username="expense-owner", password="StrongPass123!")
+        self.lead = User.objects.create_user(username="expense-lead", password="StrongPass123!")
+        self.member = User.objects.create_user(username="expense-member", password="StrongPass123!")
+        self.outsider = User.objects.create_user(username="expense-outsider", password="StrongPass123!")
+        idea = Idea.objects.create(owner=self.owner, title="Expense idea", summary="Summary", description="Description")
+        self.team = Team.objects.create(idea=idea, owner=self.owner, title="Expense team")
+        TeamMembership.objects.create(team=self.team, user=self.lead, role="lead")
+        TeamMembership.objects.create(team=self.team, user=self.member, role="member")
+        self.client = APIClient()
+        self.list_url = f"/api/v1/teams/{self.team.public_id}/expenses/"
+
+    def test_member_submits_and_owner_approves_expense(self):
+        self.client.force_authenticate(self.member)
+        created = self.client.post(self.list_url, {"title": "خرید تجهیزات", "description": "شرح", "amount": "1250000", "currency": "IRR"}, format="json")
+        self.assertEqual(created.status_code, 201)
+        expense_id = created.data["public_id"]
+        decision_url = f"/api/v1/teams/expenses/{expense_id}/decision/"
+        self.client.force_authenticate(self.lead)
+        self.assertEqual(self.client.post(decision_url, {"decision": "approve"}, format="json").status_code, 403)
+        self.client.force_authenticate(self.owner)
+        approved = self.client.post(decision_url, {"decision": "approve", "note": "تأیید شد"}, format="json")
+        self.assertEqual(approved.status_code, 200)
+        self.assertEqual(approved.data["status"], "approved")
+
+    def test_payment_record_requires_approval_and_reference(self):
+        from .models import TeamExpenseRequest
+        expense = TeamExpenseRequest.objects.create(team=self.team, requester=self.member, title="هزینه", description="شرح", amount="1000")
+        payment_url = f"/api/v1/teams/expenses/{expense.public_id}/record-payment/"
+        self.client.force_authenticate(self.owner)
+        self.assertEqual(self.client.post(payment_url, {"payment_reference": "REF-1"}, format="json").status_code, 400)
+        expense.status = TeamExpenseRequest.Status.APPROVED
+        expense.save(update_fields=["status"])
+        self.assertEqual(self.client.post(payment_url, {}, format="json").status_code, 400)
+        paid = self.client.post(payment_url, {"payment_reference": "رسید داخلی REF-1"}, format="json")
+        self.assertEqual(paid.status_code, 200)
+        self.assertEqual(paid.data["status"], "paid_recorded")
+
+    def test_member_cannot_view_other_member_expenses(self):
+        from .models import TeamExpenseRequest
+        TeamExpenseRequest.objects.create(team=self.team, requester=self.member, title="محرمانه", description="شرح", amount="1000")
+        self.client.force_authenticate(self.outsider)
+        response = self.client.get(self.list_url)
+        self.assertEqual(response.status_code, 200)
+        self.assertEqual(len(response.data), 0)
+
+    def test_zero_amount_is_rejected(self):
+        self.client.force_authenticate(self.member)
+        response = self.client.post(self.list_url, {"title": "هزینه", "description": "شرح", "amount": "0"}, format="json")
+        self.assertEqual(response.status_code, 400)
