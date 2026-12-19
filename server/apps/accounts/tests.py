@@ -1,4 +1,5 @@
 from datetime import timedelta
+from unittest.mock import patch
 from django.contrib.auth import get_user_model
 from django.db import models
 from django.core import mail
@@ -130,6 +131,35 @@ class LoginAndLogoutTests(APITestCase):
     def setUp(self):
         self.user = User.objects.create_user(username="otp-login", password="Strong-Password-928!",
             phone_number="+989121234567", phone_verified=True)
+    def test_resending_login_code_invalidates_previous_only_after_success(self):
+        previous = PhoneVerification.objects.create(
+            user=self.user, phone_number=self.user.phone_number, purpose="login",
+            code_digest=_phone_digest("246810"),
+            expires_at=timezone.now()+timedelta(minutes=3),
+        )
+        with patch("apps.accounts.views.send_verification_code"):
+            response = self.client.post("/api/v1/accounts/login/otp/request/",
+                {"phone_number": self.user.phone_number}, format="json")
+        self.assertEqual(response.status_code, 200)
+        previous.refresh_from_db()
+        self.assertIsNotNone(previous.consumed_at)
+        self.assertEqual(PhoneVerification.objects.filter(
+            user=self.user, purpose="login", consumed_at__isnull=True).count(), 1)
+
+    def test_failed_login_sms_keeps_previous_code_valid(self):
+        previous = PhoneVerification.objects.create(
+            user=self.user, phone_number=self.user.phone_number, purpose="login",
+            code_digest=_phone_digest("246810"),
+            expires_at=timezone.now()+timedelta(minutes=3),
+        )
+        with patch("apps.accounts.views.send_verification_code", side_effect=RuntimeError("SMS unavailable")):
+            with self.assertRaises(RuntimeError):
+                self.client.post("/api/v1/accounts/login/otp/request/",
+                    {"phone_number": self.user.phone_number}, format="json")
+        previous.refresh_from_db()
+        self.assertIsNone(previous.consumed_at)
+        self.assertEqual(PhoneVerification.objects.filter(user=self.user, purpose="login").count(), 1)
+
     def test_login_otp_returns_jwt_tokens(self):
         code = "246810"
         PhoneVerification.objects.create(user=self.user, phone_number=self.user.phone_number,
