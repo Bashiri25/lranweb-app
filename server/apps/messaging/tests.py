@@ -405,6 +405,17 @@ class CommunityGroupVisibilityAndSyncTests(APITestCase):
             conversation=self.approval_conversation, user=self.member, is_active=True
         ).exists())
 
+    def test_personalized_suggestions_hide_invite_only_groups_from_nonmembers(self):
+        self.member.allow_personalized_recommendations = True
+        self.member.save(update_fields=["allow_personalized_recommendations"])
+        self.client.force_authenticate(self.member)
+        response = self.client.get("/api/v1/messaging/community/suggestions/")
+        self.assertEqual(response.status_code, 200)
+        visible_ids = {item["public_id"] for item in response.data["groups"]}
+        self.assertIn(str(self.open_conversation.public_id), visible_ids)
+        self.assertIn(str(self.approval_conversation.public_id), visible_ids)
+        self.assertNotIn(str(self.invite_conversation.public_id), visible_ids)
+
 
 class CommunityGroupMemberLifecycleTests(APITestCase):
     def setUp(self):
