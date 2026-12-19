@@ -1124,3 +1124,83 @@ class ConversationTypingView(APIView):
             "is_typing": is_typing,
             "expires_in_seconds": 5 if is_typing else 0,
         })
+
+
+class CommunityGroupSettingsView(APIView):
+    """ویرایش تنظیمات اصلی گروه توسط مدیر اصلی."""
+    permission_classes = [permissions.IsAuthenticated]
+
+    @transaction.atomic
+    def patch(self, request, public_id):
+        group = CommunityGroup.objects.select_for_update().filter(
+            conversation__public_id=public_id,
+            is_active=True,
+        ).select_related("conversation").first()
+        if not group:
+            raise NotFound("گروه پیدا نشد.")
+
+        actor = Participant.objects.filter(
+            conversation=group.conversation,
+            user=request.user,
+            is_active=True,
+        ).first()
+        if (
+            not actor
+            or actor.role != Participant.Role.ADMIN
+            or group.created_by_id != request.user.id
+        ):
+            raise PermissionDenied("فقط مدیر اصلی گروه می‌تواند تنظیمات آن را تغییر دهد.")
+
+        allowed_fields = {"title", "description", "group_type", "city", "is_private"}
+        unknown_fields = set(request.data.keys()) - allowed_fields
+        if unknown_fields:
+            raise ValidationError({"fields": "فیلد ارسال‌شده پشتیبانی نمی‌شود."})
+
+        changed_group_fields = []
+        if "title" in request.data:
+            title = request.data["title"]
+            if not isinstance(title, str) or not 3 <= len(title.strip()) <= 160:
+                raise ValidationError({"title": "عنوان باید بین ۳ تا ۱۶۰ نویسه باشد."})
+            group.conversation.title = title.strip()
+            group.conversation.save(update_fields=["title", "updated_at"])
+
+        if "description" in request.data:
+            description = request.data["description"]
+            if not isinstance(description, str) or len(description) > 2000:
+                raise ValidationError({"description": "توضیحات باید متن و حداکثر ۲۰۰۰ نویسه باشد."})
+            group.description = description.strip()
+            changed_group_fields.append("description")
+
+        if "group_type" in request.data:
+            group_type = request.data["group_type"]
+            allowed_types = {choice[0] for choice in CommunityGroup.GroupType.choices}
+            if group_type not in allowed_types:
+                raise ValidationError({"group_type": "نوع گروه معتبر نیست."})
+            group.group_type = group_type
+            changed_group_fields.append("group_type")
+
+        if "city" in request.data:
+            city = request.data["city"]
+            if not isinstance(city, str) or len(city.strip()) > 100:
+                raise ValidationError({"city": "نام شهر باید متن و حداکثر ۱۰۰ نویسه باشد."})
+            group.city = city.strip()
+            changed_group_fields.append("city")
+
+        if "is_private" in request.data:
+            is_private = request.data["is_private"]
+            if not isinstance(is_private, bool):
+                raise ValidationError({"is_private": "مقدار خصوصی بودن گروه باید درست یا نادرست باشد."})
+            group.is_private = is_private
+            changed_group_fields.append("is_private")
+
+        if changed_group_fields:
+            group.save(update_fields=changed_group_fields)
+
+        return Response({
+            "public_id": str(group.conversation.public_id),
+            "title": group.conversation.title,
+            "description": group.description,
+            "group_type": group.group_type,
+            "city": group.city or None,
+            "is_private": group.is_private,
+        })

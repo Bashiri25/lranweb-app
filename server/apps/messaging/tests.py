@@ -1017,3 +1017,73 @@ class ConversationPresenceTests(APITestCase):
         self.client.force_authenticate(self.sender)
         response = self.client.post(self.typing_url, {"is_typing": "yes"}, format="json")
         self.assertEqual(response.status_code, 400)
+
+
+class CommunityGroupSettingsTests(APITestCase):
+    def setUp(self):
+        self.owner = User.objects.create_user(username="settings-owner", password="Strong-pass-928!")
+        self.member = User.objects.create_user(username="settings-member", password="Strong-pass-928!")
+        conversation = Conversation.objects.create(
+            created_by=self.owner,
+            title="گروه تنظیمات",
+            conversation_type=Conversation.ConversationType.GROUP,
+        )
+        self.group = CommunityGroup.objects.create(
+            conversation=conversation,
+            created_by=self.owner,
+            group_type=CommunityGroup.GroupType.TOPIC,
+        )
+        Participant.objects.create(
+            conversation=conversation,
+            user=self.owner,
+            role=Participant.Role.ADMIN,
+        )
+        Participant.objects.create(
+            conversation=conversation,
+            user=self.member,
+            role=Participant.Role.MEMBER,
+        )
+        self.url = f"/api/v1/messaging/community/groups/{conversation.public_id}/settings/"
+
+    def test_owner_can_update_group_settings(self):
+        self.client.force_authenticate(self.owner)
+        response = self.client.patch(
+            self.url,
+            {
+                "title": "گروه جدید",
+                "description": "توضیحات به‌روز",
+                "group_type": "professional",
+                "city": "کرج",
+                "is_private": True,
+            },
+            format="json",
+        )
+        self.assertEqual(response.status_code, 200)
+        self.group.refresh_from_db()
+        self.group.conversation.refresh_from_db()
+        self.assertEqual(self.group.conversation.title, "گروه جدید")
+        self.assertEqual(self.group.description, "توضیحات به‌روز")
+        self.assertEqual(self.group.group_type, "professional")
+        self.assertEqual(self.group.city, "کرج")
+        self.assertTrue(self.group.is_private)
+
+    def test_regular_member_cannot_update_group_settings(self):
+        self.client.force_authenticate(self.member)
+        response = self.client.patch(self.url, {"title": "تغییر غیرمجاز"}, format="json")
+        self.assertEqual(response.status_code, 403)
+
+    def test_invalid_group_settings_are_rejected(self):
+        self.client.force_authenticate(self.owner)
+        response = self.client.patch(
+            self.url,
+            {"group_type": "not-a-group-type"},
+            format="json",
+        )
+        self.assertEqual(response.status_code, 400)
+        self.group.refresh_from_db()
+        self.assertEqual(self.group.group_type, CommunityGroup.GroupType.TOPIC)
+
+    def test_unknown_settings_fields_are_rejected(self):
+        self.client.force_authenticate(self.owner)
+        response = self.client.patch(self.url, {"is_active": False}, format="json")
+        self.assertEqual(response.status_code, 400)
