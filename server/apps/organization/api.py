@@ -127,6 +127,64 @@ class DirectorInvestmentListCreateView(APIView):
         return Response(DirectorInvestmentSerializer(investment).data, status=status.HTTP_201_CREATED)
 
 
+
+
+class IncomingDirectorInvestmentView(APIView):
+    permission_classes = [permissions.IsAuthenticated]
+
+    def get(self, request):
+        rows = DirectorInvestment.objects.filter(
+            idea__owner=request.user,
+            status=DirectorInvestment.Status.SUBMITTED,
+        ).select_related("idea", "investor__user")
+        data = [{
+            **DirectorInvestmentSerializer(item).data,
+            "investor_name": item.investor.user.display_name or item.investor.user.username,
+            "investor_username": item.investor.user.username,
+        } for item in rows]
+        return Response(data)
+
+
+class DirectorInvestmentReviewView(APIView):
+    permission_classes = [permissions.IsAuthenticated]
+
+    def post(self, request, public_id):
+        decision = request.data.get("decision")
+        if decision not in ("accept", "reject"):
+            raise serializers.ValidationError({"decision": "تصمیم باید accept یا reject باشد."})
+        with transaction.atomic():
+            investment = get_object_or_404(
+                DirectorInvestment.objects.select_for_update().select_related("idea__owner", "investor__user"),
+                public_id=public_id,
+                idea__owner=request.user,
+                status=DirectorInvestment.Status.SUBMITTED,
+            )
+            investment.status = (
+                DirectorInvestment.Status.ACCEPTED
+                if decision == "accept"
+                else DirectorInvestment.Status.REJECTED
+            )
+            investment.save(update_fields=["status", "updated_at"])
+            notify_requester(
+                investment.investor, actor=request.user,
+                title="نتیجه پیشنهاد سرمایه‌گذاری",
+                body="پیشنهاد سرمایه‌گذاری شخصی شما پذیرفته شد." if decision == "accept" else "پیشنهاد سرمایه‌گذاری شخصی شما رد شد.",
+                target_type="director_investment", target_id=investment.public_id,
+            )
+            OrganizationAuditEvent.objects.create(
+                organization=investment.organization, actor=request.user,
+                action=decision, model_name="organization.DirectorInvestment",
+                object_id=str(investment.public_id),
+                summary="رسیدگی مالک ایده به پیشنهاد سرمایه‌گذاری مدیر",
+                changes={"decision": decision},
+            )
+        return Response({
+            "public_id": str(investment.public_id),
+            "status": investment.status,
+            "detail": "نتیجه به مدیر سرمایه‌گذار اطلاع داده شد.",
+        })
+
+
 class ShareTransferListCreateView(APIView):
     permission_classes = [permissions.IsAuthenticated]
 
