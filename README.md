@@ -62,3 +62,17 @@ python manage.py runserver
 - The equity ledger keeps dated snapshots. The holders endpoint returns the latest snapshot per holder and idea.
 - Equity records are an internal bookkeeping aid and do not establish legal ownership.
 - Real-money collection, escrow, and settlement are not enabled until a licensed payment/financial partner and the required legal controls are in place.
+
+
+## Frontend runtime mode
+
+The frontend stays in local demo mode by default so a static preview never sends accidental requests to a developer's machine. To enable the live API, define these globals **before** loading `app.js`, `auth-live.js`, and `messaging-live.js`:
+
+```html
+<script>
+  window.IDEAFARIN_DEMO_MODE = false;
+  window.IDEAFARIN_API_BASE = "https://YOUR-API-HOST";
+</script>
+```
+
+Use the actual HTTPS origin serving the Django API in place of the example host. Configure CORS and allowed hosts on the backend for the frontend origin. Do not put credentials or secret API keys in this public configuration.
