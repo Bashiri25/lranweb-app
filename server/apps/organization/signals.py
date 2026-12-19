@@ -9,6 +9,25 @@ def create_organization_management_groups(sender, **kwargs):
         return
 
     group_permissions = {
+        "مدیر پشتیبانی": {
+            "view_user", "view_order",
+        },
+        "مدیر محتوا": {
+            "view_idea", "add_idea", "change_idea",
+            "view_team", "add_team", "change_team",
+            "view_expertprofile", "add_expertprofile", "change_expertprofile",
+            "view_servicelisting", "add_servicelisting", "change_servicelisting",
+            "view_agreementtemplate", "add_agreementtemplate", "change_agreementtemplate",
+        },
+        "مدیر بازارگاه": {
+            "view_sellerprofile", "add_sellerprofile", "change_sellerprofile",
+            "view_product", "add_product", "change_product",
+            "view_order", "view_orderitem", "view_paymenttransaction",
+        },
+        "مدیر سرمایه‌گذاری": {
+            "view_idea", "view_investmentcampaign",
+            "add_investmentcampaign", "change_investmentcampaign",
+        },
         "مدیر منابع انسانی مجموعه": {
             "view_organization", "view_organizationmember",
             "add_organizationmember", "change_organizationmember",
