@@ -18,6 +18,7 @@ class PlatformManagerAccount(models.Model):
 
     class Meta:
         verbose_name = "حساب مدیر کل"
+        constraints = [models.CheckConstraint(condition=Q(voting_weight__gte=0) & Q(voting_weight__lte=1000), name="platform_manager_vote_weight_range")]
         verbose_name_plural = "حساب‌های مدیر کل"
 
     def __str__(self):
