@@ -149,3 +149,44 @@ class CommercialAuditLog(models.Model):
     class Meta:
         ordering = ["-created_at"]
         indexes = [models.Index(fields=["entity_type", "entity_id", "-created_at"], name="comm_audit_entity_idx")]
+
+
+class CommissionCharge(models.Model):
+    """Immutable commission snapshot for a real non-marketplace financial event."""
+    public_id = models.UUIDField(default=uuid.uuid4, unique=True, editable=False)
+    rule = models.ForeignKey(CommissionRule, on_delete=models.PROTECT, null=True, blank=True, related_name="charges")
+    scope = models.CharField(max_length=20, choices=CommissionRule.Scope.choices)
+    category = models.CharField(max_length=100, default="default")
+    target_type = models.CharField(max_length=40)
+    target_reference = models.CharField(max_length=100)
+    currency = models.CharField(max_length=3, default="IRR")
+    base_amount = models.PositiveBigIntegerField()
+    rate_percent = models.DecimalField(max_digits=5, decimal_places=2, default=0)
+    commission_amount = models.PositiveBigIntegerField(default=0)
+    assessed_at = models.DateTimeField()
+    created_at = models.DateTimeField(auto_now_add=True)
+
+    class Meta:
+        ordering = ["-assessed_at", "-pk"]
+        constraints = [
+            models.UniqueConstraint(
+                fields=["scope", "target_type", "target_reference"],
+                name="commercial_commission_charge_target_uniq",
+            ),
+            models.CheckConstraint(
+                condition=Q(rate_percent__gte=0) & Q(rate_percent__lte=100),
+                name="commercial_charge_rate_range",
+            ),
+        ]
+        indexes = [
+            models.Index(fields=["scope", "category", "-assessed_at"], name="comm_charge_scope_idx"),
+            models.Index(fields=["target_type", "target_reference"], name="comm_charge_target_idx"),
+        ]
+
+    def save(self, *args, **kwargs):
+        if self.pk:
+            raise ValueError("ثبت کمیسیون قطعی است و قابل ویرایش نیست.")
+        super().save(*args, **kwargs)
+
+    def delete(self, *args, **kwargs):
+        raise ValueError("سوابق کمیسیون قطعی قابل حذف نیستند.")
