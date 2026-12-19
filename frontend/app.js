@@ -452,8 +452,18 @@
   }
 
   $("#registrationForm")?.addEventListener("submit",async e=>{
-    e.preventDefault();const f=e.currentTarget,d=new FormData(f),button=$("button[type=submit]",f),message=$("#registrationMessage");button.disabled=true;message.textContent="در حال ساخت حساب...";
-    try{await apiRequest("/api/v1/accounts/register/",{method:"POST",body:JSON.stringify({username:d.get("username").trim(),password:d.get("password"),email:d.get("email").trim(),display_name:d.get("display_name").trim(),phone_number:d.get("phone_number").trim()})});f.reset();message.textContent="حساب ساخته شد. اکنون می‌توانی وارد شوی.";toast("ثبت‌نام موفق بود.");}
+    e.preventDefault();const f=e.currentTarget,d=new FormData(f),button=$("button[type=submit]",f),message=$("#registrationMessage");
+    const account={username:d.get("username").trim(),email:d.get("email").trim(),display_name:d.get("display_name").trim(),phone_number:d.get("phone_number").trim()};
+    if(account.username.length<3 || String(d.get("password")||"").length<8){message.textContent="نام کاربری باید حداقل ۳ و رمز عبور حداقل ۸ نویسه داشته باشد.";return;}
+    if(DEMO_MODE){
+      localStorage.setItem("ideafarin_demo_account",JSON.stringify(account));
+      sessionStorage.setItem("ideafarin_access","local-demo-session");sessionStorage.setItem("ideafarin_demo_user",account.username);
+      setLoggedIn(account.display_name||account.username);f.reset();
+      message.textContent="حساب نمایشی ساخته شد؛ اطلاعات فقط در همین مرورگر ذخیره شده‌اند و رمز عبور نگهداری نمی‌شود.";
+      toast("ثبت‌نام نمایشی انجام شد.");return;
+    }
+    button.disabled=true;message.textContent="در حال ساخت حساب...";
+    try{await apiRequest("/api/v1/accounts/register/",{method:"POST",body:JSON.stringify({...account,password:d.get("password")})});f.reset();message.textContent="حساب ساخته شد. اکنون می‌توانی وارد شوی.";toast("ثبت‌نام موفق بود.");}
     catch(error){message.textContent=error.message;}finally{button.disabled=false;}
   });
   const serviceModal=$("#serviceCreateModal");
