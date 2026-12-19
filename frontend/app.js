@@ -1067,6 +1067,57 @@
     try{await apiRequest("/api/v1/accounts/register/",{method:"POST",body:JSON.stringify({...account,password:d.get("password")})});f.reset();message.textContent="حساب ساخته شد. اکنون می‌توانی وارد شوی.";toast("ثبت‌نام موفق بود.");}
     catch(error){message.textContent=error.message;}finally{button.disabled=false;}
   });
+  const MARKETPLACE_CATEGORIES=[
+  "کالای دیجیتال و موبایل",
+  "کامپیوتر و تجهیزات جانبی",
+  "لوازم خانگی و آشپزخانه",
+  "صوتی و تصویری",
+  "خودرو و موتورسیکلت",
+  "قطعات و لوازم یدکی",
+  "املاک و مستغلات",
+  "اجاره و رهن",
+  "پوشاک و مد",
+  "کیف و کفش و اکسسوری",
+  "زیبایی و مراقبت شخصی",
+  "ورزش و سرگرمی",
+  "کتاب و محصولات فرهنگی",
+  "آموزش و تدریس",
+  "خدمات فنی و تعمیرات",
+  "خدمات منزل و ساختمان",
+  "طراحی و خدمات خلاقانه",
+  "برنامه‌نویسی و فناوری اطلاعات",
+  "مشاوره کسب‌وکار و مدیریت",
+  "بازاریابی و تبلیغات",
+  "حمل‌ونقل و لجستیک",
+  "غذا و محصولات خوراکی",
+  "کشاورزی و دامپروری",
+  "ماشین‌آلات و تجهیزات صنعتی",
+  "ابزار و تجهیزات کارگاهی",
+  "لوازم اداری و فروشگاهی",
+  "هنر و صنایع‌دستی",
+  "کودک و نوزاد",
+  "حیوانات خانگی و ملزومات",
+  "گردشگری و اقامت",
+  "رویداد و خدمات مراسم",
+  "استخدام و فرصت شغلی",
+  "پروژه و همکاری تخصصی",
+  "مواد اولیه و عمده‌فروشی",
+  "لوازم دست‌دوم و بازیافتی",
+  "خدمات مالی و حسابداری",
+  "خدمات حقوقی و ثبتی",
+  "سایر حوزه‌ها"
+];
+  const productModal=$("#productCreateModal");
+  $("#openProductCreate")?.addEventListener("click",()=>{if(!accessToken()){openLogin();toast("برای ثبت آگهی ابتدا وارد حساب شو.");return;}productModal.hidden=false;});
+  $("#closeProductCreate")?.addEventListener("click",()=>{productModal.hidden=true;});
+  productModal?.addEventListener("click",e=>{if(e.target===productModal)productModal.hidden=true;});
+  $("#productCreateForm")?.addEventListener("submit",async e=>{
+    e.preventDefault();const f=e.currentTarget,d=new FormData(f),button=$("button[type=submit]",f),message=$("#productCreateMessage");button.disabled=true;message.textContent="در حال ثبت آگهی...";
+    const payload={title:d.get("title").trim(),description:d.get("description").trim(),category:d.get("category").trim(),sku:d.get("sku").trim(),price_amount:Number(d.get("price_amount")),stock_quantity:Number(d.get("stock_quantity")),currency:"IRR"};
+    if(!payload.title||!payload.description||!payload.category||!Number.isInteger(payload.price_amount)||payload.price_amount<1||!Number.isInteger(payload.stock_quantity)||payload.stock_quantity<0){message.textContent="اطلاعات آگهی معتبر نیست.";button.disabled=false;return;}
+    try{await apiRequest("/api/v1/marketplace/products/",{method:"POST",body:JSON.stringify(payload)});message.textContent="آگهی به‌صورت پیش‌نویس ثبت شد. پس از تأیید فروشگاه توسط مدیریت می‌توانی آن را منتشر کنی.";f.reset();await loadMarketplace();}
+    catch(error){message.textContent=error.message;}finally{button.disabled=false;}
+  });
   const serviceModal=$("#serviceCreateModal");
   $("#openServiceCreate")?.addEventListener("click",()=>{if(!accessToken()){openLogin();toast("برای ثبت خدمت ابتدا وارد حساب شو.");return;}serviceModal.hidden=false;});
   $("#closeServiceCreate")?.addEventListener("click",()=>{serviceModal.hidden=true;});
