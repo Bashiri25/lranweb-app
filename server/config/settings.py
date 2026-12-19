@@ -88,8 +88,11 @@ AI_PROVIDER_KEYS = {
     "compatible": config("AI_COMPATIBLE_API_KEY", default=""),
 }
 SECURE_CONTENT_TYPE_NOSNIFF = True
+SECURE_REFERRER_POLICY = "same-origin"
+X_FRAME_OPTIONS = "DENY"
+SECURE_DOCUMENT_ROOT = config("PRIVATE_DOCUMENT_ROOT", default=str(BASE_DIR / "private_documents"))
 SESSION_COOKIE_HTTPONLY = True
 CSRF_COOKIE_HTTPONLY = True
 
 # فایل‌های اسناد محرمانه خارج از MEDIA_ROOT نگهداری می‌شوند.
-PRIVATE_DOCUMENT_ROOT = config("PRIVATE_DOCUMENT_ROOT", default=str(BASE_DIR / "private_documents"))
+

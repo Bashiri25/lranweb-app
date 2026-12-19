@@ -62,5 +62,9 @@ class PrivateDocumentStorageTests(TestCase):
         private_root = Path(storage.location).resolve()
         media_root = Path(settings.MEDIA_ROOT).resolve()
         self.assertIsNone(storage.base_url)
+        self.assertEqual(storage.file_permissions_mode, 0o600)
+        self.assertEqual(storage.directory_permissions_mode, 0o700)
+        with self.assertRaises(ValueError):
+            storage.url("private.txt")
         self.assertNotEqual(private_root, media_root)
         self.assertFalse(private_root.is_relative_to(media_root))

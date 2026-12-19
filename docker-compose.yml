@@ -31,6 +31,7 @@ services:
     volumes:
       - ./server:/app
       - media_data:/app/media
+      - private_documents:/app/private_documents
     depends_on:
       db:
         condition: service_healthy
