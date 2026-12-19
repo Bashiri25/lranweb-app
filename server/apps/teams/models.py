@@ -130,3 +130,16 @@ class TeamBudget(models.Model):
 
     class Meta:
         constraints = [models.CheckConstraint(condition=models.Q(limit_amount__gt=0), name="team_budget_limit_positive")]
+
+
+class TeamBudgetChange(models.Model):
+    team = models.ForeignKey(Team, on_delete=models.CASCADE, related_name="budget_changes")
+    changed_by = models.ForeignKey(settings.AUTH_USER_MODEL, on_delete=models.PROTECT, related_name="team_budget_changes")
+    previous_limit = models.DecimalField(max_digits=14, decimal_places=2, null=True, blank=True)
+    new_limit = models.DecimalField(max_digits=14, decimal_places=2)
+    previous_currency = models.CharField(max_length=3, blank=True)
+    new_currency = models.CharField(max_length=3)
+    created_at = models.DateTimeField(auto_now_add=True)
+
+    class Meta:
+        ordering = ["-created_at"]
