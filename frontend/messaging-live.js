@@ -1,0 +1,138 @@
+(() => {
+  "use strict";
+  const base=(window.IDEAFARIN_API_BASE||"http://localhost:8000").replace(/\/$/,"");
+  const $=s=>document.querySelector(s), $$=s=>Array.from(document.querySelectorAll(s));
+  const token=()=>sessionStorage.getItem("ideafarin_access");
+  const node=(tag,value,className)=>{const el=document.createElement(tag);if(className)el.className=className;el.textContent=value??"";return el;};
+  const api=async(path,options={})=>{
+    if(!token()||token()==="local-demo-session")throw new Error("برای استفاده از گپ‌های واقعی، ابتدا با حساب سرور وارد شو.");
+    const response=await fetch(base+path,{...options,headers:{"Content-Type":"application/json",Authorization:"Bearer "+token(),...(options.headers||{})}});
+    const data=response.status===204?null:await response.json().catch(()=>({}));
+    if(!response.ok){const error=new Error(data?.detail||data?.non_field_errors?.[0]||Object.values(data||{}).flat().join(" ")||"عملیات ناموفق بود.");error.status=response.status;throw error;}
+    return data;
+  };
+  let conversations=[],activeId=null,currentUserId=null,activeConversation=null;
+  const status=message=>{const el=$("#liveMessagingStatus");if(el)el.textContent=message||"";};
+  const listOf=data=>Array.isArray(data)?data:(data?.results||[]);
+  const isGroup=c=>c.conversation_type==="group";
+  const displayTitle=c=>{
+    if(c.title)return c.title;
+    const other=(c.participants||[]).find(p=>p.user_id!==currentUserId);
+    return other?.display_name||"گفتگوی خصوصی";
+  };
+  async function loadAll(){
+    if(!token()||token()==="local-demo-session"){status("برای دیدن گفتگوهای واقعی، از حساب کاربری سرور وارد شو.");$("#liveConversationList").replaceChildren(node("p","ورود به حساب واقعی لازم است.","muted"));return;}
+    try{
+      const [me,rows,invitations]=await Promise.all([api("/api/v1/accounts/me/"),api("/api/v1/messaging/conversations/"),api("/api/v1/messaging/community/invitations/mine/")]);
+      currentUserId=me.public_id;conversations=listOf(rows);renderList();renderInvitations(listOf(invitations));
+      if(activeId&&conversations.some(c=>c.public_id===activeId))await openConversation(activeId);
+      else if(activeId){activeId=null;showEmpty();}
+      status("");
+    }catch(error){status(error.message);if(error.status===401){sessionStorage.removeItem("ideafarin_access");sessionStorage.removeItem("ideafarin_refresh");}}
+  }
+  function renderList(){
+    const root=$("#liveConversationList");root.replaceChildren();
+    if(!conversations.length){root.append(node("p","هنوز گفتگویی نداری.","muted"));return;}
+    conversations.forEach(c=>{
+      const b=node("button","","demo-conversation-item");b.type="button";b.dataset.liveConversation=c.public_id;
+      b.append(node("span",isGroup(c)?"گ":"◉","avatar avatar-purple"));
+      const details=node("span","");details.append(node("b",displayTitle(c)),node("small",c.last_message?.body||"هنوز پیامی ارسال نشده"));
+      b.append(details);if(c.public_id===activeId)b.classList.add("active");root.append(b);
+    });
+  }
+  function renderInvitations(items){
+    const root=$("#myGroupInvitations");root.replaceChildren();
+    if(!items.length){root.append(node("small","دعوت تازه‌ای نداری.","muted"));return;}
+    items.filter(x=>x.status==="pending").forEach(item=>{
+      const row=node("div","");row.className="demo-group-request-row";
+      row.append(node("span",item.group_title+" · "+item.invited_by));
+      for(const [label,decision] of [["پذیرفتن","accept"],["رد","decline"]]){
+        const b=node("button",label);b.type="button";b.addEventListener("click",async()=>{b.disabled=true;try{await api("/api/v1/messaging/community/invitations/"+item.public_id+"/respond/",{method:"POST",body:JSON.stringify({decision})});await loadAll();}catch(e){status(e.message);b.disabled=false;}});row.append(b);
+      }root.append(row);
+    });
+  }
+  function showEmpty(){activeConversation=null;$("#liveChatEmpty").hidden=false;$("#liveChatActive").hidden=true;}
+  async function openConversation(id){
+    activeId=id;activeConversation=conversations.find(c=>c.public_id===id);if(!activeConversation)return;
+    $("#liveChatEmpty").hidden=true;$("#liveChatActive").hidden=false;
+    $("#liveChatTitle").textContent=displayTitle(activeConversation);
+    $("#liveChatSubtitle").textContent=(isGroup(activeConversation)?"گپ گروهی":"گفتگوی خصوصی")+" · "+(activeConversation.participants||[]).length+" عضو";
+    $("#liveGroupManage").hidden=!isGroup(activeConversation);renderList();
+    try{
+      const messages=await api("/api/v1/messaging/conversations/"+id+"/messages/");
+      renderMessages(listOf(messages));
+      if(isGroup(activeConversation))await loadGroupManagement();
+    }catch(error){status(error.message);}
+  }
+  function renderMessages(items){
+    const root=$("#liveChatMessages");root.replaceChildren();
+    if(!items.length){root.append(node("p","هنوز پیامی در این گفتگو نیست.","muted"));return;}
+    items.forEach(message=>{
+      const mine=(activeConversation?.participants||[]).find(p=>p.user_id===currentUserId)?.display_name===message.sender_name;
+      const bubble=node("article","demo-chat-bubble"+(mine?" mine":""));bubble.dataset.messageId=message.public_id;
+      bubble.append(node("b",message.sender_name),node("p",message.body),node("small",new Date(message.created_at).toLocaleString("fa-IR")+(message.edited_at?" · ویرایش‌شده":"")));
+      const actions=node("div","");actions.className="demo-chat-message-actions";
+      if(mine){
+        const edit=node("button","ویرایش");edit.type="button";edit.addEventListener("click",async()=>{const body=prompt("متن ویرایش‌شده پیام:",message.body);if(body===null)return;try{await api("/api/v1/messaging/messages/"+message.public_id+"/",{method:"POST",body:JSON.stringify({body})});await openConversation(activeId);}catch(e){status(e.message);}});actions.append(edit);
+        const del=node("button","حذف");del.type="button";del.addEventListener("click",async()=>{if(!confirm("پیام حذف شود؟"))return;try{await api("/api/v1/messaging/messages/"+message.public_id+"/",{method:"DELETE"});await openConversation(activeId);}catch(e){status(e.message);}});actions.append(del);
+      }
+      bubble.append(actions);root.append(bubble);
+    });
+    root.scrollTop=root.scrollHeight;
+  }
+  async function loadGroupManagement(){
+    const panel=$("#liveGroupPanel");panel.hidden=false;
+    const requests=$("#liveJoinRequests"),members=$("#liveGroupMembers");requests.replaceChildren();members.replaceChildren();
+    const ids=(activeConversation?.participants||[]);
+    ids.forEach(p=>{
+      const row=node("div",p.display_name+" · "+p.user_id);row.className="demo-group-member-row";
+      if(p.user_id!==currentUserId){
+        const remove=node("button","حذف عضو");remove.type="button";remove.addEventListener("click",async()=>{try{await api("/api/v1/messaging/community/groups/"+activeId+"/members/remove/",{method:"POST",body:JSON.stringify({user_id:p.user_id})});await loadAll();}catch(e){status(e.message);}});row.append(remove);
+      }members.append(row);
+    });
+    try{
+      const data=await api("/api/v1/messaging/community/groups/"+activeId+"/join-requests/");
+      listOf(data).filter(x=>x.status==="pending").forEach(item=>{
+        const row=node("div",item.display_name+" · "+(item.message||"درخواست عضویت"));row.className="demo-group-request-row";
+        for(const [label,decision] of [["تأیید","approve"],["رد","reject"]]){
+          const b=node("button",label);b.type="button";b.addEventListener("click",async()=>{try{await api("/api/v1/messaging/community/join-requests/"+item.public_id+"/respond/",{method:"POST",body:JSON.stringify({decision})});await loadAll();}catch(e){status(e.message);}});row.append(b);
+        }requests.append(row);
+      });
+    }catch(error){requests.append(node("small","درخواست‌ها فقط برای مالک گروه قابل مشاهده‌اند."));}
+  }
+  document.addEventListener("submit",async event=>{
+    const form=event.target;const ids=["newConversationForm","newGroupForm","joinGroupForm","liveChatForm","inviteGroupMemberForm","transferGroupOwnerForm"];
+    if(!ids.includes(form.id))return;event.preventDefault();event.stopImmediatePropagation();
+    const d=new FormData(form),button=form.querySelector("button[type=submit]");if(button)button.disabled=true;
+    try{
+      if(form.id==="newConversationForm"){
+        const id=String(d.get("participant_id")||"").trim();
+        const c=await api("/api/v1/messaging/conversations/",{method:"POST",body:JSON.stringify({participant_ids:[id]})});form.reset();await loadAll();await openConversation(c.public_id);
+      }else if(form.id==="newGroupForm"){
+        const c=await api("/api/v1/messaging/community/groups/create/",{method:"POST",body:JSON.stringify({title:d.get("title"),description:d.get("description"),join_policy:d.get("join_policy"),group_type:"topic"})});form.reset();await loadAll();await openConversation(c.public_id);
+      }else if(form.id==="joinGroupForm"){
+        const id=String(d.get("group_id")||"").trim();
+        await api("/api/v1/messaging/community/groups/"+id+"/join-requests/",{method:"POST",body:JSON.stringify({message:d.get("message")||""})});form.reset();status("درخواست عضویت ثبت شد.");
+      }else if(form.id==="liveChatForm"){
+        if(!activeId)throw new Error("ابتدا یک گفتگو انتخاب کن.");
+        await api("/api/v1/messaging/conversations/"+activeId+"/messages/",{method:"POST",body:JSON.stringify({body:d.get("body")})});form.reset();await openConversation(activeId);await loadAll();
+      }else if(form.id==="inviteGroupMemberForm"){
+        await api("/api/v1/messaging/community/groups/"+activeId+"/invitations/",{method:"POST",body:JSON.stringify({user_id:d.get("user_id"),message:d.get("message")||""})});form.reset();status("دعوت‌نامه ارسال شد.");
+      }else if(form.id==="transferGroupOwnerForm"){
+        await api("/api/v1/messaging/community/groups/"+activeId+"/members/transfer-owner/",{method:"POST",body:JSON.stringify({user_id:d.get("user_id")})});form.reset();status("درخواست انتقال مالکیت انجام شد.");await loadAll();
+      }
+    }catch(error){status(error.message);}finally{if(button)button.disabled=false;}
+  },true);
+  document.addEventListener("click",async event=>{
+    const item=event.target.closest("[data-live-conversation]");
+    if(item){event.preventDefault();event.stopImmediatePropagation();await openConversation(item.dataset.liveConversation);return;}
+    if(event.target.closest("#refreshConversations")){event.preventDefault();event.stopImmediatePropagation();await loadAll();return;}
+    if(event.target.closest("#liveChatClose")){activeId=null;showEmpty();return;}
+    if(event.target.closest("#liveGroupManage")){$("#liveGroupPanel").hidden=!$("#liveGroupPanel").hidden;return;}
+    if(event.target.closest("#leaveLiveGroup")&&activeId){if(!confirm("از این گروه خارج شوی؟"))return;try{await api("/api/v1/messaging/community/groups/"+activeId+"/members/leave/",{method:"POST",body:"{}"});activeId=null;showEmpty();await loadAll();}catch(e){status(e.message);}}
+  },true);
+  window.addEventListener("ideafarin:authenticated",loadAll);
+  window.addEventListener("ideafarin:load-messages",loadAll);
+  document.addEventListener("click",event=>{const route=event.target.closest('[data-route="messages-page"]');if(route)loadAll();});
+  if(location.hash==="#messages-page")loadAll();
+})();
