@@ -92,7 +92,7 @@ class TeamRequestWorkflowTests(TestCase):
         TeamRequest.objects.create(team=self.team, requester=self.member, subject="درخواست شخصی", description="شرح")
         self.client.force_authenticate(self.outsider)
         self.assertEqual(self.client.get(self.list_url).status_code, 200)
-        self.assertEqual(len(self.client.get(self.list_url).data), 0)
+        self.assertEqual(len(self.client.get(self.list_url).data["results"]), 0)
 
     def test_member_cannot_create_duplicate_pending_requests(self):
         from .models import TeamRequest
@@ -179,7 +179,7 @@ class TeamExpenseWorkflowTests(TestCase):
         self.client.force_authenticate(self.outsider)
         response = self.client.get(self.list_url)
         self.assertEqual(response.status_code, 200)
-        self.assertEqual(len(response.data), 0)
+        self.assertEqual(len(response.data["results"]), 0)
 
     def test_zero_amount_is_rejected(self):
         self.client.force_authenticate(self.member)
