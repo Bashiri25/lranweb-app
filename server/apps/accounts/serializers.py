@@ -32,7 +32,7 @@ class RegistrationSerializer(serializers.ModelSerializer):
 class CurrentUserSerializer(serializers.ModelSerializer):
     class Meta:
         model = User
-        fields = ["public_id", "username", "email", "phone_number", "phone_verified", "display_name", "city", "auto_join_city_groups", "allow_personalized_recommendations", "roles", "is_profile_complete", "date_joined"]
+        fields = ["public_id", "username", "email", "phone_number", "phone_verified", "display_name", "headline", "bio", "skills", "profile_visibility", "city", "auto_join_city_groups", "allow_personalized_recommendations", "roles", "is_profile_complete", "date_joined"]
         read_only_fields = ["public_id", "username", "phone_number", "phone_verified", "roles", "is_profile_complete", "date_joined"]
 
     def validate_phone_number(self, value):
