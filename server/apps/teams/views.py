@@ -5,7 +5,7 @@ from rest_framework.exceptions import PermissionDenied, ValidationError, NotFoun
 from rest_framework.response import Response
 from rest_framework.views import APIView
 from apps.ideas.models import Idea
-from .models import Team, TeamInvitation, TeamMembership
+from .models import Team, TeamInvitation, TeamMembership, TeamRole
 from .serializers import TeamSerializer, InvitationSerializer, InvitationCreateSerializer
 
 class TeamListCreateView(generics.ListCreateAPIView):
@@ -101,3 +101,49 @@ class InvitationRespondView(APIView):
         else:
             raise ValidationError({"decision": "مقدار accept یا decline مجاز است."})
         return Response(InvitationSerializer(invitation).data)
+
+
+class TeamMemberRemoveView(APIView):
+    """حذف عضو تیم و لغو فوری دسترسی او به گفتگوی تیم."""
+    permission_classes = [permissions.IsAuthenticated]
+
+    @transaction.atomic
+    def delete(self, request, team_id, user_id):
+        from apps.messaging.models import Conversation, Participant
+
+        try:
+            team = Team.objects.select_for_update().get(public_id=team_id)
+        except Team.DoesNotExist:
+            raise NotFound("تیم پیدا نشد.")
+
+        manager_role = TeamMembership.objects.filter(
+            team=team, user=request.user, role__in=[TeamRole.OWNER, TeamRole.LEAD]
+        ).exists()
+        if team.owner_id != request.user.id and not manager_role:
+            raise NotFound("تیم پیدا نشد.")
+
+        try:
+            target = TeamMembership.objects.select_for_update().select_related("user").get(
+                team=team, user__public_id=user_id
+            )
+        except TeamMembership.DoesNotExist:
+            raise NotFound("عضویت پیدا نشد.")
+
+        if target.user_id == team.owner_id:
+            raise ValidationError("مالک تیم قابل حذف نیست؛ ابتدا مالکیت را منتقل کنید.")
+        if team.owner_id != request.user.id and target.role in [TeamRole.OWNER, TeamRole.LEAD]:
+            raise PermissionDenied("سرپرست نمی‌تواند مالک یا سرپرست دیگر را حذف کند.")
+
+        target_user_id = target.user_id
+        target.delete()
+
+        conversation = Conversation.objects.filter(
+            conversation_type=Conversation.ConversationType.TEAM,
+            context_public_id=team.public_id,
+        ).first()
+        if conversation:
+            Participant.objects.filter(
+                conversation=conversation, user_id=target_user_id
+            ).update(is_active=False)
+
+        return Response(status=204)
