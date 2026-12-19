@@ -525,3 +525,14 @@ input::placeholder,textarea::placeholder{color:#8192a7}
 .profile-public-details p{margin:0;white-space:pre-wrap;overflow-wrap:anywhere;line-height:1.9;color:#b9c5d6;font-size:12px}
 #profileHeadlineView{font-weight:700;color:#e5e8ff}
 #profileSkillsView{color:#91d7c2}
+
+
+.profile-network-panel{margin:14px 0;padding:15px;border:1px solid var(--line);border-radius:13px;background:rgba(255,255,255,.02)}
+.profile-network-panel h3{margin:0 0 12px;font-size:13px}
+.profile-following-list{display:grid;gap:8px}
+.profile-following-row{display:flex;align-items:center;justify-content:space-between;gap:12px;padding:10px;border:1px solid var(--line);border-radius:10px;background:rgba(255,255,255,.025)}
+.profile-following-row>div{display:grid;gap:3px}
+.profile-following-row b{font-size:11px;color:#e3e7f7}
+.profile-following-row small{font-size:9px;color:var(--muted)}
+.community-unfollow{border:1px solid var(--line);border-radius:8px;padding:6px 9px;background:transparent;color:#d7b8c2;font-size:9px;cursor:pointer}
+.profile-edit-form select[name="profile_visibility"]{width:100%;border:1px solid var(--line);border-radius:9px;background:#111d2c;color:var(--text);padding:10px}
