@@ -2,7 +2,7 @@ from django.contrib import admin
 from .models import (
     Organization, OrganizationMember, EquityShare, ProfitShareRule,
     Compensation, InternalServiceUsage, OrganizationFinancialEntry,
-    OrganizationAuditEvent,
+    OrganizationAuditEvent, DirectorInvestment, ShareTransferRequest, OrganizationRequest,
 )
 
 
