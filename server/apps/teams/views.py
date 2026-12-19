@@ -117,8 +117,10 @@ class TeamRequestListCreateView(generics.ListCreateAPIView):
             return TeamRequest.objects.filter(team=team).select_related("requester", "reviewed_by")
         return TeamRequest.objects.filter(team=team, requester=self.request.user).select_related("requester")
 
+    @transaction.atomic
     def create(self, request, *args, **kwargs):
-        team = self._team()
+        initial_team = self._team()
+        team = Team.objects.select_for_update().get(pk=initial_team.pk)
         if not TeamMembership.objects.filter(team=team, user=request.user).exists():
             raise PermissionDenied("ثبت درخواست فقط برای اعضای تیم امکان‌پذیر است.")
         serializer = self.get_serializer(data=request.data)
