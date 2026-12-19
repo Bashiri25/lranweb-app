@@ -514,3 +514,34 @@ class TeamScheduleTests(TestCase):
     def test_outsider_cannot_view_schedule(self):
         self.client.force_authenticate(self.outsider)
         self.assertEqual(self.client.get(self.url).status_code, 404)
+
+
+class TeamPerformanceDashboardTests(TestCase):
+    def setUp(self):
+        from .models import TeamMembership, TeamTask, TeamTaskTimeEntry
+        self.owner = User.objects.create_user(username="dashboard-owner", password="StrongPass123!")
+        self.member = User.objects.create_user(username="dashboard-member", password="StrongPass123!")
+        self.outsider = User.objects.create_user(username="dashboard-outsider", password="StrongPass123!")
+        idea = Idea.objects.create(owner=self.owner, title="Dashboard idea", summary="Summary", description="Description")
+        self.team = Team.objects.create(idea=idea, owner=self.owner, title="Dashboard team")
+        TeamMembership.objects.create(team=self.team, user=self.member, role="member")
+        task = TeamTask.objects.create(team=self.team, title="Dashboard task", created_by=self.owner, assignee=self.member, estimated_minutes=90)
+        TeamTaskTimeEntry.objects.create(task=task, user=self.member, duration_minutes=45)
+        self.client = APIClient()
+        self.url = f"/api/v1/teams/{self.team.public_id}/performance-dashboard/"
+
+    def test_owner_can_view_combined_performance_metrics(self):
+        self.client.force_authenticate(self.owner)
+        response = self.client.get(self.url)
+        self.assertEqual(response.status_code, 200)
+        self.assertEqual(response.data["tasks"]["total"], 1)
+        self.assertEqual(response.data["effort"]["recorded_minutes"], 45)
+        self.assertEqual(response.data["members"][0]["recorded_minutes"], 45)
+
+    def test_regular_member_cannot_view_manager_dashboard(self):
+        self.client.force_authenticate(self.member)
+        self.assertEqual(self.client.get(self.url).status_code, 403)
+
+    def test_outsider_cannot_view_dashboard(self):
+        self.client.force_authenticate(self.outsider)
+        self.assertEqual(self.client.get(self.url).status_code, 404)
