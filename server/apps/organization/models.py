@@ -229,7 +229,7 @@ class InternalServiceUsage(models.Model):
         verbose_name = "استفاده داخلی از خدمت"
         verbose_name_plural = "استفاده داخلی از خدمات"
         ordering = ("-used_at",)
-        indexes = (models.Index(fields=("organization", "service_code", "used_at")),)
+        indexes = (models.Index(fields=("organization", "service_code", "used_at"), name="org_usage_service_idx"),)
 
     def clean(self):
         super().clean()
@@ -275,4 +275,4 @@ class OrganizationAuditEvent(models.Model):
         verbose_name = "رویداد مدیریتی مجموعه"
         verbose_name_plural = "رویدادهای مدیریتی مجموعه"
         ordering = ("-created_at",)
-        indexes = (models.Index(fields=("organization", "-created_at")),)
+        indexes = (models.Index(fields=("organization", "-created_at"), name="org_audit_created_idx"),)
