@@ -65,9 +65,9 @@ class SubscriptionPlanListCreateView(generics.ListCreateAPIView):
         if self.request.user.is_authenticated and PlatformManagerAccount.objects.filter(user=self.request.user, is_active=True).exists():
             return SubscriptionPlan.objects.select_related("created_by").all()
         latest = SubscriptionPlan.objects.filter(
-            code=OuterRef("code"), is_active=True, effective_at__lte=timezone.now()
+            code=OuterRef("code"), effective_at__lte=timezone.now()
         ).order_by("-effective_at", "-created_at").values("pk")[:1]
-        return qs.filter(pk=Subquery(latest))
+        return qs.filter(pk=Subquery(latest), is_active=True)
 
     def perform_create(self, serializer):
         instance = serializer.save(created_by=self.request.user)
@@ -80,7 +80,7 @@ class SubscriptionPlanListCreateView(generics.ListCreateAPIView):
 class DiscountCodeListCreateView(generics.ListCreateAPIView):
     serializer_class = DiscountCodeSerializer
     permission_classes = [IsPlatformManager]
-    queryset = DiscountCode.objects.select_related("created_by").all()
+    queryset = DiscountCode.objects.select_related("created_by").prefetch_related("redemptions").all()
 
     def perform_create(self, serializer):
         instance = serializer.save(created_by=self.request.user)
