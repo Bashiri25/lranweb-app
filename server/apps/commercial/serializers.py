@@ -59,7 +59,11 @@ class SubscriptionPlanSerializer(serializers.ModelSerializer):
             raise serializers.ValidationError({"voting_weight": "وزن رأی باید بین صفر تا ۱۰۰۰ باشد."})
         scopes = attrs.get("voting_scopes", [])
         allowed_scopes = {"platform", "ideas", "investments", "communities", "teams", "polls"}
-        if not isinstance(scopes, list) or len(scopes) != len(set(scopes)) or any(scope not in allowed_scopes for scope in scopes):
+        if (
+            not isinstance(scopes, list)
+            or any(not isinstance(scope, str) or scope not in allowed_scopes for scope in scopes)
+            or len(scopes) != len(set(scopes))
+        ):
             raise serializers.ValidationError({"voting_scopes": "حوزه‌های رأی‌گیری انتخاب‌شده معتبر نیستند."})
         if attrs.get("vote_period_days", 30) < 1:
             raise serializers.ValidationError({"vote_period_days": "دوره محدودیت رأی باید حداقل یک روز باشد."})
