@@ -13,12 +13,25 @@ class ParticipantSerializer(serializers.ModelSerializer):
 class MessageSerializer(serializers.ModelSerializer):
     sender_name = serializers.SerializerMethodField()
     reactions = serializers.SerializerMethodField()
+    reply_to_id = serializers.UUIDField(write_only=True, required=False, allow_null=True)
+    reply_to_public_id = serializers.UUIDField(source="reply_to.public_id", read_only=True)
+    reply_to_preview = serializers.SerializerMethodField()
     class Meta:
         model = Message
-        fields = ["public_id", "sender_name", "body", "created_at", "edited_at", "reactions"]
-        read_only_fields = ["public_id", "sender_name", "created_at", "edited_at"]
+        fields = ["public_id", "sender_name", "body", "created_at", "edited_at", "reactions", "reply_to_id", "reply_to_public_id", "reply_to_preview"]
+        read_only_fields = ["public_id", "sender_name", "created_at", "edited_at", "reply_to_public_id", "reply_to_preview"]
     def get_sender_name(self, obj):
         return obj.sender.display_name or obj.sender.username
+
+    def get_reply_to_preview(self, obj):
+        original = obj.reply_to
+        if not original:
+            return None
+        return {
+            "public_id": str(original.public_id),
+            "sender_name": original.sender.display_name or original.sender.username,
+            "body": original.body[:180],
+        }
 
     def get_reactions(self, obj):
         request = self.context.get("request")

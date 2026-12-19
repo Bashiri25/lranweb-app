@@ -636,3 +636,66 @@ class MessageReactionTests(APITestCase):
         self.client.force_authenticate(self.member)
         response = self.client.post(self.url, {"emoji": "not-an-emoji"}, format="json")
         self.assertEqual(response.status_code, 400)
+
+
+class MessageReplyTests(APITestCase):
+    def setUp(self):
+        self.sender = User.objects.create_user(username="reply-sender", password="Strong-pass-928!")
+        self.member = User.objects.create_user(username="reply-member", password="Strong-pass-928!")
+        self.outsider = User.objects.create_user(username="reply-outsider", password="Strong-pass-928!")
+        self.conversation = Conversation.objects.create(
+            created_by=self.sender,
+            title="گفتگوی پاسخ",
+            conversation_type=Conversation.ConversationType.PRIVATE,
+        )
+        Participant.objects.create(conversation=self.conversation, user=self.sender)
+        Participant.objects.create(conversation=self.conversation, user=self.member)
+        self.original = Message.objects.create(
+            conversation=self.conversation,
+            sender=self.sender,
+            body="پیام اصلی برای پاسخ",
+        )
+        self.url = f"/api/v1/messaging/conversations/{self.conversation.public_id}/messages/"
+
+    def test_member_can_reply_to_message_in_same_conversation(self):
+        self.client.force_authenticate(self.member)
+        response = self.client.post(
+            self.url,
+            {"body": "پاسخ به پیام", "reply_to_id": str(self.original.public_id)},
+            format="json",
+        )
+        self.assertEqual(response.status_code, 201)
+        self.assertEqual(response.data["reply_to_public_id"], str(self.original.public_id))
+        self.assertEqual(response.data["reply_to_preview"]["body"], "پیام اصلی برای پاسخ")
+
+    def test_reply_to_message_in_other_conversation_is_rejected(self):
+        other_conversation = Conversation.objects.create(
+            created_by=self.sender,
+            title="گفتگوی دوم",
+            conversation_type=Conversation.ConversationType.PRIVATE,
+        )
+        other_message = Message.objects.create(
+            conversation=other_conversation,
+            sender=self.sender,
+            body="پیام خارج از گفتگو",
+        )
+        self.client.force_authenticate(self.member)
+        response = self.client.post(
+            self.url,
+            {"body": "پاسخ نامعتبر", "reply_to_id": str(other_message.public_id)},
+            format="json",
+        )
+        self.assertEqual(response.status_code, 400)
+        self.assertEqual(Message.objects.filter(conversation=self.conversation).count(), 1)
+
+    def test_reply_to_deleted_message_is_rejected(self):
+        from django.utils import timezone
+        self.original.deleted_at = timezone.now()
+        self.original.save(update_fields=["deleted_at"])
+        self.client.force_authenticate(self.member)
+        response = self.client.post(
+            self.url,
+            {"body": "پاسخ به پیام حذف‌شده", "reply_to_id": str(self.original.public_id)},
+            format="json",
+        )
+        self.assertEqual(response.status_code, 400)

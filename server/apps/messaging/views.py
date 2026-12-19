@@ -77,6 +77,19 @@ class MessageListCreateView(generics.ListCreateAPIView):
         # قفل ردیف کاربر باعث می‌شود ارسال‌های هم‌زمان همین حساب پشت سر هم بررسی شوند.
         User.objects.select_for_update().get(pk=self.request.user.pk)
         conversation = self.get_conversation()
+        reply_to_public_id = serializer.validated_data.pop("reply_to_id", None)
+        reply_to = None
+        if reply_to_public_id is not None:
+            reply_to = Message.objects.filter(
+                public_id=reply_to_public_id,
+                conversation=conversation,
+                deleted_at__isnull=True,
+            ).first()
+            if not reply_to:
+                raise ValidationError({
+                    "reply_to_id": "پیام مرجع پیدا نشد یا متعلق به این گفتگو نیست."
+                })
+
         body = serializer.validated_data["body"].strip()
         if not body:
             raise ValidationError({"body": "متن پیام نمی‌تواند خالی باشد."})
@@ -94,7 +107,7 @@ class MessageListCreateView(generics.ListCreateAPIView):
                 detail="در هر دقیقه حداکثر ۱۰ پیام می‌توانی ارسال کنی.",
             )
 
-        serializer.save(conversation=conversation, sender=self.request.user)
+        serializer.save(conversation=conversation, sender=self.request.user, reply_to=reply_to)
         conversation.updated_at = now
         conversation.save(update_fields=["updated_at"])
 
