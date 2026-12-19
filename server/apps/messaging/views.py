@@ -12,7 +12,7 @@ from rest_framework import generics, permissions
 from rest_framework.exceptions import NotFound, ValidationError, PermissionDenied, Throttled
 from rest_framework.response import Response
 from rest_framework.views import APIView
-from .models import Conversation, Participant, Message, MessageAttachment, MessagePin, MessageReaction, CommunityGroup, CommunityGroupInvite, MessageReport
+from .models import Conversation, Participant, Message, MessageEdit, MessageAttachment, MessagePin, MessageReaction, CommunityGroup, CommunityGroupInvite, MessageReport
 from .serializers import CommunityGroupMemberSerializer, ConversationSerializer, MessageSerializer
 from apps.documents.models import SecureDocument, DocumentAuditLog
 from apps.notifications.models import Notification
@@ -225,18 +225,34 @@ class MessageListCreateView(generics.ListCreateAPIView):
 
 class MessageDetailView(APIView):
     permission_classes = [permissions.IsAuthenticated]
+
+    @transaction.atomic
     def post(self, request, public_id):
-        try: message = Message.objects.select_related("conversation").prefetch_related("reactions").get(public_id=public_id, deleted_at__isnull=True)
-        except Message.DoesNotExist: raise NotFound("پیام پیدا نشد.")
+        try:
+            message = Message.objects.select_for_update().select_related("conversation").prefetch_related("reactions").get(
+                public_id=public_id,
+                deleted_at__isnull=True,
+            )
+        except Message.DoesNotExist:
+            raise NotFound("پیام پیدا نشد.")
         if not user_can_access_conversation(request.user, message.conversation):
             raise NotFound("پیام پیدا نشد.")
-        if message.sender_id != request.user.id: raise PermissionDenied("فقط فرستنده می‌تواند پیام را ویرایش کند.")
+        if message.sender_id != request.user.id:
+            raise PermissionDenied("فقط فرستنده می‌تواند پیام را ویرایش کند.")
         body = str(request.data.get("body", "")).strip()
-        if not body or len(body) > 5000: raise ValidationError({"body": "متن پیام باید بین ۱ تا ۵۰۰۰ نویسه باشد."})
-        message.body = body
-        message.edited_at = timezone.now()
-        message.save(update_fields=["body", "edited_at"])
+        if not body or len(body) > 5000:
+            raise ValidationError({"body": "متن پیام باید بین ۱ تا ۵۰۰۰ نویسه باشد."})
+        if body != message.body:
+            MessageEdit.objects.create(
+                message=message,
+                editor=request.user,
+                previous_body=message.body,
+            )
+            message.body = body
+            message.edited_at = timezone.now()
+            message.save(update_fields=["body", "edited_at"])
         return Response(MessageSerializer(message, context={"request": request}).data)
+
     @transaction.atomic
     def delete(self, request, public_id):
         try: message = Message.objects.select_for_update().select_related("conversation").get(public_id=public_id, deleted_at__isnull=True)
@@ -1530,3 +1546,28 @@ class CommunityGroupMembersView(generics.ListAPIView):
             conversation=group.conversation,
             is_active=True,
         ).select_related("user").order_by("joined_at", "pk")
+
+
+class MessageEditHistoryView(APIView):
+    """نمایش تاریخچه ویرایش پیام فقط برای اعضای فعال گفتگوی مربوطه."""
+    permission_classes = [permissions.IsAuthenticated]
+
+    def get(self, request, public_id):
+        message = Message.objects.select_related("conversation").filter(
+            public_id=public_id,
+            deleted_at__isnull=True,
+        ).first()
+        if not message or not user_can_access_conversation(request.user, message.conversation):
+            raise NotFound("پیام پیدا نشد.")
+        history = MessageEdit.objects.filter(
+            message=message,
+        ).select_related("editor").order_by("-edited_at", "-pk")
+        return Response([
+            {
+                "editor_id": str(item.editor.public_id),
+                "editor_name": item.editor.display_name or item.editor.username,
+                "previous_body": item.previous_body,
+                "edited_at": item.edited_at,
+            }
+            for item in history
+        ])
