@@ -51,8 +51,5 @@ def create_organization_management_groups(sender, **kwargs):
 
     for group_name, codenames in group_permissions.items():
         group, _ = Group.objects.get_or_create(name=group_name)
-        permissions = Permission.objects.filter(
-            content_type__app_label="organization",
-            codename__in=codenames,
-        )
+        permissions = Permission.objects.filter(codename__in=codenames)
         group.permissions.set(permissions)
