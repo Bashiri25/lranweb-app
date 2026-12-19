@@ -17,7 +17,7 @@ def organization_dashboard(request):
     today = timezone.localdate()
     month_start = today.replace(day=1)
     organization = Organization.objects.filter(is_active=True).order_by("id").first()
-    can_view_finance = request.user.is_superuser
+    can_view_finance = request.user.is_superuser or request.user.has_perm("organization.view_equityshare")
     context = {
         "organization": organization,
         "today": today,
