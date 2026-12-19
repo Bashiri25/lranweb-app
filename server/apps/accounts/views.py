@@ -219,7 +219,6 @@ class SessionListView(APIView):
                 "jti": item.jti,
                 "created_at": item.created_at,
                 "expires_at": item.expires_at,
-                "current": str(item.jti) == str(request.auth.get("jti", "")) if hasattr(request.auth, "get") else False,
             })
         return Response({"sessions": results})
 
