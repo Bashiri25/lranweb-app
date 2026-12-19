@@ -1602,9 +1602,14 @@ class RevokedTeamConversationAccessTests(APITestCase):
             ),
         ]
         self.assertEqual([response.status_code for response in responses], [200, 404, 404, 404, 404, 404, 404])
+        conversation_rows = (
+            responses[0].data.get("results", [])
+            if isinstance(responses[0].data, dict)
+            else responses[0].data
+        )
         self.assertNotIn(
             str(self.conversation.public_id),
-            [item["public_id"] for item in responses[0].data.get("results", responses[0].data)],
+            [item["public_id"] for item in conversation_rows],
         )
 
     def test_team_owner_keeps_access_after_member_is_removed(self):
