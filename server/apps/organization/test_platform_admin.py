@@ -69,6 +69,22 @@ class PlatformAdminRoleTests(TestCase):
         response = self.client.get(reverse("admin:workspace_task_changelist"))
         self.assertIn(response.status_code, (302, 403))
 
+    def test_investment_manager_can_review_proposals_read_only(self):
+        from apps.investments.models import InvestmentProposal
+        group = Group.objects.get(name="مدیر سرمایه‌گذاری")
+        self.staff.groups.add(group)
+        proposal = InvestmentProposal.objects.create(
+            idea=self.private_idea, proposer=self.owner, amount=250000,
+            terms="شرایط محرمانه پیشنهاد سرمایه‌گذاری",
+        )
+        self.client.force_login(self.staff)
+        response = self.client.get(
+            reverse("admin:investments_investmentproposal_change", args=[proposal.pk])
+        )
+        self.assertEqual(response.status_code, 200)
+        self.assertContains(response, "شرایط محرمانه پیشنهاد سرمایه‌گذاری")
+        self.assertFalse(admin.site._registry[InvestmentProposal].has_change_permission(self.client.request().wsgi_request))
+
     def test_marketplace_role_can_view_products_but_not_order_shipping_data(self):
         group = Group.objects.get(name="مدیر بازارگاه")
         self.staff.groups.add(group)
