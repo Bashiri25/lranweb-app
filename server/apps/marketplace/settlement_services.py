@@ -55,6 +55,22 @@ def create_order_financial_entries(order):
         order=order,
         defaults={"commission_amount": total_commission, "currency": order.currency},
     )
+
+    # Mirror each finalized marketplace item commission into the shared immutable
+    # commercial ledger. Use the original pricing timestamp so later rule changes
+    # can never alter an already-created order's commission snapshot.
+    from apps.commercial.services import record_commission_charge
+    assessed_at = order.commission_pricing_at or order.created_at
+    for item in order.items.select_related("product").all():
+        record_commission_charge(
+            scope="marketplace",
+            category=(item.product.category or "default").strip().lower() or "default",
+            target_type="marketplace_order_item",
+            target_reference=str(item.pk),
+            base_amount=item.line_total - item.discount_amount,
+            currency=order.currency,
+            assessed_at=assessed_at,
+        )
     return len(grouped)
 
 
