@@ -134,6 +134,11 @@ class MessageListCreateView(generics.ListCreateAPIView):
             )
             for recipient_id in recipients
         ])
+        Participant.objects.filter(
+            conversation=conversation,
+            user=self.request.user,
+            is_active=True,
+        ).update(last_active_at=now)
         conversation.updated_at = now
         conversation.save(update_fields=["updated_at"])
 
@@ -167,7 +172,8 @@ class ConversationReadView(APIView):
         try: participant = Participant.objects.get(conversation__public_id=public_id, user=request.user, is_active=True)
         except Participant.DoesNotExist: raise NotFound("گفتگو پیدا نشد.")
         participant.last_read_at = timezone.now()
-        participant.save(update_fields=["last_read_at"])
+        participant.last_active_at = participant.last_read_at
+        participant.save(update_fields=["last_read_at", "last_active_at"])
         return Response({"detail": "گفتگو خوانده‌شده علامت خورد."})
 
 
@@ -1018,4 +1024,103 @@ class ConversationNotificationSettingsView(APIView):
         return Response({
             "muted": participant.is_muted,
             "muted_until": participant.muted_until,
+        })
+
+
+class ConversationPresenceView(APIView):
+    """نمایش اعضای آنلاین و در حال نوشتن بدون افشای وضعیت کاربران غیرفعال."""
+    permission_classes = [permissions.IsAuthenticated]
+
+    def get(self, request, public_id):
+        if not Participant.objects.filter(
+            conversation__public_id=public_id,
+            user=request.user,
+            is_active=True,
+        ).exists():
+            raise NotFound("گفتگو پیدا نشد.")
+
+        now = timezone.now()
+        participants = Participant.objects.filter(
+            conversation__public_id=public_id,
+            is_active=True,
+        ).filter(
+            Q(last_active_at__gt=now - timedelta(seconds=90))
+            | Q(typing_until__gt=now)
+        ).select_related("user").order_by("-last_active_at")[:100]
+
+        online_users = []
+        typing_users = []
+        for participant in participants:
+            user_data = {
+                "user_id": str(participant.user.public_id),
+                "display_name": participant.user.display_name or participant.user.username,
+            }
+            if participant.last_active_at and participant.last_active_at > now - timedelta(seconds=90):
+                online_users.append({
+                    **user_data,
+                    "last_active_at": participant.last_active_at,
+                })
+            if participant.typing_until and participant.typing_until > now:
+                typing_users.append(user_data)
+
+        return Response({
+            "online_users": online_users,
+            "typing_users": typing_users,
+            "online_timeout_seconds": 90,
+            "typing_timeout_seconds": 5,
+        })
+
+
+class ConversationPresenceHeartbeatView(APIView):
+    """ثبت heartbeat با محدودیت نوشتن هر ۳۰ ثانیه برای هر عضویت."""
+    permission_classes = [permissions.IsAuthenticated]
+
+    @transaction.atomic
+    def post(self, request, public_id):
+        participant = Participant.objects.select_for_update().filter(
+            conversation__public_id=public_id,
+            user=request.user,
+            is_active=True,
+        ).first()
+        if not participant:
+            raise NotFound("گفتگو پیدا نشد.")
+
+        now = timezone.now()
+        if participant.last_active_at is None or participant.last_active_at <= now - timedelta(seconds=30):
+            participant.last_active_at = now
+            participant.save(update_fields=["last_active_at"])
+        return Response({
+            "online": True,
+            "last_active_at": participant.last_active_at,
+            "next_heartbeat_after_seconds": 30,
+        })
+
+
+class ConversationTypingView(APIView):
+    """وضعیت نوشتن با انقضای پنج‌ثانیه‌ای."""
+    permission_classes = [permissions.IsAuthenticated]
+
+    def post(self, request, public_id):
+        is_typing = request.data.get("is_typing")
+        if not isinstance(is_typing, bool):
+            raise ValidationError({"is_typing": "مقدار is_typing باید درست یا نادرست باشد."})
+
+        participant = Participant.objects.filter(
+            conversation__public_id=public_id,
+            user=request.user,
+            is_active=True,
+        ).first()
+        if not participant:
+            raise NotFound("گفتگو پیدا نشد.")
+
+        now = timezone.now()
+        participant.typing_until = now + timedelta(seconds=5) if is_typing else None
+        if is_typing:
+            participant.last_active_at = now
+            participant.save(update_fields=["typing_until", "last_active_at"])
+        else:
+            participant.save(update_fields=["typing_until"])
+        return Response({
+            "is_typing": is_typing,
+            "expires_in_seconds": 5 if is_typing else 0,
         })

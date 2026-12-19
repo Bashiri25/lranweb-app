@@ -949,3 +949,71 @@ class ConversationNotificationSettingsTests(APITestCase):
             format="json",
         )
         self.assertEqual(response.status_code, 400)
+
+
+class ConversationPresenceTests(APITestCase):
+    def setUp(self):
+        self.sender = User.objects.create_user(username="presence-sender", password="Strong-pass-928!")
+        self.member = User.objects.create_user(username="presence-member", password="Strong-pass-928!")
+        self.outsider = User.objects.create_user(username="presence-outsider", password="Strong-pass-928!")
+        self.conversation = Conversation.objects.create(
+            created_by=self.sender,
+            title="گفتگوی وضعیت حضور",
+            conversation_type=Conversation.ConversationType.PRIVATE,
+        )
+        self.sender_participant = Participant.objects.create(
+            conversation=self.conversation,
+            user=self.sender,
+        )
+        Participant.objects.create(conversation=self.conversation, user=self.member)
+        self.presence_url = f"/api/v1/messaging/conversations/{self.conversation.public_id}/presence/"
+        self.heartbeat_url = f"/api/v1/messaging/conversations/{self.conversation.public_id}/heartbeat/"
+        self.typing_url = f"/api/v1/messaging/conversations/{self.conversation.public_id}/typing/"
+
+    def test_heartbeat_marks_participant_online(self):
+        self.client.force_authenticate(self.sender)
+        response = self.client.post(self.heartbeat_url, {}, format="json")
+        self.assertEqual(response.status_code, 200)
+        presence = self.client.get(self.presence_url)
+        self.assertEqual(presence.status_code, 200)
+        online_ids = [item["user_id"] for item in presence.data["online_users"]]
+        self.assertIn(str(self.sender.public_id), online_ids)
+
+    def test_typing_indicator_can_be_started_and_stopped(self):
+        self.client.force_authenticate(self.sender)
+        started = self.client.post(self.typing_url, {"is_typing": True}, format="json")
+        self.assertEqual(started.status_code, 200)
+        presence = self.client.get(self.presence_url)
+        typing_ids = [item["user_id"] for item in presence.data["typing_users"]]
+        self.assertIn(str(self.sender.public_id), typing_ids)
+
+        stopped = self.client.post(self.typing_url, {"is_typing": False}, format="json")
+        self.assertEqual(stopped.status_code, 200)
+        presence = self.client.get(self.presence_url)
+        typing_ids = [item["user_id"] for item in presence.data["typing_users"]]
+        self.assertNotIn(str(self.sender.public_id), typing_ids)
+
+    def test_presence_hides_expired_activity_and_typing(self):
+        old = timezone.now() - timedelta(minutes=5)
+        self.sender_participant.last_active_at = old
+        self.sender_participant.typing_until = timezone.now() - timedelta(seconds=1)
+        self.sender_participant.save(update_fields=["last_active_at", "typing_until"])
+        self.client.force_authenticate(self.member)
+        response = self.client.get(self.presence_url)
+        self.assertEqual(response.status_code, 200)
+        self.assertEqual(response.data["online_users"], [])
+        self.assertEqual(response.data["typing_users"], [])
+
+    def test_outsider_cannot_read_or_update_presence(self):
+        self.client.force_authenticate(self.outsider)
+        response = self.client.get(self.presence_url)
+        self.assertEqual(response.status_code, 404)
+        response = self.client.post(self.heartbeat_url, {}, format="json")
+        self.assertEqual(response.status_code, 404)
+        response = self.client.post(self.typing_url, {"is_typing": True}, format="json")
+        self.assertEqual(response.status_code, 404)
+
+    def test_invalid_typing_payload_is_rejected(self):
+        self.client.force_authenticate(self.sender)
+        response = self.client.post(self.typing_url, {"is_typing": "yes"}, format="json")
+        self.assertEqual(response.status_code, 400)
