@@ -1,11 +1,12 @@
 from django.urls import path
-from .views import ConversationListCreateView, MessageListCreateView, MessageDetailView, ConversationReadView, SyncCityCommunityView, CommunityGroupListView, CreateCommunityGroupView, JoinCommunityGroupView, PersonalizedCommunitySuggestionsView, InvestmentConversationView, TeamConversationView, ServiceRequestConversationView, CommunityGroupInvitationListCreateView, CommunityGroupInvitationRespondView, CommunityGroupJoinRequestListCreateView, CommunityGroupJoinRequestRespondView
+from .views import ConversationListCreateView, MessageListCreateView, MessageDetailView, ConversationReadView, SyncCityCommunityView, CommunityGroupListView, CreateCommunityGroupView, JoinCommunityGroupView, PersonalizedCommunitySuggestionsView, InvestmentConversationView, TeamConversationView, ServiceRequestConversationView, CommunityGroupInvitationListCreateView, CommunityGroupInvitationRespondView, CommunityGroupJoinRequestListCreateView, CommunityGroupJoinRequestRespondView, MyCommunityGroupInvitationsView
 
 urlpatterns = [
     path("community/suggestions/", PersonalizedCommunitySuggestionsView.as_view(), name="community-suggestions"),
     path("community/groups/create/", CreateCommunityGroupView.as_view(), name="community-group-create"),
     path("community/groups/<uuid:public_id>/join/", JoinCommunityGroupView.as_view(), name="community-group-join"),
     path("community/groups/<uuid:public_id>/invitations/", CommunityGroupInvitationListCreateView.as_view(), name="community-group-invitations"),
+    path("community/invitations/mine/", MyCommunityGroupInvitationsView.as_view(), name="community-group-my-invitations"),
     path("community/invitations/<uuid:public_id>/respond/", CommunityGroupInvitationRespondView.as_view(), name="community-group-invitation-respond"),
     path("community/groups/<uuid:public_id>/join-requests/", CommunityGroupJoinRequestListCreateView.as_view(), name="community-group-join-requests"),
     path("community/join-requests/<uuid:public_id>/respond/", CommunityGroupJoinRequestRespondView.as_view(), name="community-group-join-request-respond"),
