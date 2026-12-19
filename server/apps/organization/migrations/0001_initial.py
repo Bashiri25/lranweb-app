@@ -32,7 +32,7 @@ class Migration(migrations.Migration):
             fields=[
                 ("id", models.BigAutoField(auto_created=True, primary_key=True, serialize=False, verbose_name="ID")),
                 ("public_id", models.UUIDField(default=uuid.uuid4, editable=False, unique=True)),
-                ("member_type", models.CharField(choices=[("founder", "مؤسس"), ("employee", "کارمند"), ("contractor", "همکار قراردادی")], default="employee", max_length=16)),
+                ("member_type", models.CharField(choices=[("founder", "مؤسس"), ("employee", "کارمند"), ("contractor", "همکار قراردادی"), ("partner", "شریک")], default="employee", max_length=16)),
                 ("position", models.CharField(blank=True, max_length=120, verbose_name="سمت")),
                 ("department", models.CharField(blank=True, max_length=120, verbose_name="واحد")),
                 ("status", models.CharField(choices=[("active", "فعال"), ("on_leave", "مرخصی"), ("suspended", "تعلیق‌شده"), ("ended", "پایان همکاری")], default="active", max_length=16)),
