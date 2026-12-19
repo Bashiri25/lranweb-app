@@ -1,6 +1,6 @@
 from django.contrib import admin
 from .models import (PlatformManagerAccount, CommissionRule, SubscriptionPlan,
-                     DiscountCode, DiscountRedemption, CommercialAuditLog)
+                     DiscountCode, DiscountRedemption, CommercialAuditLog, CommissionCharge)
 
 
 @admin.register(PlatformManagerAccount)
@@ -59,6 +59,18 @@ class DiscountRedemptionAdmin(admin.ModelAdmin):
 class CommercialAuditLogAdmin(admin.ModelAdmin):
     list_display = ("actor", "action", "entity_type", "entity_id", "created_at")
     readonly_fields = tuple(field.name for field in CommercialAuditLog._meta.fields)
+    def has_add_permission(self, request): return False
+    def has_change_permission(self, request, obj=None): return False
+    def has_delete_permission(self, request, obj=None): return False
+
+
+
+@admin.register(CommissionCharge)
+class CommissionChargeAdmin(admin.ModelAdmin):
+    list_display = ("scope", "category", "target_type", "target_reference", "base_amount", "rate_percent", "commission_amount", "currency", "assessed_at")
+    list_filter = ("scope", "category", "currency", "assessed_at")
+    search_fields = ("target_type", "target_reference")
+    readonly_fields = tuple(field.name for field in CommissionCharge._meta.fields)
     def has_add_permission(self, request): return False
     def has_change_permission(self, request, obj=None): return False
     def has_delete_permission(self, request, obj=None): return False
