@@ -132,7 +132,7 @@ class TeamRequestListCreateView(generics.ListCreateAPIView):
             team=team, role=TeamRole.LEAD
         ).values_list("user_id", flat=True)) | {team.owner_id}
         _notify_users(manager_ids, request.user, "درخواست جدید از عضو تیم",
-                      instance.title, "team_request", instance.public_id)
+                      instance.subject, "team_request", instance.public_id)
         return Response(self.get_serializer(instance).data, status=201)
 
 
@@ -163,7 +163,7 @@ class TeamRequestReviewView(APIView):
         item.save(update_fields=["status", "reviewed_by", "decision_note", "reviewed_at", "updated_at"])
         decision_label = "تأیید شد" if decision == "approve" else "رد شد"
         _notify_user(item.requester, request.user, "نتیجه درخواست شما",
-                     f"{item.title}: {decision_label}", "team_request", item.public_id)
+                     f"{item.subject}: {decision_label}", "team_request", item.public_id)
         return Response(TeamRequestSerializer(item).data)
 
 
