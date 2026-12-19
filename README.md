@@ -66,7 +66,7 @@ python manage.py runserver
 
 ## Frontend runtime mode
 
-The frontend stays in local demo mode by default so a static preview never sends accidental requests to a developer's machine. To enable the live API, define these globals **before** loading `app.js`, `auth-live.js`, and `messaging-live.js`:
+The frontend stays in local demo mode by default. In this mode, login and registration are handled locally by `app.js`; `auth-live.js` does not install API event handlers, preventing it from intercepting the demo forms. To enable the live API, define these globals **before** loading `app.js`, `auth-live.js`, and `messaging-live.js`:
 
 ```html
 <script>
