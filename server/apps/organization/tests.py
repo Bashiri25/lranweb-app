@@ -130,6 +130,7 @@ class OrganizationAdminPrivacyTests(TestCase):
     def test_finance_group_gets_finance_access_without_superuser_status(self):
         from django.contrib.auth.models import Group
         from django.urls import reverse
+        Organization.objects.create(name="ایده‌آفرین", slug="finance-group-dashboard")
         finance_group = Group.objects.get(name="مدیر مالی مجموعه")
         self.staff.groups.add(finance_group)
         self.client.force_login(self.staff)
