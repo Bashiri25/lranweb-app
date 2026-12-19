@@ -24,7 +24,7 @@
   };
   function navigate(route, push = false) {
     if (!pageTitles[route]) route = "home";
-    $(".page-view").forEach(view => view.classList.toggle("active", view.dataset.page === route));
+    $$(".page-view").forEach(view => view.classList.toggle("active", view.dataset.page === route));
     $$(".side-nav [data-route], .mobile-dock [data-route]").forEach(link => {
       const active = link.dataset.route === route;
       link.classList.toggle("active", active);
@@ -261,7 +261,7 @@
         if (button.classList.contains("bookmark")) button.addEventListener("click", () => {
           const next = readSaved().filter(item => item !== key);
           localStorage.setItem(savedKey, JSON.stringify(next));
-          const original = $("[data-saved-id]").find(card => card.dataset.savedId === key);
+          const original = $$("[data-saved-id]").find(card => card.dataset.savedId === key);
           const originalButton = original && $(".bookmark", original);
           if (originalButton) { originalButton.textContent = "♡"; originalButton.classList.remove("saved"); }
           renderSavedItems();
