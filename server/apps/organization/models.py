@@ -309,3 +309,122 @@ class OrganizationAuditEvent(models.Model):
         verbose_name_plural = "رویدادهای مدیریتی مجموعه"
         ordering = ("-created_at",)
         indexes = (models.Index(fields=("organization", "-created_at"), name="org_audit_created_idx"),)
+
+
+class DirectorInvestment(models.Model):
+    """پیشنهاد سرمایه‌گذاری شخصی مدیر؛ ثبت آن به معنی پرداخت یا انتقال مالکیت نیست."""
+    class Status(models.TextChoices):
+        DRAFT = "draft", "پیش‌نویس"
+        SUBMITTED = "submitted", "ارسال‌شده"
+        ACCEPTED = "accepted", "پذیرفته‌شده"
+        REJECTED = "rejected", "ردشده"
+        WITHDRAWN = "withdrawn", "پس‌گرفته‌شده"
+
+    public_id = models.UUIDField(default=uuid.uuid4, unique=True, editable=False)
+    organization = models.ForeignKey(Organization, on_delete=models.PROTECT, related_name="director_investments")
+    investor = models.ForeignKey(OrganizationMember, on_delete=models.PROTECT, related_name="personal_investments")
+    idea = models.ForeignKey("ideas.Idea", on_delete=models.PROTECT, related_name="director_investments")
+    amount = models.PositiveBigIntegerField(validators=(MinValueValidator(1),))
+    currency = models.CharField(max_length=3, default="IRR")
+    proposed_equity_percent = models.DecimalField(max_digits=7, decimal_places=4, null=True, blank=True,
+        validators=(MinValueValidator(Decimal("0.0001")), MaxValueValidator(Decimal("100.0000"))))
+    terms = models.TextField(blank=True)
+    status = models.CharField(max_length=12, choices=Status.choices, default=Status.DRAFT)
+    submitted_at = models.DateTimeField(null=True, blank=True)
+    created_at = models.DateTimeField(auto_now_add=True)
+    updated_at = models.DateTimeField(auto_now=True)
+
+    class Meta:
+        verbose_name = "سرمایه‌گذاری شخصی مدیر"
+        verbose_name_plural = "سرمایه‌گذاری‌های شخصی مدیران"
+        ordering = ("-created_at",)
+
+    def clean(self):
+        super().clean()
+        if self.investor_id and self.organization_id and self.investor.organization_id != self.organization_id:
+            raise ValidationError({"investor": "مدیر انتخاب‌شده متعلق به این مجموعه نیست."})
+        if self.investor_id and not self.investor.is_director:
+            raise ValidationError({"investor": "فقط مدیران مجموعه می‌توانند این نوع پیشنهاد را ثبت کنند."})
+
+
+class ShareTransferRequest(models.Model):
+    """درخواست انتقال سهم که فقط با تأیید مدیر دیگر نهایی می‌شود."""
+    class Status(models.TextChoices):
+        PENDING = "pending", "در انتظار تأیید مدیر دیگر"
+        APPROVED = "approved", "تأیید و اجراشده"
+        REJECTED = "rejected", "ردشده"
+        CANCELLED = "cancelled", "لغوشده"
+
+    public_id = models.UUIDField(default=uuid.uuid4, unique=True, editable=False)
+    organization = models.ForeignKey(Organization, on_delete=models.PROTECT, related_name="share_transfer_requests")
+    source_share = models.ForeignKey(EquityShare, on_delete=models.PROTECT, related_name="transfer_requests")
+    requester = models.ForeignKey(OrganizationMember, on_delete=models.PROTECT, related_name="share_transfer_requests")
+    recipient = models.ForeignKey(OrganizationMember, on_delete=models.PROTECT, related_name="received_share_transfers")
+    percentage = models.DecimalField(max_digits=5, decimal_places=2,
+        validators=(MinValueValidator(Decimal("0.01")), MaxValueValidator(Decimal("100.00"))))
+    reason = models.TextField(max_length=1000)
+    status = models.CharField(max_length=12, choices=Status.choices, default=Status.PENDING)
+    reviewed_by = models.ForeignKey(settings.AUTH_USER_MODEL, on_delete=models.PROTECT,
+        null=True, blank=True, related_name="reviewed_share_transfers")
+    review_note = models.CharField(max_length=500, blank=True)
+    effective_on = models.DateField(null=True, blank=True)
+    created_at = models.DateTimeField(auto_now_add=True)
+    reviewed_at = models.DateTimeField(null=True, blank=True)
+
+    class Meta:
+        verbose_name = "درخواست انتقال سهام"
+        verbose_name_plural = "درخواست‌های انتقال سهام"
+        ordering = ("-created_at",)
+
+    def clean(self):
+        super().clean()
+        if self.requester_id and self.source_share_id and self.source_share.member_id != self.requester_id:
+            raise ValidationError({"source_share": "فقط مالک سهم می‌تواند انتقال آن را درخواست کند."})
+        if self.organization_id and self.source_share_id and self.source_share.organization_id != self.organization_id:
+            raise ValidationError({"source_share": "سهم متعلق به این مجموعه نیست."})
+        if self.recipient_id and self.organization_id and self.recipient.organization_id != self.organization_id:
+            raise ValidationError({"recipient": "دریافت‌کننده متعلق به این مجموعه نیست."})
+        if self.requester_id and self.recipient_id and self.requester_id == self.recipient_id:
+            raise ValidationError({"recipient": "انتقال سهم به خودتان امکان‌پذیر نیست."})
+        if self.recipient_id and not self.recipient.is_director:
+            raise ValidationError({"recipient": "در نسخه فعلی انتقال سهام مدیریتی فقط به مدیر دیگر مجاز است."})
+
+
+class OrganizationRequest(models.Model):
+    """درخواست کارکنان؛ همه مدیران فعال آن را در صندوق درخواست‌ها می‌بینند."""
+    class RequestType(models.TextChoices):
+        LEAVE = "leave", "مرخصی"
+        EXPENSE = "expense", "درخواست هزینه"
+        EQUIPMENT = "equipment", "تجهیزات"
+        ACCESS = "access", "دسترسی سامانه"
+        PROFILE = "profile", "اصلاح مشخصات"
+        OTHER = "other", "سایر"
+
+    class Status(models.TextChoices):
+        PENDING = "pending", "در انتظار بررسی"
+        APPROVED = "approved", "تأییدشده"
+        REJECTED = "rejected", "ردشده"
+        CANCELLED = "cancelled", "لغوشده"
+
+    public_id = models.UUIDField(default=uuid.uuid4, unique=True, editable=False)
+    organization = models.ForeignKey(Organization, on_delete=models.PROTECT, related_name="requests")
+    requester = models.ForeignKey(OrganizationMember, on_delete=models.PROTECT, related_name="requests")
+    request_type = models.CharField(max_length=16, choices=RequestType.choices, default=RequestType.OTHER)
+    subject = models.CharField(max_length=180)
+    description = models.TextField(max_length=5000)
+    status = models.CharField(max_length=12, choices=Status.choices, default=Status.PENDING)
+    reviewed_by = models.ForeignKey(settings.AUTH_USER_MODEL, on_delete=models.PROTECT,
+        null=True, blank=True, related_name="reviewed_organization_requests")
+    review_note = models.CharField(max_length=1000, blank=True)
+    created_at = models.DateTimeField(auto_now_add=True)
+    reviewed_at = models.DateTimeField(null=True, blank=True)
+
+    class Meta:
+        verbose_name = "درخواست کارمند"
+        verbose_name_plural = "درخواست‌های کارکنان"
+        ordering = ("-created_at",)
+
+    def clean(self):
+        super().clean()
+        if self.requester_id and self.organization_id and self.requester.organization_id != self.organization_id:
+            raise ValidationError({"requester": "درخواست‌دهنده عضو این مجموعه نیست."})
