@@ -32,4 +32,19 @@ class Migration(migrations.Migration):
                 ],
             },
         ),
+        migrations.AddField(
+            model_name="user",
+            name="city",
+            field=models.CharField(blank=True, max_length=100),
+        ),
+        migrations.AddField(
+            model_name="user",
+            name="auto_join_city_groups",
+            field=models.BooleanField(default=False),
+        ),
+        migrations.AddField(
+            model_name="user",
+            name="allow_personalized_recommendations",
+            field=models.BooleanField(default=False),
+        ),
     ]
