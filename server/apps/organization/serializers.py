@@ -40,6 +40,21 @@ class DirectorInvestmentSerializer(serializers.ModelSerializer):
 
 
 class ShareTransferCreateSerializer(serializers.ModelSerializer):
+    source_share = serializers.SlugRelatedField(
+        slug_field="public_id", queryset=EquityShare.objects.all()
+    )
+    recipient = serializers.SlugRelatedField(
+        slug_field="username", queryset=User.objects.filter(is_active=True)
+    )
+
+    def __init__(self, *args, **kwargs):
+        super().__init__(*args, **kwargs)
+        member = self.context.get("member")
+        if member:
+            self.fields["source_share"].queryset = EquityShare.objects.filter(
+                organization=member.organization, member=member
+            )
+
     class Meta:
         model = ShareTransferRequest
         fields = ("public_id", "source_share", "recipient", "percentage", "reason", "status", "created_at")
@@ -61,6 +76,13 @@ class ShareTransferCreateSerializer(serializers.ModelSerializer):
             raise serializers.ValidationError({"recipient": "حساب دریافت‌کننده فعال نیست."})
         if recipient.id == member.user_id:
             raise serializers.ValidationError({"recipient": "نمی‌توانید سهم را به خودتان منتقل کنید."})
+        from .models import OrganizationMember
+        active_directors = OrganizationMember.objects.filter(
+            organization=member.organization, is_director=True,
+            status=OrganizationMember.Status.ACTIVE,
+        ).count()
+        if active_directors < 2:
+            raise serializers.ValidationError({"detail": "برای انتقال سهام باید مدیر دوم فعال باشد."})
         if attrs["percentage"] > source.percentage:
             raise serializers.ValidationError({"percentage": "مقدار انتقال از سهم انتخاب‌شده بیشتر است."})
         return attrs
