@@ -18,14 +18,14 @@ class ProductSerializer(serializers.ModelSerializer):
 class OrderItemSerializer(serializers.ModelSerializer):
     class Meta:
         model = OrderItem
-        fields = ["product", "product_title", "unit_price", "quantity", "line_total", "discount_amount"]
+        fields = ["product", "product_title", "unit_price", "quantity", "line_total", "discount_amount", "fulfillment_status"]
         read_only_fields = fields
 
 
 class SellerOrderItemSerializer(serializers.ModelSerializer):
     class Meta:
         model = OrderItem
-        fields = ["product", "product_title", "unit_price", "quantity", "line_total", "discount_amount", "commission_rate", "commission_amount"]
+        fields = ["product", "product_title", "unit_price", "quantity", "line_total", "discount_amount", "commission_rate", "commission_amount", "fulfillment_status", "shipment_reference"]
         read_only_fields = fields
 
 class OrderSerializer(serializers.ModelSerializer):
@@ -57,4 +57,20 @@ class PaymentTransactionSerializer(serializers.ModelSerializer):
     class Meta:
         model = PaymentTransaction
         fields = ["public_id", "order", "amount", "currency", "provider", "status", "provider_reference", "failure_reason", "created_at", "updated_at"]
+        read_only_fields = fields
+
+
+
+class SellerSettlementSerializer(serializers.ModelSerializer):
+    seller_name = serializers.CharField(source="seller.store_name", read_only=True)
+    order_public_id = serializers.UUIDField(source="order.public_id", read_only=True)
+
+    class Meta:
+        from .models import SellerSettlement
+        model = SellerSettlement
+        fields = [
+            "public_id", "order_public_id", "seller_name", "gross_amount",
+            "discount_amount", "commission_amount", "net_amount", "currency",
+            "status", "payout_reference", "paid_at", "created_at",
+        ]
         read_only_fields = fields
