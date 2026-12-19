@@ -199,6 +199,21 @@ class EquityTransferWorkflowTests(APITestCase):
         response = self.client.post(self.create_url + transfer_id + "/respond/", {"action": "approve"}, format="json")
         self.assertEqual(response.status_code, 403)
 
+
+    def test_sender_can_cancel_pending_transfer_without_changing_shares(self):
+        transfer_id = self.create_transfer()
+        self.client.force_authenticate(self.sender)
+        response = self.client.post(self.create_url + transfer_id + "/respond/", {"action": "cancel"}, format="json")
+        self.assertEqual(response.data["status"], "cancelled")
+        latest = EquityHolder.objects.filter(idea=self.idea, holder=self.sender).order_by("-recorded_at").first()
+        self.assertEqual(latest.shares, 100)
+
+    def test_receiver_cannot_cancel_sender_transfer(self):
+        transfer_id = self.create_transfer()
+        self.client.force_authenticate(self.receiver)
+        response = self.client.post(self.create_url + transfer_id + "/respond/", {"action": "cancel"}, format="json")
+        self.assertEqual(response.status_code, 403)
+
     def test_rejecting_transfer_does_not_change_share_balances(self):
         transfer_id = self.create_transfer()
         self.client.force_authenticate(self.receiver)
