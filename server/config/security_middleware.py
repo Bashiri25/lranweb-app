@@ -42,4 +42,12 @@ class SecurityHeadersMiddleware:
         response["Cross-Origin-Resource-Policy"] = "same-origin"
         response["X-Permitted-Cross-Domain-Policies"] = "none"
         response["X-Download-Options"] = "noopen"
+        if request.path.startswith((
+            "/api/v1/auth/",
+            "/api/v1/accounts/login/",
+            "/api/v1/accounts/password/",
+            "/api/v1/accounts/phone/",
+        )):
+            response["Cache-Control"] = "no-store, private"
+            response["Pragma"] = "no-cache"
         return response
