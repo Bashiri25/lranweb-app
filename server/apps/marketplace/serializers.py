@@ -55,8 +55,11 @@ class PaymentTransactionSerializer(serializers.ModelSerializer):
 
 
 class StoreDiscountCodeSerializer(serializers.ModelSerializer):
-    seller_name = serializers.CharField(source="seller.store_name", read_only=True)
-    store_id = serializers.IntegerField(source="seller.id", read_only=True)
+    seller_name = serializers.CharField(source="seller.store_name", read_only=True, allow_null=True)
+    store_id = serializers.IntegerField(source="seller.id", read_only=True, allow_null=True)
+    issuer = serializers.CharField(read_only=True)
+    is_exhausted = serializers.BooleanField(read_only=True)
+    deleted_at = serializers.DateTimeField(read_only=True)
     target_store_id = serializers.IntegerField(write_only=True, required=False)
     products = serializers.PrimaryKeyRelatedField(
         many=True, queryset=Product.objects.all(), required=False
@@ -65,7 +68,7 @@ class StoreDiscountCodeSerializer(serializers.ModelSerializer):
     class Meta:
         model = StoreDiscountCode
         fields = [
-            "id", "seller_name", "store_id", "target_store_id", "code", "discount_type", "value",
+            "id", "seller_name", "store_id", "issuer", "is_exhausted", "deleted_at", "target_store_id", "code", "discount_type", "value",
             "max_discount_amount", "minimum_order_amount", "starts_at",
             "ends_at", "usage_limit", "per_user_limit", "usage_count",
             "applies_to_all_products", "products", "is_active", "created_at",
@@ -76,6 +79,11 @@ class StoreDiscountCodeSerializer(serializers.ModelSerializer):
         code = value.strip().upper()
         if not code or len(code) > 40 or not code.replace("-", "").replace("_", "").isalnum():
             raise serializers.ValidationError("کد باید فقط شامل حروف، اعداد، خط تیره یا زیرخط باشد.")
+        duplicates = StoreDiscountCode.objects.filter(code=code, is_active=True, deleted_at__isnull=True)
+        if self.instance is not None:
+            duplicates = duplicates.exclude(pk=self.instance.pk)
+        if duplicates.exists():
+            raise serializers.ValidationError("این کد تخفیف در حال حاضر رزرو شده است و امکان ثبت کد تکراری وجود ندارد.")
         return code
 
     def validate(self, attrs):
