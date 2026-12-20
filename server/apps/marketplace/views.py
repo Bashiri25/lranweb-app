@@ -155,6 +155,9 @@ class StoreDiscountCodeDetailView(generics.RetrieveUpdateDestroyAPIView):
         ).select_related("seller").prefetch_related("products")
 
     def perform_update(self, serializer):
+        target_store_id = serializer.validated_data.pop("target_store_id", None)
+        if target_store_id is not None and target_store_id != serializer.instance.seller_id:
+            raise ValidationError({"target_store_id": "کد تخفیف پس از ایجاد قابل انتقال به فروشگاه دیگر نیست."})
         products = serializer.validated_data.get("products")
         if products is not None and any(product.seller_id != serializer.instance.seller_id for product in products):
             raise PermissionDenied("فقط محصولات متعلق به همین فروشگاه را می‌توان به کد تخفیف متصل کرد.")
