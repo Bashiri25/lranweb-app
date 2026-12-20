@@ -86,6 +86,7 @@ REST_FRAMEWORK = {
         "user_search": "30/minute",
         "support_report": "10/hour",
         "moderation_evidence": "120/hour",
+        "moderation_appeal": "5/day",
         "community_group_create": "5/hour",
         "community_group_invite": "30/hour",
         "community_group_join_request": "10/hour",
