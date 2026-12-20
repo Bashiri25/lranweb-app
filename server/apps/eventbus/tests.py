@@ -48,6 +48,7 @@ class OutboxEventTests(TestCase):
         event.refresh_from_db()
         self.assertIsNone(event.failed_at)
         self.assertGreater(event.available_at, timezone.now())
+        OutboxEvent.objects.filter(pk=event.pk).update(attempts=2)
         self.assertTrue(retry_event(event.public_id, error="still failing"))
         event.refresh_from_db()
         self.assertIsNotNone(event.failed_at)
