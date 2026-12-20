@@ -1,7 +1,7 @@
 from django.contrib import admin
 from .models import (PlatformManagerAccount, CommissionRule, SubscriptionPlan,
                      DiscountCode, DiscountRedemption, CommercialAuditLog, CommissionCharge,
-                     ManagerDecision, ManagerDecisionVote, ManagerEquityTransferRequest, ManagerEquityOpeningProposal, EquityHolder, EquityLedgerEntry, FinancialAccount, FinancialTransaction, FinancialLedgerEntry, ManagerCommissionAllocation, ManagerCommissionPayoutRequest, EmployeeSalaryExpense, EquityHolderCommissionAllocation)
+                     ManagerDecision, ManagerDecisionVote, ManagerEquityTransferRequest, ManagerEquityOpeningProposal, EquityHolder, EquityLedgerEntry, FinancialAccount, FinancialTransaction, FinancialLedgerEntry, ManagerCommissionAllocation, ManagerCommissionPayoutRequest, EmployeeSalaryExpense, EquityHolderCommissionAllocation, EmployeeSalaryExpenseAllocation)
 
 
 @admin.register(PlatformManagerAccount)
@@ -210,6 +210,15 @@ class EmployeeSalaryExpenseAdmin(admin.ModelAdmin):
 class EquityHolderCommissionAllocationAdmin(admin.ModelAdmin):
     list_display = ("commission_charge", "holder", "share_percent", "amount", "currency", "created_at")
     readonly_fields = tuple(field.name for field in EquityHolderCommissionAllocation._meta.fields)
+    def has_add_permission(self, request): return False
+    def has_change_permission(self, request, obj=None): return False
+    def has_delete_permission(self, request, obj=None): return False
+
+
+@admin.register(EmployeeSalaryExpenseAllocation)
+class EmployeeSalaryExpenseAllocationAdmin(admin.ModelAdmin):
+    list_display = ("expense", "manager", "holder", "share_percent", "amount", "currency", "created_at")
+    readonly_fields = tuple(field.name for field in EmployeeSalaryExpenseAllocation._meta.fields)
     def has_add_permission(self, request): return False
     def has_change_permission(self, request, obj=None): return False
     def has_delete_permission(self, request, obj=None): return False
