@@ -189,9 +189,11 @@
           "/api/v1/support/reports/conversations/",
           {method:"POST",body:JSON.stringify(payload)}
         );
-        status(result.reused
-          ?"این گزارش قبلاً ثبت شده و در حال بررسی است."
-          :"گزارش با موفقیت برای بررسی مدیران ارسال شد.");
+        status(result.additional_information_added
+          ?"توضیح تکمیلی به پرونده قبلی اضافه و برای مدیران ارسال شد."
+          :result.reused
+            ?"این گزارش قبلاً ثبت شده و در حال بررسی است."
+            :"گزارش با موفقیت برای بررسی مدیران ارسال شد.");
         form.remove();
       }catch(error){status(error.message);submit.disabled=false;}
     });
