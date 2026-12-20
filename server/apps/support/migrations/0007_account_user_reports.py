@@ -31,7 +31,7 @@ class Migration(migrations.Migration):
         ),
         migrations.AddConstraint(
             model_name="accountuserreport",
-            constraint=models.UniqueConstraint(fields=("reporter", "target_user"), name="unique_account_user_reporter_target"),
+            constraint=models.UniqueConstraint(fields=("reporter", "target_user"), name="unique_acct_report_pair"),
         ),
         migrations.AddConstraint(
             model_name="accountuserreport",
