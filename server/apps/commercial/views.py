@@ -351,3 +351,28 @@ class ManagerEquityTransferReviewView(APIView):
             target_type="manager_equity_transfer", target_id=str(transfer.public_id),
         )
         return Response(ManagerEquityTransferRequestSerializer(transfer).data)
+
+
+
+class EquityRegisterView(APIView):
+    permission_classes = [IsPlatformManager]
+
+    def get(self, request):
+        managers = PlatformManagerAccount.objects.filter(is_active=True).select_related("user").order_by("slot")
+        holders = EquityHolder.objects.all()
+        entries = EquityLedgerEntry.objects.select_related("holder", "source_manager").all()[:200]
+        manager_rows = [{
+            "holder_type": "platform_manager",
+            "slot": item.get_slot_display(),
+            "name": item.user.display_name or item.user.username,
+            "equity_percent": str(item.equity_percent),
+        } for item in managers]
+        holder_rows = [{
+            "holder_type": "shareholder",
+            **EquityHolderSerializer(item).data,
+        } for item in holders]
+        return Response({
+            "managers": manager_rows,
+            "shareholders": holder_rows,
+            "ledger": EquityLedgerEntrySerializer(entries, many=True).data,
+        })
