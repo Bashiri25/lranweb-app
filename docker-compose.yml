@@ -25,6 +25,13 @@ services:
       interval: 5s
       timeout: 3s
       retries: 10
+  antivirus:
+    image: clamav/clamav:stable
+    restart: unless-stopped
+    volumes:
+      - clamav_data:/var/lib/clamav
+    expose:
+      - "3310"
   backend:
     build: ./server
     restart: unless-stopped
@@ -45,6 +52,9 @@ services:
       DB_USER: ${DB_USER:-ideafarin}
       DB_PASSWORD: ${DB_PASSWORD:-local-dev-password}
       CACHE_URL: redis://cache:6379/1
+      ANTIVIRUS_SCAN_ENABLED: "True"
+      CLAMAV_HOST: antivirus
+      CLAMAV_PORT: 3310
     ports:
       - "8000:8000"
     volumes:
@@ -56,9 +66,12 @@ services:
         condition: service_healthy
       cache:
         condition: service_healthy
+      antivirus:
+        condition: service_started
     command: sh -c "python manage.py migrate --noinput && python manage.py runserver 0.0.0.0:8000"
 volumes:
   postgres_data:
   redis_data:
+  clamav_data:
   media_data:
   private_documents:
