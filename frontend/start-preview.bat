@@ -28,8 +28,8 @@ if not exist "node_modules" (
 )
 
 echo.
-echo Starting the React preview.
-echo Open http://localhost:5173/react-preview.html
+echo Starting the React application.
+echo Open http://localhost:5173/
 echo Keep this window open while viewing the preview.
 echo Press Ctrl+C to stop the server.
 echo.
