@@ -69,9 +69,9 @@ class CommercialAuditLogAdmin(admin.ModelAdmin):
 
 @admin.register(CommissionCharge)
 class CommissionChargeAdmin(admin.ModelAdmin):
-    list_display = ("scope", "category", "target_type", "target_reference", "base_amount", "rate_percent", "commission_amount", "currency", "assessed_at")
-    list_filter = ("scope", "category", "currency", "assessed_at")
-    search_fields = ("target_type", "target_reference")
+    list_display = ("scope", "category", "target_type", "target_reference", "base_amount", "rate_percent", "commission_amount", "currency", "allocation_status", "allocation_attempted_at", "assessed_at")
+    list_filter = ("scope", "category", "currency", "allocation_status", "assessed_at")
+    search_fields = ("target_type", "target_reference", "allocation_error")
     readonly_fields = tuple(field.name for field in CommissionCharge._meta.fields)
     def has_add_permission(self, request): return False
     def has_change_permission(self, request, obj=None): return False
