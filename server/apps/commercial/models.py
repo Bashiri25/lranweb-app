@@ -482,3 +482,72 @@ class FinancialLedgerEntry(models.Model):
 
     def delete(self, *args, **kwargs):
         raise ValueError("سوابق دفتر مالی قابل حذف نیستند.")
+
+
+class ManagerCommissionAllocation(models.Model):
+    """Immutable snapshot of each manager's share in a realized commission."""
+    public_id = models.UUIDField(default=uuid.uuid4, unique=True, editable=False)
+    commission_charge = models.ForeignKey(CommissionCharge, on_delete=models.PROTECT, related_name="manager_allocations")
+    manager = models.ForeignKey(PlatformManagerAccount, on_delete=models.PROTECT, related_name="commission_allocations")
+    share_percent = models.DecimalField(max_digits=5, decimal_places=2)
+    amount = models.DecimalField(max_digits=20, decimal_places=2)
+    currency = models.CharField(max_length=3)
+    created_at = models.DateTimeField(auto_now_add=True)
+
+    class Meta:
+        ordering = ["-created_at"]
+        constraints = [
+            models.UniqueConstraint(fields=["commission_charge", "manager"], name="mgr_commission_allocation_unique"),
+            models.CheckConstraint(condition=Q(share_percent__gte=0) & Q(share_percent__lte=100), name="mgr_commission_share_range"),
+            models.CheckConstraint(condition=Q(amount__gte=0), name="mgr_commission_amount_nonnegative"),
+        ]
+
+    def save(self, *args, **kwargs):
+        if self.pk:
+            raise ValueError("سهم قطعی کمیسیون قابل ویرایش نیست.")
+        super().save(*args, **kwargs)
+
+    def delete(self, *args, **kwargs):
+        raise ValueError("سوابق سهم کمیسیون قابل حذف نیستند.")
+
+
+class ManagerCommissionPayoutRequest(models.Model):
+    class Status(models.TextChoices):
+        PENDING = "pending", "در صف پرداخت"
+        PROCESSING = "processing", "در حال واریز"
+        PAID = "paid", "واریزشده"
+        FAILED = "failed", "ناموفق"
+        CANCELLED = "cancelled", "لغوشده"
+
+    public_id = models.UUIDField(default=uuid.uuid4, unique=True, editable=False)
+    manager = models.ForeignKey(PlatformManagerAccount, on_delete=models.PROTECT, related_name="commission_payout_requests")
+    amount = models.DecimalField(max_digits=20, decimal_places=2)
+    currency = models.CharField(max_length=3, default="IRR")
+    beneficiary_name = models.CharField(max_length=180)
+    destination_iban = models.CharField(max_length=34)
+    status = models.CharField(max_length=12, choices=Status.choices, default=Status.PENDING)
+    provider_reference = models.CharField(max_length=160, blank=True)
+    failure_reason = models.CharField(max_length=500, blank=True)
+    created_at = models.DateTimeField(auto_now_add=True)
+    updated_at = models.DateTimeField(auto_now=True)
+    processed_at = models.DateTimeField(null=True, blank=True)
+
+    class Meta:
+        ordering = ["-created_at"]
+        indexes = [models.Index(fields=["manager", "status", "-created_at"], name="mgr_payout_status_idx")]
+        constraints = [
+            models.CheckConstraint(condition=Q(amount__gt=0), name="mgr_payout_amount_positive"),
+        ]
+
+    def save(self, *args, **kwargs):
+        if self.pk:
+            old = type(self).objects.get(pk=self.pk)
+            immutable = ("manager_id", "amount", "currency", "beneficiary_name", "destination_iban")
+            if any(getattr(old, field) != getattr(self, field) for field in immutable):
+                raise ValueError("مشخصات اصلی درخواست برداشت قابل تغییر نیست.")
+        self.destination_iban = self.destination_iban.replace(" ", "").upper()
+        self.currency = self.currency.upper()
+        super().save(*args, **kwargs)
+
+    def delete(self, *args, **kwargs):
+        raise ValueError("سوابق درخواست برداشت قابل حذف نیستند.")
