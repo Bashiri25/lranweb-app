@@ -845,10 +845,11 @@ class AccountUserReportCreateView(APIView):
         if not isinstance(reason, str) or not 20 <= len(reason.strip()) <= 3000:
             raise ValidationError({"reason": "شرح گزارش باید بین ۲۰ تا ۳۰۰۰ نویسه باشد."})
         if AccountUserReport.objects.filter(
-            reporter=request.user, target_user=target
+            reporter=request.user, target_user=target,
+            status=AccountUserReport.Status.PENDING,
         ).exists():
             raise ValidationError({
-                "target_user_id": "قبلاً درباره این حساب گزارش ثبت کرده‌اید."
+                "target_user_id": "برای این حساب گزارش در حال بررسی از طرف شما وجود دارد."
             })
 
         report = AccountUserReport.objects.create(
