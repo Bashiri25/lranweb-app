@@ -33,15 +33,11 @@ class SecurityHeadersMiddlewareTests(SimpleTestCase):
             response["Content-Security-Policy"],
         )
 
-    def test_admin_inline_script_exception_is_path_scoped(self):
-        _, admin_response = self._response("/admin/")
-        _, api_response = self._response("/api/v1/health/")
+    def test_html_inline_scripts_receive_a_nonce_and_policy_has_no_unsafe_inline(self):
+        request, response = self._response("/admin/")
+        nonce = request.csp_nonce
+        policy = response["Content-Security-Policy"]
 
-        self.assertIn(
-            "script-src 'self' 'unsafe-inline';",
-            admin_response["Content-Security-Policy"],
-        )
-        self.assertNotIn(
-            "'unsafe-inline'",
-            api_response["Content-Security-Policy"],
-        )
+        self.assertIn(f"nonce-{nonce}", policy)
+        self.assertIn(f'<script nonce="{nonce}">', response.content.decode())
+        self.assertNotIn("'unsafe-inline'", policy)
