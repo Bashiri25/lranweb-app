@@ -4,7 +4,7 @@ import {
   Activity, ArrowLeft, Bell, Bookmark, BriefcaseBusiness, Building2, CalendarDays,
   ChevronLeft, CircleHelp, Compass, GraduationCap, LayoutDashboard, Lightbulb,
   MessageCircle, Search, Settings2, ShieldCheck, ShoppingBag, Sparkles, Users,
-  WalletCards, X, Filter, Grid2X2, List, ArrowUpDown, Store, PackageSearch, BadgeCheck, CircleDollarSign, FileText, Info, ChevronDown
+  WalletCards, X, Filter, Grid2X2, List, ArrowUpDown, Store, PackageSearch, BadgeCheck, CircleDollarSign, FileText, Info, ChevronDown, Plus, UsersRound, KeyRound, Boxes, ClipboardList, UserPlus, LockKeyhole, ArrowLeftRight, Building
 } from 'lucide-react';
 
 const primary = [
@@ -16,7 +16,7 @@ const primary = [
 const personal = [
   ['workspace','فضای پروژه‌ها',Building2],['messages','گپ‌ها',MessageCircle],
   ['team','پیدا کردن هم‌تیمی',Users],['saved','ذخیره‌شده‌ها',Bookmark],
-  ['notifications','اعلان‌ها',Bell],['profile','پروفایل من',Activity]
+  ['notifications','اعلان‌ها',Bell],['my-stores','فروشگاه‌های من',Store],['profile','پروفایل من',Activity]
 ];
 const pageInfo = {
   home:['نمای کلی','نمایی یکپارچه از فعالیت‌ها و فرصت‌های پیش روی شما.'],
@@ -25,6 +25,7 @@ const pageInfo = {
   experts:['متخصصان و خدمات','متخصصان و خدمات متناسب با نیاز پروژه‌تان را پیدا کنید.'],
   market:['بازار محصولات','محصولات و عرضه‌های فروشگاه‌های مختلف را بررسی و مقایسه کنید.'],
   stores:['فروشگاه‌ها','فروشگاه‌های فعال و تأییدشده پلتفرم را بررسی کنید.'],
+  'my-stores':['فروشگاه‌های من','همه فروشگاه‌هایی که مالک یا مدیر مجاز آن‌ها هستید را از همین پنل مدیریت کنید.'],
   product:['مقایسه محصول','مشخصات محصول و عرضه‌های فروشندگان را در یک صفحه بررسی کنید.'],
   investment:['سرمایه‌گذاری','فرصت‌ها، شرایط و گزارش‌های سرمایه‌گذاری را بررسی کنید.'],
   learning:['مرکز آموزش','مسیرهای یادگیری و محتوای آموزشی را دنبال کنید.'],
@@ -115,7 +116,45 @@ function ProductComparisonPage(){
   <section className="comparison-rules"><div><ShieldCheck size={17}/><b>مقایسه منصفانه</b><p>قیمت نهایی با هزینه ارسال قابل محاسبه نمایش داده می‌شود. عرضه ناموجود یا تعلیق‌شده در پیشنهاد خرید قرار نمی‌گیرد.</p></div><div><BadgeCheck size={17}/><b>نظر خریدار واقعی</b><p>ثبت نظر خرید فقط برای سفارش معتبر و تحویل‌شده فعال می‌شود؛ امتیاز فروشگاه از امتیاز محصول جداست.</p></div></section>
  </div>;
 }
-\nfunction InvestmentPage(){
+\n
+function MyStoresPage(){
+ const [activeTab,setActiveTab]=useState('نمای کلی');
+ const [showCreate,setShowCreate]=useState(false);
+ const [storeName,setStoreName]=useState('');
+ const [storeType,setStoreType]=useState('شخص حقیقی');
+ const [storeSlug,setStoreSlug]=useState('');
+ const [notice,setNotice]=useState('');
+ const [draft,setDraft]=useState(null);
+ const [memberEmail,setMemberEmail]=useState('');
+ const [memberPermission,setMemberPermission]=useState('مدیریت محصولات');
+ const [memberPreview,setMemberPreview]=useState(null);
+ const [productName,setProductName]=useState('');
+ const [productPreview,setProductPreview]=useState('');
+ const [ownerTarget,setOwnerTarget]=useState('');
+ const tabs=['نمای کلی','اطلاعات فروشگاه','محصولات','موجودی','اعضای فروشگاه','مجوزها','انتقال مالکیت'];
+ const createDraft=(e)=>{e.preventDefault();if(!storeName.trim()||!storeSlug.trim())return;setDraft({name:storeName.trim(),slug:storeSlug.trim().toLowerCase().replace(/[^a-z0-9-]/g,'-'),type:storeType});setShowCreate(false);setNotice('پیش‌نویس محلی ساخته شد؛ هنوز در سرور ذخیره نشده است.');};
+ const addMember=(e)=>{e.preventDefault();if(memberEmail.trim())setMemberPreview({email:memberEmail.trim(),permission:memberPermission});};
+ return <div className="my-stores-page">
+  <section className="page-intro store-manager-heading"><div><span className="eyebrow">مدیریت کسب‌وکار</span><h1>فروشگاه‌های من</h1><p>از همین پنل، فروشگاه‌ها، محصولات، موجودی و دسترسی همکارانت را مدیریت کن.</p></div><button className="primary-button" onClick={()=>{setShowCreate(!showCreate);setNotice('');}}><Plus size={16}/> ایجاد فروشگاه</button></section>
+  {notice&&<div className="local-preview-notice"><Info size={15}/>{notice}</div>}
+  {showCreate&&<form className="create-store-panel" onSubmit={createDraft}><div className="panel-title"><div><h2>ایجاد فروشگاه جدید</h2><p>هر عضو می‌تواند بیش از یک فروشگاه داشته باشد.</p></div><button type="button" className="icon-button" onClick={()=>setShowCreate(false)} aria-label="بستن"><X size={16}/></button></div><div className="store-form-grid"><label>نام عمومی فروشگاه<input required value={storeName} onChange={e=>setStoreName(e.target.value)} placeholder="مثلاً فروشگاه من"/></label><label>نوع مالکیت<select value={storeType} onChange={e=>setStoreType(e.target.value)}><option>شخص حقیقی</option><option>شخص حقوقی</option></select></label><label>شناسه پیشنهادی انگلیسی<input required value={storeSlug} onChange={e=>setStoreSlug(e.target.value)} placeholder="my-store" dir="ltr"/></label></div><div className="form-footnote"><ShieldCheck size={14}/> اطلاعات هویتی مالک عمومی نمی‌شود. فعال‌سازی فروشگاه منوط به تکمیل مدارک و بررسی پلتفرم است.</div><div className="form-actions"><button className="primary-button" type="submit">ساخت پیش‌نویس</button><button className="secondary-button" type="button" onClick={()=>setShowCreate(false)}>انصراف</button></div></form>}
+  <section className="store-manager-summary"><article><span><Store size={17}/></span><div><small>فروشگاه‌های شما</small><b>{draft?'۱ پیش‌نویس محلی':'۰ فروشگاه متصل'}</b></div></article><article><span><PackageSearch size={17}/></span><div><small>محصولات ثبت‌شده</small><b>داده‌ای دریافت نشده</b></div></article><article><span><UsersRound size={17}/></span><div><small>اعضای دارای دسترسی</small><b>داده‌ای دریافت نشده</b></div></article></section>
+  {draft&&<section className="store-draft-card"><div className="store-draft-symbol"><Store size={21}/></div><div className="store-draft-copy"><b>{draft.name}</b><span dir="ltr">/{draft.slug}</span><small>{draft.type} · پیش‌نویس محلی، ذخیره‌نشده در سرور</small></div><span className="draft-status">پیش‌نویس</span></section>}
+  <section className="store-manager-layout"><aside className="store-manager-nav">{tabs.map((tab,i)=>{const icons=[LayoutDashboard,Building,PackageSearch,Boxes,UsersRound,KeyRound,ArrowLeftRight];const Icon=icons[i];return <button key={tab} onClick={()=>setActiveTab(tab)} className={activeTab===tab?'active':''}><Icon size={16}/>{tab}<ChevronLeft size={14}/></button>})}</aside>
+   <div className="store-manager-content">
+    {activeTab==='نمای کلی'&&<><div className="panel-title"><div><h2>مرکز مدیریت فروشگاه</h2><p>وضعیت و ابزارهای اصلی کسب‌وکار در یک نگاه.</p></div></div><div className="store-tools-grid"><button onClick={()=>setActiveTab('اطلاعات فروشگاه')}><Building size={19}/><b>اطلاعات فروشگاه</b><span>نام، شناسه، معرفی و تنظیمات عمومی</span></button><button onClick={()=>setActiveTab('محصولات')}><PackageSearch size={19}/><b>مدیریت محصولات</b><span>ثبت، ویرایش و وضعیت انتشار کالاها</span></button><button onClick={()=>setActiveTab('موجودی')}><Boxes size={19}/><b>انبار و موجودی</b><span>تنوع کالا و گردش موجودی</span></button><button onClick={()=>setActiveTab('اعضای فروشگاه')}><UserPlus size={19}/><b>اعضای فروشگاه</b><span>دعوت همکار و تعیین دسترسی</span></button><button onClick={()=>setActiveTab('مجوزها')}><KeyRound size={19}/><b>مجوزهای دسترسی</b><span>اصل حداقل دسترسی برای هر عضو</span></button><button onClick={()=>setActiveTab('انتقال مالکیت')}><ArrowLeftRight size={19}/><b>انتقال مالکیت</b><span>فرایند امن و قابل پیگیری انتقال</span></button></div><div className="manager-security-note"><LockKeyhole size={17}/><div><b>دسترسی‌ها در سمت سرور کنترل می‌شوند</b><p>مخفی‌کردن دکمه‌ها به‌تنهایی امنیت ایجاد نمی‌کند. هر عملیات باید با بررسی مالکیت و مجوز همان فروشگاه در بک‌اند تأیید شود.</p></div></div></>}
+    {activeTab==='اطلاعات فروشگاه'&&<><div className="panel-title"><div><h2>اطلاعات و هویت عمومی فروشگاه</h2><p>اطلاعات نمایشی را از مدارک هویتی مالک جدا نگه می‌داریم.</p></div></div><div className="manager-info-grid"><div><small>نام و شناسه عمومی</small><b>پس از انتخاب فروشگاه</b></div><div><small>نوع مالکیت</small><b>حقیقی یا حقوقی</b></div><div><small>وضعیت بررسی</small><b>پیش‌نویس / در انتظار بررسی / فعال</b></div><div><small>نشانی عمومی</small><b>دامنه یکتای فروشگاه</b></div></div><p className="manager-muted">ویرایش اطلاعات فقط برای مالک یا عضو دارای مجوز مربوطه فعال خواهد شد.</p></>}
+    {activeTab==='محصولات'&&<><div className="panel-title"><div><h2>محصولات فروشگاه</h2><p>محصول پایه از عرضه و قیمت فروشگاه جداست.</p></div></div><form className="inline-create-form" onSubmit={e=>{e.preventDefault();setProductPreview(productName.trim());}}><input value={productName} onChange={e=>setProductName(e.target.value)} placeholder="عنوان محصول برای پیش‌نویس محلی"/><button className="primary-button" type="submit"><Plus size={15}/> افزودن پیش‌نویس</button></form>{productPreview&&<div className="local-item-preview"><PackageSearch size={16}/><span>{productPreview}</span><small>پیش‌نویس محلی؛ هنوز ثبت نشده</small></div>}<div className="manager-empty"><PackageSearch size={22}/><b>فهرست محصولات از سرور دریافت نشده است</b><span>پس از اتصال API، وضعیت بررسی، تنوع، قیمت، عرضه و انتشار در این بخش مدیریت می‌شود.</span></div></>}
+    {activeTab==='موجودی'&&<><div className="panel-title"><div><h2>موجودی و انبار</h2><p>موجودی هر تنوع محصول به‌صورت مستقل و تراکنشی نگهداری می‌شود.</p></div></div><div className="inventory-policy-grid"><div><b>رزرو اتمیک</b><span>جلوگیری از فروش بیش از موجودی در سفارش‌های هم‌زمان</span></div><div><b>گردش موجودی</b><span>ثبت علت، مقدار و مرجع هر افزایش یا کاهش</span></div><div><b>عدم موجودی منفی</b><span>اعتبارسنجی سمت سرور و قفل مناسب تراکنش</span></div></div><div className="manager-empty"><Boxes size={22}/><b>هنوز داده انبار متصل نیست</b><span>هیچ عدد موجودی ساختگی در این صفحه نمایش داده نمی‌شود.</span></div></>}
+    {activeTab==='اعضای فروشگاه'&&<><div className="panel-title"><div><h2>اعضای فروشگاه</h2><p>همکاران فقط به همان فروشگاه و وظایف واگذارشده دسترسی خواهند داشت.</p></div></div><form className="inline-create-form" onSubmit={addMember}><input type="email" required value={memberEmail} onChange={e=>setMemberEmail(e.target.value)} placeholder="ایمیل یا شناسه حساب عضو"/><select value={memberPermission} onChange={e=>setMemberPermission(e.target.value)}><option>مدیریت محصولات</option><option>مدیریت سفارش‌ها</option><option>مدیریت موجودی</option><option>پشتیبانی مشتریان</option><option>مشاهده گزارش‌ها</option></select><button className="primary-button" type="submit"><UserPlus size={15}/> پیش‌نمایش دعوت</button></form>{memberPreview&&<div className="local-item-preview"><UsersRound size={16}/><span>{memberPreview.email}</span><small>{memberPreview.permission} · دعوت ارسال نشده</small></div>}<div className="manager-empty"><UsersRound size={22}/><b>عضوی از سرور بارگذاری نشده است</b><span>دعوت واقعی، پذیرش عضو و لغو دسترسی پس از اتصال بک‌اند فعال می‌شود.</span></div></>}
+    {activeTab==='مجوزها'&&<><div className="panel-title"><div><h2>مدل مجوزهای فروشگاه</h2><p>سمت سازمانی به‌تنهایی مجوز دسترسی ایجاد نمی‌کند.</p></div></div><div className="permission-matrix"><div><b>مالک فروشگاه</b><span>مدیریت کامل همان فروشگاه، مشروط به کنترل‌های امنیتی</span></div><div><b>مدیر فروشگاه</b><span>فقط مجوزهای صریح واگذارشده</span></div><div><b>مدیر محصولات</b><span>محصول و عرضه؛ بدون دسترسی مالی</span></div><div><b>مسئول سفارش‌ها</b><span>سفارش و ارسال؛ بدون تغییر مالکیت</span></div><div><b>حسابدار</b><span>گزارش‌های مالی مجاز؛ بدون دسترسی به اسرار ورود</span></div><div><b>پشتیبان</b><span>پیگیری درخواست‌ها؛ بدون مشاهده اطلاعات حساس پرداخت</span></div></div><div className="manager-security-note"><ShieldCheck size={17}/><div><b>مجوزهای دقیق و محدود به منبع</b><p>کنترل دسترسی با RBAC و ABAC، بررسی tenant/store ID، ثبت audit غیرقابل‌دست‌کاری و بازبینی دوره‌ای اجرا می‌شود.</p></div></div></>}
+    {activeTab==='انتقال مالکیت'&&<><div className="panel-title"><div><h2>درخواست انتقال مالکیت</h2><p>انتقال مالکیت عملیات حساس است و با تأیید ساده یک فرم انجام نمی‌شود.</p></div></div><form className="ownership-request" onSubmit={e=>{e.preventDefault();setNotice('اطلاعات انتقال فقط به‌صورت پیش‌نویس محلی ثبت شد؛ هیچ مالکیتی منتقل نشده است.');}}><label>شناسه حساب مالک جدید<input value={ownerTarget} onChange={e=>setOwnerTarget(e.target.value)} placeholder="شناسه حساب تأییدشده"/></label><div className="form-footnote"><LockKeyhole size={14}/> احراز هویت مجدد، بررسی حقوقی، تسویه تعهدات و تأیید مالک فعلی و پذیرش مالک جدید لازم است.</div><button className="secondary-button" type="submit" disabled={!ownerTarget.trim()}>ثبت پیش‌نویس درخواست انتقال</button></form><div className="manager-empty"><ClipboardList size={22}/><b>درخواست انتقالی ثبت نشده است</b><span>پس از اتصال بک‌اند، گردش تأیید، رد، لغو و تاریخچه انتقال فعال می‌شود.</span></div></>}
+   </div>
+  </section>
+ </div>;
+}
+
+function InvestmentPage(){
  const [kind,setKind]=useState('همه روش‌ها');
  const methods=[
   {name:'سرمایه‌گذاری خرد',desc:'مشارکت با مبالغ پایین‌تر، در چارچوب حداقل و حداکثر مجاز هر فرصت.',icon:CircleDollarSign},
@@ -143,6 +182,6 @@ function App(){
  const location=useLocation();
  const key=location.pathname.replace('/','')||'home';
  const page=pageInfo[key]||pageInfo.home;
- return <div className="app-shell"><Sidebar/><main className="main"><Header title={page[0]}/><div className="page-content"><Routes><Route path="/" element={<Navigate to="/home" replace/>}/><Route path="/home" element={<Home/>}/><Route path="/market" element={<MarketplacePage/>}/><Route path="/stores" element={<StoreDirectoryPage/>}/><Route path="/product" element={<ProductComparisonPage/>}/><Route path="/investment" element={<InvestmentPage/>}/>{Object.entries(pageInfo).filter(([id])=>!["home","market","investment"].includes(id)).map(([id,info])=><Route key={id} path={"/"+id} element={<GenericPage page={info}/>}/>) }<Route path="*" element={<Navigate to="/home" replace/>}/></Routes></div><footer><span>© ایده‌آفرین</span><span>ساخته‌شده برای خلق فرصت‌های بهتر</span></footer></main></div>;
+ return <div className="app-shell"><Sidebar/><main className="main"><Header title={page[0]}/><div className="page-content"><Routes><Route path="/" element={<Navigate to="/home" replace/>}/><Route path="/home" element={<Home/>}/><Route path="/market" element={<MarketplacePage/>}/><Route path="/stores" element={<StoreDirectoryPage/>}/><Route path="/product" element={<ProductComparisonPage/>}/><Route path="/investment" element={<InvestmentPage/>}/><Route path="/my-stores" element={<MyStoresPage/>}/>{Object.entries(pageInfo).filter(([id])=>!["home","market","investment","stores","product","my-stores"].includes(id)).map(([id,info])=><Route key={id} path={"/"+id} element={<GenericPage page={info}/>}/>) }<Route path="*" element={<Navigate to="/home" replace/>}/></Routes></div><footer><span>© ایده‌آفرین</span><span>ساخته‌شده برای خلق فرصت‌های بهتر</span></footer></main></div>;
 }
 export default App;
