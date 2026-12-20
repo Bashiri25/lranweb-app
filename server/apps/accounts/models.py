@@ -46,24 +46,6 @@ class User(AbstractUser):
             from django.core.exceptions import ValidationError
             raise ValidationError({"roles": "نقش‌های انتخاب‌شده معتبر نیستند."})
 
-class UserSession(models.Model):
-    """Server-side revocation record for one login session, independent of the device."""
-    session_id = models.UUIDField(default=uuid.uuid4, unique=True, editable=False)
-    user = models.ForeignKey(User, on_delete=models.CASCADE, related_name="auth_sessions")
-    device = models.ForeignKey(
-        UserDevice, null=True, blank=True, on_delete=models.SET_NULL, related_name="sessions"
-    )
-    created_at = models.DateTimeField(auto_now_add=True)
-    revoked_at = models.DateTimeField(null=True, blank=True)
-    is_active = models.BooleanField(default=True)
-
-    class Meta:
-        ordering = ["-created_at"]
-        indexes = [
-            models.Index(fields=["user", "is_active", "-created_at"], name="acct_session_active_idx"),
-        ]
-
-
 class PhoneVerification(models.Model):
     # کد خام ذخیره نمی‌شود؛ فقط هش وابسته به کلید محرمانه سرور نگهداری می‌شود.
     user = models.ForeignKey(User, on_delete=models.CASCADE, related_name="phone_verifications")
@@ -207,3 +189,23 @@ class UserDevice(models.Model):
             models.UniqueConstraint(fields=["user", "device_id"], name="unique_account_device_id"),
         ]
         indexes = [models.Index(fields=["user", "is_active", "-last_seen_at"], name="acct_device_active_idx")]
+
+
+class UserSession(models.Model):
+    """Server-side revocation record for one login session, independent of the device."""
+    session_id = models.UUIDField(default=uuid.uuid4, unique=True, editable=False)
+    user = models.ForeignKey(User, on_delete=models.CASCADE, related_name="auth_sessions")
+    device = models.ForeignKey(
+        UserDevice, null=True, blank=True, on_delete=models.SET_NULL, related_name="sessions"
+    )
+    created_at = models.DateTimeField(auto_now_add=True)
+    revoked_at = models.DateTimeField(null=True, blank=True)
+    is_active = models.BooleanField(default=True)
+
+    class Meta:
+        ordering = ["-created_at"]
+        indexes = [
+            models.Index(fields=["user", "is_active", "-created_at"], name="acct_session_active_idx"),
+        ]
+
+
