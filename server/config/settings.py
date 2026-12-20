@@ -106,6 +106,15 @@ EMAIL_USE_TLS = config("EMAIL_USE_TLS", default=True, cast=bool)
 DEFAULT_FROM_EMAIL = config("DEFAULT_FROM_EMAIL", default="no-reply@ideafarin.local")
 PASSWORD_RESET_FRONTEND_URL = config("PASSWORD_RESET_FRONTEND_URL", default="http://localhost:3000/reset-password")
 GOOGLE_OAUTH_CLIENT_ID = config("GOOGLE_OAUTH_CLIENT_ID", default="")
+SMS_BACKEND = config("SMS_BACKEND", default="console")
+KAVENEGAR_API_KEY = config("KAVENEGAR_API_KEY", default="")
+KAVENEGAR_SENDER = config("KAVENEGAR_SENDER", default="")
+if not DEBUG and SMS_BACKEND == "console":
+    raise RuntimeError("Production must use a real SMS_BACKEND; console is development-only.")
+if SMS_BACKEND == "kavenegar" and not KAVENEGAR_API_KEY:
+    raise RuntimeError("KAVENEGAR_API_KEY is required when SMS_BACKEND=kavenegar.")
+if SMS_BACKEND not in ("console", "kavenegar"):
+    raise RuntimeError("Unsupported SMS_BACKEND. Choose console or kavenegar.")
 PAYOUT_ENCRYPTION_KEY = config("PAYOUT_ENCRYPTION_KEY", default="")
 if not DEBUG and not IS_CI and not PAYOUT_ENCRYPTION_KEY:
     raise RuntimeError("Production requires a dedicated stable PAYOUT_ENCRYPTION_KEY.")
