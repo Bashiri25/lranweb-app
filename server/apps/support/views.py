@@ -12,7 +12,7 @@ from rest_framework.response import Response
 from rest_framework.views import APIView
 from apps.commercial.models import PlatformManagerAccount
 from apps.notifications.models import Notification
-from apps.accounts.models import UserConnection, UserRating, SecurityAuditEvent
+from apps.accounts.models import UserConnection, SecurityAuditEvent
 from .models import (
     SupportTicket, SupportTicketMessage, ModerationAuditLog, ModerationAppeal,
     AccountSanction, AccountSanctionAppeal, AccountSanctionAuditLog, ModerationStaffAccess, ModerationStaffAuditLog,
@@ -981,7 +981,7 @@ class AccountUserReportModerationQueueView(APIView):
                 "created_at": row.created_at,
                 "risk_indicators": {
                     "pending_reports_about_account": row.target_pending_reports,
-                    "previous_confirmed_reports": row.target_confirmed_reports,
+                    "confirmed_reports_about_account": row.target_confirmed_reports,
                     "accepted_connections": row.target_sent_connections + row.target_received_connections,
                     "visible_peer_ratings": row.target_visible_ratings,
                     "failed_otp_attempts_last_30_days": row.target_recent_failed_otp,
