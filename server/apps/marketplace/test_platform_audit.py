@@ -18,7 +18,7 @@ class PlatformSecurityAuditAPITests(TestCase):
         PlatformAdminAccount.objects.create(user=self.second_admin, slot=PlatformAdminAccount.Slot.SECOND)
         PlatformAdminGrant.objects.create(
             user=self.staff,
-            permission_code=PlatformAdminGrant.Permission.SUBMIT_COMMISSION_CHANGE,
+            permission_code=PlatformAdminGrant.Permission.SUBMIT_COMMISSION,
             granted_by=self.admin,
         )
         self.client = APIClient()
