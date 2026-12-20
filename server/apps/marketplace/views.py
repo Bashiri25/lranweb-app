@@ -7,7 +7,7 @@ from rest_framework.exceptions import PermissionDenied, ValidationError
 from rest_framework.response import Response
 from rest_framework.views import APIView
 from .models import SellerProfile, Product, Order, OrderItem, StoreDiscountCode, StoreDiscountRedemption
-from .services import release_unpaid_order
+from .services import release_unpaid_order, expire_discount_codes
 from .serializers import SellerProfileSerializer, ProductSerializer, OrderSerializer, SellerOrderSerializer, PaymentTransactionSerializer, StoreDiscountCodeSerializer, PublicStoreSerializer
 
 class MySellerProfileView(generics.RetrieveUpdateAPIView):
@@ -196,6 +196,12 @@ class OrderCreateView(APIView):
             if not isinstance(raw_codes, list) or len(raw_codes) > 20:
                 raise ValidationError({"discount_codes": "حداکثر ۲۰ کد تخفیف قابل بررسی است."})
             normalized_codes = [str(code).strip().upper() for code in raw_codes if str(code).strip()]
+            now = timezone.now()
+            # Expire matching names immediately as well as through the scheduled cleanup.
+            StoreDiscountCode.objects.filter(
+                code__in=normalized_codes, is_active=True, is_exhausted=False,
+                deleted_at__isnull=True, ends_at__lte=now,
+            ).update(is_active=False)
             if len(normalized_codes) != len(set(normalized_codes)):
                 raise ValidationError({"discount_codes": "یک کد را نمی‌توان چند بار وارد کرد."})
             discounts = list(StoreDiscountCode.objects.select_for_update().filter(
@@ -203,7 +209,6 @@ class OrderCreateView(APIView):
             ).select_related("seller").order_by("pk"))
             if len(discounts) != len(normalized_codes):
                 raise ValidationError({"discount_codes": "یک یا چند کد تخفیف نامعتبر یا غیرفعال است."})
-            now = timezone.now()
             seen_discount_scopes = set()
             for discount in discounts:
                 if discount.issuer == StoreDiscountCode.Issuer.SELLER:
