@@ -642,6 +642,16 @@ class UserRatingsView(APIView):
         subject = User.objects.filter(public_id=public_id, is_active=True).first()
         if subject is None:
             raise NotFound("پروفایل پیدا نشد.")
+        if subject.pk != request.user.pk:
+            if subject.profile_visibility == User.ProfileVisibility.PRIVATE:
+                raise NotFound("پروفایل پیدا نشد.")
+            if subject.profile_visibility == User.ProfileVisibility.FOLLOWERS and not UserConnection.objects.filter(
+                status=UserConnection.Status.ACCEPTED
+            ).filter(
+                (models.Q(requester=subject, recipient=request.user) |
+                 models.Q(requester=request.user, recipient=subject))
+            ).exists():
+                raise NotFound("پروفایل پیدا نشد.")
         visible = UserRating.objects.filter(subject=subject, is_hidden=False)
         count = visible.count()
         if count < 3:
