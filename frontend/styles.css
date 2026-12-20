@@ -1423,3 +1423,15 @@ input:focus,textarea:focus,select:focus{outline:2px solid rgba(53,105,183,.16)!i
 .moderation-appeal-form label,.moderation-appeal-review-form label{display:grid;gap:6px;color:#5e6b80;font-size:11px}
 .moderation-appeal-form textarea,.moderation-appeal-review-form textarea,.moderation-appeal-review-form select{width:100%;padding:10px;border:1px solid #dfe5ef;border-radius:9px;background:#fff;color:#26344d;font:inherit}
 #moderationMyAppeals{margin-top:16px}
+
+
+/* Account sanctions and independent appeals */
+#accountSanctionManagerPanel,#accountSanctionUserPanel{margin-top:18px;padding:20px}
+#accountSanctionCreateForm{display:grid;gap:10px;margin:14px 0}
+#accountSanctionCreateForm label{display:grid;gap:6px;color:#5e6b80;font-size:12px}
+#accountSanctionCreateForm input,#accountSanctionCreateForm select,#accountSanctionCreateForm textarea{width:100%;padding:10px;border:1px solid #dfe5ef;border-radius:9px;background:#fff;color:#26344d;font:inherit}
+.sanction-review-actions{display:flex;flex-wrap:wrap;gap:8px}
+.account-sanction-appeal-review-form{display:grid;gap:10px;padding-top:10px;border-top:1px solid #edf0f5}
+.account-sanction-appeal-review-form label{display:grid;gap:6px;color:#5e6b80;font-size:11px}
+.account-sanction-appeal-review-form select,.account-sanction-appeal-review-form textarea{width:100%;padding:10px;border:1px solid #dfe5ef;border-radius:9px;background:#fff;color:#26344d;font:inherit}
+#accountSanctionUserAppeals{margin-top:16px}
