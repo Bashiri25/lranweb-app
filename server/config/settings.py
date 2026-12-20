@@ -99,6 +99,12 @@ PASSWORD_RESET_FRONTEND_URL = config("PASSWORD_RESET_FRONTEND_URL", default="htt
 PAYOUT_ENCRYPTION_KEY = config("PAYOUT_ENCRYPTION_KEY", default="")
 if not DEBUG and not IS_CI and not PAYOUT_ENCRYPTION_KEY:
     raise RuntimeError("Production requires a dedicated stable PAYOUT_ENCRYPTION_KEY.")
+if PAYOUT_ENCRYPTION_KEY:
+    from cryptography.fernet import Fernet
+    try:
+        Fernet(PAYOUT_ENCRYPTION_KEY.encode("ascii"))
+    except (ValueError, UnicodeEncodeError):
+        raise RuntimeError("PAYOUT_ENCRYPTION_KEY must be a valid Fernet key.")
 AI_PROVIDER_KEYS = {
     "openai": config("AI_OPENAI_API_KEY", default=""),
     "compatible": config("AI_COMPATIBLE_API_KEY", default=""),
