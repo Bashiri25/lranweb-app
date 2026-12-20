@@ -9,7 +9,7 @@ import { ModuleWorkspace } from "./components/ModuleWorkspace";
 import {
   Activity, BriefcaseBusiness, CalendarDays, Command, Compass, FolderKanban, Lightbulb,
   LayoutDashboard, LogOut, Menu, MessageCircle, Moon, Search, Settings,
-  ShieldCheck,  Sun, TrendingUp, Users, Wallet, X, ArrowLeft, Store, FileText, FileSignature, UserSearch,
+  ShieldCheck, Sun, TrendingUp, Users, Wallet, X, ArrowLeft, Store, FileText, FileSignature, UserSearch,
   CheckCircle2, CircleUserRound, Smartphone, MapPin, Mail,
 } from "lucide-react";
 
@@ -73,7 +73,7 @@ export default function App() {
       </header>
       <div className="page-content">
         {uiPreview && <div className="ui-preview-banner"><ShieldCheck size={16}/><span><strong>پیش‌نمایش طراحی</strong> — این حالت فقط در محیط توسعه فعال است؛ داده ساختگی نمایش داده نمی‌شود و هیچ عملیات تغییردهنده‌ای انجام نمی‌شود.</span></div>}
-        <section className="page-intro"><div className="page-intro__copy"><span className="page-intro__eyebrow"><span/> فضای کاری شما</span><h1>{active==="overview"?"از ایده تا اجرا، در یک فضای منظم":titles[active]}</h1><p>{active==="overview"?"ایده‌ها، همکاری‌ها و مسیر پیشرفت خود را از یک نقطه مدیریت کنید.":"ابزارهای موردنیاز این بخش در یک فضای یکپارچه و امن گردآوری شده‌اند."}</p></div>{active==="overview"&&<div className="page-intro__actions"><span className="page-intro__date">ایران‌وب <b>·</b> فضای همکاری</span><button className="primary-button" onClick={()=>navigate("ideas")}><Sparkles size={17}/> کشف فرصت‌ها</button></div>}</section>
+        <section className="page-intro"><div className="page-intro__copy"><span className="page-intro__eyebrow"><span/> فضای کاری شما</span><h1>{active==="overview"?"از ایده تا اجرا، در یک فضای منظم":titles[active]}</h1><p>{active==="overview"?"ایده‌ها، همکاری‌ها و مسیر پیشرفت خود را از یک نقطه مدیریت کنید.":"ابزارهای موردنیاز این بخش در یک فضای یکپارچه و امن گردآوری شده‌اند."}</p></div>{active==="overview"&&<div className="page-intro__actions"><span className="page-intro__date">ایران‌وب <b>·</b> فضای همکاری</span><button className="primary-button" onClick={()=>navigate("ideas")}><Lightbulb size={17}/> کشف فرصت‌ها</button></div>}</section>
         {active==="overview"?<>
           <section className="quick-grid" aria-label="خلاصه وضعیت">
             <Metric icon={<FolderKanban size={18}/>} label="پروژه‌های فعال" note="پس از اتصال سرویس نمایش داده می‌شود" tone="blue"/>
@@ -83,7 +83,7 @@ export default function App() {
           </section>
           <section className="content-grid">
             <article className="panel"><div className="panel-heading"><div><h2>شروع سریع</h2><p>برای ادامه کار یکی از بخش‌ها را انتخاب کنید.</p></div><Compass size={20}/></div><div className="action-list">
-              <Action icon={<Sparkles size={19}/>} tone="violet" title="بررسی ایده‌ها" subtitle="ثبت و ارزیابی فرصت‌های تازه" onClick={()=>navigate("ideas")}/>
+              <Action icon={<Lightbulb size={19}/>} tone="violet" title="بررسی ایده‌ها" subtitle="ثبت و ارزیابی فرصت‌های تازه" onClick={()=>navigate("ideas")}/>
               <Action icon={<MessageCircle size={19}/>} tone="blue" title="رفتن به گفت‌وگوها" subtitle="فضای خصوصی ارتباط با اعضا" onClick={()=>navigate("messages")}/>
               <Action icon={<FolderKanban size={19}/>} tone="green" title="مدیریت پروژه‌ها" subtitle="پیگیری کارها و مسئولیت‌ها" onClick={()=>navigate("projects")}/>
               <Action icon={<BriefcaseBusiness size={19}/>} tone="amber" title="درخواست‌های کارکنان" subtitle="مرکز تیم و رسیدگی مدیران" onClick={()=>navigate("team")}/>
