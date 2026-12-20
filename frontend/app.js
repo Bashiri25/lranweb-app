@@ -42,7 +42,9 @@
   }
   function renderDemoGroupMembers(chat){const target=$("#demoGroupMemberList");if(!target)return;$("#demoGroupInviteCode").textContent=chat.inviteCode||"—";const requests=$("#demoGroupRequests");requests.replaceChildren();(chat.joinRequests||[]).filter(request=>request.status==="pending").forEach(request=>{const row=document.createElement("div");row.className="demo-group-request-row";row.append(communityNode("span",request.displayName+" · درخواست عضویت"));const approve=communityNode("button","تأیید");approve.type="button";approve.dataset.reviewRequest=request.id;approve.dataset.decision="approve";const reject=communityNode("button","رد");reject.type="button";reject.dataset.reviewRequest=request.id;reject.dataset.decision="reject";row.append(approve,reject);requests.append(row);});if(!(chat.joinRequests||[]).some(request=>request.status==="pending"))requests.append(communityNode("small","درخواست عضویت در انتظار وجود ندارد."));target.replaceChildren();chat.memberIds.forEach(memberId=>{const person=memberId===currentDemoUserId?{name:"شما"}:demoChatUsers.find(item=>item.id===memberId);if(!person)return;const row=document.createElement("div");row.className="demo-group-member-row";row.append(communityNode("span",person.name+(memberId===chat.ownerId?" · مدیر":"")));if(chat.ownerId===currentDemoUserId&&memberId!==currentDemoUserId){const remove=communityNode("button","حذف عضو");remove.type="button";remove.dataset.removeMember=memberId;row.append(remove);}target.append(row);});}
   function navigate(route, push = false) {
+    if (!pageTitles[route] && window.IdeafarinModules?.canAccess(route)) pageTitles[route] = window.IdeafarinModules.getPageTitles()[route] || route;
     if (!pageTitles[route]) route = "home";
+    if (window.IdeafarinModules?.canAccess(route)) Promise.resolve(window.IdeafarinModules.mountRoute(route)).catch(error => toast("بارگذاری ماژول ناموفق بود: " + error.message));
     $$(".page-view").forEach(view => view.classList.toggle("active", view.dataset.page === route));
     $$(".side-nav [data-route], .mobile-dock [data-route]").forEach(link => {
       const active = link.dataset.route === route;
@@ -59,6 +61,8 @@
     window.scrollTo({top:0, behavior: window.matchMedia("(prefers-reduced-motion: reduce)").matches ? "auto" : "smooth"});
   }
 
+  window.addEventListener("ideafarin:module-registered", () => Object.assign(pageTitles, window.IdeafarinModules?.getPageTitles() || {}));
+  window.addEventListener("ideafarin:module-context-changed", () => window.IdeafarinModules?.syncNavigation());
   const initial = location.hash.slice(1);
   navigate(pageTitles[initial] ? initial : "home");
   document.addEventListener("click", event => {
