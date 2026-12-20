@@ -4,6 +4,7 @@ import secrets
 from datetime import timedelta
 from django.conf import settings
 from django.contrib.auth import get_user_model, password_validation, authenticate
+from django.db import transaction
 from django.contrib.auth.tokens import default_token_generator
 from django.core.exceptions import ValidationError as DjangoValidationError
 from django.core.mail import send_mail
@@ -325,6 +326,7 @@ class PlatformAdminPasswordLoginConfirmView(APIView):
     permission_classes = [permissions.AllowAny]
     throttle_classes = [PlatformAdminLoginVerifyThrottle]
 
+    @transaction.atomic
     def post(self, request):
         username = request.data.get("username")
         code = request.data.get("code")
@@ -335,7 +337,7 @@ class PlatformAdminPasswordLoginConfirmView(APIView):
         if not _is_platform_admin_user(user) or not user.phone_verified or not user.phone_number:
             raise AuthenticationFailed("اطلاعات ورود معتبر نیست.")
 
-        challenge = PhoneVerification.objects.filter(
+        challenge = PhoneVerification.objects.select_for_update().filter(
             user=user, phone_number=user.phone_number,
             purpose="platform_admin_login", consumed_at__isnull=True,
             expires_at__gt=timezone.now(),
