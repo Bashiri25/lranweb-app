@@ -2,13 +2,13 @@ from django.contrib.auth import get_user_model
 from rest_framework.test import APITestCase
 from django.core.management import call_command
 from django.db import IntegrityError, transaction
-from django.contrib.auth.models import Permission
 from io import StringIO
 from .models import (Order, PaymentTransaction, SellerProfile, Product, OrderItem,
     PaymentCapture, SellerPaymentAllocation, StoreDiscountCode, StoreDiscountRedemption,
-    PlatformChangeRequest, PlatformCommissionRule, PlatformChangeDecision)
+    PlatformChangeRequest, PlatformCommissionRule, PlatformChangeDecision,
+    PlatformAdminAccount, PlatformAdminGrant)
 from .services import record_verified_payment, expire_discount_codes, resolve_commission_rule
-from .platform_controls import submit_platform_change, decide_platform_change
+from .platform_controls import (submit_platform_change, decide_platform_change,\n    grant_platform_admin_permission, revoke_platform_admin_permission, has_platform_permission)
 User = get_user_model()
 
 class PaymentIntentTests(APITestCase):
@@ -562,10 +562,8 @@ class PlatformTwoPersonApprovalTests(APITestCase):
  def setUp(self):
   self.first=User.objects.create_user(username="platform-admin-one",password="Strong-Password-928!")
   self.second=User.objects.create_user(username="platform-admin-two",password="Strong-Password-928!")
-  submit=Permission.objects.get(codename="submit_commission_change")
-  approve=Permission.objects.get(codename="approve_commission_change")
-  self.first.user_permissions.add(submit,approve)
-  self.second.user_permissions.add(submit,approve)
+  PlatformAdminAccount.objects.create(user=self.first,slot=PlatformAdminAccount.Slot.FIRST,display_name="مدیر اول")
+  PlatformAdminAccount.objects.create(user=self.second,slot=PlatformAdminAccount.Slot.SECOND,display_name="مدیر دوم")
 
  def test_requester_cannot_approve_own_commission_change(self):
   from django.utils import timezone
@@ -624,7 +622,12 @@ class PlatformTwoPersonApprovalTests(APITestCase):
 
 
  def test_commercial_overview_only_returns_sections_with_explicit_permissions(self):
-  self.client.force_authenticate(self.first)
+  limited=User.objects.create_user(username="commission-only-admin",password="Strong-Password-928!")
+  grant_platform_admin_permission(
+   actor=self.first,target=limited,
+   permission_code=PlatformAdminGrant.Permission.SUBMIT_COMMISSION
+  )
+  self.client.force_authenticate(limited)
   url="/api/v1/marketplace/platform-admin/overview/"
   response=self.client.get(url)
   self.assertEqual(response.status_code,200)
@@ -638,3 +641,21 @@ class PlatformTwoPersonApprovalTests(APITestCase):
   response=self.client.get("/api/v1/marketplace/platform-admin/overview/")
   self.assertEqual(response.status_code,200)
   self.assertEqual(set(response.data.keys()),{"as_of"})
+
+
+ def test_only_primary_admin_can_grant_or_revoke_permissions(self):
+  delegated=User.objects.create_user(username="delegated-manager",password="Strong-Password-928!")
+  grant=grant_platform_admin_permission(
+   actor=self.first,target=delegated,
+   permission_code=PlatformAdminGrant.Permission.APPROVE_SUBSCRIPTION,
+   note="مسئول بررسی اشتراک‌ها"
+  )
+  self.assertTrue(has_platform_permission(delegated,"marketplace.approve_subscription_change"))
+  with self.assertRaises(Exception):
+   grant_platform_admin_permission(
+    actor=delegated,target=User.objects.create_user(username="third-user",password="Strong-Password-928!"),
+    permission_code=PlatformAdminGrant.Permission.SUBMIT_COMMISSION
+   )
+  revoked=revoke_platform_admin_permission(actor=self.second,grant_id=grant.pk,note="پایان مسئولیت")
+  self.assertIsNotNone(revoked.revoked_at)
+  self.assertFalse(has_platform_permission(delegated,"marketplace.approve_subscription_change"))
