@@ -2,7 +2,8 @@ import uuid
 from django.db import transaction
 from django.utils import timezone
 from apps.notifications.models import Notification
-from .models import SecurityAuditEvent, UserDevice
+from .models import SecurityAuditEvent, UserDevice, UserSession
+from rest_framework_simplejwt.token_blacklist.models import OutstandingToken
 from .audit import record_security_event
 
 
@@ -69,3 +70,18 @@ def record_login_device(request, user):
         target_id=str(device.public_id),
     )
     return device
+
+
+@transaction.atomic
+def register_login_session(user, refresh, device=None):
+    """Attach a revocable server-side session identity to a newly issued refresh token."""
+    session_id = uuid.uuid4()
+    refresh["session_id"] = str(session_id)
+    refresh["session_version"] = user.auth_token_version
+    if device is not None:
+        refresh["device_id"] = str(device.device_id)
+    token_string = str(refresh)
+    UserSession.objects.create(user=user, device=device, session_id=session_id)
+    # SimpleJWT creates OutstandingToken before custom claims are attached.
+    OutstandingToken.objects.filter(jti=refresh["jti"], user=user).update(token=token_string)
+    return token_string
