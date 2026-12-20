@@ -78,3 +78,15 @@ class PlatformChangeRequestAdmin(admin.ModelAdmin):
         return False
     def has_delete_permission(self, request, obj=None):
         return False
+
+
+@admin.register(PlatformChangeDecision)
+class PlatformChangeDecisionAdmin(admin.ModelAdmin):
+    list_display = ("request", "actor", "decision", "created_at")
+    readonly_fields = ("request", "actor", "decision", "note", "created_at")
+    def has_add_permission(self, request):
+        return False
+    def has_change_permission(self, request, obj=None):
+        return False
+    def has_delete_permission(self, request, obj=None):
+        return False
