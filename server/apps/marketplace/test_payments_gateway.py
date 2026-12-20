@@ -137,3 +137,68 @@ class ZarinpalCallbackTests(APITestCase):
         self.assertEqual(duplicate.status_code, 200)
         self.assertEqual(PaymentCapture.objects.filter(transaction=self.payment).count(), 1)
         mocked_verify.assert_called_once()
+
+
+class ZarinpalPaymentIntentIntegrationTests(APITestCase):
+    def setUp(self):
+        self.buyer = User.objects.create_user(username="zarinpal-intent-buyer", password="Strong-Password-928!")
+        seller_user = User.objects.create_user(username="zarinpal-intent-seller", password="Strong-Password-928!")
+        seller = SellerProfile.objects.create(user=seller_user, store_name="فروشگاه درگاه", is_active=True)
+        product = Product.objects.create(
+            seller=seller, title="کالای پرداخت", description="شرح",
+            category="عمومی", price_amount=50000, stock_quantity=0,
+            status=Product.Status.ACTIVE,
+        )
+        self.order = Order.objects.create(
+            buyer=self.buyer, total_amount=50000, subtotal_amount=50000,
+            shipping_name="گیرنده", shipping_phone="09120000000",
+            shipping_address="نشانی",
+        )
+        OrderItem.objects.create(
+            order=self.order, product=product, seller=seller,
+            product_title=product.title, unit_price=50000, quantity=1,
+            line_total=50000, commission_rate_bps=500,
+            commission_basis="seller_gross", commission_status="awaiting_capture",
+        )
+        self.client.force_authenticate(self.buyer)
+        self.url = f"/api/v1/marketplace/orders/{self.order.public_id}/payment-intent/"
+
+    @override_settings(
+        ZARINPAL_MERCHANT_ID="12345678-1234-1234-1234-123456789012",
+        ZARINPAL_CALLBACK_URL="https://shop.example.com/api/v1/marketplace/payments/zarinpal/callback/",
+        ZARINPAL_SANDBOX=True,
+    )
+    @patch("apps.marketplace.views.ZarinpalGateway.create_payment")
+    def test_configured_gateway_creates_one_pending_attempt_and_returns_url(self, mocked_create):
+        mocked_create.return_value = {
+            "authority": "A000000000000000000000000000000004",
+            "payment_url": "https://sandbox.zarinpal.com/pg/StartPay/A000000000000000000000000000000004",
+        }
+        first = self.client.post(self.url, {"idempotency_key": "intent-zp-001"}, format="json")
+        self.assertEqual(first.status_code, 201)
+        self.assertEqual(first.data["payment"]["provider"], "zarinpal")
+        self.assertEqual(first.data["payment"]["status"], PaymentTransaction.Status.PENDING)
+        self.assertEqual(first.data["payment_url"], mocked_create.return_value["payment_url"])
+        self.assertEqual(PaymentTransaction.objects.filter(order=self.order).count(), 1)
+
+        second = self.client.post(self.url, {"idempotency_key": "intent-zp-002"}, format="json")
+        self.assertEqual(second.status_code, 200)
+        self.assertEqual(second.data["payment"]["public_id"], first.data["payment"]["public_id"])
+        mocked_create.assert_called_once()
+
+    @override_settings(
+        ZARINPAL_MERCHANT_ID="12345678-1234-1234-1234-123456789012",
+        ZARINPAL_CALLBACK_URL="https://shop.example.com/api/v1/marketplace/payments/zarinpal/callback/",
+        ZARINPAL_SANDBOX=True,
+    )
+    @patch("apps.marketplace.views.ZarinpalGateway.create_payment")
+    def test_definite_gateway_request_failure_releases_reserved_stock(self, mocked_create):
+        mocked_create.side_effect = GatewayError("gateway unavailable")
+        response = self.client.post(self.url, {"idempotency_key": "intent-zp-fail-001"}, format="json")
+        self.assertEqual(response.status_code, 502)
+        self.order.refresh_from_db()
+        self.assertEqual(self.order.status, Order.Status.CANCELLED)
+        payment = PaymentTransaction.objects.get(order=self.order)
+        self.assertEqual(payment.status, PaymentTransaction.Status.FAILED)
+        product = Product.objects.get(title="کالای پرداخت")
+        self.assertEqual(product.stock_quantity, 1)
