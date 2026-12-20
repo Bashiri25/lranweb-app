@@ -113,7 +113,10 @@ class ManagerEquityTransferRequestAdmin(admin.ModelAdmin):
 class EquityHolderAdmin(admin.ModelAdmin):
     list_display = ("name", "identifier", "equity_percent", "updated_at")
     search_fields = ("name", "identifier")
-    readonly_fields = ("public_id", "created_at", "updated_at")
+    readonly_fields = tuple(field.name for field in EquityHolder._meta.fields)
+    def has_add_permission(self, request): return False
+    def has_change_permission(self, request, obj=None): return False
+    def has_delete_permission(self, request, obj=None): return False
 
 
 @admin.register(EquityLedgerEntry)
