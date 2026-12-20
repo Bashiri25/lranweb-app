@@ -1,5 +1,6 @@
 import uuid
 from django.contrib.auth import get_user_model
+from django.shortcuts import get_object_or_404
 from django.db import transaction
 from django.db.models import F
 from django.db.models import Q
@@ -8,7 +9,7 @@ from rest_framework import generics, permissions, status
 from rest_framework.exceptions import PermissionDenied, ValidationError
 from rest_framework.response import Response
 from rest_framework.views import APIView
-from .models import SellerProfile, Product, ProductVariant, InventoryMovement, Order, OrderItem, StoreDiscountCode, StoreDiscountRedemption
+from .models import SellerProfile, Product, ProductVariant, InventoryMovement, ShoppingCart, CartItem, Order, OrderItem, StoreDiscountCode, StoreDiscountRedemption
 from .services import release_unpaid_order, resolve_commission_rule
 from .models import PlatformChangeRequest, PlatformCommissionRule, PlatformSubscriptionPlan, PlatformAdminAccount, PlatformAdminGrant
 from .platform_controls import (submit_platform_change, decide_platform_change, cancel_platform_change,
@@ -213,12 +214,33 @@ class OrderCreateView(APIView):
     permission_classes = [permissions.IsAuthenticated]
     def post(self, request):
         items = request.data.get("items")
+        use_cart = request.data.get("use_cart") is True
         required = ("shipping_name", "shipping_phone", "shipping_address")
-        if not isinstance(items, list) or not items or len(items) > 30:
+        if not use_cart and (not isinstance(items, list) or not items or len(items) > 30):
             raise ValidationError({"items": "سبد خرید باید حداقل یک و حداکثر ۳۰ قلم داشته باشد."})
+        if use_cart and items not in (None, []):
+            raise ValidationError({"items": "هنگام ثبت سفارش از سبد، فهرست دستی اقلام را هم‌زمان ارسال نکن."})
         if any(not request.data.get(k) for k in required):
             raise ValidationError("اطلاعات گیرنده و نشانی ارسال الزامی است.")
+        cart = None
+        cart_item_ids = []
         with transaction.atomic():
+            if use_cart:
+                cart = get_object_or_404(
+                    ShoppingCart.objects.select_for_update(), user=request.user
+                )
+                cart_rows = list(
+                    CartItem.objects.select_for_update().filter(cart=cart)
+                    .select_related("product", "variant").order_by("pk")
+                )
+                if not cart_rows or len(cart_rows) > 30:
+                    raise ValidationError({"items": "سبد خرید باید حداقل یک و حداکثر ۳۰ قلم داشته باشد."})
+                items = [{
+                    "product_id": str(row.product.public_id),
+                    "variant_id": str(row.variant.public_id) if row.variant_id else None,
+                    "quantity": row.quantity,
+                } for row in cart_rows]
+                cart_item_ids = [row.pk for row in cart_rows]
             if any(not isinstance(row, dict) for row in items):
                 raise ValidationError({"items": "هر قلم سفارش باید یک شیء معتبر باشد."})
             try:
@@ -416,6 +438,9 @@ class OrderCreateView(APIView):
             order.discount_code = discounts[0] if discounts else None
             order.total_amount = total - total_discount
             order.save(update_fields=["subtotal_amount", "discount_amount", "discount_code", "total_amount", "updated_at"])
+            if cart is not None and cart_item_ids:
+                CartItem.objects.filter(cart=cart, pk__in=cart_item_ids).delete()
+                cart.save(update_fields=["updated_at"])
         return Response(OrderSerializer(order).data, status=status.HTTP_201_CREATED)
 
 class MyOrdersView(generics.ListAPIView):
