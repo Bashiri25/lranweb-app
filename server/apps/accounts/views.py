@@ -65,6 +65,10 @@ class GoogleLoginThrottle(AnonRateThrottle):
     scope = "google_login"
 
 
+class PasswordChangeThrottle(UserRateThrottle):
+    scope = "password_change"
+
+
 def _verify_google_id_token(raw_token):
     client_id = getattr(settings, "GOOGLE_OAUTH_CLIENT_ID", "")
     if not client_id:
@@ -668,6 +672,7 @@ class UserDeviceRevokeView(APIView):
 
 class PasswordChangeView(APIView):
     permission_classes = [permissions.IsAuthenticated]
+    throttle_classes = [PasswordChangeThrottle]
 
     @transaction.atomic
     def post(self, request):
