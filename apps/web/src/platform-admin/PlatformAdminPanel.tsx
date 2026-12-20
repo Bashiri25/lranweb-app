@@ -60,6 +60,11 @@ type AdminUser = {
 type UserDirectoryResponse = { count: number; page: number; page_size: number; total_pages: number; users: AdminUser[] };
 type Section = "overview" | "users" | "messages" | "profile";
 
+const roleLabels: Record<string, string> = {
+  idea_owner: "ایده‌پرداز", specialist: "متخصص", investor: "سرمایه‌گذار",
+  educator: "مدرس", seller: "فروشنده",
+};
+
 const platformStatLabels = [
   ["ideas_total", "کل ایده‌ها"],
   ["ideas_published", "ایده‌های منتشرشده"],
@@ -220,7 +225,7 @@ export function PlatformAdminPanel({ admin, peer }: { admin: PlatformAdminProfil
                 {!usersBusy && directory?.users.map(user => <tr key={user.public_id}>
                   <td><strong>{user.display_name}</strong><small>@{user.username}</small><small>{user.profile_complete ? "پروفایل تکمیل‌شده" : "پروفایل ناقص"}</small></td>
                   <td>{user.email || "—"}<small>{user.phone_number || "تلفن ثبت نشده"}{user.phone_verified ? " · تأییدشده" : ""}</small></td>
-                  <td>{user.roles.length ? user.roles.join("، ") : "بدون نقش"}</td>
+                  <td>{user.roles.length ? user.roles.map(role => roleLabels[role] ?? role).join("، ") : "بدون نقش"}</td>
                   <td>{user.city || "—"}</td>
                   <td><span className={user.is_active ? "platform-admin-user-status active" : "platform-admin-user-status inactive"}>{user.is_active ? "فعال" : "غیرفعال"}</span></td>
                   <td>{new Date(user.joined_at).toLocaleDateString("fa-IR")}</td>
