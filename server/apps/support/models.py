@@ -48,6 +48,7 @@ class SupportTicket(models.Model):
     reported_message_body_snapshot = models.TextField(max_length=5000, blank=True, default="")
     reported_message_sender_snapshot = models.CharField(max_length=150, blank=True, default="")
     reported_message_created_at_snapshot = models.DateTimeField(null=True, blank=True)
+    reported_conversation_snapshot = models.JSONField(default=dict, blank=True)
     decision = models.CharField(
         max_length=24,
         choices=[
