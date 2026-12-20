@@ -105,8 +105,8 @@ class StoreDiscountCodeDetailView(generics.RetrieveUpdateDestroyAPIView):
 
     def perform_update(self, serializer):
         products = serializer.validated_data.get("products")
-        if products is not None and any(product.seller.user_id != self.request.user.id for product in products):
-            raise PermissionDenied("فقط محصولات همین فروشگاه را می‌توان به کد تخفیف متصل کرد.")
+        if products is not None and any(product.seller_id != serializer.instance.seller_id for product in products):
+            raise PermissionDenied("فقط محصولات متعلق به همین فروشگاه را می‌توان به کد تخفیف متصل کرد.")
         serializer.save()
 
     def perform_destroy(self, instance):
