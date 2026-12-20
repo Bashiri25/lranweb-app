@@ -1,6 +1,7 @@
 from rest_framework import serializers
 from .models import Idea, IdeaBookmark
 
+
 class IdeaSerializer(serializers.ModelSerializer):
     owner_id = serializers.UUIDField(source="owner.public_id", read_only=True)
     owner_name = serializers.SerializerMethodField()
@@ -22,9 +23,26 @@ class IdeaSerializer(serializers.ModelSerializer):
     def validate_tags(self, value):
         if not isinstance(value, list) or len(value) > 20:
             raise serializers.ValidationError("حداکثر ۲۰ برچسب مجاز است.")
-        if any(not isinstance(tag, str) or len(tag) > 40 for tag in value):
-            raise serializers.ValidationError("هر برچسب باید متن و حداکثر ۴۰ نویسه باشد.")
-        return value
+
+        normalized = []
+        seen = set()
+        for tag in value:
+            if not isinstance(tag, str):
+                raise serializers.ValidationError("هر برچسب باید متن باشد.")
+
+            tag = tag.strip()
+            if not tag:
+                raise serializers.ValidationError("برچسب خالی مجاز نیست.")
+            if len(tag) > 40:
+                raise serializers.ValidationError("هر برچسب باید حداکثر ۴۰ نویسه باشد.")
+
+            normalized_key = tag.casefold()
+            if normalized_key not in seen:
+                normalized.append(tag)
+                seen.add(normalized_key)
+
+        return normalized
+
 
 class IdeaBookmarkSerializer(serializers.ModelSerializer):
     class Meta:
