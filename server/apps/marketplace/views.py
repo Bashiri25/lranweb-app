@@ -1,4 +1,5 @@
 import uuid
+from django.conf import settings
 from django.contrib.auth import get_user_model
 from django.shortcuts import get_object_or_404
 from django.db import transaction
@@ -10,7 +11,8 @@ from rest_framework.exceptions import PermissionDenied, ValidationError
 from rest_framework.response import Response
 from rest_framework.views import APIView
 from .models import SellerProfile, Product, ProductVariant, InventoryMovement, ShoppingCart, CartItem, Order, OrderItem, StoreDiscountCode, StoreDiscountRedemption
-from .services import release_unpaid_order, resolve_commission_rule
+from .services import release_unpaid_order, resolve_commission_rule, record_verified_payment
+from .gateway import ZarinpalGateway, GatewayError
 from .models import PlatformChangeRequest, PlatformCommissionRule, PlatformSubscriptionPlan, PlatformAdminAccount, PlatformAdminGrant
 from .platform_controls import (submit_platform_change, decide_platform_change, cancel_platform_change,
     has_platform_permission, grant_platform_admin_permission, revoke_platform_admin_permission)
@@ -458,34 +460,193 @@ class SellerOrdersView(generics.ListAPIView):
 class OrderPaymentIntentView(APIView):
     permission_classes = [permissions.IsAuthenticated]
 
-    @transaction.atomic
     def post(self, request, public_id):
         from .models import PaymentTransaction
         key = str(request.data.get("idempotency_key", "")).strip()
         if not key or len(key) > 100:
             raise ValidationError({"idempotency_key": "شناسه یکتای درخواست با حداکثر ۱۰۰ نویسه لازم است."})
+
+        gateway = ZarinpalGateway()
+        with transaction.atomic():
+            try:
+                order = Order.objects.select_for_update().get(
+                    public_id=public_id, buyer=request.user
+                )
+            except Order.DoesNotExist:
+                raise ValidationError("سفارش پیدا نشد.")
+
+            existing = PaymentTransaction.objects.filter(idempotency_key=key).first()
+            if existing:
+                if existing.buyer_id != request.user.id or existing.order_id != order.id:
+                    raise ValidationError("این شناسه درخواست قبلاً برای سفارش دیگری استفاده شده است.")
+                payload = {"payment": PaymentTransactionSerializer(existing).data}
+                if existing.provider_authority:
+                    payload["payment_url"] = self._payment_url(existing.provider_authority, gateway.sandbox)
+                return Response(payload)
+
+            active = PaymentTransaction.objects.filter(
+                order=order, status=PaymentTransaction.Status.PENDING
+            ).first()
+            if active:
+                payload = {"payment": PaymentTransactionSerializer(active).data,
+                           "detail": "برای این سفارش یک پرداخت در انتظار نتیجه وجود دارد."}
+                if active.provider_authority:
+                    payload["payment_url"] = self._payment_url(active.provider_authority, gateway.sandbox)
+                return Response(payload, status=status.HTTP_200_OK)
+
+            if order.status != Order.Status.PENDING or order.total_amount < 1 or order.currency != "IRR":
+                raise ValidationError("سفارش برای ایجاد تلاش پرداخت معتبر نیست.")
+            if order.items.filter(
+                commission_rate_bps__isnull=True
+            ).exists() or order.items.filter(commission_basis__isnull=True).exists():
+                raise ValidationError("تا تعیین نرخ و مبنای پورسانت توسط مدیریت کل، پرداخت این سفارش فعال نمی‌شود.")
+            if order.payment_expires_at <= timezone.now() + timezone.timedelta(seconds=30):
+                raise ValidationError("مهلت پرداخت سفارش کافی نیست؛ سفارش را دوباره ثبت کن.")
+            provider = ZarinpalGateway.PROVIDER if gateway.configured else "unconfigured"
+            payment = PaymentTransaction.objects.create(
+                order=order, buyer=request.user, amount=order.total_amount,
+                currency=order.currency, provider=provider,
+                status=PaymentTransaction.Status.CREATED, idempotency_key=key,
+            )
+
+        if not gateway.configured:
+            return Response({
+                "payment": PaymentTransactionSerializer(payment).data,
+                "message": "درگاه پیکربندی نشده است؛ هیچ مبلغی دریافت نشده است.",
+            }, status=status.HTTP_201_CREATED)
+
         try:
-            order = Order.objects.select_for_update().get(public_id=public_id, buyer=request.user)
-        except Order.DoesNotExist:
-            raise ValidationError("سفارش پیدا نشد.")
-        existing = PaymentTransaction.objects.filter(idempotency_key=key).first()
-        if existing:
-            if existing.buyer_id != request.user.id or existing.order_id != order.id:
-                raise ValidationError("این شناسه درخواست قبلاً برای سفارش دیگری استفاده شده است.")
-            return Response({"payment": PaymentTransactionSerializer(existing).data})
-        if order.status != Order.Status.PENDING or order.total_amount < 1 or order.currency != "IRR":
-            raise ValidationError("سفارش برای ایجاد تلاش پرداخت معتبر نیست.")
-        if order.items.filter(
-            commission_rate_bps__isnull=True
-        ).exists() or order.items.filter(commission_basis__isnull=True).exists():
-            raise ValidationError("تا تعیین نرخ و مبنای پورسانت توسط مدیریت کل، پرداخت این سفارش فعال نمی‌شود.")
-        if order.payment_expires_at <= timezone.now():
-            raise ValidationError("مهلت پرداخت سفارش تمام شده است؛ سفارش باید منقضی شود.")
-        payment = PaymentTransaction.objects.create(order=order, buyer=request.user,
-            amount=order.total_amount, currency=order.currency, provider="unconfigured",
-            status=PaymentTransaction.Status.CREATED, idempotency_key=key)
-        return Response({"payment": PaymentTransactionSerializer(payment).data,
-            "message": "درگاه هنوز پیکربندی نشده و هیچ مبلغی دریافت نشده است."}, status=201)
+            gateway_result = gateway.create_payment(
+                amount=payment.amount,
+                description=f"پرداخت سفارش {order.public_id}",
+                order_public_id=order.public_id,
+            )
+        except GatewayError as exc:
+            PaymentTransaction.objects.filter(
+                pk=payment.pk, status=PaymentTransaction.Status.CREATED
+            ).update(
+                status=PaymentTransaction.Status.FAILED,
+                failure_reason=str(exc)[:300],
+            )
+            return Response(
+                {"detail": str(exc), "payment": PaymentTransactionSerializer(
+                    PaymentTransaction.objects.get(pk=payment.pk)
+                ).data},
+                status=status.HTTP_502_BAD_GATEWAY,
+            )
+
+        with transaction.atomic():
+            locked_order = Order.objects.select_for_update().get(pk=order.pk)
+            locked_payment = PaymentTransaction.objects.select_for_update().get(pk=payment.pk)
+            if (
+                locked_order.status != Order.Status.PENDING
+                or locked_order.payment_expires_at <= timezone.now()
+                or locked_payment.status != PaymentTransaction.Status.CREATED
+            ):
+                locked_payment.status = PaymentTransaction.Status.EXPIRED
+                locked_payment.provider_authority = gateway_result["authority"]
+                locked_payment.failure_reason = "Order expired while payment request was being initialized."
+                locked_payment.save(update_fields=[
+                    "status", "provider_authority", "failure_reason", "updated_at"
+                ])
+                return Response(
+                    {"detail": "مهلت سفارش هنگام ایجاد پرداخت پایان یافت؛ پرداخت را ادامه نده."},
+                    status=status.HTTP_409_CONFLICT,
+                )
+            locked_payment.provider_authority = gateway_result["authority"]
+            locked_payment.status = PaymentTransaction.Status.PENDING
+            locked_payment.save(update_fields=["provider_authority", "status", "updated_at"])
+
+        return Response({
+            "payment": PaymentTransactionSerializer(locked_payment).data,
+            "payment_url": gateway_result["payment_url"],
+        }, status=status.HTTP_201_CREATED)
+
+    @staticmethod
+    def _payment_url(authority, sandbox):
+        host = "https://sandbox.zarinpal.com" if sandbox else "https://www.zarinpal.com"
+        return f"{host}/pg/StartPay/{authority}"
+
+
+class ZarinpalCallbackView(APIView):
+    authentication_classes = []
+    permission_classes = [permissions.AllowAny]
+
+    def get(self, request):
+        from .models import PaymentTransaction
+        authority = str(request.query_params.get("Authority", "")).strip()
+        provider_status = str(request.query_params.get("Status", "")).strip().upper()
+        if not authority or len(authority) > 160:
+            raise ValidationError({"detail": "شناسه بازگشت پرداخت معتبر نیست."})
+        try:
+            payment = PaymentTransaction.objects.select_related("order").get(
+                provider=ZarinpalGateway.PROVIDER,
+                provider_authority=authority,
+            )
+        except PaymentTransaction.DoesNotExist:
+            raise ValidationError({"detail": "پرداخت متناظر پیدا نشد."})
+
+        if payment.status == PaymentTransaction.Status.SUCCEEDED:
+            return Response({
+                "status": "succeeded",
+                "order_public_id": str(payment.order.public_id),
+                "detail": "این پرداخت قبلاً تأیید شده است.",
+            })
+        if payment.status != PaymentTransaction.Status.PENDING:
+            return Response({"status": payment.status, "detail": "این تلاش پرداخت دیگر فعال نیست."},
+                            status=status.HTTP_409_CONFLICT)
+        if provider_status != "OK":
+            # Callback query parameters are controlled by the browser. A NOK value
+            # is not proof of failure and must never release stock or discount reservations.
+            return Response({
+                "status": "pending",
+                "detail": "وضعیت پرداخت هنوز از سمت درگاه تأیید نشده است.",
+                "order_public_id": str(payment.order.public_id),
+            }, status=status.HTTP_202_ACCEPTED)
+
+        gateway = ZarinpalGateway()
+        try:
+            verification = gateway.verify_payment(
+                authority=authority, amount=payment.amount
+            )
+        except GatewayError as exc:
+            return Response(
+                {"status": "pending", "detail": str(exc)},
+                status=status.HTTP_503_SERVICE_UNAVAILABLE,
+            )
+
+        if not verification["verified"]:
+            PaymentTransaction.objects.filter(
+                pk=payment.pk, status=PaymentTransaction.Status.PENDING
+            ).update(
+                status=PaymentTransaction.Status.FAILED,
+                failure_reason=f"Zarinpal verification rejected (code {verification['code']}).",
+            )
+            release_unpaid_order(payment.order_id, allow_before_deadline=True)
+            return Response({
+                "status": "failed",
+                "detail": "درگاه پرداخت را تأیید نکرد؛ سفارش لغو و موجودی آزاد شد، اگر پرداخت دیگری در انتظار نباشد.",
+            }, status=status.HTTP_400_BAD_REQUEST)
+
+        try:
+            capture = record_verified_payment(
+                payment.pk,
+                provider=ZarinpalGateway.PROVIDER,
+                provider_reference=verification["provider_reference"],
+                captured_amount=payment.amount,
+                currency=payment.currency,
+            )
+        except ValueError as exc:
+            return Response(
+                {"status": "reconciliation_required", "detail": str(exc)},
+                status=status.HTTP_409_CONFLICT,
+            )
+        return Response({
+            "status": "succeeded",
+            "order_public_id": str(capture.order.public_id),
+            "provider_reference": capture.provider_reference,
+            "detail": "پرداخت از سمت درگاه تأیید و سفارش ثبت نهایی شد.",
+        })
 
 
 class MyPaymentTransactionsView(generics.ListAPIView):
