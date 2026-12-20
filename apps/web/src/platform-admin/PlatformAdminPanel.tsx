@@ -1,7 +1,7 @@
 import { useEffect, useState, type FormEvent } from "react";
 import { api, logoutCurrentSession } from "../auth/api";
 import {
-  Activity, Building2, ChevronRight, CircleUserRound, Coins, LockKeyhole, Search, Users,
+  Activity, Building2, ChevronRight, CircleUserRound, Coins, LockKeyhole, Search, Users, ClipboardList, ScrollText,
   LayoutDashboard, LogOut, MessageCircle, RefreshCw, Send, ShieldCheck, Calculator, ArrowLeftRight, Info,
 } from "lucide-react";
 
@@ -58,7 +58,7 @@ type AdminUser = {
   joined_at: string;
 };
 type UserDirectoryResponse = { count: number; page: number; page_size: number; total_pages: number; users: AdminUser[] };
-type Section = "overview" | "users" | "messages" | "profile" | "equity";
+type Section = "overview" | "users" | "messages" | "profile" | "equity" | "requests" | "audit";
 
 const roleLabels: Record<string, string> = {
   idea_owner: "ایده‌پرداز", specialist: "متخصص", investor: "سرمایه‌گذار",
@@ -167,6 +167,8 @@ export function PlatformAdminPanel({ admin, peer, previewMode = false }: { admin
         <button className={section === "messages" ? "is-active" : ""} onClick={() => setSection("messages")}><MessageCircle size={18}/> گفتگوی مدیران</button>
         <button className={section === "profile" ? "is-active" : ""} onClick={() => setSection("profile")}><CircleUserRound size={18}/> مشخصات من</button>
         <button className={section === "equity" ? "is-active" : ""} onClick={() => setSection("equity")}><Coins size={18}/> سهام <span className="platform-admin-lock-label">پیش‌نمایش</span></button>
+        <button className={section === "requests" ? "is-active" : ""} onClick={() => setSection("requests")}><ClipboardList size={18}/> درخواست‌های کارکنان <span className="platform-admin-lock-label">در انتظار API</span></button>
+        <button className={section === "audit" ? "is-active" : ""} onClick={() => setSection("audit")}><ScrollText size={18}/> گزارش فعالیت‌ها</button>
       </nav>
       <div className="platform-admin-sidebar-bottom">
         <div><ShieldCheck size={16}/> پنل خارج از فضای عمومی</div>
@@ -176,7 +178,7 @@ export function PlatformAdminPanel({ admin, peer, previewMode = false }: { admin
 
     <section className="platform-admin-main">
       <header className="platform-admin-topbar">
-        <div><span>ایران‌وب / مدیریت کل</span><strong>{section === "overview" ? "نمای کلی" : section === "users" ? "مدیریت کاربران" : section === "messages" ? "گفتگوی مدیران" : section === "equity" ? "مدیریت سهام" : "مشخصات مدیر"}</strong></div>
+        <div><span>ایران‌وب / مدیریت کل</span><strong>{section === "overview" ? "نمای کلی" : section === "users" ? "مدیریت کاربران" : section === "messages" ? "گفتگوی مدیران" : section === "equity" ? "مدیریت سهام" : section === "requests" ? "درخواست‌های کارکنان" : section === "audit" ? "گزارش فعالیت‌ها" : "مشخصات مدیر"}</strong></div>
         <div className="platform-admin-top-actions"><span className="platform-admin-secure"><ShieldCheck size={15}/> نشست احراز هویت‌شده</span><AdminAvatar profile={admin}/></div>
       </header>
 
@@ -254,6 +256,21 @@ export function PlatformAdminPanel({ admin, peer, previewMode = false }: { admin
         </section>}
 
         {section === "equity" && <EquityPreview admin={admin} peer={peer}/>}
+        {section === "requests" && <section>
+          <div className="platform-admin-heading"><div><span className="platform-admin-eyebrow">مدیریت منابع انسانی</span><h1>درخواست‌های کارکنان</h1><p>درخواست‌های پرسنل باید به مدیران برسند و مسیر رسیدگی و پاسخ آن‌ها قابل پیگیری باشد.</p></div></div>
+          <article className="platform-admin-card">
+            <div className="platform-admin-card-title"><ClipboardList size={18}/><h2>صندوق درخواست‌ها</h2></div>
+            <div className="platform-admin-chat-empty"><ClipboardList size={25}/><strong>اتصال سرویس درخواست کارکنان هنوز انجام نشده است</strong><span>این بخش فعلاً ساختار رابط را نشان می‌دهد. برای نمایش درخواست‌های واقعی، ابتدا باید API ثبت، ارجاع، پاسخ و تاریخچه درخواست‌ها در بک‌اند تکمیل شود.</span></div>
+          </article>
+        </section>}
+        {section === "audit" && <section>
+          <div className="platform-admin-heading"><div><span className="platform-admin-eyebrow">شفافیت و پاسخ‌گویی</span><h1>گزارش فعالیت‌ها</h1><p>ردیابی عملیات مدیریتی، تصمیم‌ها و تغییرات حساس در پلتفرم.</p></div></div>
+          <article className="platform-admin-card">
+            <div className="platform-admin-card-title"><ScrollText size={18}/><h2>دفتر ثبت رویدادهای مدیریتی</h2></div>
+            <div className="platform-admin-chat-empty"><ScrollText size={25}/><strong>گزارش یکپارچه هنوز به پنل متصل نشده است</strong><span>تا زمان اتصال سرویس ثبت رویدادها، هیچ فعالیت یا سابقه ساختگی نمایش داده نمی‌شود. عملیات حساس باید همراه با عامل، زمان، نتیجه و شناسه پیگیری ثبت شوند.</span></div>
+          </article>
+        </section>}
+
         {section === "profile" && <section>
           <div className="platform-admin-heading"><div><span className="platform-admin-eyebrow">حساب مدیریتی</span><h1>مشخصات من</h1><p>اطلاعاتی که در پنل و گفتگوی مدیران نمایش داده می‌شود.</p></div></div>
           <article className="platform-admin-card platform-admin-profile-card"><div className="platform-admin-profile-summary"><AdminAvatar profile={admin} size="large"/><div><h2>{admin.display_name}</h2><p>{admin.position}</p><span>@{admin.username} · {admin.seat_label}</span></div></div><div className="platform-admin-profile-details"><div><small>نام و نام خانوادگی</small><strong>{[admin.first_name, admin.last_name].filter(Boolean).join(" ") || "ثبت نشده"}</strong></div><div><small>ایمیل</small><strong>{admin.email || "ثبت نشده"}</strong></div><div><small>معرفی</small><strong>{admin.bio || "ثبت نشده"}</strong></div></div><p className="platform-admin-muted">برای تغییر مشخصات، از بخش تنظیمات حساب مدیریتی در مرحله بعد استفاده می‌کنیم.</p></article>
