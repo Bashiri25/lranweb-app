@@ -168,6 +168,22 @@ class FrontendSmokeTests(unittest.TestCase):
         untyped = re.findall(r"<button\b(?![^>]*\btype\s*=)[^>]*>", self.html, re.IGNORECASE)
         self.assertEqual([], untyped, f"Buttons without explicit type: {untyped}")
 
+    def test_modular_frontend_registry_is_loaded_before_app(self):
+        registry = ROOT / "module-registry.js"
+        self.assertTrue(registry.is_file())
+        self.assertLess(self.html.index("./module-registry.js"), self.html.index("./app.js"))
+        source = registry.read_text(encoding="utf-8")
+        for contract in ("register", "getPageTitles", "canAccess", "mountRoute", "setContext", "setFeatureFlag", "syncNavigation"):
+            self.assertIn(contract, source)
+        self.assertIn('data-module-nav="primary"', self.html)
+        self.assertIn('data-module-nav="secondary"', self.html)
+
+    def test_extensions_are_registered_as_a_frontend_module(self):
+        extensions = (ROOT / "extensions-live.js").read_text(encoding="utf-8")
+        self.assertIn('id:"extensions"', extensions)
+        self.assertIn('nav:{group:"primary",label:"مرکز افزونه‌ها"}', extensions)
+        self.assertIn('window.IdeafarinModules?.register', extensions)
+
     def test_css_braces_are_balanced(self):
         self.assertEqual(self.css.count("{"), self.css.count("}"))
 
