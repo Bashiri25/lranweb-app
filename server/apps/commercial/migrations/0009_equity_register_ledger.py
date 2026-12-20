@@ -7,6 +7,7 @@ import uuid
 class Migration(migrations.Migration):
     dependencies = [
         ("commercial", "0008_manager_equity_transfer"),
+        migrations.swappable_dependency(settings.AUTH_USER_MODEL),
     ]
 
     operations = [
