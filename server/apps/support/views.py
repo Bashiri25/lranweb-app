@@ -1,5 +1,5 @@
-from django.db import transaction
-from django.db.models import Case, When, Value, IntegerField
+from django.contrib.auth import get_user_model\nfrom django.db import transaction
+from django.db.models import Case, When, Value, IntegerField, Q
 from django.utils import timezone
 from datetime import timedelta
 from uuid import UUID
@@ -14,7 +14,7 @@ from apps.notifications.models import Notification
 from .models import (\n    SupportTicket, SupportTicketMessage, ModerationAuditLog, ModerationAppeal,\n    AccountSanction, AccountSanctionAppeal, AccountSanctionAuditLog,\n)
 from apps.messaging.models import Conversation, Participant, Message
 from .permissions import IsPlatformManager
-from .serializers import SupportTicketSerializer, SupportTicketMessageSerializer
+from .serializers import SupportTicketSerializer, SupportTicketMessageSerializer\n\nUserModel = get_user_model()
 
 
 def _is_manager(user):
@@ -707,6 +707,24 @@ class SupportTicketManageView(APIView):
         return Response(SupportTicketSerializer(ticket, context={"request": request, "is_manager": True}).data)
 
 
+def _notify_sanction_managers(actor, title, body, sanction):
+    recipients = PlatformManagerAccount.objects.filter(is_active=True).exclude(
+        user=actor
+    ).select_related("user")
+    Notification.objects.bulk_create([
+        Notification(
+            recipient=item.user,
+            actor=actor,
+            notification_type=Notification.Type.SYSTEM,
+            title=title,
+            body=body[:500],
+            target_type="account_sanction",
+            target_id=str(sanction.public_id),
+        )
+        for item in recipients
+    ])
+
+
 class AccountSanctionListCreateView(APIView):
     """دو مرحله‌ای کردن محدودیت حساب: درخواست یک مدیر و تأیید مدیر دیگر."""
     permission_classes = [IsPlatformManager]
@@ -744,11 +762,10 @@ class AccountSanctionListCreateView(APIView):
     def post(self, request):
         target_id = request.data.get("target_user_id")
         try:
-            target = UserModel = __import__("django.contrib.auth", fromlist=["get_user_model"]).get_user_model()
             target_user = UserModel.objects.select_for_update().get(
                 public_id=target_id, is_active=True
             )
-        except (UserModel.DoesNotExist if "UserModel" in locals() else Exception, ValueError, TypeError):
+        except (UserModel.DoesNotExist, ValueError, TypeError):
             raise ValidationError({"target_user_id": "حساب فعال معتبری پیدا نشد."})
         if target_user.pk == request.user.pk or target_user.is_superuser:
             raise ValidationError({"target_user_id": "این حساب برای این فرایند قابل محدودسازی نیست."})
@@ -795,18 +812,12 @@ class AccountSanctionListCreateView(APIView):
             sanction=sanction, actor=request.user, action="requested",
             metadata={"kind": kind, "duration_days": request.data.get("duration_days")},
         )
-        _notify_managers(
-            request.user, "درخواست محدودسازی حساب برای تأیید", 
+        _notify_sanction_managers(
+            request.user, "درخواست محدودسازی حساب برای تأیید",
             f"درخواست محدودیت برای {target_user.display_name or target_user.username}",
-            SupportTicket.objects.order_by("-created_at").first()
-            if SupportTicket.objects.exists() else _sanction_notification_target(sanction),
+            sanction,
         )
         return Response(self._serialize(sanction), status=201)
-
-
-def _sanction_notification_target(sanction):
-    # Notifications require a target identifier; this stable prefix is not a support-ticket ID.
-    return sanction
 
 
 class AccountSanctionReviewView(APIView):
@@ -934,10 +945,10 @@ class AccountSanctionAppealListCreateView(APIView):
             sanction=sanction, actor=request.user, action="appeal_submitted",
             metadata={"appeal_public_id": str(appeal.public_id)},
         )
-        _notify_managers(
+        _notify_sanction_managers(
             request.user, "اعتراض به محدودیت حساب",
             "یک کاربر به محدودیت حساب خود اعتراض کرده است.",
-            _sanction_notification_target(sanction),
+            sanction,
         )
         return Response({"public_id": str(appeal.public_id), "status": appeal.status}, status=201)
 
