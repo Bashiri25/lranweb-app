@@ -71,7 +71,7 @@ class ProductListCreateView(generics.ListCreateAPIView):
     permission_classes = [permissions.IsAuthenticatedOrReadOnly]
     def get_queryset(self):
         qs = Product.objects.select_related("seller", "seller__user").filter(
-            (Q(status=Product.Status.ACTIVE, seller__is_active=True, stock_quantity__gt=0) | Q(status=Product.Status.ACTIVE, seller__is_active=True, variants__is_active=True, variants__stock_quantity__gt=0))
+            (Q(status=Product.Status.ACTIVE, seller__is_active=True, stock_quantity__gt=0, variants__isnull=True) | Q(status=Product.Status.ACTIVE, seller__is_active=True, variants__is_active=True, variants__stock_quantity__gt=0))
         )
         if self.request.user.is_authenticated:
             member_ids = [
@@ -80,7 +80,7 @@ class ProductListCreateView(generics.ListCreateAPIView):
                 ) if {"view_products", "manage_products", "manage_inventory"} & set(membership.permissions)
             ]
             qs = Product.objects.select_related("seller", "seller__user").filter(
-                (Q(status=Product.Status.ACTIVE, seller__is_active=True, stock_quantity__gt=0)
+                (Q(status=Product.Status.ACTIVE, seller__is_active=True, stock_quantity__gt=0, variants__isnull=True)
                    | Q(status=Product.Status.ACTIVE, seller__is_active=True, variants__is_active=True, variants__stock_quantity__gt=0))
                 | Q(seller__user=self.request.user)
                 | Q(seller_id__in=member_ids)
@@ -300,8 +300,8 @@ class OrderCreateView(APIView):
                 except (TypeError, ValueError): raise ValidationError("تعداد نامعتبر است.")
                 if not product or qty < 1 or qty > 100:
                     raise ValidationError("محصول یا تعداد سفارش معتبر نیست.")
-                has_active_variants = product.variants.filter(is_active=True).exists()
-                if has_active_variants and variant is None:
+                has_variants = product.variants.exists()
+                if has_variants and variant is None:
                     raise ValidationError({"items": f"برای محصول «{product.title}» باید یک تنوع انتخاب کنی."})
                 if variant is not None and variant.product_id != product.pk:
                     raise ValidationError({"items": "تنوع انتخاب‌شده متعلق به این محصول نیست."})
