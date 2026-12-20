@@ -8,7 +8,7 @@ from django.utils import timezone
 from rest_framework.test import APITestCase
 from rest_framework_simplejwt.tokens import RefreshToken
 from rest_framework_simplejwt.token_blacklist.models import BlacklistedToken, OutstandingToken
-from .models import GoogleIdentity, LoginOTPAttemptState, PhoneVerification, UserConnection, SecurityAuditEvent, UserDevice, UserSession, UserRating, UserRatingReport, UserRatingReportAppeal, UserRatingModerationAudit
+from .models import GoogleIdentity, LoginOTPAttemptState, PhoneVerification, UserConnection, SecurityAuditEvent, UserDevice, UserSession, UserRating, UserRatingReport, UserRatingReportAppeal, UserRatingModerationAudit, PasswordLoginAttemptState
 from .views import _phone_digest
 from .audit import record_security_event
 
@@ -1146,3 +1146,65 @@ class UserRatingReportModerationTests(APITestCase):
             UserRatingModerationAudit.objects.filter(pk=event.pk).update(metadata={"changed": True})
         with self.assertRaises(ValueError):
             UserRatingModerationAudit.objects.filter(pk=event.pk).delete()
+
+@override_settings(REST_FRAMEWORK={"DEFAULT_THROTTLE_RATES": {"password_login": "20/minute"}})
+class PasswordAccountLockoutTests(APITestCase):
+    def setUp(self):
+        from django.core.cache import cache
+        cache.clear()
+        self.user = User.objects.create_user(
+            username="credential-stuffing-target",
+            password="Strong-Password-928!",
+        )
+
+    def test_five_wrong_passwords_trigger_account_cooldown(self):
+        for _ in range(5):
+            response = self.client.post("/api/v1/auth/token/", {
+                "username": self.user.username,
+                "password": "Definitely-Wrong-Password!",
+            }, format="json")
+            self.assertEqual(response.status_code, 401, response.data)
+
+        digest = __import__("django.utils.crypto", fromlist=["salted_hmac"]).salted_hmac(
+            "password-login-identifier", self.user.username.casefold()
+        ).hexdigest()
+        state = PasswordLoginAttemptState.objects.get(identifier_digest=digest)
+        self.assertEqual(state.failed_attempts, 0)
+        self.assertEqual(state.consecutive_lockouts, 1)
+        self.assertGreater(state.locked_until, timezone.now())
+        self.assertEqual(SecurityAuditEvent.objects.filter(
+            user=self.user,
+            event_type=SecurityAuditEvent.EventType.PASSWORD_LOGIN_FAILED,
+            success=False,
+        ).count(), 5)
+
+    def test_correct_password_is_blocked_during_cooldown_and_works_after_expiry(self):
+        for _ in range(5):
+            self.client.post("/api/v1/auth/token/", {
+                "username": self.user.username,
+                "password": "Definitely-Wrong-Password!",
+            }, format="json")
+
+        blocked = self.client.post("/api/v1/auth/token/", {
+            "username": self.user.username,
+            "password": "Strong-Password-928!",
+        }, format="json")
+        self.assertEqual(blocked.status_code, 401)
+
+        digest = __import__("django.utils.crypto", fromlist=["salted_hmac"]).salted_hmac(
+            "password-login-identifier", self.user.username.casefold()
+        ).hexdigest()
+        state = PasswordLoginAttemptState.objects.get(identifier_digest=digest)
+        state.locked_until = timezone.now() - timedelta(seconds=1)
+        state.save(update_fields=["locked_until"])
+
+        accepted = self.client.post("/api/v1/auth/token/", {
+            "username": self.user.username,
+            "password": "Strong-Password-928!",
+        }, format="json")
+        self.assertEqual(accepted.status_code, 200, accepted.data)
+        state.refresh_from_db()
+        self.assertEqual(state.failed_attempts, 0)
+        self.assertEqual(state.consecutive_lockouts, 0)
+        self.assertIsNone(state.locked_until)
+
