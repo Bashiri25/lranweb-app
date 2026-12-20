@@ -1,12 +1,16 @@
 from django.db import transaction
 from django.utils import timezone
+from django.shortcuts import get_object_or_404
+from uuid import UUID
 from rest_framework import generics
+from rest_framework.permissions import IsAuthenticated
 from rest_framework.exceptions import NotFound, PermissionDenied, ValidationError
 from rest_framework.response import Response
 from rest_framework.views import APIView
 from apps.commercial.models import PlatformManagerAccount
 from apps.notifications.models import Notification
-from .models import SupportTicket, SupportTicketMessage
+from .models import SupportTicket, SupportTicketMessage, ModerationAuditLog
+from apps.messaging.models import Conversation, Participant, Message
 from .permissions import IsPlatformManager
 from .serializers import SupportTicketSerializer, SupportTicketMessageSerializer
 
@@ -94,13 +98,198 @@ class SupportTicketReplyView(APIView):
         return Response(SupportTicketMessageSerializer(message).data, status=201)
 
 
+class ConversationReportCreateView(APIView):
+    permission_classes = [IsAuthenticated]
+
+    @transaction.atomic
+    def post(self, request):
+        raw_conversation_id = request.data.get("conversation_id")
+        try:
+            conversation_id = UUID(str(raw_conversation_id))
+        except (ValueError, TypeError, AttributeError):
+            raise ValidationError({"conversation_id": "شناسه گفتگو معتبر نیست."})
+
+        conversation = Conversation.objects.filter(public_id=conversation_id).first()
+        if not conversation or not Participant.objects.filter(
+            conversation=conversation, user=request.user, is_active=True
+        ).exists():
+            raise NotFound("گفتگو پیدا نشد.")
+
+        raw_message_id = request.data.get("message_id")
+        reported_message = None
+        if raw_message_id:
+            try:
+                message_id = UUID(str(raw_message_id))
+            except (ValueError, TypeError, AttributeError):
+                raise ValidationError({"message_id": "شناسه پیام معتبر نیست."})
+            reported_message = Message.objects.select_related("sender").filter(
+                public_id=message_id, conversation=conversation
+            ).first()
+            if not reported_message:
+                raise NotFound("پیام موردنظر در این گفتگو پیدا نشد.")
+            if reported_message.sender_id == request.user.id:
+                raise ValidationError({"message_id": "نمی‌توان پیام خودت را به‌عنوان تخلف دیگران گزارش کنی."})
+
+        category = str(request.data.get("category", "other")).strip()
+        allowed_categories = {
+            "harassment", "spam", "scam", "threat", "privacy",
+            "inappropriate", "impersonation", "other",
+        }
+        if category not in allowed_categories:
+            raise ValidationError({"category": "دسته‌بندی گزارش معتبر نیست."})
+        reason = request.data.get("reason", "")
+        if not isinstance(reason, str):
+            raise ValidationError({"reason": "شرح گزارش باید متن باشد."})
+        reason = reason.strip()
+        if len(reason) < 10 or len(reason) > 3000:
+            raise ValidationError({"reason": "شرح گزارش باید بین ۱۰ تا ۳۰۰۰ نویسه باشد."})
+
+        active_statuses = [
+            SupportTicket.Status.OPEN, SupportTicket.Status.IN_PROGRESS,
+            SupportTicket.Status.WAITING_USER,
+        ]
+        existing = SupportTicket.objects.select_for_update().filter(
+            user=request.user, kind=SupportTicket.Kind.REPORT,
+            reported_conversation=conversation, reported_message=reported_message,
+            status__in=active_statuses,
+        ).first()
+        if existing:
+            return Response({
+                "ticket": SupportTicketSerializer(
+                    existing, context={"request": request, "is_manager": False}
+                ).data,
+                "reused": True,
+            }, status=200)
+
+        subject = (
+            "گزارش پیام در گفتگو" if reported_message
+            else "گزارش تخلف در گفتگو"
+        )
+        ticket = SupportTicket.objects.create(
+            user=request.user,
+            kind=SupportTicket.Kind.REPORT,
+            subject=subject,
+            description=reason,
+            priority=(
+                SupportTicket.Priority.URGENT
+                if category == "threat" else SupportTicket.Priority.HIGH
+            ),
+            reported_conversation=conversation,
+            reported_message=reported_message,
+            reported_user=reported_message.sender if reported_message else None,
+            report_category=category,
+            reported_message_body_snapshot=reported_message.body if reported_message else "",
+            reported_message_sender_snapshot=(
+                reported_message.sender.display_name or reported_message.sender.username
+                if reported_message else ""
+            ),
+            reported_message_created_at_snapshot=(
+                reported_message.created_at if reported_message else None
+            ),
+        )
+        _notify_managers(
+            request.user, "گزارش تخلف جدید برای داوری", ticket.subject, ticket
+        )
+        return Response({
+            "ticket": SupportTicketSerializer(
+                ticket, context={"request": request, "is_manager": False}
+            ).data,
+            "reused": False,
+        }, status=201)
+
+
+class ModerationEvidenceView(APIView):
+    permission_classes = [IsPlatformManager]
+
+    def get(self, request, public_id):
+        ticket = SupportTicket.objects.select_related(
+            "reported_conversation", "reported_message", "reported_user"
+        ).filter(public_id=public_id, kind=SupportTicket.Kind.REPORT).first()
+        if not ticket or not ticket.reported_conversation_id:
+            raise NotFound("پرونده گزارش یا مستندات آن پیدا نشد.")
+
+        try:
+            limit = int(request.query_params.get("limit", 50))
+            offset = int(request.query_params.get("offset", 0))
+        except (TypeError, ValueError):
+            raise ValidationError({"pagination": "limit و offset باید عدد صحیح باشند."})
+        if not 1 <= limit <= 100 or not 0 <= offset <= 10000:
+            raise ValidationError({"pagination": "limit باید ۱ تا ۱۰۰ و offset باید ۰ تا ۱۰۰۰۰ باشد."})
+
+        rows = Message.objects.filter(
+            conversation_id=ticket.reported_conversation_id
+        ).select_related("sender").order_by("created_at", "pk")
+        total = rows.count()
+        messages = list(rows[offset:offset + limit])
+        ModerationAuditLog.objects.create(
+            ticket=ticket,
+            actor=request.user,
+            action=ModerationAuditLog.Action.EVIDENCE_VIEWED,
+            conversation=ticket.reported_conversation,
+            message=ticket.reported_message,
+            metadata={"limit": limit, "offset": offset, "returned": len(messages)},
+        )
+        return Response({
+            "ticket_id": str(ticket.public_id),
+            "conversation": {
+                "public_id": str(ticket.reported_conversation.public_id),
+                "title": ticket.reported_conversation.title,
+                "conversation_type": ticket.reported_conversation.conversation_type,
+                "created_at": ticket.reported_conversation.created_at,
+            },
+            "reported_message_id": (
+                str(ticket.reported_message.public_id) if ticket.reported_message_id else None
+            ),
+            "reported_message_snapshot": {
+                "body": ticket.reported_message_body_snapshot,
+                "sender_name": ticket.reported_message_sender_snapshot,
+                "created_at": ticket.reported_message_created_at_snapshot,
+            } if ticket.reported_message_body_snapshot else None,
+            "messages": [{
+                "public_id": str(message.public_id),
+                "sender_id": str(message.sender.public_id),
+                "sender_name": message.sender.display_name or message.sender.username,
+                "body": message.body,
+                "created_at": message.created_at,
+                "edited_at": message.edited_at,
+                "deleted_at": message.deleted_at,
+                "is_deleted": message.deleted_at is not None,
+                "is_reported_message": message.pk == ticket.reported_message_id,
+            } for message in messages],
+            "pagination": {
+                "limit": limit, "offset": offset, "total": total,
+                "has_more": offset + len(messages) < total,
+            },
+        })
+
+
 class SupportTicketManageView(APIView):
     permission_classes = [IsPlatformManager]
 
+    @transaction.atomic
     def patch(self, request, public_id):
-        ticket = SupportTicket.objects.filter(public_id=public_id).first()
+        ticket = SupportTicket.objects.select_for_update().filter(public_id=public_id).first()
         if not ticket:
             raise NotFound("درخواست پشتیبانی پیدا نشد.")
+        old_status = ticket.status
+        old_decision = ticket.decision
+        decision = request.data.get("decision")
+        decision_note = request.data.get("decision_note")
+        if decision is not None:
+            allowed_decisions = [
+                "no_violation", "warning", "content_removed",
+                "temporary_restriction", "permanent_ban", "referred",
+            ]
+            if ticket.kind != SupportTicket.Kind.REPORT:
+                raise ValidationError({"decision": "ثبت رأی فقط برای پرونده گزارش تخلف مجاز است."})
+            if decision not in allowed_decisions:
+                raise ValidationError({"decision": "نوع رأی معتبر نیست."})
+            if not isinstance(decision_note, str) or len(decision_note.strip()) < 3 or len(decision_note) > 3000:
+                raise ValidationError({"decision_note": "برای رأی، توضیح ۳ تا ۳۰۰۰ نویسه‌ای لازم است."})
+            ticket.decision = decision
+            ticket.decision_note = decision_note.strip()
+            ticket.decided_by = request.user
+            ticket.decided_at = timezone.now()
         status = request.data.get("status")
         if status and status not in SupportTicket.Status.values:
             raise ValidationError({"status": "وضعیت درخواست معتبر نیست."})
@@ -121,5 +310,24 @@ class SupportTicketManageView(APIView):
                 ticket.resolved_at = timezone.now()
             if status == SupportTicket.Status.CLOSED:
                 ticket.closed_at = timezone.now()
-        ticket.save(update_fields=["assigned_manager", "priority", "status", "resolved_at", "closed_at", "updated_at"])
+        ticket.save(update_fields=[
+            "assigned_manager", "priority", "status", "resolved_at", "closed_at",
+            "decision", "decision_note", "decided_by", "decided_at", "updated_at",
+        ])
+        if decision is not None:
+            ModerationAuditLog.objects.create(
+                ticket=ticket, actor=request.user,
+                action=ModerationAuditLog.Action.DECISION_RECORDED,
+                conversation=ticket.reported_conversation,
+                message=ticket.reported_message,
+                metadata={"previous_decision": old_decision, "decision": decision},
+            )
+        if status and status != old_status:
+            ModerationAuditLog.objects.create(
+                ticket=ticket, actor=request.user,
+                action=ModerationAuditLog.Action.TICKET_UPDATED,
+                conversation=ticket.reported_conversation,
+                message=ticket.reported_message,
+                metadata={"previous_status": old_status, "status": status},
+            )
         return Response(SupportTicketSerializer(ticket, context={"request": request, "is_manager": True}).data)
