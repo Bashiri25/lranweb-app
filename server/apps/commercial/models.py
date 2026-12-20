@@ -117,12 +117,18 @@ class ManagerEquityTransferRequest(models.Model):
     created_at = models.DateTimeField(auto_now_add=True)
     reviewed_at = models.DateTimeField(null=True, blank=True)
     recipient_holder = models.ForeignKey("EquityHolder", on_delete=models.PROTECT, null=True, blank=True, related_name="incoming_transfer_requests")
+    recipient_manager = models.ForeignKey(PlatformManagerAccount, on_delete=models.PROTECT, null=True, blank=True, related_name="incoming_equity_transfers")
+    transfer_kind = models.CharField(max_length=12, choices=[("sale", "فروش"), ("gift", "هدیه"), ("assignment", "واگذاری")], default="assignment")
+    consideration_amount = models.DecimalField(max_digits=20, decimal_places=2, null=True, blank=True)
+    consideration_currency = models.CharField(max_length=3, default="IRR")
 
     class Meta:
         ordering = ["-created_at"]
         indexes = [models.Index(fields=["status", "-created_at"], name="mgr_equity_status_idx")]
         constraints = [
             models.CheckConstraint(condition=Q(equity_percent__gt=0) & Q(equity_percent__lte=100), name="mgr_equity_percent_range"),
+            models.CheckConstraint(condition=(Q(recipient_holder__isnull=False, recipient_manager__isnull=True) | Q(recipient_holder__isnull=True, recipient_manager__isnull=False)), name="mgr_equity_exactly_one_recipient"),
+            models.CheckConstraint(condition=Q(consideration_amount__isnull=True) | Q(consideration_amount__gte=0), name="mgr_equity_consideration_nonnegative"),
         ]
 
 
