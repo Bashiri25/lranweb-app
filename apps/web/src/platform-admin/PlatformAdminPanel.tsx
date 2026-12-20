@@ -2,7 +2,7 @@ import { useEffect, useState, type FormEvent } from "react";
 import { api, logoutCurrentSession } from "../auth/api";
 import {
   Activity, Building2, ChevronRight, CircleUserRound, Coins, LockKeyhole, Search, Users,
-  LayoutDashboard, LogOut, MessageCircle, RefreshCw, Send, ShieldCheck,
+  LayoutDashboard, LogOut, MessageCircle, RefreshCw, Send, ShieldCheck, Calculator, ArrowLeftRight, Info,
 } from "lucide-react";
 
 export interface PlatformAdminProfile {
@@ -58,7 +58,7 @@ type AdminUser = {
   joined_at: string;
 };
 type UserDirectoryResponse = { count: number; page: number; page_size: number; total_pages: number; users: AdminUser[] };
-type Section = "overview" | "users" | "messages" | "profile";
+type Section = "overview" | "users" | "messages" | "profile" | "equity";
 
 const roleLabels: Record<string, string> = {
   idea_owner: "ایده‌پرداز", specialist: "متخصص", investor: "سرمایه‌گذار",
@@ -165,7 +165,7 @@ export function PlatformAdminPanel({ admin, peer }: { admin: PlatformAdminProfil
         <button className={section === "users" ? "is-active" : ""} onClick={() => setSection("users")}><Users size={18}/> کاربران</button>
         <button className={section === "messages" ? "is-active" : ""} onClick={() => setSection("messages")}><MessageCircle size={18}/> گفتگوی مدیران</button>
         <button className={section === "profile" ? "is-active" : ""} onClick={() => setSection("profile")}><CircleUserRound size={18}/> مشخصات من</button>
-        <button type="button" className="is-locked" disabled title="تا زمان ثبت پیشنهاد اولیه و تأیید مدیر دیگر غیرفعال است"><Coins size={18}/> سهام <span className="platform-admin-lock-label"><LockKeyhole size={12}/> قفل</span></button>
+        <button className={section === "equity" ? "is-active" : ""} onClick={() => setSection("equity")}><Coins size={18}/> سهام <span className="platform-admin-lock-label">پیش‌نمایش</span></button>
       </nav>
       <div className="platform-admin-sidebar-bottom">
         <div><ShieldCheck size={16}/> پنل خارج از فضای عمومی</div>
@@ -175,7 +175,7 @@ export function PlatformAdminPanel({ admin, peer }: { admin: PlatformAdminProfil
 
     <section className="platform-admin-main">
       <header className="platform-admin-topbar">
-        <div><span>ایران‌وب / مدیریت کل</span><strong>{section === "overview" ? "نمای کلی" : section === "users" ? "مدیریت کاربران" : section === "messages" ? "گفتگوی مدیران" : "مشخصات مدیر"}</strong></div>
+        <div><span>ایران‌وب / مدیریت کل</span><strong>{section === "overview" ? "نمای کلی" : section === "users" ? "مدیریت کاربران" : section === "messages" ? "گفتگوی مدیران" : section === "equity" ? "مدیریت سهام" : "مشخصات مدیر"}</strong></div>
         <div className="platform-admin-top-actions"><span className="platform-admin-secure"><ShieldCheck size={15}/> نشست احراز هویت‌شده</span><AdminAvatar profile={admin}/></div>
       </header>
 
@@ -251,6 +251,7 @@ export function PlatformAdminPanel({ admin, peer }: { admin: PlatformAdminProfil
           </div>
         </section>}
 
+        {section === "equity" && <EquityPreview admin={admin} peer={peer}/>}
         {section === "profile" && <section>
           <div className="platform-admin-heading"><div><span className="platform-admin-eyebrow">حساب مدیریتی</span><h1>مشخصات من</h1><p>اطلاعاتی که در پنل و گفتگوی مدیران نمایش داده می‌شود.</p></div></div>
           <article className="platform-admin-card platform-admin-profile-card"><div className="platform-admin-profile-summary"><AdminAvatar profile={admin} size="large"/><div><h2>{admin.display_name}</h2><p>{admin.position}</p><span>@{admin.username} · {admin.seat_label}</span></div></div><div className="platform-admin-profile-details"><div><small>نام و نام خانوادگی</small><strong>{[admin.first_name, admin.last_name].filter(Boolean).join(" ") || "ثبت نشده"}</strong></div><div><small>ایمیل</small><strong>{admin.email || "ثبت نشده"}</strong></div><div><small>معرفی</small><strong>{admin.bio || "ثبت نشده"}</strong></div></div><p className="platform-admin-muted">برای تغییر مشخصات، از بخش تنظیمات حساب مدیریتی در مرحله بعد استفاده می‌کنیم.</p></article>
@@ -258,4 +259,50 @@ export function PlatformAdminPanel({ admin, peer }: { admin: PlatformAdminProfil
       </div>
     </section>
   </main>;
+}
+
+
+function EquityPreview({admin,peer}:{admin:PlatformAdminProfile;peer:PlatformAdminProfile|null}) {
+  const [total,setTotal]=useState("10000");
+  const [first,setFirst]=useState("");
+  const [second,setSecond]=useState("");
+  const totalValue=Math.max(0,Number(total)||0);
+  const firstValue=Math.max(0,Number(first)||0);
+  const secondValue=Math.max(0,Number(second)||0);
+  const sum=firstValue+secondValue;
+  const valid=totalValue>0 && first.trim()!=="" && second.trim()!=="" && sum===totalValue;
+  const percent=(value:number)=>totalValue>0?((value/totalValue)*100).toLocaleString("fa-IR",{maximumFractionDigits:2})+"٪":"—";
+  return <section className="platform-equity-preview">
+    <div className="platform-admin-heading"><div><span className="platform-admin-eyebrow">دفتر مالکیت پلتفرم</span><h1>مدیریت سهام</h1><p>تقسیم اولیه، مشاهده سهم مدیران و گردش انتقال سهام در یک فضای قابل حسابرسی.</p></div><span className="platform-equity-preview__status"><Calculator size={15}/> پیش‌نمایش تعاملی</span></div>
+    <div className="platform-equity-preview__notice"><Info size={17}/><span>این فرم در حال حاضر برای مشاهده تجربه کاربری و محاسبه تقسیم سهام است. ثبت نهایی پس از اتصال API دفتر سهام فعال خواهد شد.</span></div>
+    <div className="platform-equity-preview__cards">
+      <article><span>کل سهام تعریف‌شده</span><strong>{totalValue.toLocaleString("fa-IR")}</strong><small>واحد قابل تقسیم</small></article>
+      <article><span>سهم تخصیص‌یافته</span><strong>{sum.toLocaleString("fa-IR")}</strong><small>{totalValue>0?percent(sum):"—"} از کل سهام</small></article>
+      <article><span>سهام تخصیص‌نیافته</span><strong>{Math.max(0,totalValue-sum).toLocaleString("fa-IR")}</strong><small>{sum>totalValue?"تقسیم از سقف کل بیشتر است":"باقی‌مانده تقسیم"}</small></article>
+    </div>
+    <div className="platform-equity-preview__layout">
+      <article className="platform-admin-card">
+        <div className="platform-admin-card-title"><Calculator size={18}/><h2>تنظیم تقسیم اولیه</h2></div>
+        <p>تعداد کل سهام را مشخص کنید و سهم هر یک از دو مدیر را وارد کنید. مجموع باید دقیقاً با کل برابر باشد.</p>
+        <label className="platform-equity-field"><span>تعداد کل سهام</span><input type="number" min="1" step="1" value={total} onChange={event=>setTotal(event.target.value)} placeholder="مثلاً ۱۰۰۰۰"/></label>
+        <div className="platform-equity-fields">
+          <label className="platform-equity-field"><span>سهم مدیر اول</span><input type="number" min="0" step="1" value={first} onChange={event=>setFirst(event.target.value)} placeholder="تعداد واحد"/></label>
+          <label className="platform-equity-field"><span>سهم مدیر دوم</span><input type="number" min="0" step="1" value={second} onChange={event=>setSecond(event.target.value)} placeholder="تعداد واحد"/></label>
+        </div>
+        <div className="platform-equity-preview__split">
+          <div><span>مدیر اول</span><strong>{percent(firstValue)}</strong><small>{firstValue.toLocaleString("fa-IR")} واحد</small></div>
+          <div><span>مدیر دوم</span><strong>{percent(secondValue)}</strong><small>{secondValue.toLocaleString("fa-IR")} واحد</small></div>
+        </div>
+        <div className={valid?"platform-equity-validation is-valid":"platform-equity-validation"}>{valid?"تقسیم واردشده از نظر مجموع سهام معتبر است.":sum>totalValue?"مجموع سهام واردشده از کل تعریف‌شده بیشتر است.":"برای معتبرشدن، سهم هر دو مدیر را وارد کنید و مجموع را با کل برابر نگه دارید."}</div>
+        <button type="button" className="platform-equity-submit" disabled={!valid || !peer}><LockKeyhole size={15}/> ثبت نهایی پس از اتصال سرویس فعال می‌شود</button>
+      </article>
+      <aside className="platform-admin-card platform-equity-preview__admins">
+        <div className="platform-admin-card-title"><Users size={18}/><h2>حساب‌های مدیران</h2></div>
+        <div className="platform-equity-admin"><AdminAvatar profile={admin}/><div><strong>{admin.display_name}</strong><small>{admin.seat_label} · @{admin.username}</small></div><span>حساب شما</span></div>
+        {peer?<div className="platform-equity-admin"><AdminAvatar profile={peer}/><div><strong>{peer.display_name}</strong><small>{peer.seat_label} · @{peer.username}</small></div><span>مدیر دیگر</span></div>:<div className="platform-equity-peer-empty"><Users size={20}/><strong>حساب مدیر دوم هنوز فعال نیست</strong><small>برای تقسیم اولیه، هر دو حساب مدیریتی باید آماده باشند.</small></div>}
+        <div className="platform-equity-rule"><ShieldCheck size={17}/><p>انتقال سهام هر مدیر فقط پس از بررسی و تصمیم مدیر اصلی دیگر اجرا می‌شود. هیچ مدیری اجازه تأیید درخواست خودش را ندارد.</p></div>
+      </aside>
+    </div>
+    <article className="platform-admin-card platform-equity-preview__history"><div className="platform-admin-card-title"><ArrowLeftRight size={18}/><h2>درخواست‌های انتقال و سوابق</h2></div><div className="platform-equity-history-empty"><ArrowLeftRight size={22}/><strong>هنوز درخواستی ثبت نشده است</strong><span>پس از فعال‌شدن دفتر سهام، درخواست‌ها و تصمیم‌های مدیران در این بخش قابل پیگیری خواهند بود.</span></div></article>
+  </section>;
 }
