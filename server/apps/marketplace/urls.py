@@ -3,9 +3,12 @@ from .views import (
     MySellerProfileView, ProductListCreateView, ProductDetailView,
     ProductPublishView, OrderCreateView, MyOrdersView, SellerOrdersView,
     OrderPaymentIntentView, MyPaymentTransactionsView, OrderCancelView,
+    StoreDiscountCodeListCreateView, StoreDiscountCodeDetailView,
 )
 
 urlpatterns = [
+    path("seller/discount-codes/", StoreDiscountCodeListCreateView.as_view(), name="store-discount-code-list-create"),
+    path("seller/discount-codes/<int:pk>/", StoreDiscountCodeDetailView.as_view(), name="store-discount-code-detail"),
     path("seller/me/", MySellerProfileView.as_view(), name="seller-profile"),
     path("products/", ProductListCreateView.as_view(), name="product-list-create"),
     path("products/<uuid:public_id>/", ProductDetailView.as_view(), name="product-detail"),
