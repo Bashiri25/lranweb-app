@@ -734,3 +734,50 @@ class EmployeeSalaryDeductionTests(APITestCase):
         )
         self.assertEqual(review.status_code, 200, review.data)
         self.assertEqual(review.data["status"], "approved")
+
+
+class ManagerEquityTransferToManagerTests(APITestCase):
+    def setUp(self):
+        self.one_user = User.objects.create_user(username="equity-transfer-one", password="StrongPass123!")
+        self.two_user = User.objects.create_user(username="equity-transfer-two", password="StrongPass123!")
+        self.one = PlatformManagerAccount.objects.create(
+            user=self.one_user, slot=PlatformManagerAccount.Slot.FIRST, equity_percent=Decimal("60.00")
+        )
+        self.two = PlatformManagerAccount.objects.create(
+            user=self.two_user, slot=PlatformManagerAccount.Slot.SECOND, equity_percent=Decimal("40.00")
+        )
+
+    def test_manager_can_transfer_partial_or_full_share_to_other_manager_after_approval(self):
+        self.client.force_authenticate(self.one_user)
+        created = self.client.post("/api/v1/commercial/manager-equity-transfers/", {
+            "recipient_manager": self.two.pk, "recipient_name": "مدیر دوم",
+            "equity_percent": "60.00", "transfer_kind": "assignment", "reason": "واگذاری سهم",
+        }, format="json")
+        self.assertEqual(created.status_code, 201, created.data)
+        self.assertEqual(created.data["status"], "pending")
+        self.assertEqual(self.one.equity_percent, Decimal("60.00"))
+        self.client.force_authenticate(self.two_user)
+        reviewed = self.client.post(
+            f"/api/v1/commercial/manager-equity-transfers/{created.data['public_id']}/review/",
+            {"decision": "approve"}, format="json",
+        )
+        self.assertEqual(reviewed.status_code, 200, reviewed.data)
+        self.one.refresh_from_db()
+        self.two.refresh_from_db()
+        self.assertEqual(self.one.equity_percent, Decimal("0.00"))
+        self.assertEqual(self.two.equity_percent, Decimal("100.00"))
+        entry = EquityLedgerEntry.objects.get(transfer_request__public_id=created.data["public_id"])
+        self.assertEqual(entry.manager_id, self.two.pk)
+        self.assertEqual(entry.source_manager_id, self.one.pk)
+
+    def test_manager_cannot_transfer_to_self_or_exceed_owned_share(self):
+        self.client.force_authenticate(self.one_user)
+        self_transfer = self.client.post("/api/v1/commercial/manager-equity-transfers/", {
+            "recipient_manager": self.one.pk, "equity_percent": "10",
+        }, format="json")
+        self.assertEqual(self_transfer.status_code, 400)
+        too_much = self.client.post("/api/v1/commercial/manager-equity-transfers/", {
+            "recipient_identifier": "holder-001", "recipient_name": "سهام‌دار",
+            "equity_percent": "60.01",
+        }, format="json")
+        self.assertEqual(too_much.status_code, 400)
