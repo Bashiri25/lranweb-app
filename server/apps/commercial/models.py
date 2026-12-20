@@ -583,6 +583,11 @@ class ManagerCommissionPayoutRequest(models.Model):
         indexes = [models.Index(fields=["manager", "status", "-created_at"], name="mgr_payout_status_idx")]
         constraints = [
             models.CheckConstraint(condition=Q(amount__gt=0), name="mgr_payout_amount_positive"),
+            models.UniqueConstraint(
+                fields=["provider_reference"],
+                condition=~Q(provider_reference=""),
+                name="mgr_payout_provider_ref_uniq",
+            ),
         ]
 
     @staticmethod
