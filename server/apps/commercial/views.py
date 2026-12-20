@@ -6,7 +6,7 @@ from rest_framework.response import Response
 from rest_framework.views import APIView
 from .models import PlatformManagerAccount, CommissionRule, CommissionCharge, SubscriptionPlan, DiscountCode, CommercialAuditLog, ManagerDecision, ManagerDecisionVote, ManagerEquityTransferRequest, EquityHolder, EquityLedgerEntry
 from .permissions import IsPlatformManager
-from .serializers import PlatformManagerAccountSerializer, CommissionRuleSerializer, CommissionChargeSerializer, SubscriptionPlanSerializer, DiscountCodeSerializer, ManagerDecisionSerializer, ManagerEquityTransferRequestSerializer, EquityHolderSerializer, EquityLedgerEntrySerializer
+from .serializers import PlatformManagerAccountSerializer, CommissionRuleSerializer, CommissionChargeSerializer, SubscriptionPlanSerializer, DiscountCodeSerializer, ManagerDecisionSerializer, ManagerEquityTransferRequestSerializer, EquityHolderSerializer, EquityLedgerEntrySerializer, FinancialAccountSerializer, FinancialTransactionSerializer, FinancialLedgerEntrySerializer
 
 
 def _audit(actor, action, entity_type, entity_id, after_data, before_data=None):
@@ -377,3 +377,126 @@ class EquityRegisterView(APIView):
             "shareholders": holder_rows,
             "ledger": EquityLedgerEntrySerializer(entries, many=True).data,
         })
+
+
+
+class FinancialAccountListCreateView(generics.ListCreateAPIView):
+    serializer_class = FinancialAccountSerializer
+    permission_classes = [IsPlatformManager]
+
+    def get_queryset(self):
+        return FinancialAccount.objects.all().order_by("code", "currency")
+
+    def perform_create(self, serializer):
+        _require_two_active_managers()
+        account = serializer.save(currency=serializer.validated_data.get("currency", "IRR").upper())
+        _audit(self.request.user, "financial_account.created", "financial_account",
+               account.public_id, FinancialAccountSerializer(account).data)
+        _notify_other_managers(self.request.user, "حساب مالی جدید",
+                               f"{account.title} ({account.currency})", account.public_id)
+
+
+class FinancialTransactionListCreateView(generics.ListCreateAPIView):
+    serializer_class = FinancialTransactionSerializer
+    permission_classes = [IsPlatformManager]
+
+    def get_queryset(self):
+        queryset = FinancialTransaction.objects.select_related(
+            "account", "initiated_by", "reviewed_by"
+        ).all()
+        status = self.request.query_params.get("status")
+        if status:
+            queryset = queryset.filter(status=status)
+        account = self.request.query_params.get("account")
+        if account:
+            queryset = queryset.filter(account__public_id=account)
+        return queryset
+
+    def perform_create(self, serializer):
+        _require_two_active_managers()
+        manager = PlatformManagerAccount.objects.get(user=self.request.user, is_active=True)
+        transaction_obj = serializer.save(initiated_by=manager)
+        _audit(self.request.user, "financial_transaction.requested", "financial_transaction",
+               transaction_obj.public_id, FinancialTransactionSerializer(transaction_obj).data)
+        _notify_other_managers(self.request.user, "درخواست تراکنش مالی",
+                               f"{transaction_obj.get_direction_display()} - {transaction_obj.amount} {transaction_obj.account.currency}",
+                               transaction_obj.public_id)
+
+
+class FinancialTransactionReviewView(APIView):
+    permission_classes = [IsPlatformManager]
+
+    def post(self, request, public_id):
+        _require_two_active_managers()
+        manager = PlatformManagerAccount.objects.get(user=request.user, is_active=True)
+        decision = str(request.data.get("decision", "")).strip().lower()
+        note = str(request.data.get("review_note", "")).strip()
+        if decision not in ("approve", "reject"):
+            raise ValidationError({"decision": "تصمیم باید approve یا reject باشد."})
+        if len(note) > 1000:
+            raise ValidationError({"review_note": "توضیح حداکثر ۱۰۰۰ نویسه است."})
+
+        from django.db import transaction as db_transaction
+        with db_transaction.atomic():
+            item = FinancialTransaction.objects.select_for_update().select_related(
+                "account", "initiated_by", "initiated_by__user"
+            ).filter(public_id=public_id).first()
+            if not item:
+                raise ValidationError("تراکنش مالی پیدا نشد.")
+            if item.initiated_by_id == manager.pk:
+                raise PermissionDenied("ثبت‌کننده نمی‌تواند تراکنش مالی خودش را تأیید یا رد کند.")
+            if item.status != FinancialTransaction.Status.PENDING:
+                raise ValidationError("این تراکنش قبلاً بررسی شده است.")
+            if decision == "approve":
+                account = FinancialAccount.objects.select_for_update().get(pk=item.account_id)
+                if not account.is_active:
+                    raise ValidationError("حساب مالی غیرفعال شده است.")
+                before = account.balance
+                if item.direction == FinancialTransaction.Direction.OUT:
+                    if before < item.amount:
+                        raise ValidationError("موجودی حساب برای این پرداخت کافی نیست.")
+                    after = before - item.amount
+                else:
+                    after = before + item.amount
+                account.balance = after
+                account.save(update_fields=["balance", "updated_at"])
+                FinancialLedgerEntry.objects.create(
+                    transaction=item, account=account, direction=item.direction,
+                    amount=item.amount, balance_before=before, balance_after=after,
+                    actor=request.user,
+                )
+                item.status = FinancialTransaction.Status.APPROVED
+            else:
+                item.status = FinancialTransaction.Status.REJECTED
+            item.reviewed_by = manager
+            item.review_note = note
+            item.reviewed_at = timezone.now()
+            item.save(update_fields=["status", "reviewed_by", "review_note", "reviewed_at"])
+            _audit(request.user, "financial_transaction.reviewed", "financial_transaction",
+                   item.public_id, FinancialTransactionSerializer(item).data)
+        from apps.notifications.models import Notification
+        Notification.objects.create(
+            recipient=item.initiated_by.user, actor=request.user,
+            notification_type=Notification.Type.SYSTEM,
+            title="نتیجه بررسی تراکنش مالی",
+            body=f"{item.amount} {item.account.currency}: {item.get_status_display()}",
+            target_type="financial_transaction", target_id=str(item.public_id),
+        )
+        return Response(FinancialTransactionSerializer(item).data)
+
+
+class FinancialLedgerView(generics.ListAPIView):
+    serializer_class = FinancialLedgerEntrySerializer
+    permission_classes = [IsPlatformManager]
+
+    def get_queryset(self):
+        queryset = FinancialLedgerEntry.objects.select_related(
+            "account", "transaction"
+        ).all()
+        account = self.request.query_params.get("account")
+        currency = self.request.query_params.get("currency")
+        if account:
+            queryset = queryset.filter(account__public_id=account)
+        if currency:
+            queryset = queryset.filter(account__currency=currency.upper())
+        return queryset.order_by("-created_at", "-pk")
