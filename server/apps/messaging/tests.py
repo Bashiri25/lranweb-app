@@ -222,6 +222,11 @@ class CommunityGroupTests(APITestCase):
         self.assertEqual(banned.status_code, 200)
         self.assertFalse(Participant.objects.get(conversation=conversation, user=target).is_active)
         self.assertTrue(CommunityGroupBan.objects.filter(group=group, user=target, revoked_at__isnull=True).exists())
+        self.client.force_authenticate(target)
+        blocked_rejoin = self.client.post(
+            f"/api/v1/messaging/community/groups/{conversation.public_id}/join/", {}, format="json"
+        )
+        self.assertEqual(blocked_rejoin.status_code, 404)
         self.assertEqual(CommunityGroupModerationLog.objects.filter(group=group).count(), 2)
 
         roster = self.client.get(
