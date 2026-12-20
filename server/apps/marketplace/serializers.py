@@ -119,7 +119,8 @@ class OrderSerializer(serializers.ModelSerializer):
         return [
             {
                 "code": redemption.discount_code.code,
-                "store_name": redemption.discount_code.seller.store_name,
+                "issuer": redemption.discount_code.issuer,
+                "store_name": redemption.discount_code.seller.store_name if redemption.discount_code.seller_id else "پلتفرم",
                 "discount_amount": redemption.discount_amount,
             }
             for redemption in order.discount_redemptions.select_related("discount_code", "discount_code__seller").all()
