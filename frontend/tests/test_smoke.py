@@ -101,12 +101,29 @@ class FrontendSmokeTests(unittest.TestCase):
     def test_live_messaging_assets_are_loaded(self):
         self.assertIn("./auth-live.js", self.html)
         self.assertIn("./messaging-live.js", self.html)
+        self.assertIn("./moderation-live.js", self.html)
         self.assertIn("./extensions-live.js", self.html)
         self.assertIn('id="extensionPublicList"', self.html)
         self.assertIn('data-page="extensions-page"', self.html)
         self.assertIn('id="liveConversationList"', self.html)
         self.assertIn('id="liveChatMessages"', self.html)
         self.assertNotIn("هیچ گفت‌وگوی خصوصی نمونه‌ای", self.html)
+
+    def test_members_can_report_messages_and_whole_conversations(self):
+        messaging = (ROOT / "messaging-live.js").read_text(encoding="utf-8")
+        self.assertIn('id="liveReportConversation"', self.html)
+        self.assertIn('گزارش تخلف', messaging)
+        self.assertIn('/api/v1/support/reports/conversations/', messaging)
+        self.assertIn('window.IdeafarinMessagingApi = { api }', messaging)
+
+    def test_manager_moderation_queue_and_evidence_review_are_connected(self):
+        moderation = (ROOT / "moderation-live.js").read_text(encoding="utf-8")
+        self.assertIn('id="moderationManagerPanel"', self.html)
+        self.assertIn('id="moderationDecisionForm"', self.html)
+        self.assertIn('/api/v1/support/moderation/cases/', moderation)
+        self.assertIn('/evidence/?limit=100&offset=', moderation)
+        self.assertIn('/manage/', moderation)
+        self.assertIn('ideafarin:authenticated', moderation)
 
     def test_live_messaging_uses_protected_backend_endpoints(self):
         messaging = (ROOT / "messaging-live.js").read_text(encoding="utf-8")
