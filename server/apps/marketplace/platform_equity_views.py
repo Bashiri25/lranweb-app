@@ -5,6 +5,8 @@ from rest_framework.response import Response
 from rest_framework.views import APIView
 
 from apps.notifications.models import Notification
+from apps.accounts.audit import record_security_event
+from apps.accounts.models import SecurityAuditEvent
 
 from .models import (
     PlatformAdminAccount, PlatformEquityConfiguration, PlatformEquityHolding,
@@ -38,6 +40,11 @@ class PlatformEquityOverviewView(APIView):
             PlatformEquityHolding.objects.select_related("user").order_by("-shares", "user_id")
             .values("user_id", "user__username", "user__display_name", "shares", "updated_at")
         )
+        record_security_event(
+            request, SecurityAuditEvent.EventType.EQUITY_INITIALIZED,
+            details={"target_type": "platform_equity_configuration", "target_id": configuration.pk,
+                     "total_shares": configuration.total_shares},
+        )
         return Response({
             "initialized": True,
             "total_shares": configuration.total_shares,
@@ -52,6 +59,7 @@ class PlatformEquityOverviewView(APIView):
 class PlatformEquityInitializeView(APIView):
     permission_classes = [permissions.IsAuthenticated, PlatformAdminMFA]
 
+    @transaction.atomic
     def post(self, request):
         if set(request.data.keys()) != {"total_shares", "first_shares", "second_shares"}:
             raise ValidationError({"shares": "فیلدهای total_shares، first_shares و second_shares الزامی هستند."})
@@ -109,6 +117,11 @@ class PlatformEquityTransferListCreateView(APIView):
             shares=request.data.get("shares"),
             note=request.data.get("note", ""),
         )
+        record_security_event(
+            request, SecurityAuditEvent.EventType.EQUITY_TRANSFER_CREATED,
+            details={"target_type": "platform_equity_transfer", "target_id": transfer.pk,
+                     "shares": transfer.shares, "recipient_user_id": transfer.to_holder_id},
+        )
         reviewer_ids = list(
             PlatformAdminAccount.objects.filter(is_active=True)
             .exclude(user_id=request.user.id).values_list("user_id", flat=True)
@@ -148,6 +161,11 @@ class PlatformEquityTransferDecisionView(APIView):
             request_id=pk,
             decision=request.data.get("decision"),
             note=request.data.get("note", ""),
+        )
+        record_security_event(
+            request, SecurityAuditEvent.EventType.EQUITY_TRANSFER_DECIDED,
+            details={"target_type": "platform_equity_transfer", "target_id": transfer.pk,
+                     "shares": transfer.shares, "decision": transfer.status},
         )
         decision_label = "تأیید شد" if transfer.status == PlatformEquityTransferRequest.Status.APPROVED else "رد شد"
         Notification.objects.create(
