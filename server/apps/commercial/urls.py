@@ -3,7 +3,7 @@ from .views import (PlatformManagerMeView, CommissionRuleListCreateView,
                     SubscriptionPlanListCreateView, DiscountCodeListCreateView,
                     DiscountCodeDetailView, CommercialAuditListView, CommissionChargeLedgerView,
                     ManagerDecisionListCreateView, ManagerDecisionVoteView, ManagerDecisionFinalizeView,
-                    ManagerEquityTransferRequestListCreateView, ManagerEquityTransferReviewView, ManagerEquityOpeningProposalListCreateView, ManagerEquityOpeningReviewView, EquityRegisterView, FinancialAccountListCreateView, FinancialTransactionListCreateView, FinancialTransactionReviewView, FinancialLedgerView, FinancialSummaryView)
+                    ManagerEquityTransferRequestListCreateView, ManagerEquityTransferReviewView, ManagerEquityOpeningProposalListCreateView, ManagerEquityOpeningReviewView, EquityRegisterView, FinancialAccountListCreateView, FinancialTransactionListCreateView, FinancialTransactionReviewView, FinancialLedgerView, FinancialSummaryView, ManagerCommissionBalanceView, ManagerCommissionPayoutListCreateView, ManagerCommissionPayoutCancelView)
 
 urlpatterns = [
     path("managers/me/", PlatformManagerMeView.as_view(), name="platform-manager-me"),
@@ -24,6 +24,9 @@ urlpatterns = [
     path("financial-transactions/<uuid:public_id>/review/", FinancialTransactionReviewView.as_view(), name="financial-transaction-review"),
     path("financial-ledger/", FinancialLedgerView.as_view(), name="financial-ledger"),
     path("financial-summary/", FinancialSummaryView.as_view(), name="financial-summary"),
+    path("manager-commission-balance/", ManagerCommissionBalanceView.as_view(), name="manager-commission-balance"),
+    path("manager-commission-payouts/", ManagerCommissionPayoutListCreateView.as_view(), name="manager-commission-payouts"),
+    path("manager-commission-payouts/<uuid:public_id>/cancel/", ManagerCommissionPayoutCancelView.as_view(), name="manager-commission-payout-cancel"),
     path("manager-equity-transfers/", ManagerEquityTransferRequestListCreateView.as_view(), name="manager-equity-transfers"),
     path("manager-equity-transfers/<uuid:public_id>/review/", ManagerEquityTransferReviewView.as_view(), name="manager-equity-transfer-review"),
 ]
