@@ -738,6 +738,7 @@ class LoginDeviceTrackingTests(APITestCase):
         refresh = RefreshToken.for_user(self.user)
         refresh["device_id"] = str(device.device_id)
         refresh_str = str(refresh)
+        access_str = str(refresh.access_token)
         from rest_framework_simplejwt.token_blacklist.models import OutstandingToken
         outstanding = OutstandingToken.objects.get(jti=refresh["jti"])
         outstanding.token = refresh_str
@@ -751,6 +752,12 @@ class LoginDeviceTrackingTests(APITestCase):
         self.assertFalse(device.is_active)
         self.assertTrue(BlacklistedToken.objects.filter(token=outstanding).exists())
         self.assertEqual(response.data["revoked_sessions"], 1)
+
+        # Existing access tokens from a revoked device must also stop working immediately.
+        self.client.force_authenticate(user=None)
+        self.client.credentials(HTTP_AUTHORIZATION=f"Bearer {access_str}")
+        protected = self.client.get("/api/v1/accounts/me/")
+        self.assertEqual(protected.status_code, 401)
 
     def test_device_list_is_private_to_authenticated_owner(self):
         UserDevice.objects.create(
