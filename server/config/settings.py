@@ -12,7 +12,9 @@ if not SECRET_KEY:
         raise RuntimeError("DJANGO_SECRET_KEY is required. Generate a unique secret for this environment.")
 if not DEBUG and SECRET_KEY == "unsafe-local-and-test-only-key-do-not-deploy":
     raise RuntimeError("Production requires a unique DJANGO_SECRET_KEY.")
-ALLOWED_HOSTS = config("DJANGO_ALLOWED_HOSTS", default="127.0.0.1,localhost", cast=Csv())
+IS_CI = config("CI", default=False, cast=bool)
+_default_hosts = "127.0.0.1,localhost,testserver" if IS_CI else "127.0.0.1,localhost"
+ALLOWED_HOSTS = config("DJANGO_ALLOWED_HOSTS", default=_default_hosts, cast=Csv())
 INSTALLED_APPS = [
     "django.contrib.admin", "django.contrib.auth", "django.contrib.contenttypes",
     "django.contrib.sessions", "django.contrib.messages", "django.contrib.staticfiles",
@@ -106,12 +108,12 @@ SESSION_COOKIE_HTTPONLY = True
 CSRF_COOKIE_HTTPONLY = True
 
 # Production deployments must terminate HTTPS and set DJANGO_DEBUG=False.
-SECURE_SSL_REDIRECT = config("DJANGO_SECURE_SSL_REDIRECT", default=not DEBUG, cast=bool)
-SESSION_COOKIE_SECURE = config("DJANGO_SESSION_COOKIE_SECURE", default=not DEBUG, cast=bool)
-CSRF_COOKIE_SECURE = config("DJANGO_CSRF_COOKIE_SECURE", default=not DEBUG, cast=bool)
-SECURE_HSTS_SECONDS = config("DJANGO_SECURE_HSTS_SECONDS", default=31536000 if not DEBUG else 0, cast=int)
-SECURE_HSTS_INCLUDE_SUBDOMAINS = config("DJANGO_SECURE_HSTS_INCLUDE_SUBDOMAINS", default=not DEBUG, cast=bool)
-SECURE_HSTS_PRELOAD = config("DJANGO_SECURE_HSTS_PRELOAD", default=not DEBUG, cast=bool)
+SECURE_SSL_REDIRECT = config("DJANGO_SECURE_SSL_REDIRECT", default=(not DEBUG and not IS_CI), cast=bool)
+SESSION_COOKIE_SECURE = config("DJANGO_SESSION_COOKIE_SECURE", default=(not DEBUG and not IS_CI), cast=bool)
+CSRF_COOKIE_SECURE = config("DJANGO_CSRF_COOKIE_SECURE", default=(not DEBUG and not IS_CI), cast=bool)
+SECURE_HSTS_SECONDS = config("DJANGO_SECURE_HSTS_SECONDS", default=31536000 if (not DEBUG and not IS_CI) else 0, cast=int)
+SECURE_HSTS_INCLUDE_SUBDOMAINS = config("DJANGO_SECURE_HSTS_INCLUDE_SUBDOMAINS", default=(not DEBUG and not IS_CI), cast=bool)
+SECURE_HSTS_PRELOAD = config("DJANGO_SECURE_HSTS_PRELOAD", default=(not DEBUG and not IS_CI), cast=bool)
 SECURE_CROSS_ORIGIN_OPENER_POLICY = "same-origin"
 SECURE_REFERRER_POLICY = "strict-origin-when-cross-origin"
 if not DEBUG and SECRET_KEY == "unsafe-local-and-test-only-key-do-not-deploy":
