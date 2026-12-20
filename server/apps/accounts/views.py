@@ -15,6 +15,7 @@ from rest_framework import generics, permissions, serializers
 from rest_framework.response import Response
 from rest_framework.exceptions import NotFound, ValidationError
 from rest_framework.throttling import AnonRateThrottle, UserRateThrottle
+from rest_framework_simplejwt.views import TokenObtainPairView, TokenRefreshView
 from rest_framework.views import APIView
 from rest_framework_simplejwt.tokens import RefreshToken
 from rest_framework_simplejwt.exceptions import TokenError
@@ -25,6 +26,24 @@ from .serializers import CurrentUserSerializer, RegistrationSerializer
 from .sms import send_verification_code
 
 User = get_user_model()
+
+class PasswordLoginThrottle(AnonRateThrottle):
+    """Limit password/JWT login attempts by source IP."""
+    scope = "password_login"
+
+
+class TokenRefreshThrottle(AnonRateThrottle):
+    """Prevent abusive refresh-token endpoint traffic."""
+    scope = "token_refresh"
+
+
+class ThrottledTokenObtainPairView(TokenObtainPairView):
+    throttle_classes = [PasswordLoginThrottle]
+
+
+class ThrottledTokenRefreshView(TokenRefreshView):
+    throttle_classes = [TokenRefreshThrottle]
+
 
 class RegistrationThrottle(AnonRateThrottle):
     scope = "registration"
