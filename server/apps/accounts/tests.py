@@ -8,7 +8,7 @@ from django.utils import timezone
 from rest_framework.test import APITestCase
 from rest_framework_simplejwt.tokens import RefreshToken
 from rest_framework_simplejwt.token_blacklist.models import BlacklistedToken, OutstandingToken
-from .models import GoogleIdentity, LoginOTPAttemptState, PhoneVerification, UserConnection, SecurityAuditEvent, UserDevice, UserSession
+from .models import GoogleIdentity, LoginOTPAttemptState, PhoneVerification, UserConnection, SecurityAuditEvent, UserDevice, UserSession, UserRating
 from .views import _phone_digest
 from .audit import record_security_event
 
