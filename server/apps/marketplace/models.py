@@ -395,6 +395,16 @@ class PlatformAdminAccount(models.Model):
     def __str__(self):
         return self.display_name or self.user.get_username()
 
+    def save(self, *args, **kwargs):
+        if self.pk:
+            original = PlatformAdminAccount.objects.filter(pk=self.pk).values("user_id", "slot").first()
+            if original and (original["user_id"] != self.user_id or original["slot"] != self.slot):
+                raise RuntimeError("Primary platform admin identity and slot cannot be reassigned.")
+        super().save(*args, **kwargs)
+
+    def delete(self, *args, **kwargs):
+        raise RuntimeError("Primary platform admin accounts cannot be deleted.")
+
 
 class PlatformAdminGrant(models.Model):
     """A narrowly scoped, revocable permission delegated by a primary admin."""
@@ -437,6 +447,23 @@ class PlatformAdminGrant(models.Model):
             ),
         ]
         indexes = [models.Index(fields=["user", "permission_code", "revoked_at"])]
+
+    def save(self, *args, **kwargs):
+        if self.pk:
+            original = PlatformAdminGrant.objects.filter(pk=self.pk).values(
+                "user_id", "permission_code", "granted_by_id", "granted_at",
+                "revoked_at", "revoked_by_id"
+            ).first()
+            if original:
+                immutable = ("user_id", "permission_code", "granted_by_id", "granted_at")
+                if any(original[field] != getattr(self, field) for field in immutable):
+                    raise RuntimeError("Delegated permission grant details are immutable.")
+                if original["revoked_at"] is not None and (
+                    original["revoked_at"] != self.revoked_at or
+                    original["revoked_by_id"] != self.revoked_by_id
+                ):
+                    raise RuntimeError("A revoked permission grant cannot be reactivated or rewritten.")
+        super().save(*args, **kwargs)
 
     def delete(self, *args, **kwargs):
         raise RuntimeError("Platform admin grants are revoked, never deleted.")
