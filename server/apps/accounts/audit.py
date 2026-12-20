@@ -6,8 +6,9 @@ logger = logging.getLogger(__name__)
 
 def record_security_event(request, event_type, *, user=None, success=True, details=None):
     """ثبت حداقلی رویداد؛ رمز، OTP و JWT در این جدول ذخیره نمی‌شوند."""
-    forwarded = request.META.get("HTTP_X_FORWARDED_FOR", "")
-    ip = forwarded.split(",")[0].strip() if forwarded else request.META.get("REMOTE_ADDR")
+    # X-Forwarded-For is client-controlled unless a trusted proxy explicitly
+    # sanitizes it. Use the socket peer address to avoid forged audit identities.
+    ip = request.META.get("REMOTE_ADDR")
     try:
         SecurityAuditEvent.objects.create(
             user=user or (request.user if request.user.is_authenticated else None),

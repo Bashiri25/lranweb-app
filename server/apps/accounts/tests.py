@@ -1,15 +1,46 @@
 from datetime import timedelta
+from unittest.mock import patch
 from django.contrib.auth import get_user_model
+from django.db import models
 from django.core import mail
-from django.test import override_settings
+from django.test import override_settings, RequestFactory
 from django.utils import timezone
 from rest_framework.test import APITestCase
 from rest_framework_simplejwt.tokens import RefreshToken
 from rest_framework_simplejwt.token_blacklist.models import BlacklistedToken, OutstandingToken
-from .models import PhoneVerification
+from .models import PhoneVerification, UserConnection, SecurityAuditEvent
 from .views import _phone_digest
+from .audit import record_security_event
 
 User = get_user_model()
+
+
+@override_settings(REST_FRAMEWORK={"DEFAULT_THROTTLE_RATES": {"password_login": "2/minute"}})
+class PasswordLoginThrottleTests(APITestCase):
+    def setUp(self):
+        from django.core.cache import cache
+        cache.clear()
+
+    def test_password_login_is_rate_limited_by_ip(self):
+        url = "/api/v1/auth/token/"
+        payload = {"username": "unknown-account", "password": "Wrong-Password-928!"}
+        first = self.client.post(url, payload, format="json")
+        second = self.client.post(url, payload, format="json")
+        third = self.client.post(url, payload, format="json")
+        self.assertEqual(first.status_code, 401)
+        self.assertEqual(second.status_code, 401)
+        self.assertEqual(third.status_code, 429)
+
+
+class SecurityAuditTests(APITestCase):
+    def test_audit_uses_remote_addr_not_untrusted_forwarded_header(self):
+        request = RequestFactory().post("/login/")
+        request.META["REMOTE_ADDR"] = "192.0.2.10"
+        request.META["HTTP_X_FORWARDED_FOR"] = "203.0.113.99"
+        request.user = User.objects.create_user(username="audit-user", password="Strong-Password-928!")
+        record_security_event(request, SecurityAuditEvent.EventType.OTP_LOGIN)
+        event = SecurityAuditEvent.objects.get(user=request.user)
+        self.assertEqual(event.ip_address, "192.0.2.10")
 
 @override_settings(EMAIL_BACKEND="django.core.mail.backends.locmem.EmailBackend",
                    PASSWORD_RESET_FRONTEND_URL="https://example.test/reset")
@@ -24,6 +55,14 @@ class PasswordResetTests(APITestCase):
         self.assertEqual(len(mail.outbox), 1)
         self.assertIn("uid=", mail.outbox[0].body)
         self.assertIn("token=", mail.outbox[0].body)
+    def test_duplicate_email_does_not_issue_ambiguous_reset_links(self):
+        User.objects.create_user(username="reset-user-two", email="RESET@example.test",
+                                  password="Another-Strong-Password-928!")
+        response = self.client.post("/api/v1/accounts/password/reset/",
+            {"email": "reset@example.test"}, format="json")
+        self.assertEqual(response.status_code, 200)
+        self.assertEqual(len(mail.outbox), 0)
+
     def test_unknown_email_returns_same_generic_response(self):
         response = self.client.post("/api/v1/accounts/password/reset/", {"email": "missing@example.test"}, format="json")
         self.assertEqual(response.status_code, 200)
@@ -41,6 +80,14 @@ class PasswordResetTests(APITestCase):
         self.user.refresh_from_db()
         self.assertTrue(self.user.check_password("New-Strong-Password-928!"))
         self.assertTrue(BlacklistedToken.objects.filter(token__jti=self.existing_refresh["jti"]).exists())
+        # The endpoint throttle is shared by requests in this test client.
+        # Clear the test cache so the second request reaches token validation.
+        from django.core.cache import cache
+        cache.clear()
+        reused = self.client.post("/api/v1/accounts/password/reset/confirm/", {
+            "uid": uid, "token": token, "new_password": "Another-Strong-Password-928!"
+        }, format="json")
+        self.assertEqual(reused.status_code, 400)
     def test_invalid_token_is_rejected(self):
         from django.utils.encoding import force_bytes
         from django.utils.http import urlsafe_base64_encode
@@ -64,6 +111,18 @@ class PhoneVerificationTests(APITestCase):
         self.assertEqual(record.phone_number, "+989121234567")
         self.assertEqual(len(record.code_digest), 64)
         self.assertFalse(record.code_digest.isdigit())
+    def test_resending_phone_code_invalidates_previous_challenge(self):
+        previous = PhoneVerification.objects.create(
+            user=self.user, phone_number="+989121234567",
+            code_digest=_phone_digest("123456"),
+            expires_at=timezone.now()+timedelta(minutes=3),
+        )
+        with self.assertLogs("apps.accounts.sms", level="WARNING"):
+            response = self.client.post("/api/v1/accounts/phone/send-code/",
+                {"phone_number": "+989121234567"}, format="json")
+        self.assertEqual(response.status_code, 200)
+        previous.refresh_from_db()
+        self.assertIsNotNone(previous.consumed_at)
     def test_correct_code_verifies_the_phone_stored_with_challenge(self):
         code = "123456"
         PhoneVerification.objects.create(user=self.user, phone_number="+989121234567",
@@ -73,6 +132,17 @@ class PhoneVerificationTests(APITestCase):
         self.user.refresh_from_db()
         self.assertTrue(self.user.phone_verified)
         self.assertEqual(self.user.phone_number, "+989121234567")
+    def test_phone_verification_challenge_cannot_be_reused(self):
+        PhoneVerification.objects.create(
+            user=self.user, phone_number="+989121234567",
+            code_digest=_phone_digest("123456"),
+            expires_at=timezone.now()+timedelta(minutes=3),
+        )
+        first = self.client.post("/api/v1/accounts/phone/verify/", {"code": "123456"}, format="json")
+        second = self.client.post("/api/v1/accounts/phone/verify/", {"code": "123456"}, format="json")
+        self.assertEqual(first.status_code, 200)
+        self.assertEqual(second.status_code, 400)
+
     def test_wrong_code_increments_attempt_count(self):
         PhoneVerification.objects.create(user=self.user, phone_number="+989121234567",
             code_digest=_phone_digest("123456"), expires_at=timezone.now()+timedelta(minutes=3))
@@ -90,6 +160,35 @@ class LoginAndLogoutTests(APITestCase):
     def setUp(self):
         self.user = User.objects.create_user(username="otp-login", password="Strong-Password-928!",
             phone_number="+989121234567", phone_verified=True)
+    def test_resending_login_code_invalidates_previous_only_after_success(self):
+        previous = PhoneVerification.objects.create(
+            user=self.user, phone_number=self.user.phone_number, purpose="login",
+            code_digest=_phone_digest("246810"),
+            expires_at=timezone.now()+timedelta(minutes=3),
+        )
+        with patch("apps.accounts.views.send_verification_code"):
+            response = self.client.post("/api/v1/accounts/login/otp/request/",
+                {"phone_number": self.user.phone_number}, format="json")
+        self.assertEqual(response.status_code, 200)
+        previous.refresh_from_db()
+        self.assertIsNotNone(previous.consumed_at)
+        self.assertEqual(PhoneVerification.objects.filter(
+            user=self.user, purpose="login", consumed_at__isnull=True).count(), 1)
+
+    def test_failed_login_sms_keeps_previous_code_valid(self):
+        previous = PhoneVerification.objects.create(
+            user=self.user, phone_number=self.user.phone_number, purpose="login",
+            code_digest=_phone_digest("246810"),
+            expires_at=timezone.now()+timedelta(minutes=3),
+        )
+        with patch("apps.accounts.views.send_verification_code", side_effect=RuntimeError("SMS unavailable")):
+            with self.assertRaises(RuntimeError):
+                self.client.post("/api/v1/accounts/login/otp/request/",
+                    {"phone_number": self.user.phone_number}, format="json")
+        previous.refresh_from_db()
+        self.assertIsNone(previous.consumed_at)
+        self.assertEqual(PhoneVerification.objects.filter(user=self.user, purpose="login").count(), 1)
+
     def test_login_otp_returns_jwt_tokens(self):
         code = "246810"
         PhoneVerification.objects.create(user=self.user, phone_number=self.user.phone_number,
@@ -99,6 +198,17 @@ class LoginAndLogoutTests(APITestCase):
         self.assertEqual(response.status_code, 200)
         self.assertIn("access", response.data)
         self.assertIn("refresh", response.data)
+    def test_wrong_login_code_persists_attempt_count(self):
+        PhoneVerification.objects.create(
+            user=self.user, phone_number=self.user.phone_number, purpose="login",
+            code_digest=_phone_digest("246810"),
+            expires_at=timezone.now()+timedelta(minutes=3),
+        )
+        response = self.client.post("/api/v1/accounts/login/otp/confirm/", {
+            "phone_number": self.user.phone_number, "code": "000000",
+        }, format="json")
+        self.assertEqual(response.status_code, 400)
+        self.assertEqual(PhoneVerification.objects.get(user=self.user, purpose="login").attempts, 1)
     def test_logout_blacklists_refresh_token(self):
         refresh = RefreshToken.for_user(self.user)
         self.client.force_authenticate(self.user)
@@ -144,3 +254,174 @@ class OTPPurposeIsolationTests(APITestCase):
         response = self.client.post("/api/v1/accounts/phone/verify/",
             {"code": "112233"}, format="json")
         self.assertEqual(response.status_code, 400)
+
+
+class ProfessionalProfileAPITests(APITestCase):
+    def setUp(self):
+        self.owner = User.objects.create_user(
+            username="profile-owner", password="Strong-Password-928!",
+            display_name="صاحب پروفایل", headline="توسعه‌دهنده نرم‌افزار",
+            bio="علاقه‌مند به ساخت محصولات دیجیتال", skills="Python، Django",
+            city="کرج",
+        )
+        self.viewer = User.objects.create_user(
+            username="profile-viewer", password="Strong-Password-928!",
+        )
+
+    def test_owner_can_update_professional_profile_fields(self):
+        self.client.force_authenticate(self.owner)
+        response = self.client.patch("/api/v1/accounts/me/", {
+            "headline": "مهندس نرم‌افزار",
+            "bio": "ساخت سامانه‌های مقیاس‌پذیر",
+            "skills": "Python، Django، PostgreSQL",
+            "profile_visibility": "public",
+        }, format="json")
+        self.assertEqual(response.status_code, 200)
+        self.owner.refresh_from_db()
+        self.assertEqual(self.owner.headline, "مهندس نرم‌افزار")
+        self.assertEqual(self.owner.skills, "Python، Django، PostgreSQL")
+
+    def test_public_profile_returns_only_safe_profile_fields(self):
+        self.client.force_authenticate(self.viewer)
+        response = self.client.get(f"/api/v1/accounts/profiles/{self.owner.public_id}/")
+        self.assertEqual(response.status_code, 200)
+        self.assertEqual(response.data["display_name"], "صاحب پروفایل")
+        self.assertEqual(response.data["headline"], "توسعه‌دهنده نرم‌افزار")
+        self.assertNotIn("email", response.data)
+        self.assertNotIn("phone_number", response.data)
+        self.assertNotIn("password", response.data)
+
+    def test_private_profile_is_not_disclosed_to_other_members(self):
+        self.owner.profile_visibility = User.ProfileVisibility.PRIVATE
+        self.owner.save(update_fields=["profile_visibility"])
+        self.client.force_authenticate(self.viewer)
+        response = self.client.get(f"/api/v1/accounts/profiles/{self.owner.public_id}/")
+        self.assertEqual(response.status_code, 404)
+        self.assertNotIn("headline", response.data)
+
+    def test_owner_can_view_own_private_profile(self):
+        self.owner.profile_visibility = User.ProfileVisibility.PRIVATE
+        self.owner.save(update_fields=["profile_visibility"])
+        self.client.force_authenticate(self.owner)
+        response = self.client.get(f"/api/v1/accounts/profiles/{self.owner.public_id}/")
+        self.assertEqual(response.status_code, 200)
+        self.assertTrue(response.data["is_me"])
+
+    def test_followers_only_profile_is_hidden_until_relationships_exist(self):
+        self.owner.profile_visibility = User.ProfileVisibility.FOLLOWERS
+        self.owner.save(update_fields=["profile_visibility"])
+        self.client.force_authenticate(self.viewer)
+        response = self.client.get(f"/api/v1/accounts/profiles/{self.owner.public_id}/")
+        self.assertEqual(response.status_code, 404)
+
+
+class UserConnectionAPITests(APITestCase):
+    def setUp(self):
+        self.sender = User.objects.create_user(username="connection-sender", password="Strong-Password-928!")
+        self.receiver = User.objects.create_user(
+            username="connection-receiver", password="Strong-Password-928!",
+            profile_visibility=User.ProfileVisibility.FOLLOWERS,
+            headline="طراح محصول",
+        )
+
+    def test_user_can_send_and_recipient_can_accept_connection_request(self):
+        self.client.force_authenticate(self.sender)
+        sent = self.client.post("/api/v1/accounts/connections/", {
+            "user_id": str(self.receiver.public_id),
+        }, format="json")
+        self.assertEqual(sent.status_code, 201)
+        self.client.force_authenticate(self.receiver)
+        listing = self.client.get("/api/v1/accounts/connections/")
+        self.assertEqual(len(listing.data["incoming"]), 1)
+        accepted = self.client.post(
+            f"/api/v1/accounts/connections/{sent.data['public_id']}/respond/",
+            {"decision": "accept"}, format="json",
+        )
+        self.assertEqual(accepted.status_code, 200)
+        self.assertEqual(accepted.data["status"], UserConnection.Status.ACCEPTED)
+
+    def test_rejected_request_can_be_sent_again(self):
+        connection = UserConnection.objects.create(
+            requester=self.sender, recipient=self.receiver,
+            status=UserConnection.Status.PENDING,
+        )
+        self.client.force_authenticate(self.receiver)
+        rejected = self.client.post(
+            f"/api/v1/accounts/connections/{connection.public_id}/respond/",
+            {"decision": "reject"}, format="json",
+        )
+        self.assertEqual(rejected.status_code, 200)
+        self.client.force_authenticate(self.sender)
+        resent = self.client.post("/api/v1/accounts/connections/", {
+            "user_id": str(self.receiver.public_id),
+        }, format="json")
+        self.assertEqual(resent.status_code, 201)
+        connection.refresh_from_db()
+        self.assertEqual(connection.status, UserConnection.Status.PENDING)
+        self.assertIsNone(connection.responded_at)
+
+    def test_recipient_cannot_delete_pending_request(self):
+        connection = UserConnection.objects.create(
+            requester=self.sender, recipient=self.receiver,
+        )
+        self.client.force_authenticate(self.receiver)
+        response = self.client.delete(
+            f"/api/v1/accounts/connections/{connection.public_id}/",
+        )
+        self.assertEqual(response.status_code, 404)
+        self.assertTrue(UserConnection.objects.filter(pk=connection.pk).exists())
+
+    def test_reverse_accepted_connection_prevents_duplicate_request(self):
+        UserConnection.objects.create(
+            requester=self.receiver, recipient=self.sender,
+            status=UserConnection.Status.ACCEPTED,
+        )
+        self.client.force_authenticate(self.sender)
+        response = self.client.post("/api/v1/accounts/connections/", {
+            "user_id": str(self.receiver.public_id),
+        }, format="json")
+        self.assertEqual(response.status_code, 400)
+        self.assertEqual(
+            UserConnection.objects.filter(
+                models.Q(requester=self.sender, recipient=self.receiver) |
+                models.Q(requester=self.receiver, recipient=self.sender)
+            ).count(),
+            1,
+        )
+
+    def test_only_recipient_can_respond_to_pending_request(self):
+        connection = UserConnection.objects.create(requester=self.sender, recipient=self.receiver)
+        self.client.force_authenticate(self.sender)
+        response = self.client.post(
+            f"/api/v1/accounts/connections/{connection.public_id}/respond/",
+            {"decision": "accept"}, format="json",
+        )
+        self.assertEqual(response.status_code, 404)
+
+    def test_duplicate_pending_request_is_rejected(self):
+        UserConnection.objects.create(requester=self.sender, recipient=self.receiver)
+        self.client.force_authenticate(self.sender)
+        response = self.client.post("/api/v1/accounts/connections/", {
+            "user_id": str(self.receiver.public_id),
+        }, format="json")
+        self.assertEqual(response.status_code, 400)
+
+    def test_accepted_connection_can_view_followers_only_profile(self):
+        connection = UserConnection.objects.create(
+            requester=self.sender, recipient=self.receiver,
+            status=UserConnection.Status.ACCEPTED,
+        )
+        self.client.force_authenticate(self.sender)
+        response = self.client.get(f"/api/v1/accounts/profiles/{self.receiver.public_id}/")
+        self.assertEqual(response.status_code, 200)
+        self.assertEqual(response.data["headline"], "طراح محصول")
+
+    def test_connection_can_be_removed_by_either_party_after_acceptance(self):
+        connection = UserConnection.objects.create(
+            requester=self.sender, recipient=self.receiver,
+            status=UserConnection.Status.ACCEPTED,
+        )
+        self.client.force_authenticate(self.receiver)
+        response = self.client.delete(f"/api/v1/accounts/connections/{connection.public_id}/")
+        self.assertEqual(response.status_code, 204)
+        self.assertFalse(UserConnection.objects.filter(pk=connection.pk).exists())

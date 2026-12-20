@@ -99,6 +99,40 @@ class EquityLedgerTests(APITestCase):
         self.assertEqual(response.status_code, 400)
 
 
+class InvestmentProposalEventPrivacyTests(APITestCase):
+    def setUp(self):
+        self.owner = User.objects.create_user(username="event-owner", password="Strong-Password-928!")
+        self.investor = User.objects.create_user(username="event-investor", password="Strong-Password-928!")
+        self.other = User.objects.create_user(username="event-outsider", password="Strong-Password-928!")
+        self.idea = Idea.objects.create(owner=self.owner, title="ایده رویداد", summary="خلاصه",
+            description="شرح", status=IdeaStatus.PUBLISHED, visibility=Visibility.PUBLIC)
+        self.proposal = InvestmentProposal.objects.create(
+            idea=self.idea, proposer=self.investor, amount=1000,
+            status=InvestmentProposal.Status.SUBMITTED
+        )
+        InvestmentProposalEvent.objects.create(
+            proposal=self.proposal, actor=self.owner,
+            from_status=InvestmentProposal.Status.SUBMITTED,
+            to_status=InvestmentProposal.Status.UNDER_REVIEW, note="بررسی"
+        )
+        self.url = "/api/v1/investments/proposals/" + str(self.proposal.public_id) + "/events/"
+
+    def test_investor_can_read_own_proposal_events(self):
+        self.client.force_authenticate(self.investor)
+        response = self.client.get(self.url)
+        self.assertEqual(response.status_code, 200)
+        self.assertEqual(len(response.data["results"]), 1)
+
+    def test_idea_owner_can_read_proposal_events(self):
+        self.client.force_authenticate(self.owner)
+        self.assertEqual(self.client.get(self.url).status_code, 200)
+
+    def test_unrelated_user_cannot_discover_proposal_events(self):
+        self.client.force_authenticate(self.other)
+        response = self.client.get(self.url)
+        self.assertEqual(response.status_code, 404)
+
+
 class InvestmentProposalEditPermissionTests(APITestCase):
     def setUp(self):
         self.owner = User.objects.create_user(username="edit-owner", password="Strong-Password-928!")
@@ -125,3 +159,64 @@ class InvestmentProposalEditPermissionTests(APITestCase):
         self.assertEqual(response.status_code, 400)
         self.proposal.refresh_from_db()
         self.assertEqual(self.proposal.amount, 1000)
+
+
+class EquityTransferWorkflowTests(APITestCase):
+    def setUp(self):
+        self.owner = User.objects.create_user(username="transfer-owner", password="Strong-Password-928!")
+        self.sender = User.objects.create_user(username="transfer-sender", password="Strong-Password-928!")
+        self.receiver = User.objects.create_user(username="transfer-receiver", password="Strong-Password-928!")
+        self.idea = Idea.objects.create(owner=self.owner, title="ایده انتقال", summary="خلاصه",
+            description="شرح", status=IdeaStatus.PUBLISHED, visibility=Visibility.PUBLIC)
+        EquityHolder.objects.create(idea=self.idea, holder=self.sender, shares=100,
+                                    recorded_by=self.owner)
+        self.create_url = "/api/v1/investments/equity/transfers/"
+
+    def create_transfer(self):
+        self.client.force_authenticate(self.sender)
+        response = self.client.post(self.create_url, {
+            "idea": self.idea.id, "to_holder": self.receiver.id, "shares": 30, "note": "انتقال"
+        }, format="json")
+        self.assertEqual(response.status_code, 201)
+        return response.data["public_id"]
+
+    def test_requires_recipient_and_owner_approval_before_moving_shares(self):
+        transfer_id = self.create_transfer()
+        respond_url = self.create_url + transfer_id + "/respond/"
+        self.client.force_authenticate(self.receiver)
+        self.assertEqual(self.client.post(respond_url, {"action": "approve"}, format="json").data["status"], "pending")
+        self.assertEqual(EquityHolder.objects.filter(idea=self.idea, holder=self.sender).order_by("-recorded_at").first().shares, 100)
+        self.client.force_authenticate(self.owner)
+        response = self.client.post(respond_url, {"action": "approve"}, format="json")
+        self.assertEqual(response.data["status"], "completed")
+        self.assertEqual(EquityHolder.objects.filter(idea=self.idea, holder=self.sender).order_by("-recorded_at").first().shares, 70)
+        self.assertEqual(EquityHolder.objects.filter(idea=self.idea, holder=self.receiver).order_by("-recorded_at").first().shares, 30)
+
+    def test_unrelated_user_cannot_approve_transfer(self):
+        transfer_id = self.create_transfer()
+        stranger = User.objects.create_user(username="transfer-stranger", password="Strong-Password-928!")
+        self.client.force_authenticate(stranger)
+        response = self.client.post(self.create_url + transfer_id + "/respond/", {"action": "approve"}, format="json")
+        self.assertEqual(response.status_code, 403)
+
+
+    def test_sender_can_cancel_pending_transfer_without_changing_shares(self):
+        transfer_id = self.create_transfer()
+        self.client.force_authenticate(self.sender)
+        response = self.client.post(self.create_url + transfer_id + "/respond/", {"action": "cancel"}, format="json")
+        self.assertEqual(response.data["status"], "cancelled")
+        latest = EquityHolder.objects.filter(idea=self.idea, holder=self.sender).order_by("-recorded_at").first()
+        self.assertEqual(latest.shares, 100)
+
+    def test_receiver_cannot_cancel_sender_transfer(self):
+        transfer_id = self.create_transfer()
+        self.client.force_authenticate(self.receiver)
+        response = self.client.post(self.create_url + transfer_id + "/respond/", {"action": "cancel"}, format="json")
+        self.assertEqual(response.status_code, 403)
+
+    def test_rejecting_transfer_does_not_change_share_balances(self):
+        transfer_id = self.create_transfer()
+        self.client.force_authenticate(self.receiver)
+        response = self.client.post(self.create_url + transfer_id + "/respond/", {"action": "reject"}, format="json")
+        self.assertEqual(response.data["status"], "rejected")
+        self.assertEqual(EquityHolder.objects.filter(idea=self.idea, holder=self.sender).order_by("-recorded_at").first().shares, 100)

@@ -29,7 +29,7 @@ python manage.py runserver
 ## API
 - `/api/v1/health/` سلامت سرویس
 - `/api/v1/auth/token/` و `/api/v1/auth/token/refresh/` ورود JWT
-- `/api/v1/accounts/` حساب کاربری
+- `/api/v1/accounts/` حساب کاربری، پروفایل حرفه‌ای، حریم خصوصی پروفایل و درخواست‌های ارتباط
 - `/api/v1/ideas/` ایده‌ها و انتشار
 - `/api/v1/teams/` تیم‌ها و دعوت‌نامه‌ها
 - `/api/v1/experts/` متخصصان و خدمات
@@ -43,8 +43,17 @@ python manage.py runserver
 - `/api/v1/agreements/` توافق‌نامه‌ها و گردش پاسخ
 
 ## هشدارهای مهم
-ماژول سهام فقط دفتر ثبت داخلی است و مالکیت حقوقی ایجاد نمی‌کند. توافق‌نامه‌ها فعلاً گردش تأیید داخل پلتفرم‌اند، نه امضای دیجیتال معتبر. پردازش ابری محتوای محرمانه در AI مسدود است؛ اطلاعات حساس هم بدون رضایت صریح ارسال نمی‌شود. پرداخت واقعی، تسویه، احراز هویت حقوقی، ذخیره‌سازی خصوصی فایل و امضای الکترونیکی معتبر هنوز نیازمند پیاده‌سازی و بررسی تخصصی‌اند. شبکه اجتماعی موجود دست‌نخورده باقی می‌ماند. ماژول‌ها پیش از انتشار عمومی نیازمند migrationهای نسخه‌بندی‌شده، تست خودکار و بازبینی امنیتی هستند. هرگز `.env` یا کلیدهای واقعی را در Git ثبت نکن.
+ماژول سهام فقط دفتر ثبت داخلی است و مالکیت حقوقی ایجاد نمی‌کند. توافق‌نامه‌ها فعلاً گردش تأیید داخل پلتفرم‌اند، نه امضای دیجیتال معتبر. پردازش ابری محتوای محرمانه در AI مسدود است؛ اطلاعات حساس هم بدون رضایت صریح ارسال نمی‌شود. پرداخت واقعی، تسویه، احراز هویت حقوقی، ذخیره‌سازی خصوصی فایل و امضای الکترونیکی معتبر هنوز نیازمند پیاده‌سازی و بررسی تخصصی‌اند. قابلیت‌های پروفایل و ارتباط کاربران به‌صورت مرحله‌ای در حال توسعه‌اند؛ دنبال‌کردن یک‌طرفه، مسدودسازی کامل و ابزارهای مدیریت حریم خصوصی پیشرفته هنوز تکمیل نشده‌اند. ماژول‌ها پیش از انتشار عمومی نیازمند migrationهای نسخه‌بندی‌شده، تست خودکار و بازبینی امنیتی هستند. هرگز `.env` یا کلیدهای واقعی را در Git ثبت نکن.
 
+
+## پروفایل و ارتباط کاربران
+- `PATCH /api/v1/accounts/me/` ویرایش اطلاعات حرفه‌ای و سطح نمایش پروفایل
+- `GET /api/v1/accounts/profiles/<public_id>/` مشاهده پروفایل با رعایت سطح دسترسی
+- `GET|POST /api/v1/accounts/connections/` فهرست ارتباط‌ها و ارسال درخواست ارتباط
+- `POST /api/v1/accounts/connections/<public_id>/respond/` پذیرش یا رد درخواست دریافتی
+- `DELETE /api/v1/accounts/connections/<public_id>/` لغو درخواست ارسالی یا قطع ارتباط پذیرفته‌شده
+
+پروفایل‌های خصوصی برای دیگران مخفی‌اند؛ پروفایل‌های محدود به ارتباط، فقط برای ارتباط‌های پذیرفته‌شده نمایش داده می‌شوند. جست‌وجوی کاربران فقط اطلاعات عمومی حساب را برمی‌گرداند و ایمیل و شماره تلفن را افشا نمی‌کند.
 
 ## Investment module notes
 
@@ -53,3 +62,17 @@ python manage.py runserver
 - The equity ledger keeps dated snapshots. The holders endpoint returns the latest snapshot per holder and idea.
 - Equity records are an internal bookkeeping aid and do not establish legal ownership.
 - Real-money collection, escrow, and settlement are not enabled until a licensed payment/financial partner and the required legal controls are in place.
+
+
+## Frontend runtime mode
+
+The frontend stays in local demo mode by default. In this mode, login and registration are handled locally by `app.js`; `auth-live.js` does not install API event handlers, preventing it from intercepting the demo forms. To enable the live API, define these globals **before** loading `app.js`, `auth-live.js`, and `messaging-live.js`:
+
+```html
+<script>
+  window.IDEAFARIN_DEMO_MODE = false;
+  window.IDEAFARIN_API_BASE = "https://YOUR-API-HOST";
+</script>
+```
+
+Use the actual HTTPS origin serving the Django API in place of the example host. Configure CORS and allowed hosts on the backend for the frontend origin. Do not put credentials or secret API keys in this public configuration.

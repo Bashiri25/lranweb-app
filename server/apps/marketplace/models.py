@@ -50,6 +50,12 @@ class Order(models.Model):
     buyer = models.ForeignKey(settings.AUTH_USER_MODEL, on_delete=models.PROTECT, related_name="market_orders")
     status = models.CharField(max_length=12, choices=Status.choices, default=Status.PENDING)
     total_amount = models.PositiveBigIntegerField(default=0)
+    subtotal_amount = models.PositiveBigIntegerField(default=0)
+    discount_amount = models.PositiveBigIntegerField(default=0)
+    commission_rate = models.DecimalField(max_digits=5, decimal_places=2, default=0)
+    commission_amount = models.PositiveBigIntegerField(default=0)
+    commission_pricing_at = models.DateTimeField(null=True, blank=True)
+    discount_code = models.ForeignKey("commercial.DiscountCode", on_delete=models.PROTECT, null=True, blank=True, related_name="marketplace_orders")
     currency = models.CharField(max_length=3, default="IRR")
     shipping_name = models.CharField(max_length=120)
     shipping_phone = models.CharField(max_length=20)
@@ -67,8 +73,55 @@ class OrderItem(models.Model):
     unit_price = models.PositiveBigIntegerField()
     quantity = models.PositiveIntegerField()
     line_total = models.PositiveBigIntegerField()
+    discount_amount = models.PositiveBigIntegerField(default=0)
+    commission_rate = models.DecimalField(max_digits=5, decimal_places=2, default=0)
+    commission_amount = models.PositiveBigIntegerField(default=0)
+    commission_rule = models.ForeignKey("commercial.CommissionRule", on_delete=models.PROTECT, null=True, blank=True, related_name="marketplace_order_items")
+    fulfillment_status = models.CharField(max_length=12, choices=[("unfulfilled", "در انتظار آماده‌سازی"), ("processing", "در حال آماده‌سازی"), ("shipped", "ارسال‌شده"), ("delivered", "تحویل‌شده")], default="unfulfilled")
+    shipment_reference = models.CharField(max_length=160, blank=True)
     class Meta:
         constraints = [models.CheckConstraint(condition=models.Q(quantity__gt=0), name="order_item_quantity_positive")]
+
+class SellerSettlement(models.Model):
+    class Status(models.TextChoices):
+        ON_HOLD = "on_hold", "در انتظار تکمیل سفارش"
+        AVAILABLE = "available", "آماده تسویه"
+        PAID = "paid", "تسویه‌شده"
+
+    public_id = models.UUIDField(default=uuid.uuid4, unique=True, editable=False)
+    order = models.ForeignKey(Order, on_delete=models.PROTECT, related_name="seller_settlements")
+    seller = models.ForeignKey(SellerProfile, on_delete=models.PROTECT, related_name="settlements")
+    gross_amount = models.PositiveBigIntegerField()
+    discount_amount = models.PositiveBigIntegerField(default=0)
+    commission_amount = models.PositiveBigIntegerField(default=0)
+    net_amount = models.PositiveBigIntegerField()
+    currency = models.CharField(max_length=3, default="IRR")
+    status = models.CharField(max_length=12, choices=Status.choices, default=Status.ON_HOLD)
+    payout_reference = models.CharField(max_length=160, blank=True)
+    paid_at = models.DateTimeField(null=True, blank=True)
+    created_at = models.DateTimeField(auto_now_add=True)
+    updated_at = models.DateTimeField(auto_now=True)
+
+    class Meta:
+        ordering = ["-created_at"]
+        constraints = [
+            models.UniqueConstraint(fields=["order", "seller"], name="marketplace_order_seller_settlement_uniq"),
+            models.CheckConstraint(condition=models.Q(net_amount__lte=models.F("gross_amount")), name="settlement_net_lte_gross"),
+        ]
+        indexes = [models.Index(fields=["seller", "status", "-created_at"], name="market_settle_seller_idx")]
+
+
+class PlatformRevenueEntry(models.Model):
+    public_id = models.UUIDField(default=uuid.uuid4, unique=True, editable=False)
+    order = models.OneToOneField(Order, on_delete=models.PROTECT, related_name="platform_revenue")
+    commission_amount = models.PositiveBigIntegerField()
+    currency = models.CharField(max_length=3, default="IRR")
+    created_at = models.DateTimeField(auto_now_add=True)
+
+    class Meta:
+        ordering = ["-created_at"]
+        indexes = [models.Index(fields=["currency", "-created_at"], name="market_revenue_currency_idx")]
+
 
 class PaymentTransaction(models.Model):
     """ثبت داخلی تلاش پرداخت؛ تا اتصال درگاه، هیچ پرداختی را موفق اعلام نمی‌کند."""
@@ -93,3 +146,8 @@ class PaymentTransaction(models.Model):
     class Meta:
         ordering = ["-created_at"]
         indexes = [models.Index(fields=["order", "status"])]
+        constraints = [models.UniqueConstraint(
+            fields=["provider", "provider_reference"],
+            condition=~models.Q(provider_reference=""),
+            name="marketplace_provider_reference_uniq",
+        )]

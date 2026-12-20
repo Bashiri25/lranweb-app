@@ -8,21 +8,42 @@ from django.contrib.auth.tokens import default_token_generator
 from django.core.exceptions import ValidationError as DjangoValidationError
 from django.core.mail import send_mail
 from django.utils import timezone
+from django.db import models, transaction
 from django.utils.encoding import force_bytes, force_str
 from django.utils.http import urlsafe_base64_encode, urlsafe_base64_decode
 from rest_framework import generics, permissions, serializers
 from rest_framework.response import Response
+from rest_framework.exceptions import NotFound, ValidationError
 from rest_framework.throttling import AnonRateThrottle, UserRateThrottle
+from rest_framework_simplejwt.views import TokenObtainPairView, TokenRefreshView
 from rest_framework.views import APIView
 from rest_framework_simplejwt.tokens import RefreshToken
 from rest_framework_simplejwt.exceptions import TokenError
 from rest_framework_simplejwt.token_blacklist.models import BlacklistedToken, OutstandingToken
-from .models import PhoneVerification, SecurityAuditEvent, phone_validator
+from .models import PhoneVerification, SecurityAuditEvent, UserConnection, phone_validator
 from .audit import record_security_event
 from .serializers import CurrentUserSerializer, RegistrationSerializer
 from .sms import send_verification_code
 
 User = get_user_model()
+
+class PasswordLoginThrottle(AnonRateThrottle):
+    """Limit password/JWT login attempts by source IP."""
+    scope = "password_login"
+
+
+class TokenRefreshThrottle(AnonRateThrottle):
+    """Prevent abusive refresh-token endpoint traffic."""
+    scope = "token_refresh"
+
+
+class ThrottledTokenObtainPairView(TokenObtainPairView):
+    throttle_classes = [PasswordLoginThrottle]
+
+
+class ThrottledTokenRefreshView(TokenRefreshView):
+    throttle_classes = [TokenRefreshThrottle]
+
 
 class RegistrationThrottle(AnonRateThrottle):
     scope = "registration"
@@ -51,7 +72,13 @@ class PasswordResetRequestView(APIView):
     def post(self, request):
         email = str(request.data.get("email", "")).strip().lower()
         if email and len(email) <= 254:
-            for user in User.objects.filter(email__iexact=email, is_active=True).exclude(email=""):
+            # Email is not unique on the user model. Only issue a reset link
+            # when the address identifies exactly one active account.
+            matching_users = User.objects.filter(
+                email__iexact=email, is_active=True
+            ).exclude(email="")
+            if matching_users.count() == 1:
+                user = matching_users.first()
                 uid = urlsafe_base64_encode(force_bytes(user.pk))
                 token = default_token_generator.make_token(user)
                 reset_url = f"{settings.PASSWORD_RESET_FRONTEND_URL}?uid={uid}&token={token}"
@@ -63,12 +90,13 @@ class PasswordResetRequestView(APIView):
 class PasswordResetConfirmView(APIView):
     permission_classes = [permissions.AllowAny]
     throttle_classes = [PasswordResetRequestThrottle]
+    @transaction.atomic
     def post(self, request):
         uid, token, new_password = request.data.get("uid"), request.data.get("token"), request.data.get("new_password")
         if not all(isinstance(value, str) and value for value in (uid, token, new_password)):
             raise serializers.ValidationError({"detail": "اطلاعات بازیابی کامل نیست."})
         try:
-            user = User.objects.get(pk=force_str(urlsafe_base64_decode(uid)), is_active=True)
+            user = User.objects.select_for_update().get(pk=force_str(urlsafe_base64_decode(uid)), is_active=True)
         except (ValueError, TypeError, OverflowError, User.DoesNotExist):
             raise serializers.ValidationError({"detail": "پیوند بازیابی معتبر نیست یا منقضی شده است."})
         if not default_token_generator.check_token(user, token):
@@ -111,16 +139,21 @@ class PhoneVerificationSendView(APIView):
         except Exception:
             verification.delete()
             raise
+        # پس از ارسال موفق، همه کدهای قبلی این کاربرد را باطل می‌کنیم.
+        PhoneVerification.objects.filter(
+            user=request.user, purpose="verification", consumed_at__isnull=True
+        ).exclude(pk=verification.pk).update(consumed_at=now)
         return Response({"detail": "کد تأیید ارسال شد؛ اعتبار آن ۳ دقیقه است."})
 
 class PhoneVerificationConfirmView(APIView):
     permission_classes = [permissions.IsAuthenticated]
     throttle_classes = [PhoneVerifyThrottle]
+    @transaction.atomic
     def post(self, request):
         code = request.data.get("code")
         if not isinstance(code, str) or len(code) != 6 or not code.isdigit():
             raise serializers.ValidationError({"code": "کد باید یک عدد شش‌رقمی باشد."})
-        verification = PhoneVerification.objects.filter(user=request.user, purpose="verification", consumed_at__isnull=True,
+        verification = PhoneVerification.objects.select_for_update().filter(user=request.user, purpose="verification", consumed_at__isnull=True,
             expires_at__gt=timezone.now()).first()
         if not verification:
             raise serializers.ValidationError({"detail": "کد معتبر یا فعالی پیدا نشد."})
@@ -129,7 +162,8 @@ class PhoneVerificationConfirmView(APIView):
         verification.attempts += 1
         verification.save(update_fields=["attempts"])
         if not hmac.compare_digest(verification.code_digest, _phone_digest(code)):
-            raise serializers.ValidationError({"code": "کد واردشده صحیح نیست."})
+            # Return a response so the failed-attempt counter commits with the transaction.
+            return Response({"code": "کد واردشده صحیح نیست."}, status=400)
         if User.objects.filter(phone_number=verification.phone_number).exclude(pk=request.user.pk).exists():
             raise serializers.ValidationError({"phone_number": "این شماره اکنون برای حساب دیگری ثبت شده است."})
         verification.consumed_at = timezone.now()
@@ -156,7 +190,6 @@ class LoginOTPRequestView(APIView):
         if user:
             now = timezone.now()
             if PhoneVerification.objects.filter(user=user, purpose="login", created_at__gte=now-timedelta(minutes=10)).count() < 3:
-                PhoneVerification.objects.filter(user=user, purpose="login", consumed_at__isnull=True).update(consumed_at=now)
                 code = f"{secrets.randbelow(1_000_000):06d}"
                 challenge = PhoneVerification.objects.create(user=user, phone_number=phone,
                     code_digest=_phone_digest(code), purpose="login", expires_at=now+timedelta(minutes=3))
@@ -165,24 +198,30 @@ class LoginOTPRequestView(APIView):
                 except Exception:
                     challenge.delete()
                     raise
+                # Keep the previous code valid unless the new SMS was sent successfully.
+                PhoneVerification.objects.filter(
+                    user=user, purpose="login", consumed_at__isnull=True
+                ).exclude(pk=challenge.pk).update(consumed_at=now)
         return Response({"detail": "اگر حساب فعال و تأییدشده‌ای با این شماره وجود داشته باشد، کد ورود ارسال می‌شود."})
 
 class LoginOTPConfirmView(APIView):
     permission_classes = [permissions.AllowAny]
     throttle_classes = [LoginOTPVerifyThrottle]
+    @transaction.atomic
     def post(self, request):
         phone, code = request.data.get("phone_number"), request.data.get("code")
         if not isinstance(phone, str) or not isinstance(code, str) or len(code) != 6 or not code.isdigit():
             raise serializers.ValidationError({"detail": "شماره یا کد واردشده معتبر نیست."})
         user = User.objects.filter(phone_number=phone, phone_verified=True, is_active=True).first()
-        challenge = PhoneVerification.objects.filter(user=user, phone_number=phone, purpose="login",
+        challenge = PhoneVerification.objects.select_for_update().filter(user=user, phone_number=phone, purpose="login",
             consumed_at__isnull=True, expires_at__gt=timezone.now()).first() if user else None
         if not challenge or challenge.attempts >= 5:
             raise serializers.ValidationError({"detail": "کد ورود معتبر یا فعال نیست."})
         challenge.attempts += 1
         challenge.save(update_fields=["attempts"])
         if not hmac.compare_digest(challenge.code_digest, _phone_digest(code)):
-            raise serializers.ValidationError({"code": "کد ورود صحیح نیست."})
+            # Keep the failed-attempt counter even though the API response is an error.
+            return Response({"code": "کد ورود صحیح نیست."}, status=400)
         challenge.consumed_at = timezone.now()
         challenge.save(update_fields=["consumed_at"])
         refresh = RefreshToken.for_user(user)
@@ -242,6 +281,136 @@ class SessionRevokeView(APIView):
         record_security_event(request, SecurityAuditEvent.EventType.SESSION_REVOKED, user=request.user,
                               details={"session_jti": jti})
         return Response({"detail": "نشست انتخاب‌شده باطل شد."})
+
+class UserConnectionsView(APIView):
+    """فهرست ارتباط‌ها و ایجاد درخواست ارتباط با شناسه عمومی کاربر."""
+    permission_classes = [permissions.IsAuthenticated]
+
+    @staticmethod
+    def _user_data(user):
+        return {
+            "public_id": str(user.public_id),
+            "username": user.username,
+            "display_name": user.display_name or user.username,
+            "headline": user.headline,
+            "city": user.city,
+        }
+
+    def get(self, request):
+        rows = UserConnection.objects.filter(
+            models.Q(requester=request.user) | models.Q(recipient=request.user)
+        ).select_related("requester", "recipient")
+        incoming, outgoing, connections = [], [], []
+        for row in rows:
+            if row.status == UserConnection.Status.ACCEPTED:
+                other = row.recipient if row.requester_id == request.user.id else row.requester
+                connections.append({"public_id": str(row.public_id), "user": self._user_data(other)})
+            elif row.status == UserConnection.Status.PENDING:
+                target = self._user_data(row.requester if row.recipient_id == request.user.id else row.recipient)
+                item = {"public_id": str(row.public_id), "user": target}
+                (incoming if row.recipient_id == request.user.id else outgoing).append(item)
+        return Response({"incoming": incoming, "outgoing": outgoing, "connections": connections})
+
+    def post(self, request):
+        target_id = request.data.get("user_id")
+        target = User.objects.filter(public_id=target_id, is_active=True).first()
+        if target is None or target.pk == request.user.pk:
+            raise NotFound("کاربر پیدا نشد.")
+        reverse_request = UserConnection.objects.filter(
+            requester=target, recipient=request.user
+        ).first()
+        if reverse_request and reverse_request.status == UserConnection.Status.ACCEPTED:
+            raise ValidationError({"detail": "شما از قبل با این کاربر ارتباط دارید."})
+        if reverse_request and reverse_request.status == UserConnection.Status.PENDING:
+            raise ValidationError({"detail": "این کاربر قبلاً برایت درخواست ارتباط فرستاده است؛ درخواست دریافتی را بررسی کن."})
+        connection, created = UserConnection.objects.get_or_create(
+            requester=request.user, recipient=target,
+            defaults={"status": UserConnection.Status.PENDING},
+        )
+        if not created:
+            if connection.status == UserConnection.Status.ACCEPTED:
+                raise ValidationError({"detail": "شما از قبل با این کاربر ارتباط دارید."})
+            if connection.status == UserConnection.Status.PENDING:
+                raise ValidationError({"detail": "درخواست ارتباط قبلاً ارسال شده و هنوز پاسخ داده نشده است."})
+            connection.status = UserConnection.Status.PENDING
+            connection.responded_at = None
+            connection.save(update_fields=["status", "responded_at", "updated_at"])
+        return Response({
+            "public_id": str(connection.public_id),
+            "status": connection.status,
+            "user": self._user_data(target),
+        }, status=201)
+
+
+class UserConnectionRespondView(APIView):
+    permission_classes = [permissions.IsAuthenticated]
+
+    @transaction.atomic
+    def post(self, request, public_id):
+        decision = request.data.get("decision")
+        if decision not in ("accept", "reject"):
+            raise ValidationError({"decision": "تصمیم باید accept یا reject باشد."})
+        connection = UserConnection.objects.select_for_update().filter(
+            public_id=public_id, recipient=request.user,
+            status=UserConnection.Status.PENDING,
+        ).first()
+        if connection is None:
+            raise NotFound("درخواست ارتباط پیدا نشد.")
+        connection.status = (
+            UserConnection.Status.ACCEPTED if decision == "accept"
+            else UserConnection.Status.REJECTED
+        )
+        connection.responded_at = timezone.now()
+        connection.save(update_fields=["status", "responded_at", "updated_at"])
+        return Response({"public_id": str(connection.public_id), "status": connection.status})
+
+
+class UserConnectionDeleteView(APIView):
+    permission_classes = [permissions.IsAuthenticated]
+
+    def delete(self, request, public_id):
+        connection = UserConnection.objects.filter(public_id=public_id).filter(
+            models.Q(requester=request.user) | models.Q(recipient=request.user)
+        ).first()
+        if connection is None:
+            raise NotFound("ارتباط پیدا نشد.")
+        if connection.status == UserConnection.Status.PENDING and connection.requester_id != request.user.id:
+            raise NotFound("درخواست ارتباط پیدا نشد.")
+        connection.delete()
+        return Response(status=204)
+
+
+class PublicProfileView(APIView):
+    """نمایش حداقلی پروفایل؛ اطلاعات تماس و شناسه‌های داخلی افشا نمی‌شوند."""
+    permission_classes = [permissions.IsAuthenticated]
+
+    def get(self, request, public_id):
+        profile = User.objects.filter(public_id=public_id, is_active=True).first()
+        if profile is None:
+            raise NotFound("پروفایل پیدا نشد.")
+        if profile.pk != request.user.pk:
+            if profile.profile_visibility == User.ProfileVisibility.PRIVATE:
+                raise NotFound("پروفایل پیدا نشد.")
+            if profile.profile_visibility == User.ProfileVisibility.FOLLOWERS and not UserConnection.objects.filter(
+                status=UserConnection.Status.ACCEPTED
+            ).filter(
+                (models.Q(requester=profile, recipient=request.user) |
+                 models.Q(requester=request.user, recipient=profile))
+            ).exists():
+                raise NotFound("پروفایل پیدا نشد.")
+        return Response({
+            "public_id": str(profile.public_id),
+            "username": profile.username,
+            "display_name": profile.display_name or profile.username,
+            "headline": profile.headline,
+            "bio": profile.bio,
+            "skills": profile.skills,
+            "city": profile.city,
+            "roles": profile.roles,
+            "created_at": profile.date_joined,
+            "is_me": profile.pk == request.user.pk,
+        })
+
 
 class CurrentUserView(generics.RetrieveUpdateAPIView):
     serializer_class = CurrentUserSerializer

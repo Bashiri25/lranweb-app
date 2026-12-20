@@ -1,7 +1,8 @@
-from django.db import transaction
+from django.db import transaction, models
+from django.db.models import Sum
 from django.db.models import OuterRef, Subquery
 from rest_framework import generics, permissions
-from rest_framework.exceptions import PermissionDenied, ValidationError
+from rest_framework.exceptions import PermissionDenied, ValidationError, NotFound
 from rest_framework.response import Response
 from rest_framework.views import APIView
 from apps.ideas.models import Idea
@@ -41,6 +42,25 @@ class InvestmentProposalDetailView(generics.RetrieveUpdateAPIView):
         if proposal.status != InvestmentProposal.Status.DRAFT:
             raise ValidationError("بعد از ارسال پیشنهاد، ویرایش آن بسته می‌شود.")
         serializer.save()
+
+
+class InvestmentProposalEventListView(generics.ListAPIView):
+    """Only the investor and the idea owner can inspect a proposal's audit trail."""
+    serializer_class = InvestmentProposalEventSerializer
+    permission_classes = [permissions.IsAuthenticated]
+
+    def get_queryset(self):
+        proposal = InvestmentProposal.objects.filter(
+            public_id=self.kwargs["public_id"]
+        ).only("id", "proposer_id", "idea__owner_id").first()
+        if not proposal:
+            raise NotFound("رویدادهای پیشنهاد پیدا نشد.")
+        if proposal.proposer_id != self.request.user.id and proposal.idea.owner_id != self.request.user.id:
+            # Hide the existence of another user's proposal.
+            raise NotFound("رویدادهای پیشنهاد پیدا نشد.")
+        return InvestmentProposalEvent.objects.filter(
+            proposal=proposal
+        ).select_related("actor", "proposal").order_by("-created_at", "-pk")
 
 
 class EquityHolderListView(generics.ListAPIView):
@@ -200,3 +220,116 @@ class InvestmentProposalTransitionView(APIView):
             from_status=old_status, to_status=new_status, note=note)
         return Response({"proposal": InvestmentProposalSerializer(proposal).data,
                          "event": InvestmentProposalEventSerializer(event).data})
+
+
+class EquityTransferListCreateView(generics.ListCreateAPIView):
+    permission_classes = [permissions.IsAuthenticated]
+    lookup_field = "public_id"
+
+    def get_queryset(self):
+        from .models import EquityTransfer
+        return EquityTransfer.objects.filter(
+            models.Q(from_holder=self.request.user) |
+            models.Q(to_holder=self.request.user) |
+            models.Q(idea__owner=self.request.user)
+        ).select_related("idea", "from_holder", "to_holder")
+
+    def get_serializer_class(self):
+        from .serializers import EquityTransferSerializer
+        return EquityTransferSerializer
+
+    @transaction.atomic
+    def perform_create(self, serializer):
+        from .models import EquityTransfer
+        idea_id = self.request.data.get("idea")
+        try:
+            idea = Idea.objects.select_for_update().get(pk=idea_id)
+        except (Idea.DoesNotExist, ValueError, TypeError):
+            raise ValidationError({"idea": "ایده معتبر نیست."})
+        sender = self.request.user
+        recipient = serializer.validated_data["to_holder"]
+        shares = serializer.validated_data["shares"]
+        if sender == recipient:
+            raise ValidationError({"to_holder": "انتقال سهام به خودتان ممکن نیست."})
+        if not EquityHolder.objects.filter(idea=idea, holder=sender).exists():
+            raise PermissionDenied("برای انتقال باید سهام‌دار این ایده باشید.")
+        latest = EquityHolder.objects.filter(idea=idea, holder=sender).order_by("-recorded_at", "-pk").first()
+        pending_out = EquityTransfer.objects.filter(
+            idea=idea, from_holder=sender, status=EquityTransfer.Status.PENDING
+        ).aggregate(total=Sum("shares"))["total"] or 0
+        if shares < 1 or shares > latest.shares - pending_out:
+            raise ValidationError({"shares": "تعداد سهام در دسترس کافی نیست."})
+        serializer.save(
+            idea=idea, from_holder=sender,
+            owner_approved=(sender.id == idea.owner_id)
+        )
+
+
+class EquityTransferRespondView(APIView):
+    permission_classes = [permissions.IsAuthenticated]
+
+    @transaction.atomic
+    def post(self, request, public_id):
+        from .models import EquityTransfer
+        initial = EquityTransfer.objects.filter(public_id=public_id).only("idea_id").first()
+        if not initial:
+            raise ValidationError("درخواست انتقال پیدا نشد.")
+        # Serialize all share-ledger mutations for this idea to prevent two
+        # concurrent approvals from spending the same share balance.
+        Idea.objects.select_for_update().get(pk=initial.idea_id)
+        transfer = EquityTransfer.objects.select_for_update().select_related("idea").get(public_id=public_id)
+        if transfer.status != EquityTransfer.Status.PENDING:
+            raise ValidationError("این درخواست دیگر در انتظار پاسخ نیست.")
+        actor = request.user
+        action = request.data.get("action")
+        is_recipient = actor.id == transfer.to_holder_id
+        is_owner = actor.id == transfer.idea.owner_id
+        is_sender = actor.id == transfer.from_holder_id
+        if action == "cancel":
+            if not is_sender:
+                raise PermissionDenied("فقط انتقال‌دهنده می‌تواند درخواست را لغو کند.")
+            transfer.status = EquityTransfer.Status.CANCELLED
+            transfer.save(update_fields=["status", "updated_at"])
+            return Response({"status": transfer.status})
+        if not (is_recipient or is_owner):
+            raise PermissionDenied("فقط دریافت‌کننده سهام یا مالک ایده می‌تواند پاسخ دهد.")
+        if action == "reject":
+            transfer.status = EquityTransfer.Status.REJECTED
+            transfer.save(update_fields=["status", "updated_at"])
+            return Response({"status": transfer.status})
+        if action != "approve":
+            raise ValidationError({"action": "عملیات باید approve یا reject باشد."})
+        if is_recipient:
+            transfer.recipient_approved = True
+        if is_owner:
+            transfer.owner_approved = True
+        if transfer.recipient_approved and transfer.owner_approved:
+            latest = EquityHolder.objects.filter(
+                idea=transfer.idea, holder=transfer.from_holder
+            ).order_by("-recorded_at", "-pk").first()
+            if not latest or latest.shares < transfer.shares:
+                raise ValidationError("موجودی سهام انتقال‌دهنده دیگر کافی نیست.")
+            recipient_latest = EquityHolder.objects.filter(
+                idea=transfer.idea, holder=transfer.to_holder
+            ).order_by("-recorded_at", "-pk").first()
+            EquityChange.objects.create(
+                idea=transfer.idea, actor=actor, holder=transfer.from_holder,
+                change_amount=-transfer.shares, reason="انتقال سهام: " + transfer.note
+            )
+            EquityChange.objects.create(
+                idea=transfer.idea, actor=actor, holder=transfer.to_holder,
+                change_amount=transfer.shares, reason="دریافت سهام: " + transfer.note
+            )
+            EquityHolder.objects.create(
+                idea=transfer.idea, holder=transfer.from_holder,
+                shares=latest.shares-transfer.shares, recorded_by=actor, note="انتقال سهام"
+            )
+            EquityHolder.objects.create(
+                idea=transfer.idea, holder=transfer.to_holder,
+                shares=(recipient_latest.shares if recipient_latest else 0)+transfer.shares,
+                share_class=latest.share_class, recorded_by=actor, note="دریافت سهام"
+            )
+            transfer.status = EquityTransfer.Status.COMPLETED
+        transfer.save(update_fields=["recipient_approved", "owner_approved", "status", "updated_at"])
+        return Response({"status": transfer.status, "recipient_approved": transfer.recipient_approved,
+                         "owner_approved": transfer.owner_approved})

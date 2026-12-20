@@ -3,18 +3,25 @@ from datetime import timedelta
 from decouple import config, Csv
 
 BASE_DIR = Path(__file__).resolve().parent.parent
-DEBUG = config("DJANGO_DEBUG", default=True, cast=bool)
-SECRET_KEY = config("DJANGO_SECRET_KEY", default="dev-only-change-this-key-before-deploy")
-if not DEBUG and SECRET_KEY == "dev-only-change-this-key-before-deploy":
-    raise RuntimeError("Set DJANGO_SECRET_KEY when DEBUG=False.")
-ALLOWED_HOSTS = config("DJANGO_ALLOWED_HOSTS", default="127.0.0.1,localhost", cast=Csv())
+DEBUG = config("DJANGO_DEBUG", default=False, cast=bool)
+SECRET_KEY = config("DJANGO_SECRET_KEY", default="")
+if not SECRET_KEY:
+    if DEBUG or config("CI", default=False, cast=bool):
+        SECRET_KEY = "unsafe-local-and-test-only-key-do-not-deploy"
+    else:
+        raise RuntimeError("DJANGO_SECRET_KEY is required. Generate a unique secret for this environment.")
+if not DEBUG and SECRET_KEY == "unsafe-local-and-test-only-key-do-not-deploy":
+    raise RuntimeError("Production requires a unique DJANGO_SECRET_KEY.")
+IS_CI = config("CI", default=False, cast=bool)
+_default_hosts = "127.0.0.1,localhost,testserver" if IS_CI else ("127.0.0.1,localhost" if DEBUG else "")
+ALLOWED_HOSTS = config("DJANGO_ALLOWED_HOSTS", default=_default_hosts, cast=Csv())
 INSTALLED_APPS = [
     "django.contrib.admin", "django.contrib.auth", "django.contrib.contenttypes",
     "django.contrib.sessions", "django.contrib.messages", "django.contrib.staticfiles",
     "corsheaders", "rest_framework", "rest_framework_simplejwt.token_blacklist",
     "apps.core", "apps.accounts", "apps.ideas", "apps.teams", "apps.experts",
-    "apps.marketplace", "apps.workspace", "apps.notifications", "apps.documents",
-    "apps.messaging", "apps.ai_gateway", "apps.investments", "apps.legal",
+    "apps.marketplace", "apps.commercial", "apps.workspace", "apps.notifications", "apps.documents",
+    "apps.messaging", "apps.support", "apps.ai_gateway", "apps.investments", "apps.legal", "apps.extensions", "apps.eventbus",
 ]
 MIDDLEWARE = [
     "django.middleware.security.SecurityMiddleware", "corsheaders.middleware.CorsMiddleware",
@@ -65,10 +72,24 @@ REST_FRAMEWORK = {
     "DEFAULT_PERMISSION_CLASSES": ["rest_framework.permissions.IsAuthenticated"],
     "DEFAULT_PAGINATION_CLASS": "rest_framework.pagination.PageNumberPagination",
     "PAGE_SIZE": 20,
+    "DEFAULT_THROTTLE_CLASSES": [
+        "rest_framework.throttling.AnonRateThrottle",
+        "rest_framework.throttling.UserRateThrottle",
+    ],
     "DEFAULT_THROTTLE_RATES": {
+        "anon": "300/minute", "user": "600/minute",
         "ai_request": "5/minute", "registration": "3/hour", "password_reset": "5/hour",
         "phone_send": "5/hour", "phone_verify": "10/hour",
         "login_otp_request": "5/hour", "login_otp_verify": "10/hour",
+        "password_login": "5/minute", "token_refresh": "30/minute",
+        "manager_sensitive": "10/minute",
+        "user_search": "30/minute",
+        "support_report": "10/hour",
+        "moderation_evidence": "120/hour",
+        "moderation_appeal": "5/day",
+        "community_group_create": "5/hour",
+        "community_group_invite": "30/hour",
+        "community_group_join_request": "10/hour",
     },
 }
 SIMPLE_JWT = {
@@ -83,6 +104,15 @@ EMAIL_HOST_PASSWORD = config("EMAIL_HOST_PASSWORD", default="")
 EMAIL_USE_TLS = config("EMAIL_USE_TLS", default=True, cast=bool)
 DEFAULT_FROM_EMAIL = config("DEFAULT_FROM_EMAIL", default="no-reply@ideafarin.local")
 PASSWORD_RESET_FRONTEND_URL = config("PASSWORD_RESET_FRONTEND_URL", default="http://localhost:3000/reset-password")
+PAYOUT_ENCRYPTION_KEY = config("PAYOUT_ENCRYPTION_KEY", default="")
+if not DEBUG and not IS_CI and not PAYOUT_ENCRYPTION_KEY:
+    raise RuntimeError("Production requires a dedicated stable PAYOUT_ENCRYPTION_KEY.")
+if PAYOUT_ENCRYPTION_KEY:
+    from cryptography.fernet import Fernet
+    try:
+        Fernet(PAYOUT_ENCRYPTION_KEY.encode("ascii"))
+    except (ValueError, UnicodeEncodeError):
+        raise RuntimeError("PAYOUT_ENCRYPTION_KEY must be a valid Fernet key.")
 AI_PROVIDER_KEYS = {
     "openai": config("AI_OPENAI_API_KEY", default=""),
     "compatible": config("AI_COMPATIBLE_API_KEY", default=""),
@@ -92,7 +122,29 @@ SECURE_REFERRER_POLICY = "same-origin"
 X_FRAME_OPTIONS = "DENY"
 SECURE_DOCUMENT_ROOT = config("PRIVATE_DOCUMENT_ROOT", default=str(BASE_DIR / "private_documents"))
 SESSION_COOKIE_HTTPONLY = True
+SESSION_COOKIE_SAMESITE = "Lax"
+SESSION_COOKIE_AGE = 1800
+SESSION_EXPIRE_AT_BROWSER_CLOSE = True
+SESSION_SAVE_EVERY_REQUEST = True
 CSRF_COOKIE_HTTPONLY = True
+CSRF_COOKIE_SAMESITE = "Lax"
+PASSWORD_RESET_TIMEOUT = 3600
+
+# Production deployments must terminate HTTPS and set DJANGO_DEBUG=False.
+SECURE_SSL_REDIRECT = config("DJANGO_SECURE_SSL_REDIRECT", default=(not DEBUG and not IS_CI), cast=bool)
+SESSION_COOKIE_SECURE = config("DJANGO_SESSION_COOKIE_SECURE", default=(not DEBUG and not IS_CI), cast=bool)
+CSRF_COOKIE_SECURE = config("DJANGO_CSRF_COOKIE_SECURE", default=(not DEBUG and not IS_CI), cast=bool)
+SECURE_HSTS_SECONDS = config("DJANGO_SECURE_HSTS_SECONDS", default=31536000 if (not DEBUG and not IS_CI) else 0, cast=int)
+SECURE_HSTS_INCLUDE_SUBDOMAINS = config("DJANGO_SECURE_HSTS_INCLUDE_SUBDOMAINS", default=(not DEBUG and not IS_CI), cast=bool)
+SECURE_HSTS_PRELOAD = config("DJANGO_SECURE_HSTS_PRELOAD", default=(not DEBUG and not IS_CI), cast=bool)
+SECURE_CROSS_ORIGIN_OPENER_POLICY = "same-origin"
+if config("DJANGO_TRUST_X_FORWARDED_PROTO", default=False, cast=bool):
+    SECURE_PROXY_SSL_HEADER = ("HTTP_X_FORWARDED_PROTO", "https")
+SECURE_REFERRER_POLICY = "strict-origin-when-cross-origin"
+if not DEBUG and SECRET_KEY == "unsafe-local-and-test-only-key-do-not-deploy":
+    raise RuntimeError("Production requires a unique DJANGO_SECRET_KEY.")
+if not DEBUG and not ALLOWED_HOSTS:
+    raise RuntimeError("Production requires explicit DJANGO_ALLOWED_HOSTS.")
 
 # فایل‌های اسناد محرمانه خارج از MEDIA_ROOT نگهداری می‌شوند.
 

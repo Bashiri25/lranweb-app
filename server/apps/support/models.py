@@ -1,0 +1,189 @@
+import uuid
+from django.conf import settings
+from django.db import models
+
+
+class SupportTicket(models.Model):
+    class Kind(models.TextChoices):
+        SUPPORT = "support", "درخواست پشتیبانی"
+        BUG = "bug", "گزارش خطا"
+        REPORT = "report", "گزارش تخلف یا مشکل"
+        FEEDBACK = "feedback", "نظر و پیشنهاد"
+        ACCOUNT = "account", "مشکل حساب کاربری"
+        PAYMENT = "payment", "مشکل پرداخت و مالی"
+        OTHER = "other", "سایر موارد"
+
+    class Priority(models.TextChoices):
+        LOW = "low", "عادی"
+        NORMAL = "normal", "متوسط"
+        HIGH = "high", "مهم"
+        URGENT = "urgent", "فوری"
+
+    class Status(models.TextChoices):
+        OPEN = "open", "جدید"
+        IN_PROGRESS = "in_progress", "در حال بررسی"
+        WAITING_USER = "waiting_user", "منتظر پاسخ کاربر"
+        RESOLVED = "resolved", "پاسخ داده‌شده"
+        CLOSED = "closed", "بسته‌شده"
+
+    public_id = models.UUIDField(default=uuid.uuid4, unique=True, editable=False)
+    user = models.ForeignKey(settings.AUTH_USER_MODEL, on_delete=models.PROTECT, related_name="support_tickets")
+    assigned_manager = models.ForeignKey("commercial.PlatformManagerAccount", on_delete=models.PROTECT, null=True, blank=True, related_name="assigned_support_tickets")
+    kind = models.CharField(max_length=16, choices=Kind.choices, default=Kind.SUPPORT)
+    subject = models.CharField(max_length=180)
+    description = models.TextField(max_length=10000)
+    reported_conversation = models.ForeignKey(
+        "messaging.Conversation", on_delete=models.SET_NULL, null=True, blank=True,
+        related_name="moderation_reports",
+    )
+    reported_message = models.ForeignKey(
+        "messaging.Message", on_delete=models.SET_NULL, null=True, blank=True,
+        related_name="moderation_reports",
+    )
+    reported_user = models.ForeignKey(
+        settings.AUTH_USER_MODEL, on_delete=models.SET_NULL, null=True, blank=True,
+        related_name="moderation_cases_against",
+    )
+    report_category = models.CharField(max_length=32, blank=True, default="")
+    reported_message_body_snapshot = models.TextField(max_length=5000, blank=True, default="")
+    reported_message_sender_snapshot = models.CharField(max_length=150, blank=True, default="")
+    reported_message_created_at_snapshot = models.DateTimeField(null=True, blank=True)
+    reported_conversation_snapshot = models.JSONField(default=dict, blank=True)
+    decision = models.CharField(
+        max_length=24,
+        choices=[
+            ("no_violation", "تخلفی احراز نشد"),
+            ("warning", "اخطار"),
+            ("content_removed", "حذف محتوا"),
+            ("referred", "ارجاع برای بررسی بیشتر"),
+        ],
+        blank=True, default="",
+    )
+    decision_note = models.TextField(max_length=3000, blank=True, default="")
+    decided_by = models.ForeignKey(
+        settings.AUTH_USER_MODEL, on_delete=models.SET_NULL, null=True, blank=True,
+        related_name="moderation_decisions_made",
+    )
+    decided_at = models.DateTimeField(null=True, blank=True)
+    priority = models.CharField(max_length=10, choices=Priority.choices, default=Priority.NORMAL)
+    status = models.CharField(max_length=16, choices=Status.choices, default=Status.OPEN)
+    last_message_at = models.DateTimeField(auto_now_add=True)
+    resolved_at = models.DateTimeField(null=True, blank=True)
+    closed_at = models.DateTimeField(null=True, blank=True)
+    created_at = models.DateTimeField(auto_now_add=True)
+    updated_at = models.DateTimeField(auto_now=True)
+
+    class Meta:
+        ordering = ["-last_message_at", "-created_at"]
+        indexes = [models.Index(fields=["status", "priority", "-last_message_at"], name="support_ticket_queue_idx"), models.Index(fields=["user", "-created_at"], name="support_ticket_user_idx")]
+
+    def __str__(self):
+        return self.subject
+
+
+class SupportTicketMessage(models.Model):
+    public_id = models.UUIDField(default=uuid.uuid4, unique=True, editable=False)
+    ticket = models.ForeignKey(SupportTicket, on_delete=models.CASCADE, related_name="messages")
+    sender = models.ForeignKey(settings.AUTH_USER_MODEL, on_delete=models.PROTECT, related_name="support_ticket_messages")
+    body = models.TextField(max_length=10000)
+    is_internal = models.BooleanField(default=False)
+    created_at = models.DateTimeField(auto_now_add=True)
+
+    class Meta:
+        ordering = ["created_at", "pk"]
+        indexes = [models.Index(fields=["ticket", "is_internal", "created_at"], name="support_message_thread_idx")]
+
+    def __str__(self):
+        return f"پاسخ به {self.ticket.subject}"
+
+
+
+class ModerationAuditQuerySet(models.QuerySet):
+    def update(self, **kwargs):
+        raise ValueError("Moderation audit records are append-only.")
+
+    def delete(self):
+        raise ValueError("Moderation audit records cannot be deleted.")
+
+    def bulk_update(self, objs, fields, batch_size=None):
+        raise ValueError("Moderation audit records are append-only.")
+
+    def bulk_create(self, objs, **kwargs):
+        raise ValueError("Create moderation audit records individually for actor attribution.")
+
+
+class ModerationAuditLog(models.Model):
+    objects = ModerationAuditQuerySet.as_manager()
+    class Action(models.TextChoices):
+        EVIDENCE_VIEWED = "evidence_viewed", "مشاهده مستندات پرونده"
+        DECISION_RECORDED = "decision_recorded", "ثبت رأی داوری"
+        TICKET_UPDATED = "ticket_updated", "تغییر وضعیت پرونده"
+        APPEAL_SUBMITTED = "appeal_submitted", "ثبت اعتراض به رأی"
+        APPEAL_REVIEWED = "appeal_reviewed", "رسیدگی به اعتراض"
+
+    ticket = models.ForeignKey(SupportTicket, on_delete=models.PROTECT, related_name="moderation_audit_logs")
+    actor = models.ForeignKey(settings.AUTH_USER_MODEL, on_delete=models.PROTECT, related_name="moderation_audit_actions")
+    action = models.CharField(max_length=24, choices=Action.choices)
+    conversation = models.ForeignKey(
+        "messaging.Conversation", on_delete=models.SET_NULL, null=True, blank=True,
+        related_name="moderation_audit_logs",
+    )
+    message = models.ForeignKey(
+        "messaging.Message", on_delete=models.SET_NULL, null=True, blank=True,
+        related_name="moderation_audit_logs",
+    )
+    metadata = models.JSONField(default=dict, blank=True)
+    created_at = models.DateTimeField(auto_now_add=True)
+
+    class Meta:
+        ordering = ["-created_at", "-pk"]
+        indexes = [
+            models.Index(fields=["ticket", "-created_at"], name="moderation_audit_ticket_idx"),
+            models.Index(fields=["actor", "-created_at"], name="moderation_audit_actor_idx"),
+        ]
+
+    def save(self, *args, **kwargs):
+        if self.pk:
+            raise ValueError("Moderation audit records are append-only.")
+        super().save(*args, **kwargs)
+
+    def delete(self, *args, **kwargs):
+        raise ValueError("Moderation audit records cannot be deleted.")
+
+
+
+class ModerationAppeal(models.Model):
+    class Status(models.TextChoices):
+        PENDING = "pending", "در انتظار رسیدگی"
+        CONFIRMED = "confirmed", "رأی قبلی تأیید شد"
+        OVERTURNED = "overturned", "رأی قبلی نقض شد"
+
+    public_id = models.UUIDField(default=uuid.uuid4, unique=True, editable=False)
+    ticket = models.OneToOneField(
+        SupportTicket, on_delete=models.PROTECT, related_name="appeal"
+    )
+    appellant = models.ForeignKey(
+        settings.AUTH_USER_MODEL, on_delete=models.PROTECT,
+        related_name="moderation_appeals",
+    )
+    body = models.TextField(max_length=3000)
+    status = models.CharField(
+        max_length=16, choices=Status.choices, default=Status.PENDING
+    )
+    reviewer = models.ForeignKey(
+        settings.AUTH_USER_MODEL, on_delete=models.PROTECT, null=True, blank=True,
+        related_name="moderation_appeals_reviewed",
+    )
+    review_note = models.TextField(max_length=3000, blank=True, default="")
+    reviewed_at = models.DateTimeField(null=True, blank=True)
+    created_at = models.DateTimeField(auto_now_add=True)
+    updated_at = models.DateTimeField(auto_now=True)
+
+    class Meta:
+        ordering = ["created_at", "pk"]
+        indexes = [
+            models.Index(fields=["status", "created_at"], name="moderation_appeal_queue_idx"),
+        ]
+
+    def __str__(self):
+        return f"اعتراض به پرونده {self.ticket.public_id}"

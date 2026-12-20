@@ -55,3 +55,11 @@ jobs:
       - name: Run tests
         working-directory: server
         run: python manage.py test
+      - name: Check frontend JavaScript syntax
+        run: |
+          node --check frontend/app.js
+          node --check frontend/auth-live.js
+          node --check frontend/messaging-live.js
+      - name: Run frontend smoke tests
+        working-directory: frontend
+        run: python -m unittest discover -s tests -v

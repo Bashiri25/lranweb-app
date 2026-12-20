@@ -1,6 +1,6 @@
 (() => {
   "use strict";
-  const DEMO_MODE = true; // فرانت‌اند فعلاً مستقل از بک‌اند اجرا می‌شود.
+  const DEMO_MODE = window.IDEAFARIN_DEMO_MODE !== false; // فقط با تنظیم صریح false به API واقعی متصل شو.
   const API_BASE = (window.IDEAFARIN_API_BASE || "http://localhost:8000").replace(/\/$/, "");
   const $ = (selector, root = document) => root.querySelector(selector);
   const $$ = (selector, root = document) => Array.from(root.querySelectorAll(selector));
@@ -18,7 +18,7 @@
     home:"نمای کلی","ideas-page":"کشف ایده‌ها","idea-detail":"جزئیات ایده",
     "experts-page":"متخصصان","investment-page":"سرمایه‌گذاری","workspace-page":"فضای پروژه‌ها",
     "messages-page":"گپ‌ها","profile-page":"پروفایل من","learning-page":"مرکز آموزش",
-    "events-page":"رویدادها","saved-page":"ذخیره‌شده‌ها","market-page":"بازار خدمات",
+    "events-page":"رویدادها","extensions-page":"مرکز افزونه‌ها","saved-page":"ذخیره‌شده‌ها","market-page":"بازار خدمات",
     "community-page":"جامعه و شبکه‌سازی","team-page":"پیدا کردن هم‌تیمی","notifications-page":"اعلان‌ها",
     "signup-page":"عضویت","role-page":"انتخاب نقش"
   };
@@ -42,7 +42,9 @@
   }
   function renderDemoGroupMembers(chat){const target=$("#demoGroupMemberList");if(!target)return;$("#demoGroupInviteCode").textContent=chat.inviteCode||"—";const requests=$("#demoGroupRequests");requests.replaceChildren();(chat.joinRequests||[]).filter(request=>request.status==="pending").forEach(request=>{const row=document.createElement("div");row.className="demo-group-request-row";row.append(communityNode("span",request.displayName+" · درخواست عضویت"));const approve=communityNode("button","تأیید");approve.type="button";approve.dataset.reviewRequest=request.id;approve.dataset.decision="approve";const reject=communityNode("button","رد");reject.type="button";reject.dataset.reviewRequest=request.id;reject.dataset.decision="reject";row.append(approve,reject);requests.append(row);});if(!(chat.joinRequests||[]).some(request=>request.status==="pending"))requests.append(communityNode("small","درخواست عضویت در انتظار وجود ندارد."));target.replaceChildren();chat.memberIds.forEach(memberId=>{const person=memberId===currentDemoUserId?{name:"شما"}:demoChatUsers.find(item=>item.id===memberId);if(!person)return;const row=document.createElement("div");row.className="demo-group-member-row";row.append(communityNode("span",person.name+(memberId===chat.ownerId?" · مدیر":"")));if(chat.ownerId===currentDemoUserId&&memberId!==currentDemoUserId){const remove=communityNode("button","حذف عضو");remove.type="button";remove.dataset.removeMember=memberId;row.append(remove);}target.append(row);});}
   function navigate(route, push = false) {
+    if (!pageTitles[route] && window.IdeafarinModules?.canAccess(route)) pageTitles[route] = window.IdeafarinModules.getPageTitles()[route] || route;
     if (!pageTitles[route]) route = "home";
+    if (window.IdeafarinModules?.canAccess(route)) Promise.resolve(window.IdeafarinModules.mountRoute(route)).catch(error => toast("بارگذاری ماژول ناموفق بود: " + error.message));
     $$(".page-view").forEach(view => view.classList.toggle("active", view.dataset.page === route));
     $$(".side-nav [data-route], .mobile-dock [data-route]").forEach(link => {
       const active = link.dataset.route === route;
@@ -59,6 +61,8 @@
     window.scrollTo({top:0, behavior: window.matchMedia("(prefers-reduced-motion: reduce)").matches ? "auto" : "smooth"});
   }
 
+  window.addEventListener("ideafarin:module-registered", () => Object.assign(pageTitles, window.IdeafarinModules?.getPageTitles() || {}));
+  window.addEventListener("ideafarin:module-context-changed", () => window.IdeafarinModules?.syncNavigation());
   const initial = location.hash.slice(1);
   navigate(pageTitles[initial] ? initial : "home");
   document.addEventListener("click", event => {
@@ -335,6 +339,7 @@
     const connect = event.target.closest(".community-connect");
     const block = event.target.closest(".community-block");
     const requestDecision = event.target.closest(".connection-accept, .connection-reject");
+    if(!DEMO_MODE && ((connect && connect.dataset.userId) || (requestDecision && requestDecision.dataset.connectionId) || (unfollow && (unfollow.classList.contains("live-connection-cancel") || unfollow.classList.contains("live-connection-remove"))))) return;
     const profileView = event.target.closest(".community-profile-view");
     if(profileView){
       const card=profileView.closest(".community-person-card"),panel=card?.querySelector(".community-person-details");
@@ -433,18 +438,30 @@
   renderDemoChats();
 
   const menuToggle = $("#menuToggle");
-  menuToggle?.addEventListener("click", () => {
-    const open = $("#sidebar").classList.toggle("open");
+  const sidebar = $("#sidebar");
+  const closeMenu = () => {
+    sidebar?.classList.remove("open");
+    document.body.classList.remove("menu-open");
+    menuToggle?.setAttribute("aria-expanded", "false");
+    menuToggle?.setAttribute("aria-label", "باز کردن منو");
+  };
+  const toggleMenu = () => {
+    const open = !sidebar?.classList.contains("open");
+    sidebar?.classList.toggle("open", open);
     document.body.classList.toggle("menu-open", open);
-    menuToggle.setAttribute("aria-expanded", String(open));
+    menuToggle?.setAttribute("aria-expanded", String(open));
+    menuToggle?.setAttribute("aria-label", open ? "بستن منو" : "باز کردن منو");
+  };
+  menuToggle?.addEventListener("click", toggleMenu);
+  sidebar?.querySelectorAll(".side-nav [data-route], .brand[data-route]").forEach(link => {
+    link.addEventListener("click", closeMenu);
   });
   document.addEventListener("click", event => {
     if (document.body.classList.contains("menu-open") &&
-        !event.target.closest("#sidebar") && !event.target.closest("#menuToggle")) {
-      $("#sidebar").classList.remove("open");
-      document.body.classList.remove("menu-open");
-      menuToggle?.setAttribute("aria-expanded", "false");
-    }
+        !event.target.closest("#sidebar") && !event.target.closest("#menuToggle")) closeMenu();
+  });
+  document.addEventListener("keydown", event => {
+    if (event.key === "Escape") closeMenu();
   });
 
   const modal = $("#loginModal");
@@ -683,6 +700,7 @@
   $("#orderCreateForm")?.addEventListener("submit",async e=>{e.preventDefault();if(!orderProduct)return;const f=e.currentTarget,d=new FormData(f),btn=$("button[type=submit]",f);btn.disabled=true;$("#orderCreateMessage").textContent="در حال ایجاد سفارش...";try{const order=await apiRequest("/api/v1/marketplace/orders/",{method:"POST",body:JSON.stringify({items:[{product_id:orderProduct.public_id,quantity:Number(d.get("quantity"))}],shipping_name:d.get("shipping_name"),shipping_phone:d.get("shipping_phone"),shipping_address:d.get("shipping_address"),shipping_postal_code:d.get("shipping_postal_code")})});$("#orderCreateMessage").textContent="سفارش با موفقیت ایجاد شد. شناسه: "+order.public_id+" · پرداخت هنوز از طریق درگاه فعال نیست.";toast("سفارش ایجاد شد.");}catch(error){$("#orderCreateMessage").textContent=error.message;}finally{btn.disabled=false;}});
   // Live idea discovery, details, bookmarking and draft publishing.
   let activeIdeaId = null;
+  let activeIdeaFilter = "all";
   const ideaList = $("#liveIdeas");
   const ideaModal = $("#ideaCreateModal");
   $("#openIdeaCreate")?.addEventListener("click", () => {
@@ -723,7 +741,13 @@
   async function loadIdeas() {
     if(!ideaList || DEMO_MODE)return;
     try{
-      const data=await apiRequest("/api/v1/ideas/");
+      const params=new URLSearchParams();
+      const search=$("#ideaSearch")?.value.trim(),industry=$("#ideaIndustryFilter")?.value;
+      if(search)params.set("q",search);if(industry)params.set("industry",industry);
+      if(activeIdeaFilter==="team")params.set("seeking_team","true");
+      if(activeIdeaFilter==="investment")params.set("seeking_investment","true");
+      if(activeIdeaFilter==="prototype")params.set("stage","prototype");
+      const data=await apiRequest("/api/v1/ideas/"+(params.toString()?"?"+params.toString():""));
       const ideas=asList(data);
       ideaList.replaceChildren();
       if(!ideas.length){ideaList.append(safeText("p","هنوز ایده منتشرشده‌ای برای نمایش وجود ندارد.","api-empty-state"));return;}
@@ -740,8 +764,10 @@
       main.append(safeText("div","✧ · "+(idea.industry||"ایده و نوآوری"),"detail-cover art-ai"));
       main.append(safeText("div",idea.status==="published"?"منتشرشده":"پیش‌نویس","status status-open"));
       main.append(safeText("h2",idea.title),safeText("p",idea.summary),safeText("h3","توضیحات"),safeText("p",idea.description));
-      if(idea.problem)main.append(safeText("h3","مسئله"),safeText("p",idea.problem));
-      if(idea.solution)main.append(safeText("h3","راهکار"),safeText("p",idea.solution));
+      if(idea.problem)main.append(safeText("h3","مسئله یا نیاز"),safeText("p",idea.problem));
+      if(idea.solution)main.append(safeText("h3","راهکار پیشنهادی"),safeText("p",idea.solution));
+      if(idea.target_audience)main.append(safeText("h3","مخاطبان و بهره‌مندان"),safeText("p",idea.target_audience));
+      if(idea.tags?.length)main.append(safeText("h3","برچسب‌ها"),safeText("p",idea.tags.join("، ")));
       main.append(safeText("small","ایجادکننده: "+(idea.owner_name||"کاربر")));
       const actions=document.createElement("div");actions.className="detail-actions";
       if(accessToken() && idea.status!=="published"){
@@ -760,7 +786,7 @@
   $("#ideaCreateForm")?.addEventListener("submit",async event=>{
     event.preventDefault();
     const form=event.currentTarget,data=new FormData(form),message=$("#ideaCreateMessage"),button=$("button[type=submit]",form);
-    const payload={title:data.get("title").trim(),summary:data.get("summary").trim(),description:data.get("description").trim(),industry:data.get("industry").trim(),stage:data.get("stage"),seeking_team:data.has("seeking_team"),seeking_investment:data.has("seeking_investment"),tags:[]};
+    const payload={title:data.get("title").trim(),summary:data.get("summary").trim(),description:data.get("description").trim(),industry:data.get("industry").trim(),problem:data.get("problem").trim(),solution:data.get("solution").trim(),target_audience:data.get("target_audience").trim(),stage:data.get("stage"),seeking_team:data.has("seeking_team"),seeking_investment:data.has("seeking_investment"),tags:data.get("tags").split(",").map(tag=>tag.trim()).filter(Boolean).slice(0,20)};
     button.disabled=true;message.textContent="در حال ذخیره...";
     try{
       if(DEMO_MODE){
@@ -781,6 +807,13 @@
     }catch(error){message.textContent=error.message||"ثبت ایده انجام نشد.";}
     finally{button.disabled=false;}
   });
+  $("#ideas-page [data-idea-filter]").forEach(button=>button.addEventListener("click",()=>{
+    activeIdeaFilter=button.dataset.ideaFilter;
+    $("#ideas-page [data-idea-filter]").forEach(item=>item.classList.toggle("active",item===button));
+    loadIdeas();
+  }));
+  $("#ideaSearch")?.addEventListener("input",()=>loadIdeas());
+  $("#ideaIndustryFilter")?.addEventListener("change",()=>loadIdeas());
   loadIdeas();
 
 
@@ -825,7 +858,12 @@
   }
   async function loadMarketplace(){
     const root=$("#liveMarket");if(!root || DEMO_MODE)return;
-    try{const [products,services]=await Promise.all([apiRequest("/api/v1/marketplace/products/"),apiRequest("/api/v1/experts/services/")]);
+    try{
+      const query=new URLSearchParams();
+      const search=$("#marketSearch")?.value.trim(),category=$("#marketCategoryFilter")?.value;
+      if(search)query.set("q",search);if(category)query.set("category",category);
+      const suffix=query.toString()?"?"+query.toString():"";
+      const [products,services]=await Promise.all([apiRequest("/api/v1/marketplace/products/"+suffix),apiRequest("/api/v1/experts/services/"+suffix)]);
       root.replaceChildren();const rows=[...asList(products).map(x=>({...x,kind:"product"})),...asList(services).map(x=>({...x,kind:"service"}))];
       if(!rows.length)root.append(safeText("p","محصول یا خدمت فعالی ثبت نشده است.","api-empty-state"));
       rows.forEach(item=>{const card=document.createElement("article");card.className="catalog-card";const art=safeText("div",item.kind==="product"?"▣":"✧","catalog-art art-purple");
@@ -834,11 +872,57 @@
         const foot=document.createElement("div");foot.className="catalog-foot";foot.append(safeText("span",item.store_name||item.provider_name||"ارائه‌دهنده"));
         foot.append(safeText("b",item.kind==="product"?moneyIRR(item.price_amount):(item.pricing_type==="negotiable"?"قیمت توافقی":(item.price_amount?moneyIRR(item.price_amount):"قیمت توافقی"))));body.append(foot);
         if(item.kind==="service"&&accessToken()&&item.status==="draft"){const publish=safeText("button","انتشار خدمت","btn btn-outline btn-card");publish.type="button";publish.addEventListener("click",async()=>{publish.disabled=true;try{await apiRequest("/api/v1/experts/services/"+encodeURIComponent(item.public_id)+"/publish/",{method:"POST",body:"{}"});toast("خدمت منتشر شد.");await loadMarketplace();}catch(error){toast(error.message);publish.disabled=false;}});body.append(publish);}
-        if(item.kind==="product"&&accessToken()){const btn=safeText("button","ثبت سفارش","btn btn-outline btn-card");btn.type="button";btn.addEventListener("click",()=>openOrderDialog(item));body.append(btn);}
+        if(item.kind==="product"&&accessToken()){
+          if(item.status==="draft"){
+            const publish=safeText("button","انتشار آگهی","btn btn-outline btn-card");publish.type="button";
+            publish.addEventListener("click",async()=>{publish.disabled=true;try{await apiRequest("/api/v1/marketplace/products/"+encodeURIComponent(item.public_id)+"/publish/",{method:"POST",body:"{}"});toast("آگهی منتشر شد.");await loadMarketplace();}catch(error){toast(error.message);publish.disabled=false;}});
+            body.append(publish);
+          }else{
+            const btn=safeText("button","ثبت سفارش","btn btn-outline btn-card");btn.type="button";btn.addEventListener("click",()=>openOrderDialog(item));body.append(btn);
+          }
+        }
         card.append(art,body);root.append(card);});
     }catch(e){apiNotice(root,"بارگذاری بازار ناموفق بود: "+e.message,"error");}
   }
   const moneyIRR=value=>new Intl.NumberFormat("fa-IR").format(Number(value||0))+" ریال";
+  async function loadProfileConnections(){
+    const roots={
+      accepted:$("#profileConnectionsList"),
+      incoming:$("#profileConnectionRequests"),
+      outgoing:$("#profileFollowingList")
+    };
+    if(!roots.accepted&&!roots.incoming&&!roots.outgoing)return;
+    const data=await apiRequest("/api/v1/accounts/connections/");
+    const render=(root,items,kind)=>{
+      if(!root)return;root.replaceChildren();
+      if(!items.length){root.append(safeText("p",kind==="incoming"?"درخواست دریافتی وجود ندارد.":kind==="outgoing"?"درخواست ارسالی وجود ندارد.":"هنوز ارتباط پذیرفته‌شده‌ای نداری.","muted"));return;}
+      items.forEach(item=>{
+        const row=document.createElement("div");row.className="profile-following-row";
+        const user=item.user||{};const identity=document.createElement("div");
+        identity.append(safeText("b",user.display_name||user.username||"کاربر"),safeText("small",[user.headline,user.city].filter(Boolean).join(" · ")||"عضو ایده‌آفرین"));
+        row.append(identity);
+        if(kind==="incoming"){
+          const actions=document.createElement("div");actions.className="connection-request-actions";
+          [["پذیرفتن","accept"],["رد","reject"]].forEach(([label,decision])=>{
+            const button=safeText("button",label,decision==="accept"?"connection-accept":"connection-reject");
+            button.type="button";button.dataset.connectionId=item.public_id;button.dataset.decision=decision;actions.append(button);
+          });
+          row.append(actions);
+        }else if(kind==="outgoing"){
+          const button=safeText("button","لغو درخواست","community-unfollow");
+          button.type="button";button.dataset.connectionId=item.public_id;button.classList.add("live-connection-cancel");row.append(button);
+        }else{
+          const button=safeText("button","قطع ارتباط","community-unfollow");
+          button.type="button";button.dataset.connectionId=item.public_id;button.classList.add("live-connection-remove");row.append(button);
+        }
+        root.append(row);
+      });
+    };
+    render(roots.accepted,data.connections||[],"accepted");
+    render(roots.incoming,data.incoming||[],"incoming");
+    render(roots.outgoing,data.outgoing||[],"outgoing");
+    $("#profileFollowingCount").textContent=new Intl.NumberFormat("fa-IR").format((data.connections||[]).length);
+  }
   async function loadProfile(){
     const form=$("#profileForm");if(!form)return;
     if(DEMO_MODE){
@@ -934,13 +1018,14 @@
       return;
     }
     if(!accessToken()){ $("#profileMessage").textContent="برای مشاهده پروفایل وارد حساب شو.";return;}
-    try{const u=await apiRequest("/api/v1/accounts/me/");form.elements.display_name.value=u.display_name||"";form.elements.city.value=u.city||"";
+    try{const u=await apiRequest("/api/v1/accounts/me/");form.elements.display_name.value=u.display_name||"";form.elements.city.value=u.city||"";form.elements.headline.value=u.headline||"";form.elements.bio.value=u.bio||"";form.elements.skills.value=u.skills||"";form.elements.profile_visibility.value=u.profile_visibility||"public";
+      $("#profileHeadlineView").textContent=u.headline||"";$("#profileBioView").textContent=u.bio||"";$("#profileSkillsView").textContent=u.skills?"مهارت‌ها: "+u.skills:"";
       form.elements.auto_join_city_groups.checked=!!u.auto_join_city_groups;form.elements.allow_personalized_recommendations.checked=!!u.allow_personalized_recommendations;
       $("#profileDisplayName").textContent=u.display_name||u.username;$("#profileUsername").textContent="@"+u.username;
       $("#profileInitial").textContent=(u.display_name||u.username||"؟").slice(0,1);$("#profileEmail").textContent="ایمیل: "+(u.email||"ثبت نشده");
       $("#profilePhone").textContent="موبایل: "+(u.phone_number||"ثبت نشده")+(u.phone_verified?" · تأییدشده":"");
       $("#profileRoles").textContent="نقش‌ها: "+((u.roles||[]).join("، ")||"ثبت نشده");$("#profileJoined").textContent=u.date_joined?new Date(u.date_joined).toLocaleDateString("fa-IR"):"—";
-      $("#profileMessage").textContent="";
+      $("#profileMessage").textContent="";await loadProfileConnections();
     }catch(e){$("#profileMessage").textContent="بارگذاری پروفایل ناموفق بود: "+e.message;}
   }
   $("#profileForm")?.addEventListener("submit",async e=>{
@@ -952,6 +1037,43 @@
     catch(err){$("#profileMessage").textContent=err.message;}finally{b.disabled=false;}
   });
   $("#saveProfile")?.addEventListener("click",()=>$("#profileForm")?.requestSubmit());
+  $("#profileConnectionSearchForm")?.addEventListener("submit",async event=>{
+    event.preventDefault();const form=event.currentTarget,query=form.elements.query.value.trim(),root=$("#profileConnectionSearchResults");
+    if(query.length<2){root.replaceChildren(safeText("small","برای جست‌وجو حداقل دو نویسه بنویس.","form-message"));return;}
+    root.replaceChildren(safeText("small","در حال جست‌وجو...","muted"));
+    try{
+      const users=asList(await apiRequest("/api/v1/messaging/users/search/?q="+encodeURIComponent(query)));
+      root.replaceChildren();
+      if(!users.length){root.append(safeText("p","کاربری پیدا نشد.","muted"));return;}
+      users.forEach(user=>{
+        const row=document.createElement("div");row.className="profile-following-row";
+        const identity=document.createElement("div");identity.append(safeText("b",user.display_name||user.username),safeText("small","@"+user.username));
+        const button=safeText("button","درخواست ارتباط","community-connect");button.type="button";button.dataset.userId=user.public_id;
+        button.addEventListener("click",async()=>{
+          button.disabled=true;
+          try{await apiRequest("/api/v1/accounts/connections/",{method:"POST",body:JSON.stringify({user_id:user.public_id})});button.textContent="درخواست ارسال شد";await loadProfileConnections();}
+          catch(error){button.disabled=false;toast(error.message);}
+        });
+        row.append(identity,button);root.append(row);
+      });
+    }catch(error){root.replaceChildren(safeText("p",error.message,"form-message"));}
+  });
+  document.addEventListener("click",async event=>{
+    const decision=event.target.closest(".connection-accept, .connection-reject");
+    const cancel=event.target.closest(".live-connection-cancel");
+    const remove=event.target.closest(".live-connection-remove");
+    try{
+      if(decision&&decision.dataset.connectionId){
+        decision.disabled=true;
+        await apiRequest("/api/v1/accounts/connections/"+decision.dataset.connectionId+"/respond/",{method:"POST",body:JSON.stringify({decision:decision.dataset.decision})});
+        await loadProfileConnections();toast(decision.dataset.decision==="accept"?"ارتباط پذیرفته شد.":"درخواست رد شد.");
+      }else if((cancel||remove)&& (cancel||remove).dataset.connectionId){
+        const button=cancel||remove;button.disabled=true;
+        await apiRequest("/api/v1/accounts/connections/"+button.dataset.connectionId+"/",{method:"DELETE"});
+        await loadProfileConnections();toast(cancel?"درخواست لغو شد.":"ارتباط حذف شد.");
+      }
+    }catch(error){toast(error.message);if(event.target)event.target.disabled=false;}
+  });
   async function loadNotifications(){
     const root=$("#notificationsList");if(!root || DEMO_MODE)return;if(!accessToken()){apiNotice(root,"برای دیدن اعلان‌ها وارد حساب شو.");return;}
     try{const [data,count]=await Promise.all([apiRequest("/api/v1/notifications/"),apiRequest("/api/v1/notifications/unread-count/")]);root.replaceChildren();
@@ -978,6 +1100,17 @@
     try{await apiRequest("/api/v1/accounts/register/",{method:"POST",body:JSON.stringify({...account,password:d.get("password")})});f.reset();message.textContent="حساب ساخته شد. اکنون می‌توانی وارد شوی.";toast("ثبت‌نام موفق بود.");}
     catch(error){message.textContent=error.message;}finally{button.disabled=false;}
   });
+  const productModal=$("#productCreateModal");
+  $("#openProductCreate")?.addEventListener("click",()=>{if(!accessToken()){openLogin();toast("برای ثبت آگهی ابتدا وارد حساب شو.");return;}productModal.hidden=false;});
+  $("#closeProductCreate")?.addEventListener("click",()=>{productModal.hidden=true;});
+  productModal?.addEventListener("click",e=>{if(e.target===productModal)productModal.hidden=true;});
+  $("#productCreateForm")?.addEventListener("submit",async e=>{
+    e.preventDefault();const f=e.currentTarget,d=new FormData(f),button=$("button[type=submit]",f),message=$("#productCreateMessage");button.disabled=true;message.textContent="در حال ثبت آگهی...";
+    const payload={title:d.get("title").trim(),description:d.get("description").trim(),category:d.get("category").trim(),sku:d.get("sku").trim(),price_amount:Number(d.get("price_amount")),stock_quantity:Number(d.get("stock_quantity")),currency:"IRR"};
+    if(!payload.title||!payload.description||!payload.category||!Number.isInteger(payload.price_amount)||payload.price_amount<1||!Number.isInteger(payload.stock_quantity)||payload.stock_quantity<0){message.textContent="اطلاعات آگهی معتبر نیست.";button.disabled=false;return;}
+    try{await apiRequest("/api/v1/marketplace/products/",{method:"POST",body:JSON.stringify(payload)});message.textContent="آگهی به‌صورت پیش‌نویس ثبت شد. پس از تأیید فروشگاه توسط مدیریت می‌توانی آن را منتشر کنی.";f.reset();await loadMarketplace();}
+    catch(error){message.textContent=error.message;}finally{button.disabled=false;}
+  });
   const serviceModal=$("#serviceCreateModal");
   $("#openServiceCreate")?.addEventListener("click",()=>{if(!accessToken()){openLogin();toast("برای ثبت خدمت ابتدا وارد حساب شو.");return;}serviceModal.hidden=false;});
   $("#closeServiceCreate")?.addEventListener("click",()=>{serviceModal.hidden=true;});
@@ -997,6 +1130,8 @@
   });
 
   $("#notificationButton")?.addEventListener("click",()=>navigate("notifications-page",true));
+  $("#marketSearch")?.addEventListener("input",()=>loadMarketplace());
+  $("#marketCategoryFilter")?.addEventListener("change",()=>loadMarketplace());
   const liveLoaders={"experts-page":loadExperts,"market-page":loadMarketplace,"profile-page":loadProfile,"notifications-page":loadNotifications};
   document.addEventListener("click",e=>{const link=e.target.closest("[data-route]");if(link&&liveLoaders[link.dataset.route])liveLoaders[link.dataset.route]();});
   loadExperts();loadMarketplace();loadProfile();loadNotifications();
