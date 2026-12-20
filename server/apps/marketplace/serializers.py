@@ -38,7 +38,7 @@ class ProductSerializer(serializers.ModelSerializer):
 
 class OrderItemSerializer(serializers.ModelSerializer):
     variant_public_id = serializers.UUIDField(source="variant.public_id", read_only=True, allow_null=True)
-    variant_title = serializers.CharField(source="variant.title", read_only=True, allow_null=True)
+    variant_title = serializers.CharField(read_only=True)
 
     class Meta:
         model = OrderItem
