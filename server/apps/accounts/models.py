@@ -62,6 +62,18 @@ class PhoneVerification(models.Model):
         indexes = [models.Index(fields=["user", "created_at"])]
 
 
+class PasswordLoginAttemptState(models.Model):
+    """Persistent account-keyed cooldown state without storing submitted usernames."""
+    identifier_digest = models.CharField(max_length=64, unique=True)
+    failed_attempts = models.PositiveSmallIntegerField(default=0)
+    consecutive_lockouts = models.PositiveSmallIntegerField(default=0)
+    locked_until = models.DateTimeField(null=True, blank=True)
+    updated_at = models.DateTimeField(auto_now=True)
+
+    class Meta:
+        indexes = [models.Index(fields=["locked_until"], name="pwd_login_lock_idx")]
+
+
 class LoginOTPAttemptState(models.Model):
     """Persistent per-account cooldown state for login OTP abuse prevention."""
     user = models.OneToOneField(
@@ -100,6 +112,7 @@ class SecurityAuditEvent(models.Model):
         PHONE_VERIFIED = "phone_verified", "تأیید تلفن"
         OTP_LOGIN = "otp_login", "ورود با کد یک‌بارمصرف"
         OTP_LOGIN_FAILED = "otp_login_failed", "تلاش ناموفق ورود با کد یک‌بارمصرف"
+        PASSWORD_LOGIN_FAILED = "password_login_failed", "تلاش ناموفق ورود با رمز عبور"
         GOOGLE_LOGIN = "google_login", "ورود با گوگل"
         GOOGLE_LINKED = "google_linked", "اتصال حساب گوگل"
         LOGOUT = "logout", "خروج"
