@@ -488,11 +488,7 @@ class CommunityGroupJoinRequestsView(APIView):
         if CommunityGroupBan.objects.filter(
             group=group, user=join_request.user, revoked_at__isnull=True
         ).exists():
-            join_request.status = CommunityGroupJoinRequest.Status.REJECTED
-            join_request.reviewed_at = timezone.now()
-            join_request.reviewed_by = request.user
-            join_request.save(update_fields=["status", "reviewed_at", "reviewed_by"])
-            raise ValidationError("این کاربر اجازه عضویت در گروه را ندارد.")
+            raise NotFound("درخواست در انتظار بررسی پیدا نشد.")
         now = timezone.now()
         join_request.status = (
             CommunityGroupJoinRequest.Status.APPROVED if action == "approve"
