@@ -185,6 +185,16 @@ class OrderPaymentIntentView(APIView):
             return Response({"payment": PaymentTransactionSerializer(existing).data})
         if order.status != Order.Status.PENDING or order.total_amount < 1 or order.currency != "IRR":
             raise ValidationError("سفارش برای ایجاد تلاش پرداخت معتبر نیست.")
+        active_payment = PaymentTransaction.objects.select_for_update().filter(
+            order=order,
+            status__in=[PaymentTransaction.Status.CREATED, PaymentTransaction.Status.PENDING],
+        ).order_by("-created_at").first()
+        if active_payment:
+            return Response({
+                "payment": PaymentTransactionSerializer(active_payment).data,
+                "reused": True,
+                "message": "برای جلوگیری از دریافت دوباره وجه، تلاش پرداخت فعال همین سفارش بازگردانده شد.",
+            }, status=status.HTTP_200_OK)
         payment = PaymentTransaction.objects.create(order=order, buyer=request.user,
             amount=order.total_amount, currency=order.currency, provider="unconfigured",
             status=PaymentTransaction.Status.CREATED, idempotency_key=key)
