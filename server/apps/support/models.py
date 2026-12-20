@@ -189,6 +189,34 @@ class ModerationAppeal(models.Model):
         return f"اعتراض به پرونده {self.ticket.public_id}"
 
 
+class ModerationStaffAccess(models.Model):
+    """Manager-assigned, least-privilege access for trust and safety staff."""
+    public_id = models.UUIDField(default=uuid.uuid4, unique=True, editable=False)
+    user = models.OneToOneField(
+        settings.AUTH_USER_MODEL, on_delete=models.PROTECT,
+        related_name="moderation_staff_access",
+    )
+    is_active = models.BooleanField(default=True)
+    can_request_sanctions = models.BooleanField(default=True)
+    max_duration_minutes = models.PositiveIntegerField(default=1440)
+    assigned_by = models.ForeignKey(
+        settings.AUTH_USER_MODEL, on_delete=models.PROTECT,
+        related_name="moderation_staff_assignments",
+    )
+    created_at = models.DateTimeField(auto_now_add=True)
+    updated_at = models.DateTimeField(auto_now=True)
+
+    class Meta:
+        ordering = ["-created_at"]
+        constraints = [
+            models.CheckConstraint(
+                condition=models.Q(max_duration_minutes__gte=1)
+                & models.Q(max_duration_minutes__lte=43200),
+                name="moderation_staff_duration_limit",
+            ),
+        ]
+
+
 class AccountSanction(models.Model):
     class Kind(models.TextChoices):
         TEMPORARY = "temporary", "محدودیت موقت"
