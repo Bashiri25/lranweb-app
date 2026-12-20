@@ -623,7 +623,7 @@ class PlatformTwoPersonApprovalTests(APITestCase):
 
 
  def test_commercial_overview_only_returns_sections_with_explicit_permissions(self):
-  limited=User.objects.create_user(username="commission-only-admin",password="Strong-Password-928!")
+  limited=User.objects.create_user(username="commission-only-admin",password="Strong-Password-928!",phone_number="+989120000061",phone_verified=True)
   grant_platform_admin_permission(
    actor=self.first,target=limited,
    permission_code=PlatformAdminGrant.Permission.SUBMIT_COMMISSION
@@ -645,7 +645,7 @@ class PlatformTwoPersonApprovalTests(APITestCase):
 
 
  def test_only_primary_admin_can_grant_or_revoke_permissions(self):
-  delegated=User.objects.create_user(username="delegated-manager",password="Strong-Password-928!")
+  delegated=User.objects.create_user(username="delegated-manager",password="Strong-Password-928!",phone_number="+989120000062",phone_verified=True)
   grant=grant_platform_admin_permission(
    actor=self.first,target=delegated,
    permission_code=PlatformAdminGrant.Permission.APPROVE_SUBSCRIPTION,
@@ -666,8 +666,8 @@ class PlatformTwoPersonApprovalTests(APITestCase):
  def test_submitter_cannot_approve_without_separate_approval_grant(self):
   from django.utils import timezone
   from rest_framework.exceptions import PermissionDenied
-  submitter=User.objects.create_user(username="commission-submitter",password="Strong-Password-928!")
-  reviewer=User.objects.create_user(username="commission-reviewer",password="Strong-Password-928!")
+  submitter=User.objects.create_user(username="commission-submitter",password="Strong-Password-928!",phone_number="+989120000063",phone_verified=True)
+  reviewer=User.objects.create_user(username="commission-reviewer",password="Strong-Password-928!",phone_number="+989120000064",phone_verified=True)
   grant_platform_admin_permission(actor=self.first,target=submitter,permission_code=PlatformAdminGrant.Permission.SUBMIT_COMMISSION)
   grant_platform_admin_permission(actor=self.second,target=reviewer,permission_code=PlatformAdminGrant.Permission.APPROVE_COMMISSION)
   change=submit_platform_change(
