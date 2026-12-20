@@ -22,13 +22,6 @@ class TeamPrivacyTests(TestCase):
         self.client.force_authenticate(self.owner)
         response = self.client.get(f"/api/v1/teams/{self.team.public_id}/")
         self.assertEqual(response.status_code, 200)
-        self.assertTrue(Notification.objects.filter(
-            recipient=self.owner,
-            actor=self.invited,
-            notification_type=Notification.Type.TEAM,
-            target_type="team_invitation",
-            target_id=str(self.invitation.public_id),
-        ).exists())
 
 
 class TeamInvitationPrivacyTests(TestCase):
@@ -66,6 +59,13 @@ class TeamInvitationPrivacyTests(TestCase):
             {"decision": "accept"}, format="json"
         )
         self.assertEqual(response.status_code, 200)
+        self.assertTrue(Notification.objects.filter(
+            recipient=self.owner,
+            actor=self.invited,
+            notification_type=Notification.Type.TEAM,
+            target_type="team_invitation",
+            target_id=str(self.invitation.public_id),
+        ).exists())
 
     def test_creating_invitation_notifies_only_invited_user(self):
         self.client.force_authenticate(self.owner)
