@@ -23,7 +23,10 @@ from rest_framework_simplejwt.exceptions import TokenError
 from rest_framework_simplejwt.token_blacklist.models import BlacklistedToken, OutstandingToken
 from .models import GoogleIdentity, LoginOTPAttemptState, PhoneVerification, SecurityAuditEvent, UserConnection, UserDevice, UserSession, phone_validator
 from .audit import record_security_event
-from .serializers import CurrentUserSerializer, RegistrationSerializer, SanctionAwareTokenObtainPairSerializer
+from .serializers import (
+    CurrentUserSerializer, RegistrationSerializer, SanctionAwareTokenObtainPairSerializer,
+    SessionAwareTokenRefreshSerializer,
+)
 from .sms import send_verification_code
 from .device_tracking import record_login_device, register_login_session
 
@@ -45,6 +48,7 @@ class ThrottledTokenObtainPairView(TokenObtainPairView):
 
 
 class ThrottledTokenRefreshView(TokenRefreshView):
+    serializer_class = SessionAwareTokenRefreshSerializer
     throttle_classes = [TokenRefreshThrottle]
 
 
