@@ -103,6 +103,8 @@ class ModerationAuditLog(models.Model):
         EVIDENCE_VIEWED = "evidence_viewed", "مشاهده مستندات پرونده"
         DECISION_RECORDED = "decision_recorded", "ثبت رأی داوری"
         TICKET_UPDATED = "ticket_updated", "تغییر وضعیت پرونده"
+        APPEAL_SUBMITTED = "appeal_submitted", "ثبت اعتراض به رأی"
+        APPEAL_REVIEWED = "appeal_reviewed", "رسیدگی به اعتراض"
 
     ticket = models.ForeignKey(SupportTicket, on_delete=models.PROTECT, related_name="moderation_audit_logs")
     actor = models.ForeignKey(settings.AUTH_USER_MODEL, on_delete=models.PROTECT, related_name="moderation_audit_actions")
@@ -132,3 +134,41 @@ class ModerationAuditLog(models.Model):
 
     def delete(self, *args, **kwargs):
         raise ValueError("Moderation audit records cannot be deleted.")
+
+
+
+class ModerationAppeal(models.Model):
+    class Status(models.TextChoices):
+        PENDING = "pending", "در انتظار رسیدگی"
+        CONFIRMED = "confirmed", "رأی قبلی تأیید شد"
+        OVERTURNED = "overturned", "رأی قبلی نقض شد"
+
+    public_id = models.UUIDField(default=uuid.uuid4, unique=True, editable=False)
+    ticket = models.OneToOneField(
+        SupportTicket, on_delete=models.PROTECT, related_name="appeal"
+    )
+    appellant = models.ForeignKey(
+        settings.AUTH_USER_MODEL, on_delete=models.PROTECT,
+        related_name="moderation_appeals",
+    )
+    body = models.TextField(max_length=3000)
+    status = models.CharField(
+        max_length=16, choices=Status.choices, default=Status.PENDING
+    )
+    reviewer = models.ForeignKey(
+        settings.AUTH_USER_MODEL, on_delete=models.PROTECT, null=True, blank=True,
+        related_name="moderation_appeals_reviewed",
+    )
+    review_note = models.TextField(max_length=3000, blank=True, default="")
+    reviewed_at = models.DateTimeField(null=True, blank=True)
+    created_at = models.DateTimeField(auto_now_add=True)
+    updated_at = models.DateTimeField(auto_now=True)
+
+    class Meta:
+        ordering = ["created_at", "pk"]
+        indexes = [
+            models.Index(fields=["status", "created_at"], name="moderation_appeal_queue_idx"),
+        ]
+
+    def __str__(self):
+        return f"اعتراض به پرونده {self.ticket.public_id}"
