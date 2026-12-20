@@ -409,8 +409,7 @@ class SupportTicketManageView(APIView):
         decision_note = request.data.get("decision_note")
         if decision is not None:
             allowed_decisions = [
-                "no_violation", "warning", "content_removed",
-                "temporary_restriction", "permanent_ban", "referred",
+                "no_violation", "warning", "content_removed", "referred",
             ]
             if ticket.kind != SupportTicket.Kind.REPORT:
                 raise ValidationError({"decision": "ثبت رأی فقط برای پرونده گزارش تخلف مجاز است."})
@@ -418,6 +417,22 @@ class SupportTicketManageView(APIView):
                 raise ValidationError({"decision": "نوع رأی معتبر نیست."})
             if not isinstance(decision_note, str) or len(decision_note.strip()) < 3 or len(decision_note) > 3000:
                 raise ValidationError({"decision_note": "برای رأی، توضیح ۳ تا ۳۰۰۰ نویسه‌ای لازم است."})
+            if decision == "content_removed":
+                if not ticket.reported_message_id:
+                    raise ValidationError({
+                        "decision": "برای حذف محتوا باید گزارش به یک پیام مشخص متصل باشد."
+                    })
+                reported_message = Message.objects.select_for_update().filter(
+                    pk=ticket.reported_message_id,
+                    conversation_id=ticket.reported_conversation_id,
+                ).first()
+                if not reported_message:
+                    raise ValidationError({
+                        "decision": "پیام هدف دیگر در دسترس نیست؛ مستندات ذخیره‌شده را بررسی و رأی مناسب دیگری ثبت کن."
+                    })
+                if not reported_message.deleted_at:
+                    reported_message.deleted_at = timezone.now()
+                    reported_message.save(update_fields=["deleted_at"])
             ticket.decision = decision
             ticket.decision_note = decision_note.strip()
             ticket.decided_by = request.user
@@ -457,6 +472,16 @@ class SupportTicketManageView(APIView):
                     actor=request.user,
                     notification_type=Notification.Type.SYSTEM,
                     title="نتیجه بررسی گزارش شما",
+                    body=ticket.decision_note[:500],
+                    target_type="support_ticket",
+                    target_id=str(ticket.public_id),
+                )
+            if decision == "warning" and ticket.reported_user_id:
+                Notification.objects.create(
+                    recipient=ticket.reported_user,
+                    actor=request.user,
+                    notification_type=Notification.Type.SYSTEM,
+                    title="اخطار درباره رعایت قوانین گفتگو",
                     body=ticket.decision_note[:500],
                     target_type="support_ticket",
                     target_id=str(ticket.public_id),
