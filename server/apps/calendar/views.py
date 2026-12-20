@@ -105,6 +105,8 @@ class CalendarEventDetailView(APIView):
         type(request.user).objects.select_for_update().get(pk=request.user.pk)
         # Lock before reading accepted participants or validating the new schedule.
         event = CalendarEvent.objects.select_for_update().get(pk=event.pk)
+        if event.status != CalendarEvent.Status.SCHEDULED:
+            raise NotFound("رویداد پیدا نشد.")
         serializer = CalendarEventSerializer(event, data=request.data, partial=True)
         serializer.is_valid(raise_exception=True)
         new_start = serializer.validated_data.get("starts_at", event.starts_at)
@@ -141,6 +143,8 @@ class CalendarEventDetailView(APIView):
         if event.organizer_id != request.user.id:
             raise NotFound("رویداد پیدا نشد.")
         event = CalendarEvent.objects.select_for_update().get(pk=event.pk)
+        if event.status != CalendarEvent.Status.SCHEDULED:
+            raise NotFound("رویداد پیدا نشد.")
         event.status = CalendarEvent.Status.CANCELLED
         event.save(update_fields=["status", "updated_at"])
         for participant in event.participants.exclude(user=request.user):
@@ -392,4 +396,16 @@ class MeetingMinutesView(APIView):
             minutes.published_at = timezone.now()
             minutes.updated_by = request.user
             minutes.save(update_fields=["status", "published_at", "updated_by", "updated_at"])
+            for participant in event.participants.filter(
+                response=EventParticipant.Response.ACCEPTED
+            ).exclude(user=request.user):
+                Notification.objects.create(
+                    recipient=participant.user,
+                    actor=request.user,
+                    notification_type=Notification.Type.SYSTEM,
+                    title="صورت‌جلسه منتشر شد",
+                    body=f"صورت‌جلسه رویداد «{event.title}» منتشر شده است.",
+                    target_type="calendar_event",
+                    target_id=str(event.public_id),
+                )
         return self.get(request, public_id)
