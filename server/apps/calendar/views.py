@@ -1,3 +1,4 @@
+from django.contrib.auth import get_user_model
 from django.db import transaction
 from django.db.models import Count, Q
 from django.shortcuts import get_object_or_404
@@ -7,12 +8,15 @@ from rest_framework.exceptions import NotFound, PermissionDenied, ValidationErro
 from rest_framework.response import Response
 from rest_framework.views import APIView
 
-from .models import CalendarEvent, EventParticipant
+from .models import (
+    CalendarEvent, EventParticipant, MeetingMinutes, MeetingDecision, MeetingActionItem,
+)
 from .serializers import (
     CalendarEventSerializer,
     EventInviteSerializer,
     EventParticipantSerializer,
     EventResponseSerializer,
+    MeetingMinutesInputSerializer,
 )
 from .services import find_schedule_conflict
 
@@ -60,6 +64,9 @@ class CalendarEventListCreateView(generics.ListCreateAPIView):
         )
 
 
+User = get_user_model()
+
+
 class CalendarEventDetailView(APIView):
     permission_classes = [permissions.IsAuthenticated]
 
@@ -92,6 +99,13 @@ class CalendarEventDetailView(APIView):
         serializer.is_valid(raise_exception=True)
         new_start = serializer.validated_data.get("starts_at", event.starts_at)
         new_end = serializer.validated_data.get("ends_at", event.ends_at)
+        time_changed = new_start != event.starts_at or new_end != event.ends_at
+        if time_changed and event.participants.filter(
+            response=EventParticipant.Response.ACCEPTED
+        ).exclude(role=EventParticipant.Role.HOST).exists():
+            raise ValidationError({
+                "schedule": "پس از پذیرش حضور شرکت‌کنندگان، تغییر زمان مجاز نیست؛ رویداد را لغو و رویداد تازه‌ای ایجاد کنید."
+            })
         conflict = find_schedule_conflict(
             user=request.user, starts_at=new_start, ends_at=new_end, exclude_event_id=event.id
         )
@@ -151,14 +165,13 @@ class CalendarEventRespondView(APIView):
         serializer = EventResponseSerializer(data=request.data)
         serializer.is_valid(raise_exception=True)
         response_value = serializer.validated_data["response"]
+        # Use a consistent account-first lock order with event creation/editing.
+        type(request.user).objects.select_for_update().get(pk=request.user.pk)
         event = get_object_or_404(
             CalendarEvent.objects.select_for_update(),
             public_id=public_id,
             status=CalendarEvent.Status.SCHEDULED,
         )
-        # Serialize RSVP decisions for one account to prevent accepting two
-        # overlapping invitations concurrently.
-        type(request.user).objects.select_for_update().get(pk=request.user.pk)
         participant = EventParticipant.objects.select_for_update().filter(
             event=event, user=request.user
         ).first()
@@ -196,3 +209,122 @@ class CalendarEventParticipantsView(generics.ListAPIView):
         if event is None:
             raise NotFound("رویداد پیدا نشد.")
         return EventParticipant.objects.filter(event=event).select_related("user").order_by("invited_at")
+
+
+
+class MeetingMinutesView(APIView):
+    permission_classes = [permissions.IsAuthenticated]
+
+    def _event_and_access(self, request, public_id):
+        event = CalendarEvent.objects.filter(public_id=public_id).first()
+        if event is None:
+            raise NotFound("رویداد پیدا نشد.")
+        is_host = event.organizer_id == request.user.id
+        participant = EventParticipant.objects.filter(
+            event=event,
+            user=request.user,
+            response=EventParticipant.Response.ACCEPTED,
+        ).first()
+        if not is_host and participant is None:
+            raise NotFound("صورت‌جلسه پیدا نشد.")
+        return event, is_host
+
+    def get(self, request, public_id):
+        event, is_host = self._event_and_access(request, public_id)
+        minutes = MeetingMinutes.objects.filter(event=event).prefetch_related(
+            "decisions", "action_items__assignee"
+        ).first()
+        if minutes is None or (minutes.status == MeetingMinutes.Status.DRAFT and not is_host):
+            raise NotFound("صورت‌جلسه پیدا نشد.")
+        return Response({
+            "status": minutes.status,
+            "summary": minutes.summary,
+            "published_at": minutes.published_at,
+            "decisions": [
+                {"id": item.id, "title": item.title, "details": item.details}
+                for item in minutes.decisions.all()
+            ],
+            "action_items": [
+                {
+                    "id": item.id,
+                    "title": item.title,
+                    "description": item.description,
+                    "assignee_public_id": str(item.assignee.public_id),
+                    "assignee_name": item.assignee.display_name or item.assignee.username,
+                    "due_at": item.due_at,
+                    "status": item.status,
+                }
+                for item in minutes.action_items.all()
+            ],
+        })
+
+    @transaction.atomic
+    def put(self, request, public_id):
+        event, is_host = self._event_and_access(request, public_id)
+        if not is_host:
+            raise NotFound("صورت‌جلسه پیدا نشد.")
+        minutes = MeetingMinutes.objects.select_for_update().filter(event=event).first()
+        if minutes and minutes.status == MeetingMinutes.Status.PUBLISHED:
+            raise ValidationError({"status": "صورت‌جلسه منتشرشده قابل بازنویسی نیست."})
+        serializer = MeetingMinutesInputSerializer(data=request.data)
+        serializer.is_valid(raise_exception=True)
+        data = serializer.validated_data
+        attendees = set(
+            event.participants.filter(response=EventParticipant.Response.ACCEPTED)
+            .values_list("user__public_id", flat=True)
+        )
+        attendees.add(event.organizer.public_id)
+        assignee_ids = [item["assignee_public_id"] for item in data["action_items"]]
+        if len(assignee_ids) != len(set(assignee_ids)):
+            raise ValidationError({"action_items": "هر مسئول فقط یک بار در هر فهرست اقدام مجاز است."})
+        if any(assignee_id not in attendees for assignee_id in assignee_ids):
+            raise ValidationError({"action_items": "مسئول اقدام باید از شرکت‌کنندگان پذیرفته‌شده جلسه باشد."})
+        assignees = {
+            user.public_id: user
+            for user in User.objects.filter(public_id__in=assignee_ids, is_active=True)
+        }
+        if len(assignees) != len(assignee_ids):
+            raise ValidationError({"action_items": "یکی از مسئولان اقدام پیدا نشد یا غیرفعال است."})
+        if minutes is None:
+            minutes = MeetingMinutes.objects.create(
+                event=event,
+                summary=data["summary"],
+                created_by=request.user,
+                updated_by=request.user,
+            )
+        else:
+            minutes.summary = data["summary"]
+            minutes.updated_by = request.user
+            minutes.save(update_fields=["summary", "updated_by", "updated_at"])
+        minutes.decisions.all().delete()
+        minutes.action_items.all().delete()
+        MeetingDecision.objects.bulk_create([
+            MeetingDecision(minutes=minutes, title=item["title"], details=item["details"])
+            for item in data["decisions"]
+        ])
+        MeetingActionItem.objects.bulk_create([
+            MeetingActionItem(
+                minutes=minutes,
+                title=item["title"],
+                description=item["description"],
+                assignee=assignees[item["assignee_public_id"]],
+                due_at=item.get("due_at"),
+            )
+            for item in data["action_items"]
+        ])
+        return self.get(request, public_id)
+
+    @transaction.atomic
+    def post(self, request, public_id):
+        event, is_host = self._event_and_access(request, public_id)
+        if not is_host:
+            raise NotFound("صورت‌جلسه پیدا نشد.")
+        minutes = MeetingMinutes.objects.select_for_update().filter(event=event).first()
+        if minutes is None:
+            raise ValidationError({"minutes": "ابتدا پیش‌نویس صورت‌جلسه را ثبت کنید."})
+        if minutes.status != MeetingMinutes.Status.PUBLISHED:
+            minutes.status = MeetingMinutes.Status.PUBLISHED
+            minutes.published_at = timezone.now()
+            minutes.updated_by = request.user
+            minutes.save(update_fields=["status", "published_at", "updated_by", "updated_at"])
+        return self.get(request, public_id)
