@@ -13,6 +13,23 @@ from .serializers import ConversationSerializer, MessageSerializer
 
 User = get_user_model()
 
+def _get_visible_conversation_for_user(public_id, user):
+    """گفتگوی غیرفعال یا گفتگوی بدون عضویت فعال را از دید کاربر پنهان می‌کند."""
+    conversation = Conversation.objects.filter(public_id=public_id).first()
+    if conversation is None:
+        raise NotFound("گفتگو پیدا نشد.")
+    if not Participant.objects.filter(
+        conversation=conversation, user=user, is_active=True
+    ).exists():
+        raise NotFound("گفتگو پیدا نشد.")
+    if (
+        conversation.conversation_type == Conversation.ConversationType.GROUP
+        and CommunityGroup.objects.filter(conversation=conversation, is_active=False).exists()
+    ):
+        raise NotFound("گفتگو پیدا نشد.")
+    return conversation
+
+
 class UserSearchView(APIView):
     throttle_classes = [ScopedRateThrottle]
     throttle_scope = "user_search"
@@ -42,7 +59,11 @@ class ConversationListCreateView(generics.ListCreateAPIView):
     serializer_class = ConversationSerializer
     permission_classes = [permissions.IsAuthenticated]
     def get_queryset(self):
-        return Conversation.objects.filter(participants__user=self.request.user, participants__is_active=True).distinct().prefetch_related("participants__user")
+        return Conversation.objects.filter(
+            participants__user=self.request.user, participants__is_active=True
+        ).filter(
+            Q(community_group__isnull=True) | Q(community_group__is_active=True)
+        ).distinct().prefetch_related("participants__user")
     @transaction.atomic
     def create(self, request, *args, **kwargs):
         ids = request.data.get("participant_ids", [])
@@ -71,12 +92,7 @@ class MessageListCreateView(generics.ListCreateAPIView):
     serializer_class = MessageSerializer
     permission_classes = [permissions.IsAuthenticated]
     def get_conversation(self):
-        try:
-            conversation = Conversation.objects.get(public_id=self.kwargs["public_id"])
-            Participant.objects.get(conversation=conversation, user=self.request.user, is_active=True)
-            return conversation
-        except (Conversation.DoesNotExist, Participant.DoesNotExist):
-            raise NotFound("گفتگو پیدا نشد.")
+        return _get_visible_conversation_for_user(self.kwargs["public_id"], self.request.user)
     def get_queryset(self):
         return Message.objects.filter(conversation=self.get_conversation(), deleted_at__isnull=True).select_related("sender")
     def perform_create(self, serializer):
@@ -92,7 +108,9 @@ class MessageDetailView(APIView):
     def post(self, request, public_id):
         try: message = Message.objects.select_related("conversation").get(public_id=public_id, deleted_at__isnull=True)
         except Message.DoesNotExist: raise NotFound("پیام پیدا نشد.")
-        if not Participant.objects.filter(conversation=message.conversation, user=request.user, is_active=True).exists():
+        try:
+            _get_visible_conversation_for_user(message.conversation.public_id, request.user)
+        except NotFound:
             raise NotFound("پیام پیدا نشد.")
         if message.sender_id != request.user.id: raise PermissionDenied("فقط فرستنده می‌تواند پیام را ویرایش کند.")
         body = str(request.data.get("body", "")).strip()
@@ -104,7 +122,9 @@ class MessageDetailView(APIView):
     def delete(self, request, public_id):
         try: message = Message.objects.select_related("conversation").get(public_id=public_id, deleted_at__isnull=True)
         except Message.DoesNotExist: raise NotFound("پیام پیدا نشد.")
-        if not Participant.objects.filter(conversation=message.conversation, user=request.user, is_active=True).exists():
+        try:
+            _get_visible_conversation_for_user(message.conversation.public_id, request.user)
+        except NotFound:
             raise NotFound("پیام پیدا نشد.")
         if message.sender_id != request.user.id: raise PermissionDenied("فقط فرستنده می‌تواند پیام را حذف کند.")
         message.deleted_at = timezone.now()
@@ -114,7 +134,8 @@ class MessageDetailView(APIView):
 class ConversationReadView(APIView):
     permission_classes = [permissions.IsAuthenticated]
     def post(self, request, public_id):
-        try: participant = Participant.objects.get(conversation__public_id=public_id, user=request.user, is_active=True)
+        conversation = _get_visible_conversation_for_user(public_id, request.user)
+        try: participant = Participant.objects.get(conversation=conversation, user=request.user, is_active=True)
         except Participant.DoesNotExist: raise NotFound("گفتگو پیدا نشد.")
         participant.last_read_at = timezone.now()
         participant.save(update_fields=["last_read_at"])
