@@ -9,6 +9,7 @@ from django.utils import timezone
 from rest_framework import generics, permissions, status
 from rest_framework.exceptions import PermissionDenied, ValidationError
 from rest_framework.response import Response
+from rest_framework.throttling import ScopedRateThrottle
 from rest_framework.views import APIView
 from .models import SellerProfile, Product, ProductVariant, InventoryMovement, ShoppingCart, CartItem, Order, OrderItem, StoreDiscountCode, StoreDiscountRedemption
 from .services import release_unpaid_order, resolve_commission_rule, record_verified_payment
@@ -459,6 +460,8 @@ class SellerOrdersView(generics.ListAPIView):
 
 class OrderPaymentIntentView(APIView):
     permission_classes = [permissions.IsAuthenticated]
+    throttle_classes = [ScopedRateThrottle]
+    throttle_scope = "payment_intent"
 
     def post(self, request, public_id):
         from .models import PaymentTransaction
@@ -571,6 +574,8 @@ class OrderPaymentIntentView(APIView):
 class ZarinpalCallbackView(APIView):
     authentication_classes = []
     permission_classes = [permissions.AllowAny]
+    throttle_classes = [ScopedRateThrottle]
+    throttle_scope = "payment_callback"
 
     def get(self, request):
         from .models import PaymentTransaction
