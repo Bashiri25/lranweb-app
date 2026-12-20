@@ -137,3 +137,31 @@ def allocate_commission_to_managers(charge):
                 amount=amount, currency=charge.currency,
             )
             remaining -= amount
+
+
+@transaction.atomic
+def finalize_manager_commission_payout(payout, *, succeeded, provider_reference="", failure_reason="", verified=False):
+    """Finalize a payout only from a trusted bank/provider adapter callback."""
+    from .models import ManagerCommissionPayoutRequest
+    if verified is not True:
+        raise ValidationError("تغییر وضعیت پرداخت فقط پس از اعتبارسنجی پاسخ سرویس بانکی مجاز است.")
+    row = ManagerCommissionPayoutRequest.objects.select_for_update().get(pk=payout.pk)
+    if row.status not in (ManagerCommissionPayoutRequest.Status.PENDING, ManagerCommissionPayoutRequest.Status.PROCESSING):
+        if succeeded and row.status == ManagerCommissionPayoutRequest.Status.PAID and row.provider_reference == provider_reference:
+            return row
+        raise ValidationError("وضعیت فعلی درخواست اجازه نهایی‌سازی ندارد.")
+    if succeeded:
+        reference = str(provider_reference or "").strip()
+        if not reference or len(reference) > 160:
+            raise ValidationError({"provider_reference": "شناسه پیگیری معتبر بانک الزامی است."})
+        row.status = ManagerCommissionPayoutRequest.Status.PAID
+        row.provider_reference = reference
+        row.failure_reason = ""
+    else:
+        reason = str(failure_reason or "پرداخت توسط سرویس بانکی انجام نشد.").strip()
+        row.status = ManagerCommissionPayoutRequest.Status.FAILED
+        row.failure_reason = reason[:500]
+        row.provider_reference = str(provider_reference or "")[:160]
+    row.processed_at = timezone.now()
+    row.save(update_fields=["status", "provider_reference", "failure_reason", "processed_at", "updated_at"])
+    return row
