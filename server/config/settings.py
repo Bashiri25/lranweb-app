@@ -81,6 +81,7 @@ REST_FRAMEWORK = {
         "ai_request": "5/minute", "registration": "3/hour", "password_reset": "5/hour",
         "phone_send": "5/hour", "phone_verify": "10/hour",
         "login_otp_request": "5/hour", "login_otp_verify": "10/hour",
+        "password_login": "5/minute", "token_refresh": "30/minute",
         "manager_sensitive": "10/minute",
     },
 }
