@@ -769,3 +769,51 @@ class LoginDeviceTrackingTests(APITestCase):
         response = self.client.get("/api/v1/accounts/devices/")
         self.assertEqual(response.status_code, 200)
         self.assertEqual(response.data["devices"], [])
+
+
+class PasswordChangeSecurityTests(APITestCase):
+    def setUp(self):
+        self.user = User.objects.create_user(
+            username="password-change-user", password="Strong-Password-928!"
+        )
+
+    def test_password_change_revokes_sessions_devices_and_notifies_user(self):
+        from rest_framework_simplejwt.tokens import RefreshToken
+        from apps.notifications.models import Notification
+        device = UserDevice.objects.create(
+            user=self.user, device_id="d2719a21-4c8b-4e31-b1a4-b3f9c31ac900",
+            device_name="گوشی",
+        )
+        refresh = RefreshToken.for_user(self.user)
+        refresh["device_id"] = str(device.device_id)
+        outstanding = OutstandingToken.objects.get(jti=refresh["jti"])
+        outstanding.token = str(refresh)
+        outstanding.save(update_fields=["token"])
+
+        self.client.force_authenticate(self.user)
+        response = self.client.post("/api/v1/accounts/password/change/", {
+            "old_password": "Strong-Password-928!",
+            "new_password": "New-Strong-Password-731!",
+        }, format="json")
+        self.assertEqual(response.status_code, 200, response.data)
+        self.user.refresh_from_db()
+        device.refresh_from_db()
+        self.assertTrue(self.user.check_password("New-Strong-Password-731!"))
+        self.assertFalse(device.is_active)
+        self.assertTrue(BlacklistedToken.objects.filter(token=outstanding).exists())
+        self.assertTrue(Notification.objects.filter(
+            recipient=self.user, target_type="security_password"
+        ).exists())
+        self.assertTrue(SecurityAuditEvent.objects.filter(
+            user=self.user, event_type=SecurityAuditEvent.EventType.PASSWORD_CHANGED
+        ).exists())
+
+    def test_password_change_rejects_incorrect_current_password(self):
+        self.client.force_authenticate(self.user)
+        response = self.client.post("/api/v1/accounts/password/change/", {
+            "old_password": "wrong-password",
+            "new_password": "New-Strong-Password-731!",
+        }, format="json")
+        self.assertEqual(response.status_code, 400)
+        self.user.refresh_from_db()
+        self.assertTrue(self.user.check_password("Strong-Password-928!"))
