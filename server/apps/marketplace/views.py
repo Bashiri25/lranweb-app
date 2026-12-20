@@ -1,3 +1,4 @@
+import uuid
 from django.contrib.auth import get_user_model
 from django.db import transaction
 from django.db.models import F
@@ -218,8 +219,16 @@ class OrderCreateView(APIView):
         if any(not request.data.get(k) for k in required):
             raise ValidationError("اطلاعات گیرنده و نشانی ارسال الزامی است.")
         with transaction.atomic():
-            product_ids = [str(x.get("product_id", "")) for x in items if isinstance(x, dict)]
-            variant_ids = [str(x.get("variant_id", "")) for x in items if isinstance(x, dict) and x.get("variant_id")]
+            if any(not isinstance(row, dict) for row in items):
+                raise ValidationError({"items": "هر قلم سفارش باید یک شیء معتبر باشد."})
+            try:
+                product_ids = [str(uuid.UUID(str(row.get("product_id", "")))) for row in items]
+                variant_ids = [
+                    str(uuid.UUID(str(row["variant_id"])))
+                    for row in items if row.get("variant_id")
+                ]
+            except (ValueError, TypeError, AttributeError):
+                raise ValidationError({"items": "شناسه محصول یا تنوع معتبر نیست."})
             products = {
                 str(product.public_id): product
                 for product in Product.objects.select_for_update().filter(
