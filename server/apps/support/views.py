@@ -305,7 +305,11 @@ class SupportTicketManageView(APIView):
             ticket.priority = priority
         assignee_id = request.data.get("assigned_manager")
         if assignee_id is not None:
-            assignee = PlatformManagerAccount.objects.filter(public_id=assignee_id, is_active=True).first()
+            try:
+                assignee_pk = int(assignee_id)
+            except (TypeError, ValueError):
+                raise ValidationError({"assigned_manager": "شناسه مدیر معتبر نیست."})
+            assignee = PlatformManagerAccount.objects.filter(pk=assignee_pk, is_active=True).first()
             if not assignee:
                 raise ValidationError({"assigned_manager": "مدیر فعال پیدا نشد."})
             ticket.assigned_manager = assignee
