@@ -488,13 +488,17 @@ class OrderPaymentIntentView(APIView):
                 return Response(payload)
 
             active = PaymentTransaction.objects.filter(
-                order=order, status=PaymentTransaction.Status.PENDING
-            ).first()
+                order=order,
+                status__in=[PaymentTransaction.Status.CREATED, PaymentTransaction.Status.PENDING],
+            ).order_by("-created_at").first()
             if active:
-                payload = {"payment": PaymentTransactionSerializer(active).data,
-                           "detail": "برای این سفارش یک پرداخت در انتظار نتیجه وجود دارد."}
+                payload = {"payment": PaymentTransactionSerializer(active).data}
                 if active.provider_authority:
                     payload["payment_url"] = self._payment_url(active.provider_authority, gateway.sandbox)
+                if active.status == PaymentTransaction.Status.CREATED:
+                    payload["detail"] = "درخواست پرداخت قبلی هنوز در حال آماده‌سازی است؛ چند لحظه دیگر وضعیت را بررسی کن."
+                    return Response(payload, status=status.HTTP_409_CONFLICT)
+                payload["detail"] = "برای این سفارش یک پرداخت در انتظار نتیجه وجود دارد."
                 return Response(payload, status=status.HTTP_200_OK)
 
             if order.status != Order.Status.PENDING or order.total_amount < 1 or order.currency != "IRR":
@@ -581,7 +585,6 @@ class ZarinpalCallbackView(APIView):
     def get(self, request):
         from .models import PaymentTransaction
         authority = str(request.query_params.get("Authority", "")).strip()
-        provider_status = str(request.query_params.get("Status", "")).strip().upper()
         if not authority or len(authority) > 160:
             raise ValidationError({"detail": "شناسه بازگشت پرداخت معتبر نیست."})
         try:
