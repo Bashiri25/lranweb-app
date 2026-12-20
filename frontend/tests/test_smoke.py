@@ -125,6 +125,15 @@ class FrontendSmokeTests(unittest.TestCase):
         self.assertIn('/manage/', moderation)
         self.assertIn('ideafarin:authenticated', moderation)
 
+    def test_account_sanctions_and_appeals_are_connected(self):
+        moderation = (ROOT / "moderation-live.js").read_text(encoding="utf-8")
+        self.assertIn('id="accountSanctionManagerPanel"', self.html)
+        self.assertIn('id="accountSanctionUserPanel"', self.html)
+        self.assertIn('/api/v1/support/moderation/sanctions/', moderation)
+        self.assertIn('/api/v1/support/moderation/sanctions/appeals/', moderation)
+        self.assertIn('data-sanction-action', moderation)
+        self.assertIn('account-sanction-appeal-review-form', moderation)
+
     def test_moderation_appeals_are_connected_for_users_and_managers(self):
         moderation = (ROOT / "moderation-live.js").read_text(encoding="utf-8")
         self.assertIn('id="moderationAppealUserPanel"', self.html)
