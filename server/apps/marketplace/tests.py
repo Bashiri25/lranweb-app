@@ -621,3 +621,20 @@ class PlatformTwoPersonApprovalTests(APITestCase):
   self.assertEqual(old.effective_until,future)
   self.assertEqual(resolve_commission_rule(seller_id=999,category="عمومی",at=now).pk,old.pk)
   self.assertEqual(resolve_commission_rule(seller_id=999,category="عمومی",at=future).rate_bps,450)
+
+
+ def test_commercial_overview_only_returns_sections_with_explicit_permissions(self):
+  self.client.force_authenticate(self.first)
+  url="/api/v1/marketplace/platform-admin/overview/"
+  response=self.client.get(url)
+  self.assertEqual(response.status_code,200)
+  self.assertIn("commission_rules",response.data)
+  self.assertNotIn("subscription_plans",response.data)
+  self.assertNotIn("platform_discounts",response.data)
+
+ def test_commercial_overview_returns_no_financial_sections_without_grants(self):
+  user=User.objects.create_user(username="ordinary-user-overview",password="Strong-Password-928!")
+  self.client.force_authenticate(user)
+  response=self.client.get("/api/v1/marketplace/platform-admin/overview/")
+  self.assertEqual(response.status_code,200)
+  self.assertEqual(set(response.data.keys()),{"as_of"})
