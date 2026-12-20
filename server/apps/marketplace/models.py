@@ -656,3 +656,118 @@ class InventoryMovement(models.Model):
 
     def delete(self, *args, **kwargs):
         raise RuntimeError("Inventory movement records cannot be deleted.")
+
+
+class PlatformEquityConfiguration(models.Model):
+    """One-time initialization of the platform's internal share register."""
+    singleton_key = models.CharField(max_length=16, unique=True, default="platform", editable=False)
+    total_shares = models.PositiveBigIntegerField(default=10000)
+    initialized_by = models.ForeignKey(
+        settings.AUTH_USER_MODEL, on_delete=models.PROTECT,
+        related_name="platform_equity_configurations"
+    )
+    initialized_at = models.DateTimeField(auto_now_add=True)
+
+    def save(self, *args, **kwargs):
+        if self.pk and PlatformEquityConfiguration.objects.filter(pk=self.pk).exists():
+            raise RuntimeError("Platform equity configuration is immutable after initialization.")
+        super().save(*args, **kwargs)
+
+    def delete(self, *args, **kwargs):
+        raise RuntimeError("Platform equity configuration cannot be deleted.")
+
+
+class PlatformEquityHolding(models.Model):
+    """Current internal share balance for one platform stakeholder."""
+    user = models.OneToOneField(
+        settings.AUTH_USER_MODEL, on_delete=models.PROTECT,
+        related_name="platform_equity_holding"
+    )
+    shares = models.PositiveBigIntegerField(default=0)
+    updated_at = models.DateTimeField(auto_now=True)
+
+    class Meta:
+        constraints = [
+            models.CheckConstraint(condition=models.Q(shares__gte=0), name="platform_equity_shares_nonnegative"),
+        ]
+
+    def delete(self, *args, **kwargs):
+        raise RuntimeError("Platform equity holdings cannot be deleted; use an approved transfer.")
+
+
+class PlatformEquityTransferRequest(models.Model):
+    class Status(models.TextChoices):
+        PENDING = "pending", "در انتظار تأیید"
+        APPROVED = "approved", "تأیید و اجراشده"
+        REJECTED = "rejected", "ردشده"
+
+    from_holder = models.ForeignKey(
+        settings.AUTH_USER_MODEL, on_delete=models.PROTECT,
+        related_name="platform_equity_transfers_out"
+    )
+    to_holder = models.ForeignKey(
+        settings.AUTH_USER_MODEL, on_delete=models.PROTECT,
+        related_name="platform_equity_transfers_in"
+    )
+    shares = models.PositiveBigIntegerField()
+    requested_by = models.ForeignKey(
+        settings.AUTH_USER_MODEL, on_delete=models.PROTECT,
+        related_name="platform_equity_transfer_requests"
+    )
+    approved_by = models.ForeignKey(
+        settings.AUTH_USER_MODEL, null=True, blank=True, on_delete=models.PROTECT,
+        related_name="platform_equity_transfer_approvals"
+    )
+    status = models.CharField(max_length=12, choices=Status.choices, default=Status.PENDING)
+    note = models.CharField(max_length=500, blank=True)
+    decision_note = models.CharField(max_length=1000, blank=True)
+    created_at = models.DateTimeField(auto_now_add=True)
+    reviewed_at = models.DateTimeField(null=True, blank=True)
+
+    class Meta:
+        ordering = ["-created_at"]
+        constraints = [
+            models.CheckConstraint(condition=~models.Q(from_holder=models.F("to_holder")), name="platform_equity_transfer_distinct_holders"),
+            models.CheckConstraint(condition=models.Q(approved_by__isnull=True) | ~models.Q(approved_by=models.F("requested_by")), name="platform_equity_transfer_two_admins"),
+            models.CheckConstraint(condition=models.Q(shares__gt=0), name="platform_equity_transfer_positive_shares"),
+        ]
+        indexes = [models.Index(fields=["status", "-created_at"], name="platform_equity_transfer_status_idx")]
+
+    def save(self, *args, **kwargs):
+        if self.pk:
+            original = PlatformEquityTransferRequest.objects.filter(pk=self.pk).values(
+                "from_holder_id", "to_holder_id", "shares", "requested_by_id", "created_at"
+            ).first()
+            if original and any(
+                original[field] != getattr(self, field)
+                for field in ("from_holder_id", "to_holder_id", "shares", "requested_by_id", "created_at")
+            ):
+                raise RuntimeError("Platform equity transfer request details are immutable.")
+        super().save(*args, **kwargs)
+
+    def delete(self, *args, **kwargs):
+        raise RuntimeError("Platform equity transfer requests cannot be deleted.")
+
+
+class PlatformEquityDecision(models.Model):
+    request = models.ForeignKey(
+        PlatformEquityTransferRequest, on_delete=models.PROTECT,
+        related_name="decisions"
+    )
+    actor = models.ForeignKey(
+        settings.AUTH_USER_MODEL, on_delete=models.PROTECT,
+        related_name="platform_equity_decisions"
+    )
+    decision = models.CharField(max_length=12, choices=[
+        ("approved", "تأیید"), ("rejected", "رد")
+    ])
+    note = models.CharField(max_length=1000, blank=True)
+    created_at = models.DateTimeField(auto_now_add=True)
+
+    def save(self, *args, **kwargs):
+        if self.pk and PlatformEquityDecision.objects.filter(pk=self.pk).exists():
+            raise RuntimeError("Platform equity decisions are append-only.")
+        super().save(*args, **kwargs)
+
+    def delete(self, *args, **kwargs):
+        raise RuntimeError("Platform equity decisions cannot be deleted.")
