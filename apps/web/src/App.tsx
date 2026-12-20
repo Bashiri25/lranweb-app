@@ -4,6 +4,7 @@ import { logoutCurrentSession } from "./auth/api";
 import { SecuritySessions } from "./security/SecuritySessions";
 import { NotificationCenter } from "./notifications/NotificationCenter";
 import { GroupsPage } from "./groups/GroupsPage";
+import { MessagingPage } from "./messaging/MessagingPage";
 import { Activity, BriefcaseBusiness, CalendarDays, ChevronDown, CircleHelp, Command, Compass, FolderKanban, Home, LayoutDashboard, LogOut, Menu, MessageCircle, Moon, Search, Settings, ShieldCheck, Sparkles, Sun, TrendingUp, Users, Wallet, X } from "lucide-react";
 
 type Section = "overview" | "ideas" | "messages" | "groups" | "projects" | "finance" | "calendar" | "team" | "security";
