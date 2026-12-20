@@ -195,10 +195,21 @@
         if(item.decisions?.length){const history=el("p","تاریخچه: "+item.decisions.map(d=>d.actor_id+" · "+d.decision+" · "+dateValue(d.created_at)).join(" | "));box.append(history);}
         if(item.status==="pending"){
           const actions=el("div",undefined,"actions");
-          const approve=el("button","تأیید و اجرا","btn small");approve.type="button";approve.addEventListener("click",()=>decide(item.id,"approved"));
-          const reject=el("button","رد درخواست","btn danger small");reject.type="button";reject.addEventListener("click",()=>decide(item.id,"rejected"));
-          const cancel=el("button","لغو درخواست خودم","btn secondary small");cancel.type="button";cancel.addEventListener("click",()=>cancelRequest(item.id));
-          actions.append(approve,reject,cancel);box.append(actions);
+          const permission={
+            commission:"marketplace.approve_commission_change",
+            subscription:"marketplace.approve_subscription_change",
+            platform_discount:"marketplace.approve_platform_discount_change"
+          }[item.category];
+          const canApprove=currentProfile?.permissions?.includes("all")||currentProfile?.permissions?.includes(permission);
+          if(canApprove&&item.requested_by!==currentProfile.user_id){
+            const approve=el("button","تأیید و اجرا","btn small");approve.type="button";approve.addEventListener("click",()=>decide(item.id,"approved"));
+            const reject=el("button","رد درخواست","btn danger small");reject.type="button";reject.addEventListener("click",()=>decide(item.id,"rejected"));
+            actions.append(approve,reject);
+          }
+          if(item.requested_by===currentProfile?.user_id){
+            const cancel=el("button","لغو درخواست خودم","btn secondary small");cancel.type="button";cancel.addEventListener("click",()=>cancelRequest(item.id));actions.append(cancel);
+          }
+          if(actions.childNodes.length)box.append(actions);
         }
         return box;
       },"درخواستی برای نمایش وجود ندارد.");
@@ -219,6 +230,12 @@
           api("/api/v1/marketplace/platform-admin/overview/")
         ]);
         currentProfile=profile;$("#identity").textContent=(profile.display_name||profile.username)+" · "+(profile.slot==="first"?"مدیر اصلی اول":profile.slot==="second"?"مدیر اصلی دوم":"مدیر واگذارشده");
+        const can=(permission)=>profile.permissions?.includes("all")||profile.permissions?.includes(permission);
+        $("#commissionForm").classList.toggle("hidden",!can("marketplace.submit_commission_change"));
+        $("#subscriptionForm").classList.toggle("hidden",!can("marketplace.submit_subscription_change"));
+        $("#discountForm").classList.toggle("hidden",!can("marketplace.submit_platform_discount_change"));
+        $("#profileForm").classList.toggle("hidden",profile.slot==="delegated");
+        $("#grantsTab").classList.toggle("hidden",profile.slot==="delegated");
         $("#profileUsername").value=profile.username;$("#profileSlot").value=profile.slot==="first"?"مدیر اصلی اول":profile.slot==="second"?"مدیر اصلی دوم":"مدیر با اختیارات محدود";$("#displayName").value=profile.display_name||"";
         renderOverview(overview);await loadRequests();await loadGrants();say(panelStatus,"اطلاعات با موفقیت به‌روزرسانی شد.");
       }catch(e){say(panelStatus,e.message);if(/اعتبار|ورود|دسترسی/.test(e.message))showLogin();}
