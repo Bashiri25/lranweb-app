@@ -346,6 +346,11 @@ class AccountUserReportAuditLog(models.Model):
 
 
 class AccountSanction(models.Model):
+    source_report = models.ForeignKey(
+        AccountUserReport, on_delete=models.PROTECT, null=True, blank=True,
+        related_name="sanctions",
+    )
+
     class Kind(models.TextChoices):
         TEMPORARY = "temporary", "محدودیت موقت"
         PERMANENT = "permanent", "مسدودسازی دائمی"
