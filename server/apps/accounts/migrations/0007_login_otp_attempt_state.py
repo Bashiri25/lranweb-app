@@ -15,6 +15,7 @@ class Migration(migrations.Migration):
             name="LoginOTPAttemptState",
             fields=[
                 ("id", models.BigAutoField(auto_created=True, primary_key=True, serialize=False, verbose_name="ID")),
+                ("failed_attempts", models.PositiveSmallIntegerField(default=0)),
                 ("consecutive_lockouts", models.PositiveSmallIntegerField(default=0)),
                 ("locked_until", models.DateTimeField(blank=True, null=True)),
                 ("updated_at", models.DateTimeField(auto_now=True)),
