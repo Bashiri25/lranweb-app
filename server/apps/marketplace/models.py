@@ -177,6 +177,7 @@ class OrderItem(models.Model):
     variant = models.ForeignKey("ProductVariant", null=True, blank=True, on_delete=models.PROTECT, related_name="order_items")
     seller = models.ForeignKey(SellerProfile, on_delete=models.PROTECT, related_name="order_items")
     product_title = models.CharField(max_length=180)
+    variant_title = models.CharField(max_length=120, blank=True)
     unit_price = models.PositiveBigIntegerField()
     quantity = models.PositiveIntegerField()
     line_total = models.PositiveBigIntegerField()
