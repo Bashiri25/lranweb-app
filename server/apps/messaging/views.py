@@ -698,6 +698,11 @@ class CommunityGroupManagersView(APIView):
         manager, created = CommunityGroupManager.objects.get_or_create(
             group=group, user=member, defaults={"assigned_by": request.user}
         )
+        if created:
+            CommunityGroupModerationLog.objects.create(
+                group=group, actor=request.user, target=member,
+                action=CommunityGroupModerationLog.Action.MANAGER_ADD,
+            )
         return Response({
             "user_public_id": str(member.public_id),
             "display_name": member.display_name or member.username,
@@ -708,9 +713,16 @@ class CommunityGroupManagersView(APIView):
     @transaction.atomic
     def delete(self, request, public_id, user_public_id):
         group = self._owned_group(public_id, request.user)
-        deleted, _ = CommunityGroupManager.objects.filter(group=group, user__public_id=user_public_id).delete()
-        if not deleted:
+        manager = CommunityGroupManager.objects.filter(
+            group=group, user__public_id=user_public_id
+        ).select_related("user").first()
+        if manager is None:
             raise NotFound("مدیر موردنظر پیدا نشد.")
+        CommunityGroupModerationLog.objects.create(
+            group=group, actor=request.user, target=manager.user,
+            action=CommunityGroupModerationLog.Action.MANAGER_REMOVE,
+        )
+        manager.delete()
         return Response({"detail": "دسترسی مدیریتی عضو لغو شد."}, status=200)
 
 class CommunityGroupHistorySettingsView(APIView):
