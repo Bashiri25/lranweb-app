@@ -179,3 +179,28 @@ class StoreDiscountCodeTests(APITestCase):
   self.assertEqual(response.data["discount_amount"],50000)
   self.assertEqual(response.data["total_amount"],250000)
   self.assertEqual(len(response.data["applied_discount_codes"]),2)
+
+ def test_cancelled_unpaid_order_releases_discount_quota(self):
+  discount=StoreDiscountCode.objects.create(
+   seller=self.seller,code="RELEASE10",discount_type=StoreDiscountCode.DiscountType.PERCENT,
+   value=10,starts_at=timezone.now()-timedelta(minutes=1),
+   ends_at=timezone.now()+timedelta(days=1),per_user_limit=1,usage_count=1
+  )
+  self.client.force_authenticate(self.buyer)
+  order=Order.objects.create(
+   buyer=self.buyer,total_amount=90000,subtotal_amount=100000,discount_amount=10000,
+   discount_code=discount,shipping_name="گیرنده",shipping_phone="09120000000",shipping_address="نشانی"
+  )
+  StoreDiscountRedemption.objects.create(
+   discount_code=discount,user=self.buyer,order=order,discount_amount=10000
+  )
+  OrderItem.objects.create(order=order,product=self.product,seller=self.seller,
+   product_title=self.product.title,unit_price=100000,quantity=1,line_total=100000)
+  self.product.stock_quantity=4
+  self.product.save(update_fields=["stock_quantity"])
+  response=self.client.post("/api/v1/marketplace/orders/"+str(order.public_id)+"/cancel/",{},format="json")
+  self.assertEqual(response.status_code,200)
+  discount.refresh_from_db()
+  redemption=StoreDiscountRedemption.objects.get(order=order)
+  self.assertEqual(discount.usage_count,0)
+  self.assertTrue(redemption.is_released)
