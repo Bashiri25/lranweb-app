@@ -121,11 +121,14 @@ def _apply_commission(payload):
     current = PlatformCommissionRule.objects.filter(
         scope=scope, category_key=category_key, seller=seller, is_active=True
     ).order_by("-version").first()
+    if current and effective_from <= current.effective_from:
+        raise ValidationError({"effective_from": "شروع نسخه جدید باید بعد از شروع نسخه فعلی باشد."})
     version = (current.version + 1) if current else 1
     if current:
-        current.is_active = False
+        # Keep the old rule active until its scheduled end; historical orders
+        # and orders before the new effective date continue using the old rate.
         current.effective_until = effective_from
-        current.save(update_fields=["is_active", "effective_until"])
+        current.save(update_fields=["effective_until"])
     return PlatformCommissionRule.objects.create(
         scope=scope, category_key=category_key, seller=seller,
         rate_bps=int(payload["rate_bps"]), commission_basis=payload.get("commission_basis"), effective_from=effective_from,
@@ -139,10 +142,12 @@ def _apply_subscription(payload):
     current = PlatformSubscriptionPlan.objects.filter(code=code).order_by("-version").first()
     version = current.version + 1 if current else 1
     effective_from = _date(payload["effective_from"], "effective_from")
+    if current and effective_from <= current.effective_from:
+        raise ValidationError({"effective_from": "شروع نسخه جدید باید بعد از شروع نسخه فعلی باشد."})
     if current and current.is_active:
-        current.is_active = False
+        # The previous plan remains available until the new version starts.
         current.effective_until = effective_from
-        current.save(update_fields=["is_active", "effective_until"])
+        current.save(update_fields=["effective_until"])
     return PlatformSubscriptionPlan.objects.create(
         code=code, title=str(payload["title"]).strip(),
         description=str(payload.get("description", "")),
