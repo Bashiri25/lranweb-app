@@ -2,6 +2,7 @@ from django.urls import path
 from .store_access import StoreMembersView, StoreMemberDetailView
 from .inventory import StoreInventoryView
 from .variants import StoreProductVariantsView, StoreProductVariantDetailView
+from .cart import ShoppingCartView, ShoppingCartItemView
 from .views import (
     MySellerProfileView, MySellerStoresView, MySellerStoreDetailView, PublicStoreDetailView, ProductListCreateView, ProductDetailView,
     ProductPublishView, OrderCreateView, MyOrdersView, SellerOrdersView,
@@ -32,6 +33,9 @@ urlpatterns = [
     path("products/", ProductListCreateView.as_view(), name="product-list-create"),
     path("products/<uuid:public_id>/", ProductDetailView.as_view(), name="product-detail"),
     path("products/<uuid:public_id>/publish/", ProductPublishView.as_view(), name="product-publish"),
+    path("cart/", ShoppingCartView.as_view(), name="shopping-cart"),
+    path("cart/items/", ShoppingCartItemView.as_view(), name="shopping-cart-item-create"),
+    path("cart/items/<int:item_id>/", ShoppingCartItemView.as_view(), name="shopping-cart-item-detail"),
     path("orders/", OrderCreateView.as_view(), name="order-create"),
     path("orders/mine/", MyOrdersView.as_view(), name="my-orders"),
     path("orders/seller/", SellerOrdersView.as_view(), name="seller-orders"),
