@@ -19,3 +19,18 @@
 .ui-spin{animation:ui-rotate 1s linear infinite}@keyframes ui-rotate{to{transform:rotate(360deg)}}@keyframes ui-shimmer{to{background-position:-150% 0}}
 @media(prefers-reduced-motion:reduce){.ui-button,.ui-field input,.ui-field textarea,.ui-skeleton,.ui-spin{animation:none;transition:none}}
 @media(max-width:600px){.ui-card{padding:15px;border-radius:13px}.ui-card-header{gap:9px}.ui-button{min-height:42px}}
+
+.theme-dark .ui-card{background:var(--surface);border-color:var(--border);box-shadow:none}
+.theme-dark .ui-card-header h2,.theme-dark .ui-empty-state h3{color:var(--text)}
+.theme-dark .ui-card-header p,.theme-dark .ui-empty-state p,.theme-dark .ui-field-hint{color:var(--muted)}
+.theme-dark .ui-button--secondary,.theme-dark .ui-icon-button--outline{background:var(--surface);border-color:var(--border);color:var(--text)}
+.theme-dark .ui-button--secondary:hover:not(:disabled),.theme-dark .ui-icon-button--outline:hover{background:var(--soft)}
+.theme-dark .ui-button--ghost,.theme-dark .ui-icon-button--subtle{color:var(--muted)}
+.theme-dark .ui-button--ghost:hover:not(:disabled),.theme-dark .ui-icon-button--subtle:hover{background:var(--soft);color:var(--text)}
+.theme-dark .ui-field>label{color:var(--text)}
+.theme-dark .ui-field input,.theme-dark .ui-field textarea{background:var(--soft);border-color:var(--border);color:var(--text)}
+.theme-dark .ui-field input::placeholder,.theme-dark .ui-field textarea::placeholder{color:var(--muted)}
+.theme-dark .ui-divider,.theme-dark .ui-divider--label:before,.theme-dark .ui-divider--label:after{background:var(--border)}
+.theme-dark .ui-divider--label{background:none;color:var(--muted)}
+.theme-dark .ui-empty-state__icon{background:#1d3155;color:#c7d8ff}
+.theme-dark .ui-skeleton{background:linear-gradient(90deg,#1d2b40 25%,#26364d 45%,#1d2b40 65%);background-size:300% 100%}
