@@ -15,7 +15,7 @@ from rest_framework import generics, permissions, serializers
 from rest_framework.response import Response
 from rest_framework.throttling import AnonRateThrottle, UserRateThrottle
 from rest_framework.views import APIView
-from rest_framework_simplejwt.views import TokenObtainPairView
+from rest_framework_simplejwt.views import TokenObtainPairView, TokenRefreshView
 from .serializers import AuditedTokenObtainPairSerializer, TrackedTokenRefreshSerializer
 from rest_framework_simplejwt.tokens import RefreshToken
 from rest_framework_simplejwt.exceptions import TokenError
@@ -101,6 +101,7 @@ class PasswordResetConfirmView(APIView):
         user.save(update_fields=["password"])
         for outstanding in OutstandingToken.objects.filter(user=user):
             BlacklistedToken.objects.get_or_create(token=outstanding)
+        AccountSession.objects.filter(user=user, revoked_at__isnull=True).update(revoked_at=timezone.now())
         record_security_event(request, SecurityAuditEvent.EventType.PASSWORD_RESET, user=user)
         return Response({"detail": "رمز عبور با موفقیت تغییر کرد."})
 
