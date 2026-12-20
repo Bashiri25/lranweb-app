@@ -723,6 +723,49 @@ class EmployeeSalaryDeductionTests(APITestCase):
             user=self.manager_two, slot=PlatformManagerAccount.Slot.SECOND, equity_percent=Decimal("40.00")
         )
 
+    def test_salary_expense_cannot_exceed_remaining_commission_cash(self):
+        from rest_framework.exceptions import ValidationError
+        from apps.commercial.services import record_commission_charge, allocate_salary_expense_to_owners
+        record_commission_charge(
+            scope=CommissionRule.Scope.GENERAL, category="default",
+            target_type="salary-budget", target_reference="salary-budget-overflow",
+            base_amount=100000, currency="IRR", rate_snapshot="10.00",
+            amount_snapshot=10000,
+        )
+        expense = EmployeeSalaryExpense.objects.create(
+            employee_name="کارمند", amount=Decimal("10001.00"), currency="IRR",
+            salary_period_start=timezone.now().date().replace(day=1),
+            salary_period_end=timezone.now().date(),
+            proposed_by=self.first,
+        )
+        with self.assertRaises(ValidationError):
+            allocate_salary_expense_to_owners(expense)
+        self.assertFalse(EmployeeSalaryExpenseAllocation.objects.filter(expense=expense).exists())
+
+    def test_salary_budget_excludes_manager_payouts_already_reserved(self):
+        from rest_framework.exceptions import ValidationError
+        from apps.commercial.services import record_commission_charge, allocate_salary_expense_to_owners
+        record_commission_charge(
+            scope=CommissionRule.Scope.GENERAL, category="default",
+            target_type="salary-budget", target_reference="salary-budget-payout-reserved",
+            base_amount=100000, currency="IRR", rate_snapshot="10.00",
+            amount_snapshot=10000,
+        )
+        ManagerCommissionPayoutRequest.objects.create(
+            manager=self.first, amount=Decimal("6000.00"), currency="IRR",
+            beneficiary_name="مدیر اول", destination_iban="IR120000000000000000000000",
+            status=ManagerCommissionPayoutRequest.Status.PENDING,
+        )
+        expense = EmployeeSalaryExpense.objects.create(
+            employee_name="کارمند", amount=Decimal("5000.00"), currency="IRR",
+            salary_period_start=timezone.now().date().replace(day=1),
+            salary_period_end=timezone.now().date(),
+            proposed_by=self.first,
+        )
+        with self.assertRaises(ValidationError):
+            allocate_salary_expense_to_owners(expense)
+        self.assertFalse(EmployeeSalaryExpenseAllocation.objects.filter(expense=expense).exists())
+
     def test_approved_employee_salary_is_deducted_before_manager_shares(self):
         from apps.commercial.services import record_commission_charge
         record_commission_charge(
