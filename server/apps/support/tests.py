@@ -442,6 +442,13 @@ class ModerationAppealTests(APITestCase):
         self.assertEqual(denied.status_code, 404)
 
         self.client.force_authenticate(self.reported)
+        eligible = self.client.get(reverse("moderation-appeal-list-create"))
+        self.assertEqual(eligible.status_code, 200)
+        self.assertEqual(
+            eligible.data["eligible_tickets"][0]["ticket_id"],
+            str(self.ticket.public_id),
+        )
+        self.assertNotIn("conversation_snapshot", eligible.data["eligible_tickets"][0])
         created = self.client.post(reverse("moderation-appeal-list-create"), {
             "ticket_id": str(self.ticket.public_id),
             "body": "با این تصمیم مخالفم و درخواست بررسی دوباره شواهد را دارم.",
@@ -458,6 +465,8 @@ class ModerationAppealTests(APITestCase):
         queue = self.client.get(reverse("moderation-appeal-list-create"))
         self.assertEqual(queue.status_code, 200)
         self.assertEqual(len(queue.data["results"]), 1)
+        self.message.body = "ویرایش مجاز پس از ثبت گزارش"
+        self.message.save(update_fields=["body"])
         reviewed = self.client.patch(
             reverse("moderation-appeal-review", kwargs={"public_id": created.data["public_id"]}),
             {"outcome": "overturned", "review_note": "با توجه به مستندات، رأی قبلی نقض شد."},
@@ -467,7 +476,7 @@ class ModerationAppealTests(APITestCase):
         self.message.refresh_from_db()
         self.ticket.refresh_from_db()
         self.assertIsNone(self.message.deleted_at)
-        self.assertEqual(self.message.body, "پیام مورد اعتراض")
+        self.assertEqual(self.message.body, "ویرایش مجاز پس از ثبت گزارش")
         self.assertEqual(self.ticket.decision, "no_violation")
         self.assertEqual(
             ModerationAuditLog.objects.filter(
