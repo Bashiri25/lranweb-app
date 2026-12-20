@@ -195,6 +195,7 @@ def allocate_salary_expense_to_owners(expense):
     """Snapshot an approved payroll expense against ownership at approval time."""
     from .models import (
         PlatformManagerAccount, EquityHolder, EmployeeSalaryExpenseAllocation,
+        CommissionCharge, ManagerCommissionPayoutRequest,
     )
     existing = EmployeeSalaryExpenseAllocation.objects.filter(expense=expense).exists()
     if existing:
@@ -205,6 +206,29 @@ def allocate_salary_expense_to_owners(expense):
     holders = list(EquityHolder.objects.select_for_update().filter(
         equity_percent__gt=0
     ).order_by("pk"))
+    # Salary is paid before ownership distributions. Do not approve payroll
+    # against future income or money already paid/reserved for manager withdrawals.
+    from django.db.models import Sum
+    commission_total = CommissionCharge.objects.filter(currency=expense.currency).aggregate(
+        total=Sum("commission_amount")
+    )["total"] or Decimal("0.00")
+    payroll_total = EmployeeSalaryExpenseAllocation.objects.filter(currency=expense.currency).aggregate(
+        total=Sum("amount")
+    )["total"] or Decimal("0.00")
+    payout_total = ManagerCommissionPayoutRequest.objects.filter(
+        currency=expense.currency,
+        status__in=[
+            ManagerCommissionPayoutRequest.Status.PENDING,
+            ManagerCommissionPayoutRequest.Status.PROCESSING,
+            ManagerCommissionPayoutRequest.Status.PAID,
+        ],
+    ).aggregate(total=Sum("amount"))["total"] or Decimal("0.00")
+    available_for_payroll = commission_total - payroll_total - payout_total
+    if Decimal(expense.amount) > available_for_payroll:
+        raise ValidationError(
+            f"بودجه حقوق کافی نیست؛ پس از حقوق‌های قبلی و برداشت‌های مدیران، "
+            f"حداکثر {max(Decimal('0.00'), available_for_payroll)} {expense.currency} باقی مانده است."
+        )
     owners = [("manager", owner) for owner in managers] + [("holder", owner) for owner in holders]
     total_percent = sum((owner.equity_percent for _, owner in owners), Decimal("0"))
     if total_percent != Decimal("100.00"):
