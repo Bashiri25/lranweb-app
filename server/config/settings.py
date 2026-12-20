@@ -15,6 +15,9 @@ if not DEBUG and SECRET_KEY == "unsafe-local-and-test-only-key-do-not-deploy":
 IS_CI = config("CI", default=False, cast=bool)
 _default_hosts = "127.0.0.1,localhost,testserver" if IS_CI else ("127.0.0.1,localhost" if DEBUG else "")
 ALLOWED_HOSTS = config("DJANGO_ALLOWED_HOSTS", default=_default_hosts, cast=Csv())
+NUM_PROXIES = config("DJANGO_NUM_PROXIES", default=None, cast=int)
+if not DEBUG and not IS_CI and NUM_PROXIES is None:
+    raise RuntimeError("Production must set DJANGO_NUM_PROXIES to the number of trusted reverse proxies for correct client-IP throttling.")
 INSTALLED_APPS = [
     "django.contrib.admin", "django.contrib.auth", "django.contrib.contenttypes",
     "django.contrib.sessions", "django.contrib.messages", "django.contrib.staticfiles",
@@ -93,6 +96,7 @@ DEFAULT_AUTO_FIELD = "django.db.models.BigAutoField"
 CORS_ALLOWED_ORIGINS = config("DJANGO_CORS_ALLOWED_ORIGINS", default="", cast=Csv())
 CSRF_TRUSTED_ORIGINS = config("DJANGO_CSRF_TRUSTED_ORIGINS", default="", cast=Csv())
 REST_FRAMEWORK = {
+    "NUM_PROXIES": NUM_PROXIES,
     "DEFAULT_AUTHENTICATION_CLASSES": ["apps.accounts.authentication.SanctionAwareJWTAuthentication"],
     "DEFAULT_PERMISSION_CLASSES": ["rest_framework.permissions.IsAuthenticated"],
     "DEFAULT_PAGINATION_CLASS": "rest_framework.pagination.PageNumberPagination",
