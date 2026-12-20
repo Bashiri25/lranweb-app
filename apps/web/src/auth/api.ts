@@ -89,8 +89,9 @@ export async function confirmPhoneVerification(code: string) {
 }
 
 export async function logoutCurrentSession() {
-  const refresh = useAuthStore.getState().refreshToken;
   try {
+    await getValidAccessToken();
+    const refresh = useAuthStore.getState().refreshToken;
     if (refresh) await api.post<MessageResponse>("accounts/logout/", { refresh });
   } finally {
     useAuthStore.getState().clearSession();
