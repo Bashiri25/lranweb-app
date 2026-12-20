@@ -34,5 +34,5 @@ class SecurityHeadersMiddlewareTests(SimpleTestCase):
         response = middleware(request)
         nonce = request.csp_nonce
         self.assertIn(f"nonce-{nonce}", response["Content-Security-Policy"])
-        self.assertIn(f'<script nonce="{nonce}">', response.content.decode())
+        self.assertIn(f'<script nonce="{nonce}" type=', response.content.decode())
         self.assertNotIn("'unsafe-inline'", response["Content-Security-Policy"].split("script-src", 1)[1])
