@@ -317,7 +317,7 @@ class OrderExpirationTests(APITestCase):
   self.seller_user=User.objects.create_user(username="expiry-seller",password="Strong-Password-928!")
   self.seller=SellerProfile.objects.create(user=self.seller_user,store_name="فروشگاه انقضا",is_active=True)
   self.product=Product.objects.create(seller=self.seller,title="کالای رزروی",description="شرح",
-   category="عمومی",price_amount=100000,stock_quantity=1,status=Product.Status.ACTIVE)
+   category="عمومی",price_amount=100000,stock_quantity=2,status=Product.Status.ACTIVE)
   self.order=Order.objects.create(buyer=self.buyer,total_amount=90000,subtotal_amount=100000,
    discount_amount=10000,shipping_name="گیرنده",shipping_phone="09120000000",
    shipping_address="نشانی",payment_expires_at=timezone.now()-timedelta(minutes=1))
