@@ -943,3 +943,65 @@ class KavenegarSMSGatewayTests(APITestCase):
         with patch("apps.accounts.sms.urlopen", return_value=response):
             with self.assertRaisesRegex(RuntimeError, "درگاه پیامک"):
                 send_verification_code("+989121234567", "123456")
+
+
+class PeerRatingTests(APITestCase):
+    def setUp(self):
+        self.author = User.objects.create_user(username="rating-author", password="Strong-Password-928!")
+        self.subject = User.objects.create_user(username="rating-subject", password="Strong-Password-928!")
+        self.other = User.objects.create_user(username="rating-other", password="Strong-Password-928!")
+        self.connection = UserConnection.objects.create(
+            requester=self.author, recipient=self.subject, status=UserConnection.Status.ACCEPTED
+        )
+        self.client.force_authenticate(self.author)
+
+    def test_rating_requires_accepted_connection_and_reason(self):
+        self.client.force_authenticate(self.other)
+        response = self.client.post(
+            f"/api/v1/accounts/profiles/{self.subject.public_id}/ratings/",
+            {"score": 5, "reason": "تعامل بسیار خوبی داشت و مسئولیت‌پذیر بود."}, format="json"
+        )
+        self.assertEqual(response.status_code, 403)
+        self.client.force_authenticate(self.author)
+        response = self.client.post(
+            f"/api/v1/accounts/profiles/{self.subject.public_id}/ratings/",
+            {"score": 5, "reason": "خوب"}, format="json"
+        )
+        self.assertEqual(response.status_code, 400)
+
+    def test_rating_is_created_once_and_public_only_after_three_reviews(self):
+        endpoint = f"/api/v1/accounts/profiles/{self.subject.public_id}/ratings/"
+        payload = {"score": 5, "reason": "تعامل بسیار خوبی داشت و مسئولیت‌پذیر بود."}
+        first = self.client.post(endpoint, payload, format="json")
+        self.assertEqual(first.status_code, 201, first.data)
+        duplicate = self.client.post(endpoint, payload, format="json")
+        self.assertEqual(duplicate.status_code, 400)
+        hidden = self.client.get(endpoint)
+        self.assertEqual(hidden.data["published"], False)
+        for index in range(2):
+            author = User.objects.create_user(username=f"rating-peer-{index}", password="Strong-Password-928!")
+            UserConnection.objects.create(
+                requester=author, recipient=self.subject, status=UserConnection.Status.ACCEPTED
+            )
+            UserRating.objects.create(
+                connection=UserConnection.objects.get(requester=author, recipient=self.subject),
+                author=author, subject=self.subject, score=4,
+                reason="همکاری قابل قبول و ارتباط حرفه‌ای داشت."
+            )
+        published = self.client.get(endpoint)
+        self.assertEqual(published.data["published"], True)
+        self.assertEqual(published.data["count"], 3)
+        self.assertEqual(len(published.data["reviews"]), 3)
+
+    def test_subject_can_reply_once_to_rating(self):
+        rating = UserRating.objects.create(
+            connection=self.connection, author=self.author, subject=self.subject,
+            score=4, reason="تعامل مناسب و پاسخ‌گویی به‌موقع داشت."
+        )
+        self.client.force_authenticate(self.subject)
+        endpoint = f"/api/v1/accounts/ratings/{rating.public_id}/reply/"
+        response = self.client.post(endpoint, {"response": "از بازخورد شما متشکرم."}, format="json")
+        self.assertEqual(response.status_code, 200)
+        duplicate = self.client.post(endpoint, {"response": "پاسخ دوم"}, format="json")
+        self.assertEqual(duplicate.status_code, 400)
+
