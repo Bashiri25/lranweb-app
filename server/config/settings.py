@@ -3,10 +3,15 @@ from datetime import timedelta
 from decouple import config, Csv
 
 BASE_DIR = Path(__file__).resolve().parent.parent
-DEBUG = config("DJANGO_DEBUG", default=True, cast=bool)
-SECRET_KEY = config("DJANGO_SECRET_KEY", default="dev-only-change-this-key-before-deploy")
-if not DEBUG and SECRET_KEY == "dev-only-change-this-key-before-deploy":
-    raise RuntimeError("Set DJANGO_SECRET_KEY when DEBUG=False.")
+DEBUG = config("DJANGO_DEBUG", default=False, cast=bool)
+SECRET_KEY = config("DJANGO_SECRET_KEY", default="")
+if not SECRET_KEY:
+    if DEBUG or config("CI", default=False, cast=bool):
+        SECRET_KEY = "unsafe-local-and-test-only-key-do-not-deploy"
+    else:
+        raise RuntimeError("DJANGO_SECRET_KEY is required. Generate a unique secret for this environment.")
+if not DEBUG and SECRET_KEY == "unsafe-local-and-test-only-key-do-not-deploy":
+    raise RuntimeError("Production requires a unique DJANGO_SECRET_KEY.")
 ALLOWED_HOSTS = config("DJANGO_ALLOWED_HOSTS", default="127.0.0.1,localhost", cast=Csv())
 INSTALLED_APPS = [
     "django.contrib.admin", "django.contrib.auth", "django.contrib.contenttypes",
@@ -109,7 +114,7 @@ SECURE_HSTS_INCLUDE_SUBDOMAINS = config("DJANGO_SECURE_HSTS_INCLUDE_SUBDOMAINS",
 SECURE_HSTS_PRELOAD = config("DJANGO_SECURE_HSTS_PRELOAD", default=not DEBUG, cast=bool)
 SECURE_CROSS_ORIGIN_OPENER_POLICY = "same-origin"
 SECURE_REFERRER_POLICY = "strict-origin-when-cross-origin"
-if not DEBUG and SECRET_KEY == "dev-only-change-this-key-before-deploy":
+if not DEBUG and SECRET_KEY == "unsafe-local-and-test-only-key-do-not-deploy":
     raise RuntimeError("Production requires a unique DJANGO_SECRET_KEY.")
 if not DEBUG and not ALLOWED_HOSTS:
     raise RuntimeError("Production requires explicit DJANGO_ALLOWED_HOSTS.")
