@@ -677,3 +677,25 @@ class PlatformTwoPersonApprovalTests(APITestCase):
    decide_platform_change(actor=submitter,request_id=change.pk,decision="approved")
   decided=decide_platform_change(actor=reviewer,request_id=change.pk,decision="approved")
   self.assertEqual(decided.status,PlatformChangeRequest.Status.APPLIED)
+
+
+ def test_submit_only_manager_cannot_view_another_managers_requests(self):
+  from django.utils import timezone
+  first_submitter=User.objects.create_user(username="submitter-one",password="Strong-Password-928!",phone_number="+989120000065",phone_verified=True)
+  second_submitter=User.objects.create_user(username="submitter-two",password="Strong-Password-928!",phone_number="+989120000066",phone_verified=True)
+  reviewer=User.objects.create_user(username="commission-reviewer-two",password="Strong-Password-928!",phone_number="+989120000067",phone_verified=True)
+  grant_platform_admin_permission(actor=self.first,target=first_submitter,permission_code=PlatformAdminGrant.Permission.SUBMIT_COMMISSION)
+  grant_platform_admin_permission(actor=self.first,target=second_submitter,permission_code=PlatformAdminGrant.Permission.SUBMIT_COMMISSION)
+  grant_platform_admin_permission(actor=self.second,target=reviewer,permission_code=PlatformAdminGrant.Permission.APPROVE_COMMISSION)
+  submit_platform_change(
+   actor=first_submitter,category=PlatformChangeRequest.Category.COMMISSION,
+   action="create",payload={"scope":"global","rate_bps":100,"commission_basis":"seller_gross","effective_from":timezone.now().isoformat()}
+  )
+  self.client.force_authenticate(second_submitter,token={"platform_admin_mfa":True})
+  own_view=self.client.get("/api/v1/marketplace/platform-admin/change-requests/")
+  self.assertEqual(own_view.status_code,200)
+  self.assertEqual(own_view.data["results"],[])
+  self.client.force_authenticate(reviewer,token={"platform_admin_mfa":True})
+  reviewer_view=self.client.get("/api/v1/marketplace/platform-admin/change-requests/")
+  self.assertEqual(reviewer_view.status_code,200)
+  self.assertEqual(len(reviewer_view.data["results"]),1)
