@@ -4,7 +4,7 @@ from rest_framework.exceptions import AuthenticationFailed
 from rest_framework_simplejwt.authentication import JWTAuthentication
 
 from apps.support.models import AccountSanction
-from .models import UserDevice
+from .models import UserDevice, UserSession
 
 
 class SanctionAwareJWTAuthentication(JWTAuthentication):
@@ -17,6 +17,11 @@ class SanctionAwareJWTAuthentication(JWTAuthentication):
         user, token = authenticated
         if token.get("session_version", 1) != user.auth_token_version:
             raise AuthenticationFailed("نشست شما پس از تغییر تنظیمات امنیتی حساب باطل شده است؛ دوباره وارد شوید.")
+        session_id = token.get("session_id")
+        if session_id and not UserSession.objects.filter(
+            user=user, session_id=session_id, is_active=True
+        ).exists():
+            raise AuthenticationFailed("این نشست لغو شده است؛ دوباره وارد حساب شوید.")
         device_id = token.get("device_id")
         if device_id and not UserDevice.objects.filter(
             user=user, device_id=device_id, is_active=True
