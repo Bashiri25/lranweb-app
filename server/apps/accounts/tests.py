@@ -169,7 +169,7 @@ class PhoneVerificationTests(APITestCase):
         response = self.client.post("/api/v1/accounts/phone/verify/", {"code": "123456"}, format="json")
         self.assertEqual(response.status_code, 400)
 
-@override_settings(SMS_BACKEND="console", DEBUG=True)
+@override_settings(SMS_BACKEND="console", DEBUG=True, REST_FRAMEWORK={"DEFAULT_THROTTLE_RATES": {"login_otp_verify": "100/hour", "login_otp_request": "100/hour"}})
 class LoginAndLogoutTests(APITestCase):
     def setUp(self):
         self.user = User.objects.create_user(username="otp-login", password="Strong-Password-928!",
@@ -276,6 +276,7 @@ class LoginAndLogoutTests(APITestCase):
         }, format="json")
         self.assertEqual(success.status_code, 200)
         state.refresh_from_db()
+        self.assertEqual(state.failed_attempts, 0)
         self.assertEqual(state.consecutive_lockouts, 0)
         self.assertIsNone(state.locked_until)
 
@@ -292,6 +293,33 @@ class LoginAndLogoutTests(APITestCase):
             }, format="json")
         self.assertEqual(requested.status_code, 200)
         self.assertEqual(len(generated_codes), 1)
+
+    def test_wrong_attempts_are_counted_across_different_otp_codes(self):
+        for index in range(4):
+            challenge = PhoneVerification.objects.create(
+                user=self.user, phone_number=self.user.phone_number, purpose="login",
+                code_digest=_phone_digest(f"{index + 100000}"),
+                expires_at=timezone.now()+timedelta(minutes=3),
+            )
+            response = self.client.post("/api/v1/accounts/login/otp/confirm/", {
+                "phone_number": self.user.phone_number, "code": "000000",
+            }, format="json")
+            self.assertEqual(response.status_code, 400)
+            challenge.refresh_from_db()
+            self.assertEqual(challenge.attempts, 1)
+        state = LoginOTPAttemptState.objects.get(user=self.user)
+        self.assertEqual(state.failed_attempts, 4)
+        final_challenge = PhoneVerification.objects.create(
+            user=self.user, phone_number=self.user.phone_number, purpose="login",
+            code_digest=_phone_digest("246810"),
+            expires_at=timezone.now()+timedelta(minutes=3),
+        )
+        final = self.client.post("/api/v1/accounts/login/otp/confirm/", {
+            "phone_number": self.user.phone_number, "code": "000000",
+        }, format="json")
+        self.assertEqual(final.status_code, 429)
+        final_challenge.refresh_from_db()
+        self.assertIsNotNone(final_challenge.consumed_at)
 
     def test_logout_blacklists_refresh_token(self):
         refresh = RefreshToken.for_user(self.user)
