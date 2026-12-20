@@ -468,3 +468,66 @@ class PlatformAdminGrant(models.Model):
 
     def delete(self, *args, **kwargs):
         raise RuntimeError("Platform admin grants are revoked, never deleted.")
+
+
+class StoreMembership(models.Model):
+    """Access for a collaborator, scoped to one store only."""
+    PERMISSION_CHOICES = [
+        ("view_store", "مشاهده اطلاعات فروشگاه"),
+        ("manage_store_profile", "ویرایش اطلاعات فروشگاه"),
+        ("view_products", "مشاهده محصولات"),
+        ("manage_products", "مدیریت محصولات"),
+        ("manage_inventory", "مدیریت موجودی"),
+        ("manage_orders", "مدیریت سفارش‌ها"),
+        ("manage_members", "مدیریت اعضا"),
+        ("view_reports", "مشاهده گزارش‌ها"),
+        ("manage_discounts", "مدیریت کدهای تخفیف"),
+    ]
+    seller = models.ForeignKey(SellerProfile, on_delete=models.PROTECT, related_name="memberships")
+    user = models.ForeignKey(settings.AUTH_USER_MODEL, on_delete=models.PROTECT, related_name="store_memberships")
+    permissions = models.JSONField(default=list, blank=True)
+    is_active = models.BooleanField(default=True)
+    invited_by = models.ForeignKey(settings.AUTH_USER_MODEL, on_delete=models.PROTECT, related_name="store_invitations_sent")
+    created_at = models.DateTimeField(auto_now_add=True)
+    updated_at = models.DateTimeField(auto_now=True)
+
+    class Meta:
+        ordering = ["created_at"]
+        constraints = [
+            models.UniqueConstraint(fields=["seller", "user"], name="uniq_store_membership_user"),
+        ]
+        indexes = [
+            models.Index(fields=["user", "is_active"], name="store_member_user_active_idx"),
+            models.Index(fields=["seller", "is_active"], name="store_member_store_active_idx"),
+        ]
+
+    def save(self, *args, **kwargs):
+        allowed = {code for code, _label in self.PERMISSION_CHOICES}
+        if not isinstance(self.permissions, list) or len(self.permissions) != len(set(self.permissions)) or any(code not in allowed for code in self.permissions):
+            raise ValueError("Invalid store permission set.")
+        super().save(*args, **kwargs)
+
+    def __str__(self):
+        return f"{self.user_id} @ {self.seller_id}"
+
+
+class StoreAccessAudit(models.Model):
+    """Append-only audit trail for membership and permission changes."""
+    seller = models.ForeignKey(SellerProfile, on_delete=models.PROTECT, related_name="access_audit")
+    actor = models.ForeignKey(settings.AUTH_USER_MODEL, on_delete=models.PROTECT, related_name="store_access_actions")
+    target_user = models.ForeignKey(settings.AUTH_USER_MODEL, null=True, blank=True, on_delete=models.PROTECT, related_name="store_access_audit")
+    action = models.CharField(max_length=40)
+    details = models.JSONField(default=dict, blank=True)
+    created_at = models.DateTimeField(auto_now_add=True)
+
+    class Meta:
+        ordering = ["-created_at"]
+        indexes = [models.Index(fields=["seller", "-created_at"], name="store_access_audit_idx")]
+
+    def save(self, *args, **kwargs):
+        if self.pk and StoreAccessAudit.objects.filter(pk=self.pk).exists():
+            raise RuntimeError("Store access audit records are append-only.")
+        super().save(*args, **kwargs)
+
+    def delete(self, *args, **kwargs):
+        raise RuntimeError("Store access audit records cannot be deleted.")
