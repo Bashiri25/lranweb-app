@@ -560,7 +560,7 @@ class ManagerCommissionPayoutRequest(models.Model):
     amount = models.DecimalField(max_digits=20, decimal_places=2)
     currency = models.CharField(max_length=3, default="IRR")
     beneficiary_name = models.CharField(max_length=180)
-    destination_iban = models.CharField(max_length=34)
+    destination_iban = models.CharField(max_length=512)
     status = models.CharField(max_length=12, choices=Status.choices, default=Status.PENDING)
     provider_reference = models.CharField(max_length=160, blank=True)
     failure_reason = models.CharField(max_length=500, blank=True)
