@@ -41,6 +41,8 @@ export function NotificationCenter() {
   const [items, setItems] = useState<NotificationItem[]>([]);
   const [unreadCount, setUnreadCount] = useState(0);
   const [loading, setLoading] = useState(false);
+  const [nextPage, setNextPage] = useState<number | null>(null);
+  const [loadingMore, setLoadingMore] = useState(false);
   const [workingId, setWorkingId] = useState<string | null>(null);
   const [markingAll, setMarkingAll] = useState(false);
   const { showToast } = useToast();
@@ -56,13 +58,18 @@ export function NotificationCenter() {
 
   const loadNotifications = useCallback(async () => {
     setLoading(true);
+    setNextPage(null);
     try {
       const result = await api.get<PaginatedNotifications>("notifications/");
       setItems(result.results);
-      setUnreadCount(current => {
-        const pageUnread = result.results.filter(item => !item.is_read).length;
-        return Math.max(current, pageUnread);
-      });
+      if (result.next) {
+        const next = new URL(result.next, window.location.origin);
+        const page = Number(next.searchParams.get("page"));
+        setNextPage(Number.isInteger(page) && page > 1 ? page : null);
+      } else {
+        setNextPage(null);
+      }
+      await refreshUnreadCount();
     } catch {
       showToast({
         tone: "error",
@@ -72,7 +79,30 @@ export function NotificationCenter() {
     } finally {
       setLoading(false);
     }
-  }, [showToast]);
+  }, [refreshUnreadCount, showToast]);
+
+  const loadMore = async () => {
+    if (nextPage === null || loadingMore) return;
+    setLoadingMore(true);
+    try {
+      const result = await api.get<PaginatedNotifications>("notifications/?page=" + nextPage);
+      setItems(current => {
+        const existing = new Set(current.map(item => item.public_id));
+        return [...current, ...result.results.filter(item => !existing.has(item.public_id))];
+      });
+      if (result.next) {
+        const next = new URL(result.next, window.location.origin);
+        const page = Number(next.searchParams.get("page"));
+        setNextPage(Number.isInteger(page) && page > nextPage ? page : null);
+      } else {
+        setNextPage(null);
+      }
+    } catch {
+      showToast({ tone: "error", title: "دریافت ادامه اعلان‌ها انجام نشد" });
+    } finally {
+      setLoadingMore(false);
+    }
+  };
 
   useEffect(() => {
     void refreshUnreadCount();
@@ -168,7 +198,10 @@ export function NotificationCenter() {
                 </button>}
               </div>
             </article>)}
-        {!loading && items.length > 0 && <p className="notification-endnote">نمایش اعلان‌های اخیر · صفحه‌بندی در مرحله بعد تکمیل می‌شود.</p>}
+        {nextPage !== null && <button type="button" className="notification-load-more" onClick={() => void loadMore()} disabled={loadingMore || loading}>
+          {loadingMore ? <><LoaderCircle size={16} className="notification-spin"/> در حال دریافت...</> : "نمایش اعلان‌های بیشتر"}
+        </button>}
+        {!loading && items.length > 0 && nextPage === null && <p className="notification-endnote">همه اعلان‌ها نمایش داده شدند.</p>}
       </div>
     </Drawer>
   </>;
