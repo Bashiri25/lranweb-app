@@ -16,6 +16,7 @@ interface CommunityGroup {
   member_count: number;
   show_previous_messages_to_new_members: boolean;
   requires_approval: boolean;
+  my_membership_status: "member" | "pending" | "not_member";
   can_manage: boolean;
   is_owner: boolean;
 }
@@ -239,7 +240,11 @@ export function GroupsPage() {
         {groups.map(group => <article className="group-card" key={group.public_id}>
           <div className="group-card__top">
             <span className="group-card__icon"><UsersRound size={20}/></span>
-            <Badge tone={group.can_manage ? "success" : "neutral"}>{group.can_manage ? "مدیر گروه" : group.group_type_label}</Badge>
+            <div className="group-card__badges">
+              <Badge tone={group.can_manage ? "success" : "neutral"}>{group.can_manage ? "مدیر گروه" : group.group_type_label}</Badge>
+              {group.my_membership_status === "pending" && <Badge tone="neutral">در انتظار تأیید</Badge>}
+              {group.my_membership_status === "member" && <Badge tone="info">عضو هستید</Badge>}
+            </div>
           </div>
           <h3>{group.title}</h3>
           <p className="group-card__description">{group.description || "برای این گروه توضیحی ثبت نشده است."}</p>
@@ -285,10 +290,10 @@ export function GroupsPage() {
             <Button
               variant="secondary"
               size="sm"
-              disabled={workingId !== null}
+              disabled={workingId !== null || group.my_membership_status !== "not_member"}
               loading={workingId === group.public_id}
               onClick={() => void joinGroup(group)}
-            >عضویت / ورود به گروه</Button>
+            >{group.my_membership_status === "member" ? "عضو هستید" : group.my_membership_status === "pending" ? "در انتظار تأیید" : "درخواست عضویت"}</Button>
           </div>
         </article>)}
       </div>}
