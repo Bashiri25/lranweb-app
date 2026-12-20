@@ -90,10 +90,13 @@ class PlatformEmployeeRequestTests(TestCase):
         )
         self.assertEqual(response.status_code, 403)
 
-        item.submitted_by = self.employee
-        item.save(update_fields=["submitted_by"])
+        other_item = PlatformEmployeeRequest.objects.create(
+            submitted_by=self.employee, category="work",
+            subject="درخواست کارمند", body="شرح درخواست",
+        )
+        self.client.force_authenticate(self.admin)
         response = self.client.post(
-            f"{self.list_url}{item.public_id}/decision/",
+            f"{self.list_url}{other_item.public_id}/decision/",
             {"decision": "rejected"}, format="json"
         )
         self.assertEqual(response.status_code, 400)
