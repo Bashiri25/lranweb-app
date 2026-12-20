@@ -4,6 +4,7 @@ from django.contrib.auth import get_user_model
 from django.test import SimpleTestCase
 from django.utils import timezone
 from rest_framework.test import APITestCase
+from rest_framework.exceptions import ValidationError
 from apps.marketplace.models import Order, OrderItem, Product, SellerProfile
 from .models import PlatformManagerAccount, CommissionRule, CommissionCharge, DiscountCode, SubscriptionPlan, CommercialAuditLog, ManagerEquityTransferRequest, ManagerEquityOpeningProposal, EquityHolder, EquityLedgerEntry, FinancialAccount, FinancialTransaction, FinancialLedgerEntry, ManagerCommissionAllocation, ManagerCommissionPayoutRequest, EmployeeSalaryExpense, EquityHolderCommissionAllocation, EmployeeSalaryExpenseAllocation
 
@@ -571,7 +572,7 @@ class ImmutableCommissionChargeTests(APITestCase):
         self.assertEqual(replay.rate_percent, "5.00")
         self.assertEqual(CommissionCharge.objects.count(), 3)
 
-        with self.assertRaises(Exception):
+        with self.assertRaises(ValidationError):
             record_commission_charge(
                 scope=CommissionRule.Scope.IDEAS, category="startup",
                 target_type="idea_funding", target_reference="idea-fund-001",
