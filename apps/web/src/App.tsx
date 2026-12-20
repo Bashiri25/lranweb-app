@@ -7,9 +7,9 @@ import { GroupsPage } from "./groups/GroupsPage";
 import { MessagingPage } from "./messaging/MessagingPage";
 import { ModuleWorkspace } from "./components/ModuleWorkspace";
 import {
-  Activity, BriefcaseBusiness, CalendarDays, Command, Compass, FolderKanban,
+  Activity, BriefcaseBusiness, CalendarDays, Command, Compass, FolderKanban, Lightbulb,
   LayoutDashboard, LogOut, Menu, MessageCircle, Moon, Search, Settings,
-  ShieldCheck, Sparkles, Sun, TrendingUp, Users, Wallet, X, ArrowLeft, Store, FileText, FileSignature, UserSearch,
+  ShieldCheck,  Sun, TrendingUp, Users, Wallet, X, ArrowLeft, Store, FileText, FileSignature, UserSearch,
   CheckCircle2, CircleUserRound, Smartphone, MapPin, Mail,
 } from "lucide-react";
 
@@ -17,7 +17,7 @@ type Section = "overview" | "ideas" | "messages" | "groups" | "projects" | "fina
 const groups: { title: string; items: { id: Section; label: string; icon: typeof LayoutDashboard }[] }[] = [
   { title: "فضای اصلی", items: [
     { id: "overview", label: "نمای کلی", icon: LayoutDashboard },
-    { id: "ideas", label: "ایده‌ها و فرصت‌ها", icon: Sparkles },
+    { id: "ideas", label: "ایده‌ها و فرصت‌ها", icon: Lightbulb },
     { id: "messages", label: "گفت‌وگوها", icon: MessageCircle },
     { id: "groups", label: "گروه‌ها", icon: Users },
     { id: "network", label: "شبکه اجتماعی", icon: Activity },
