@@ -118,25 +118,63 @@ def record_commission_charge(*, scope, category="default", target_type, target_r
 
 @transaction.atomic
 def allocate_commission_to_managers(charge):
-    """Snapshot current equity ownership against a newly realized commission only."""
-    from .models import PlatformManagerAccount, ManagerCommissionAllocation
-    from decimal import Decimal
-    if ManagerCommissionAllocation.objects.filter(commission_charge=charge).exists():
+    """Snapshot the complete ownership table for this commission charge.
+
+    Allocation is immutable and only occurs when registered ownership sums to
+    exactly 100%. The last owner receives the rounding remainder so no money
+    is silently lost to decimal rounding.
+    """
+    from .models import (
+        PlatformManagerAccount, EquityHolder, ManagerCommissionAllocation,
+        EquityHolderCommissionAllocation,
+    )
+    from decimal import Decimal, ROUND_HALF_UP
+
+    if (ManagerCommissionAllocation.objects.filter(commission_charge=charge).exists()
+            or EquityHolderCommissionAllocation.objects.filter(commission_charge=charge).exists()):
         return
+
     managers = list(PlatformManagerAccount.objects.select_for_update().filter(
         equity_percent__gt=0
     ).order_by("pk"))
+    holders = list(EquityHolder.objects.select_for_update().filter(
+        equity_percent__gt=0
+    ).order_by("pk"))
+    owners = [("manager", owner) for owner in managers] + [("holder", owner) for owner in holders]
+    if not owners:
+        return
+
+    total_percent = sum((owner.equity_percent for _, owner in owners), Decimal("0"))
+    if total_percent != Decimal("100.00"):
+        raise ValidationError(
+            f"تقسیم کمیسیون متوقف شد؛ مجموع مالکیت ثبت‌شده باید دقیقاً ۱۰۰٪ باشد (اکنون {total_percent}٪ است)."
+        )
+
     remaining = Decimal(charge.commission_amount).quantize(Decimal("0.01"))
-    for index, manager in enumerate(managers):
-        share = manager.equity_percent
-        calculated = (Decimal(charge.commission_amount) * share / Decimal("100")).quantize(Decimal("0.01"), rounding=ROUND_HALF_UP)
-        amount = min(calculated, remaining)
-        if amount > 0:
-            ManagerCommissionAllocation.objects.create(
-                commission_charge=charge, manager=manager, share_percent=share,
-                amount=amount, currency=charge.currency,
+    for index, (owner_type, owner) in enumerate(owners):
+        share = owner.equity_percent
+        if index == len(owners) - 1:
+            amount = remaining
+        else:
+            amount = (Decimal(charge.commission_amount) * share / Decimal("100")).quantize(
+                Decimal("0.01"), rounding=ROUND_HALF_UP
             )
+            amount = min(amount, remaining)
+        if amount > 0:
+            if owner_type == "manager":
+                ManagerCommissionAllocation.objects.create(
+                    commission_charge=charge, manager=owner, share_percent=share,
+                    amount=amount, currency=charge.currency,
+                )
+            else:
+                EquityHolderCommissionAllocation.objects.create(
+                    commission_charge=charge, holder=owner, share_percent=share,
+                    amount=amount, currency=charge.currency,
+                )
             remaining -= amount
+
+    if remaining != Decimal("0.00"):
+        raise ValidationError("تخصیص کمیسیون کامل نشد؛ عملیات مالی لغو شد.")
 
 
 @transaction.atomic
