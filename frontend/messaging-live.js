@@ -17,6 +17,7 @@
     if(!response.ok){const error=new Error(data?.detail||data?.non_field_errors?.[0]||Object.values(data||{}).flat().join(" ")||"عملیات ناموفق بود.");error.status=response.status;throw error;}
     return data;
   };
+  window.IdeafarinMessagingApi = { api };
   let conversations=[],activeId=null,currentUserId=null,activeConversation=null;
   const status=message=>{const el=$("#liveMessagingStatus");if(el)el.textContent=message||"";};
   const listOf=data=>Array.isArray(data)?data:(data?.results||[]);
@@ -155,6 +156,15 @@
       const bubble=node("article","demo-chat-bubble"+(mine?" mine":""));bubble.dataset.messageId=message.public_id;
       bubble.append(node("b",message.sender_name),node("p",message.body),node("small",new Date(message.created_at).toLocaleString("fa-IR")+(message.edited_at?" · ویرایش‌شده":"")));
       const actions=node("div","");actions.className="demo-chat-message-actions";
+      if(!mine){
+        const report=node("button","گزارش تخلف");report.type="button";
+        report.addEventListener("click",()=>{
+          const existing=bubble.querySelector(".message-report-form");
+          if(existing){existing.remove();return;}
+          bubble.append(createReportForm(activeId,message.public_id));
+        });
+        actions.append(report);
+      }
       if(mine){
         const edit=node("button","ویرایش");edit.type="button";edit.addEventListener("click",async()=>{const body=prompt("متن ویرایش‌شده پیام:",message.body);if(body===null)return;try{await api("/api/v1/messaging/messages/"+message.public_id+"/",{method:"POST",body:JSON.stringify({body})});await openConversation(activeId);}catch(e){status(e.message);}});actions.append(edit);
         const del=node("button","حذف");del.type="button";del.addEventListener("click",async()=>{if(!confirm("پیام حذف شود؟"))return;try{await api("/api/v1/messaging/messages/"+message.public_id+"/",{method:"DELETE"});await openConversation(activeId);}catch(e){status(e.message);}});actions.append(del);
