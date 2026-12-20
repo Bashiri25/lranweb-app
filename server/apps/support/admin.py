@@ -1,5 +1,5 @@
 from django.contrib import admin
-from .models import SupportTicket, SupportTicketMessage, ModerationAuditLog
+from .models import (\n    SupportTicket, SupportTicketMessage, ModerationAuditLog,\n    AccountSanction, AccountSanctionAppeal, AccountSanctionAuditLog,\n)
 
 
 class SupportTicketMessageInline(admin.TabularInline):
@@ -51,6 +51,57 @@ class ModerationAuditLogAdmin(admin.ModelAdmin):
     list_filter = ("action", "created_at")
     search_fields = ("ticket__subject", "actor__username")
     readonly_fields = tuple(field.name for field in ModerationAuditLog._meta.fields)
+
+    def has_add_permission(self, request):
+        return False
+
+    def has_change_permission(self, request, obj=None):
+        return False
+
+    def has_delete_permission(self, request, obj=None):
+        return False
+
+
+@admin.register(AccountSanction)
+class AccountSanctionAdmin(admin.ModelAdmin):
+    list_display = ("target_user", "kind", "status", "requested_by", "approved_by", "starts_at", "expires_at")
+    list_filter = ("kind", "status", "created_at")
+    search_fields = ("target_user__username", "target_user__display_name", "reason")
+    readonly_fields = tuple(field.name for field in AccountSanction._meta.fields)
+
+    def has_add_permission(self, request):
+        return False
+
+    def has_change_permission(self, request, obj=None):
+        return False
+
+    def has_delete_permission(self, request, obj=None):
+        return False
+
+
+@admin.register(AccountSanctionAppeal)
+class AccountSanctionAppealAdmin(admin.ModelAdmin):
+    list_display = ("sanction", "appellant", "status", "reviewer", "created_at", "reviewed_at")
+    list_filter = ("status", "created_at")
+    search_fields = ("appellant__username", "body", "review_note")
+    readonly_fields = tuple(field.name for field in AccountSanctionAppeal._meta.fields)
+
+    def has_add_permission(self, request):
+        return False
+
+    def has_change_permission(self, request, obj=None):
+        return False
+
+    def has_delete_permission(self, request, obj=None):
+        return False
+
+
+@admin.register(AccountSanctionAuditLog)
+class AccountSanctionAuditLogAdmin(admin.ModelAdmin):
+    list_display = ("sanction", "actor", "action", "created_at")
+    list_filter = ("action", "created_at")
+    search_fields = ("actor__username",)
+    readonly_fields = tuple(field.name for field in AccountSanctionAuditLog._meta.fields)
 
     def has_add_permission(self, request):
         return False
