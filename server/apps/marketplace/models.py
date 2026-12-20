@@ -374,3 +374,69 @@ class PlatformChangeDecision(models.Model):
 
     def delete(self, *args, **kwargs):
         raise RuntimeError("Platform change decisions cannot be deleted.")
+
+
+class PlatformAdminAccount(models.Model):
+    """The two independent primary platform administrators."""
+    class Slot(models.TextChoices):
+        FIRST = "first", "مدیر اصلی اول"
+        SECOND = "second", "مدیر اصلی دوم"
+
+    user = models.OneToOneField(
+        settings.AUTH_USER_MODEL, on_delete=models.PROTECT,
+        related_name="platform_admin_account"
+    )
+    slot = models.CharField(max_length=8, choices=Slot.choices, unique=True)
+    display_name = models.CharField(max_length=120, blank=True)
+    is_active = models.BooleanField(default=True)
+    created_at = models.DateTimeField(auto_now_add=True)
+    updated_at = models.DateTimeField(auto_now=True)
+
+    def __str__(self):
+        return self.display_name or self.user.get_username()
+
+
+class PlatformAdminGrant(models.Model):
+    """A narrowly scoped, revocable permission delegated by a primary admin."""
+    class Permission(models.TextChoices):
+        SUBMIT_COMMISSION = "marketplace.submit_commission_change", "ثبت درخواست پورسانت"
+        APPROVE_COMMISSION = "marketplace.approve_commission_change", "تأیید پورسانت"
+        SUBMIT_SUBSCRIPTION = "marketplace.submit_subscription_change", "ثبت درخواست اشتراک"
+        APPROVE_SUBSCRIPTION = "marketplace.approve_subscription_change", "تأیید اشتراک"
+        SUBMIT_PLATFORM_DISCOUNT = "marketplace.submit_platform_discount_change", "ثبت درخواست تخفیف پلتفرم"
+        APPROVE_PLATFORM_DISCOUNT = "marketplace.approve_platform_discount_change", "تأیید تخفیف پلتفرم"
+
+    user = models.ForeignKey(
+        settings.AUTH_USER_MODEL, on_delete=models.PROTECT,
+        related_name="platform_admin_grants"
+    )
+    permission_code = models.CharField(max_length=64, choices=Permission.choices)
+    granted_by = models.ForeignKey(
+        settings.AUTH_USER_MODEL, on_delete=models.PROTECT,
+        related_name="issued_platform_admin_grants"
+    )
+    granted_at = models.DateTimeField(auto_now_add=True)
+    revoked_by = models.ForeignKey(
+        settings.AUTH_USER_MODEL, null=True, blank=True,
+        on_delete=models.PROTECT, related_name="revoked_platform_admin_grants"
+    )
+    revoked_at = models.DateTimeField(null=True, blank=True)
+    note = models.CharField(max_length=500, blank=True)
+
+    class Meta:
+        constraints = [
+            models.UniqueConstraint(
+                fields=["user", "permission_code"],
+                condition=models.Q(revoked_at__isnull=True),
+                name="uniq_active_platform_admin_grant",
+            ),
+            models.CheckConstraint(
+                condition=(models.Q(revoked_at__isnull=True, revoked_by__isnull=True) |
+                           models.Q(revoked_at__isnull=False, revoked_by__isnull=False)),
+                name="platform_grant_revocation_actor_pair",
+            ),
+        ]
+        indexes = [models.Index(fields=["user", "permission_code", "revoked_at"])]
+
+    def delete(self, *args, **kwargs):
+        raise RuntimeError("Platform admin grants are revoked, never deleted.")
