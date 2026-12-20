@@ -9,6 +9,7 @@ from .models import (
     PaymentCapture,
     SellerPaymentAllocation,
     Product,
+    ProductVariant,
     StoreDiscountCode,
     PlatformCommissionRule,
 )
@@ -41,12 +42,21 @@ def release_unpaid_order(order_id, *, now=None, allow_before_deadline=False):
         # while its outcome is uncertain; reconcile it with the gateway first.
         return False
 
-    items = list(OrderItem.objects.filter(order=order).order_by("product_id", "pk"))
+    items = list(
+        OrderItem.objects.filter(order=order)
+        .order_by("variant_id", "product_id", "pk")
+    )
     quantities_by_product = {}
+    quantities_by_variant = {}
     for item in items:
-        quantities_by_product[item.product_id] = (
-            quantities_by_product.get(item.product_id, 0) + item.quantity
-        )
+        if item.variant_id:
+            quantities_by_variant[item.variant_id] = (
+                quantities_by_variant.get(item.variant_id, 0) + item.quantity
+            )
+        else:
+            quantities_by_product[item.product_id] = (
+                quantities_by_product.get(item.product_id, 0) + item.quantity
+            )
 
     locked_products = {
         product.pk: product
@@ -59,6 +69,18 @@ def release_unpaid_order(order_id, *, now=None, allow_before_deadline=False):
         if product is not None:
             product.stock_quantity += quantity
             product.save(update_fields=["stock_quantity", "updated_at"])
+
+    locked_variants = {
+        variant.pk: variant
+        for variant in ProductVariant.objects.select_for_update()
+        .filter(pk__in=sorted(quantities_by_variant))
+        .order_by("pk")
+    }
+    for variant_id, quantity in quantities_by_variant.items():
+        variant = locked_variants.get(variant_id)
+        if variant is not None:
+            variant.stock_quantity += quantity
+            variant.save(update_fields=["stock_quantity", "updated_at"])
 
     redemptions = list(
         order.discount_redemptions.select_for_update()
