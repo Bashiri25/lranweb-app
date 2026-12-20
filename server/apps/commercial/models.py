@@ -144,13 +144,59 @@ class EquityHolder(models.Model):
         return f"{self.name} ({self.equity_percent}%)"
 
 
+class ManagerEquityOpeningProposal(models.Model):
+    class Status(models.TextChoices):
+        PENDING = "pending", "در انتظار تأیید مدیر دیگر"
+        APPROVED = "approved", "تأیید و ثبت‌شده"
+        REJECTED = "rejected", "ردشده"
+
+    public_id = models.UUIDField(default=uuid.uuid4, unique=True, editable=False)
+    proposed_by = models.ForeignKey(PlatformManagerAccount, on_delete=models.PROTECT, related_name="equity_opening_proposals")
+    manager_one_percent = models.DecimalField(max_digits=5, decimal_places=2)
+    manager_two_percent = models.DecimalField(max_digits=5, decimal_places=2)
+    reason = models.TextField(max_length=3000, blank=True)
+    status = models.CharField(max_length=10, choices=Status.choices, default=Status.PENDING)
+    reviewed_by = models.ForeignKey(PlatformManagerAccount, on_delete=models.PROTECT, null=True, blank=True, related_name="reviewed_equity_openings")
+    review_note = models.CharField(max_length=1000, blank=True)
+    created_at = models.DateTimeField(auto_now_add=True)
+    reviewed_at = models.DateTimeField(null=True, blank=True)
+
+    class Meta:
+        ordering = ["-created_at"]
+        constraints = [
+            models.CheckConstraint(
+                condition=Q(manager_one_percent__gte=0) & Q(manager_one_percent__lte=100)
+                & Q(manager_two_percent__gte=0) & Q(manager_two_percent__lte=100),
+                name="equity_opening_each_share_range",
+            ),
+            models.CheckConstraint(
+                condition=Q(manager_one_percent__gt=0) & Q(manager_two_percent__gt=0)
+                & (Q(manager_one_percent=100) | Q(manager_two_percent=100) | Q(manager_one_percent__lte=100)),
+                name="equity_opening_shares_positive",
+            ),
+            models.CheckConstraint(
+                condition=Q(manager_one_percent__lte=100) & Q(manager_two_percent__lte=100),
+                name="equity_opening_shares_max",
+            ),
+            models.UniqueConstraint(
+                fields=["status"], condition=Q(status="pending"),
+                name="one_pending_equity_opening_proposal",
+            ),
+            models.UniqueConstraint(
+                fields=["status"], condition=Q(status="approved"),
+                name="one_approved_equity_opening_proposal",
+            ),
+        ]
+
+
 class EquityLedgerEntry(models.Model):
     class EntryType(models.TextChoices):
         TRANSFER_IN = "transfer_in", "دریافت سهام"
         OPENING_BALANCE = "opening_balance", "ثبت اولیه سهام"
 
     public_id = models.UUIDField(default=uuid.uuid4, unique=True, editable=False)
-    holder = models.ForeignKey(EquityHolder, on_delete=models.PROTECT, related_name="ledger_entries")
+    holder = models.ForeignKey(EquityHolder, on_delete=models.PROTECT, null=True, blank=True, related_name="ledger_entries")
+    manager = models.ForeignKey(PlatformManagerAccount, on_delete=models.PROTECT, null=True, blank=True, related_name="equity_ledger_entries")
     entry_type = models.CharField(max_length=20, choices=EntryType.choices)
     amount_percent = models.DecimalField(max_digits=5, decimal_places=2)
     balance_before = models.DecimalField(max_digits=5, decimal_places=2)
@@ -166,6 +212,7 @@ class EquityLedgerEntry(models.Model):
         ordering = ["-created_at"]
         constraints = [
             models.CheckConstraint(condition=Q(amount_percent__gt=0) & Q(amount_percent__lte=100), name="equity_ledger_amount_range"),
+            models.CheckConstraint(condition=(Q(holder__isnull=False, manager__isnull=True) | Q(holder__isnull=True, manager__isnull=False)), name="equity_ledger_exactly_one_owner"),
         ]
 
     def save(self, *args, **kwargs):
