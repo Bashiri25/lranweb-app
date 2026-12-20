@@ -67,6 +67,10 @@ class StoreMembersView(APIView):
         public_id = request.data.get("user_public_id")
         if not public_id:
             raise ValidationError({"user_public_id": "شناسه عمومی حساب عضو الزامی است."})
+        try:
+            public_id = serializers.UUIDField().run_validation(public_id)
+        except serializers.ValidationError:
+            raise ValidationError({"user_public_id": "شناسه حساب معتبر نیست."})
         member_user = get_object_or_404(User, public_id=public_id, is_active=True)
         if member_user.pk == store.user_id:
             raise ValidationError({"user_public_id": "مالک فروشگاه از قبل دسترسی کامل دارد."})
@@ -75,8 +79,12 @@ class StoreMembersView(APIView):
             raise ValidationError({"permissions": "فهرست مجوزها معتبر نیست."})
         if set(raw_permissions) - STORE_PERMISSION_CODES:
             raise ValidationError({"permissions": "یک یا چند مجوز ناشناخته است."})
-        if request.user.pk != store.user_id and "manage_members" in raw_permissions:
-            raise PermissionDenied("فقط مالک می‌تواند مجوز مدیریت اعضا را واگذار کند.")
+        if request.user.pk != store.user_id:
+            actor_membership = StoreMembership.objects.filter(
+                seller=store, user=request.user, is_active=True
+            ).first()
+            if "manage_members" in raw_permissions or not set(raw_permissions).issubset(set(actor_membership.permissions if actor_membership else [])):
+                raise PermissionDenied("مدیر عضو نمی‌تواند مجوزی بیشتر از دسترسی خودش واگذار کند.")
         with transaction.atomic():
             membership, created = StoreMembership.objects.select_for_update().get_or_create(
                 seller=store, user=member_user,
@@ -114,8 +122,12 @@ class StoreMemberDetailView(APIView):
         serializer = StoreMembershipSerializer(membership, data=request.data, partial=True)
         serializer.is_valid(raise_exception=True)
         new_permissions = serializer.validated_data.get("permissions", membership.permissions)
-        if request.user.pk != store.user_id and "manage_members" in new_permissions:
-            raise PermissionDenied("فقط مالک می‌تواند مجوز مدیریت اعضا را واگذار کند.")
+        if request.user.pk != store.user_id:
+            actor_membership = StoreMembership.objects.filter(
+                seller=store, user=request.user, is_active=True
+            ).first()
+            if "manage_members" in new_permissions or not set(new_permissions).issubset(set(actor_membership.permissions if actor_membership else [])):
+                raise PermissionDenied("مدیر عضو نمی‌تواند مجوزی بیشتر از دسترسی خودش واگذار کند.")
         with transaction.atomic():
             updated = serializer.save()
             StoreAccessAudit.objects.create(
