@@ -475,6 +475,23 @@ class LoginAndLogoutTests(APITestCase):
         response = self.client.post("/api/v1/accounts/logout/", {"refresh": str(refresh)}, format="json")
         self.assertEqual(response.status_code, 200)
         self.assertTrue(BlacklistedToken.objects.filter(token__jti=refresh["jti"]).exists())
+
+    def test_logout_invalidates_current_access_token_immediately(self):
+        login = self.client.post(
+            "/api/v1/auth/token/",
+            {"username": "session-owner", "password": "Strong-Password-928!"},
+            format="json",
+        )
+        self.assertEqual(login.status_code, 200, login.data)
+        self.client.force_authenticate(self.user)
+        response = self.client.post(
+            "/api/v1/accounts/logout/", {"refresh": login.data["refresh"]}, format="json"
+        )
+        self.assertEqual(response.status_code, 200, response.data)
+        self.client.force_authenticate(user=None)
+        self.client.credentials(HTTP_AUTHORIZATION=f"Bearer {login.data['access']}")
+        protected = self.client.get("/api/v1/accounts/me/")
+        self.assertEqual(protected.status_code, 401)
     def test_logout_all_blacklists_all_refresh_tokens(self):
         refresh = RefreshToken.for_user(self.user)
         self.client.force_authenticate(self.user)
