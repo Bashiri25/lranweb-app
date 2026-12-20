@@ -371,6 +371,11 @@ class LoginOTPConfirmView(APIView):
                 challenge.attempts = max(challenge.attempts, 5)
                 challenge.consumed_at = now
                 challenge.save(update_fields=["attempts", "consumed_at"])
+                record_security_event(
+                    request, SecurityAuditEvent.EventType.OTP_LOGIN_FAILED, user=user,
+                    success=False,
+                    details={"failed_attempts": 5, "cooldown_minutes": duration_minutes},
+                )
                 return Response({
                     "code": "کد ورود صحیح نیست.",
                     "detail": f"۵ بار کد اشتباه وارد شد. برای امنیت حساب، تا {duration_minutes} دقیقه امکان دریافت کد جدید و ورود ندارید.",
@@ -378,6 +383,11 @@ class LoginOTPConfirmView(APIView):
                 }, status=429, headers={"Retry-After": str(duration_minutes * 60)})
             state.save(update_fields=["failed_attempts", "updated_at"])
             challenge.save(update_fields=["attempts"])
+            record_security_event(
+                request, SecurityAuditEvent.EventType.OTP_LOGIN_FAILED, user=user,
+                success=False,
+                details={"failed_attempts": state.failed_attempts, "cooldown_minutes": 0},
+            )
             return Response({"code": "کد ورود صحیح نیست."}, status=400)
 
         challenge.consumed_at = now
