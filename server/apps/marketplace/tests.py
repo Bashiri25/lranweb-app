@@ -571,7 +571,7 @@ class PlatformTwoPersonApprovalTests(APITestCase):
   from rest_framework.exceptions import PermissionDenied
   change=submit_platform_change(
    actor=self.first,category=PlatformChangeRequest.Category.COMMISSION,
-   action="create",payload={"scope":"global","rate_bps":500,"effective_from":timezone.now().isoformat()}
+   action="create",payload={"scope":"global","rate_bps":500,"commission_basis":"seller_gross","effective_from":timezone.now().isoformat()}
   )
   with self.assertRaises(PermissionDenied):
    decide_platform_change(actor=self.first,request_id=change.pk,decision="approved")
@@ -582,7 +582,7 @@ class PlatformTwoPersonApprovalTests(APITestCase):
   from django.utils import timezone
   change=submit_platform_change(
    actor=self.first,category=PlatformChangeRequest.Category.COMMISSION,
-   action="create",payload={"scope":"global","rate_bps":500,"effective_from":timezone.now().isoformat()}
+   action="create",payload={"scope":"global","rate_bps":500,"commission_basis":"seller_gross","effective_from":timezone.now().isoformat()}
   )
   decided=decide_platform_change(actor=self.second,request_id=change.pk,decision="approved",note="تأیید مدیر دوم")
   self.assertEqual(decided.status,PlatformChangeRequest.Status.APPLIED)
