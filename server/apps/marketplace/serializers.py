@@ -6,7 +6,7 @@ class SellerProfileSerializer(serializers.ModelSerializer):
     class Meta:
         model = SellerProfile
         fields = ["id", "slug", "seller_type", "store_name", "description", "is_active", "created_at"]
-        read_only_fields = ["is_active", "created_at"]
+        read_only_fields = ["id", "slug", "is_active", "created_at"]
 
 class ProductSerializer(serializers.ModelSerializer):
     store_name = serializers.CharField(source="seller.store_name", read_only=True)
