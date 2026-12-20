@@ -1103,6 +1103,9 @@ class UserRatingReportModerationTests(APITestCase):
             format="json",
         )
         self.assertEqual(appeal.status_code, 201, appeal.data)
+        mine = self.client.get("/api/v1/accounts/ratings/reports/mine/")
+        self.assertEqual(mine.status_code, 200, mine.data)
+        self.assertEqual(mine.data["results"][0]["my_appeal"]["status"], "pending")
         self.client.force_authenticate(self.manager_user)
         reviewed = self.client.patch(
             f"/api/v1/accounts/ratings/report-appeals/{appeal.data['public_id']}/review/",
