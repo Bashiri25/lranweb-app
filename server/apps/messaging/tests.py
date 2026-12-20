@@ -250,6 +250,12 @@ class CommunityGroupTests(APITestCase):
             group=group, user=target, revoked_at__isnull=True
         ).exists())
         self.assertFalse(Participant.objects.get(conversation=conversation, user=target).is_active)
+        self.client.force_authenticate(target)
+        allowed_rejoin = self.client.post(
+            f"/api/v1/messaging/community/groups/{conversation.public_id}/join/", {}, format="json"
+        )
+        self.assertEqual(allowed_rejoin.status_code, 200)
+        self.assertTrue(Participant.objects.get(conversation=conversation, user=target).is_active)
         self.assertEqual(CommunityGroupModerationLog.objects.filter(group=group).count(), 3)
 
     def test_inactive_manager_cannot_read_or_perform_moderation(self):
