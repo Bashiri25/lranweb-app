@@ -38,6 +38,9 @@ class CalendarEventListCreateView(generics.ListCreateAPIView):
 
     @transaction.atomic
     def perform_create(self, serializer):
+        # Lock the account row so two simultaneous requests cannot reserve
+        # overlapping events for the same organizer.
+        type(self.request.user).objects.select_for_update().get(pk=self.request.user.pk)
         event_data = serializer.validated_data
         conflict = find_schedule_conflict(
             user=self.request.user,
@@ -79,10 +82,12 @@ class CalendarEventDetailView(APIView):
     def get(self, request, public_id):
         return Response(CalendarEventSerializer(self.get_event(request, public_id)).data)
 
+    @transaction.atomic
     def patch(self, request, public_id):
         event = self.get_event(request, public_id)
         if event.organizer_id != request.user.id:
             raise NotFound("رویداد پیدا نشد.")
+        type(request.user).objects.select_for_update().get(pk=request.user.pk)
         serializer = CalendarEventSerializer(event, data=request.data, partial=True)
         serializer.is_valid(raise_exception=True)
         new_start = serializer.validated_data.get("starts_at", event.starts_at)
@@ -151,6 +156,9 @@ class CalendarEventRespondView(APIView):
             public_id=public_id,
             status=CalendarEvent.Status.SCHEDULED,
         )
+        # Serialize RSVP decisions for one account to prevent accepting two
+        # overlapping invitations concurrently.
+        type(request.user).objects.select_for_update().get(pk=request.user.pk)
         participant = EventParticipant.objects.select_for_update().filter(
             event=event, user=request.user
         ).first()
