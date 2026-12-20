@@ -369,7 +369,14 @@ class JoinCommunityGroupView(APIView):
                 defaults={"message": str(request.data.get("message", "")).strip()[:500]},
             )
             if created:
-                manager_ids = set(CommunityGroupManager.objects.filter(group=group).values_list("user_id", flat=True))
+                manager_ids = set(
+                    CommunityGroupManager.objects.filter(
+                        group=group,
+                        user__is_active=True,
+                        user__participants__conversation=group.conversation,
+                        user__participants__is_active=True,
+                    ).values_list("user_id", flat=True)
+                )
                 recipients = User.objects.filter(
                     Q(id=group.created_by_id) | Q(id__in=manager_ids), is_active=True
                 ).distinct()
