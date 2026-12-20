@@ -1,7 +1,7 @@
 from django.contrib import admin
 from .models import (PlatformManagerAccount, CommissionRule, SubscriptionPlan,
                      DiscountCode, DiscountRedemption, CommercialAuditLog, CommissionCharge,
-                     ManagerDecision, ManagerDecisionVote, ManagerEquityTransferRequest, EquityHolder, EquityLedgerEntry)
+                     ManagerDecision, ManagerDecisionVote, ManagerEquityTransferRequest, EquityHolder, EquityLedgerEntry, FinancialAccount, FinancialTransaction, FinancialLedgerEntry)
 
 
 @admin.register(PlatformManagerAccount)
@@ -125,6 +125,36 @@ class EquityLedgerEntryAdmin(admin.ModelAdmin):
     list_filter = ("entry_type", "created_at")
     search_fields = ("holder__name", "holder__identifier")
     readonly_fields = tuple(field.name for field in EquityLedgerEntry._meta.fields)
+    def has_add_permission(self, request): return False
+    def has_change_permission(self, request, obj=None): return False
+    def has_delete_permission(self, request, obj=None): return False
+
+
+
+@admin.register(FinancialAccount)
+class FinancialAccountAdmin(admin.ModelAdmin):
+    list_display = ("title", "code", "currency", "balance", "is_active", "updated_at")
+    list_filter = ("currency", "is_active")
+    search_fields = ("title", "code")
+    readonly_fields = ("public_id", "balance", "created_at", "updated_at")
+
+
+@admin.register(FinancialTransaction)
+class FinancialTransactionAdmin(admin.ModelAdmin):
+    list_display = ("public_id", "account", "direction", "purpose", "amount", "status", "initiated_by", "reviewed_by", "created_at")
+    list_filter = ("direction", "purpose", "status", "created_at")
+    search_fields = ("description", "external_reference")
+    readonly_fields = tuple(field.name for field in FinancialTransaction._meta.fields)
+    def has_add_permission(self, request): return False
+    def has_change_permission(self, request, obj=None): return False
+    def has_delete_permission(self, request, obj=None): return False
+
+
+@admin.register(FinancialLedgerEntry)
+class FinancialLedgerEntryAdmin(admin.ModelAdmin):
+    list_display = ("account", "direction", "amount", "balance_before", "balance_after", "actor", "created_at")
+    list_filter = ("direction", "created_at")
+    readonly_fields = tuple(field.name for field in FinancialLedgerEntry._meta.fields)
     def has_add_permission(self, request): return False
     def has_change_permission(self, request, obj=None): return False
     def has_delete_permission(self, request, obj=None): return False
