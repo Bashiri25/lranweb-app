@@ -160,6 +160,29 @@ class OutboxWorkerCommandTests(TestCase):
         self.assertIn("handler execution failed", event.last_error)
         self.assertNotIn("secret-token", event.last_error)
 
+    def test_failed_event_requeue_requires_confirmation_and_resets_attempts(self):
+        from django.core.management.base import CommandError
+        from django.core.management import call_command
+
+        event, _ = record_event(event_type="test.worker.dead_letter", max_attempts=1)
+        claimed = claim_events()[0]
+        self.assertTrue(retry_event(
+            event.public_id, lease_token=claimed.lease_token, error="permanent failure"
+        ))
+        event.refresh_from_db()
+        self.assertIsNotNone(event.failed_at)
+
+        with self.assertRaises(CommandError):
+            call_command("requeue_outbox_event", str(event.public_id))
+
+        call_command("requeue_outbox_event", str(event.public_id), confirm=True)
+        event.refresh_from_db()
+        self.assertIsNone(event.failed_at)
+        self.assertEqual(event.attempts, 0)
+        self.assertIsNone(event.locked_until)
+        self.assertIsNone(event.lease_token)
+        self.assertLessEqual(event.available_at, timezone.now())
+
     def test_duplicate_handler_registration_is_rejected(self):
         @registry.register("test.worker.duplicate")
         def first(_event):
