@@ -80,7 +80,7 @@ class Migration(migrations.Migration):
             options={
                 "ordering": ["-created_at"],
                 "indexes": [
-                    models.Index(fields=["group", "-created_at"], name="messaging_gro_group_i_4ac9f8_idx"),
+                    models.Index(fields=["group", "-created_at"], name="msg_grp_modlog_idx"),
                 ],
             },
         ),
