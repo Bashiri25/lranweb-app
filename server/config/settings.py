@@ -97,3 +97,8 @@ CSRF_COOKIE_HTTPONLY = True
 
 # فایل‌های اسناد محرمانه خارج از MEDIA_ROOT نگهداری می‌شوند.
 
+
+# Zarinpal v4: keep merchant credentials in environment variables, never in source control.
+ZARINPAL_MERCHANT_ID = config("ZARINPAL_MERCHANT_ID", default="")
+ZARINPAL_CALLBACK_URL = config("ZARINPAL_CALLBACK_URL", default="")
+ZARINPAL_SANDBOX = config("ZARINPAL_SANDBOX", default=False, cast=bool)
