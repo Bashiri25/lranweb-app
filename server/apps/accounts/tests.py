@@ -308,6 +308,17 @@ class PlatformAdminPanelTests(APITestCase):
         self.assertTrue(self.first_admin.profile_completed)
         self.assertEqual(self.first_admin.avatar_url, "https://cdn.example.test/founder-one.png")
 
+    def test_admin_operations_require_first_login_profile_completion(self):
+        self.client.force_authenticate(self.first)
+        overview = self.client.get("/api/v1/accounts/platform-admin/overview/")
+        self.assertEqual(overview.status_code, 403)
+        inbox = self.client.get("/api/v1/accounts/platform-admin/messages/")
+        self.assertEqual(inbox.status_code, 403)
+        send = self.client.post("/api/v1/accounts/platform-admin/messages/", {
+            "body": "نباید قبل از تکمیل پروفایل ارسال شود",
+        }, format="json")
+        self.assertEqual(send.status_code, 403)
+
     def test_founders_can_message_each_other_with_profile_metadata(self):
         self.first_admin.position = "مدیر مؤسس"
         self.first_admin.avatar_url = "https://cdn.example.test/founder-one.png"
