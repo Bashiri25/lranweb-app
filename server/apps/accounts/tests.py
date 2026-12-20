@@ -533,6 +533,34 @@ class LoginAndLogoutTests(APITestCase):
         protected = self.client.get("/api/v1/accounts/me/")
         self.assertEqual(protected.status_code, 401)
 
+    def test_legacy_refresh_without_server_session_is_rejected(self):
+        legacy_refresh = RefreshToken.for_user(self.user)
+        response = self.client.post(
+            "/api/v1/auth/token/refresh/",
+            {"refresh": str(legacy_refresh)},
+            format="json",
+        )
+        self.assertEqual(response.status_code, 401)
+
+    def test_logout_all_invalidates_refresh_and_access_tokens(self):
+        login = self.client.post(
+            "/api/v1/auth/token/",
+            {"username": "session-owner", "password": "Strong-Password-928!"},
+            format="json",
+        )
+        self.assertEqual(login.status_code, 200, login.data)
+        self.client.credentials(HTTP_AUTHORIZATION=f"Bearer {login.data['access']}")
+        logout_all = self.client.post("/api/v1/accounts/logout-all/", {}, format="json")
+        self.assertEqual(logout_all.status_code, 200, logout_all.data)
+        refresh_attempt = self.client.post(
+            "/api/v1/auth/token/refresh/",
+            {"refresh": login.data["refresh"]},
+            format="json",
+        )
+        self.assertEqual(refresh_attempt.status_code, 401)
+        protected = self.client.get("/api/v1/accounts/me/")
+        self.assertEqual(protected.status_code, 401)
+
     def test_invalid_refresh_token_returns_401_not_server_error(self):
         response = self.client.post(
             "/api/v1/auth/token/refresh/", {"refresh": "not-a-valid-refresh-token"}, format="json"
