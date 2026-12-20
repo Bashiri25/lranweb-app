@@ -409,3 +409,19 @@
 .platform-admin-preview-banner{display:flex;align-items:center;gap:9px;padding:12px 16px;border-bottom:1px solid #dfe7ef;background:#f1f5f9;color:#52677f;font-size:10px;line-height:1.8}
 .platform-admin-preview-banner svg{flex:0 0 auto;color:#315b8b}
 @media(max-width:700px){.platform-admin-preview-banner{align-items:flex-start;padding:11px 13px}}
+
+
+/* Founder console: match the main product's restrained visual language */
+.platform-admin-screen{background:#f5f6f8}
+.platform-admin-state,.platform-admin-profile-setup{border-radius:12px;box-shadow:none}
+.platform-admin-shell{background:#f5f6f8}
+.platform-admin-sidebar{background:#fff;border-left-color:#e4e8ee}
+.platform-admin-brand>span{border-radius:9px;box-shadow:none}
+.platform-admin-identity{border-radius:9px;background:#f8f9fb}
+.platform-admin-nav{gap:3px}
+.platform-admin-nav button,.platform-admin-sidebar-bottom button{border-radius:7px}
+.platform-admin-nav button.is-active{background:#eef3f8;color:#315b8b}
+.platform-admin-card,.platform-admin-panel,.platform-admin-chat,.platform-equity-preview__card{border-radius:9px;box-shadow:none}
+.platform-admin-primary{border-radius:7px;box-shadow:none}
+.platform-admin-preview-banner{background:#f8f9fb;border-bottom-color:#e4e8ee}
+@media(max-width:700px){.platform-admin-sidebar{border-left:0}}
