@@ -42,3 +42,53 @@
 button:focus-visible,input:focus-visible,textarea:focus-visible{outline:3px solid rgba(59,130,246,.25);outline-offset:2px}
 @media(max-width:760px){.sidebar{position:fixed;height:100dvh;min-height:0}.topbar{height:64px}.page-content{padding-top:24px}.welcome-row h1{font-size:23px}.panel{padding:17px}.page-footer{margin-top:18px}}
 @media(prefers-reduced-motion:reduce){.app-shell *, .app-shell *:before, .app-shell *:after{scroll-behavior:auto!important;transition:none!important;animation:none!important}}
+
+
+/* Cohesive platform refresh: accessible surfaces, calmer contrast and consistent rhythm */
+:root{color-scheme:light}
+body{min-width:320px;background:#f3f6fb}
+.app-shell{--page:#f3f6fb;--surface:#ffffff;--soft:#f7f9fd;--border:#e5eaf2;--text:#17243a;--muted:#718096;background:linear-gradient(145deg,#f6f8fc 0%,#f0f4fa 100%);min-height:100dvh}
+.app-shell.theme-dark{--page:#0a1220;--surface:#111d2e;--soft:#17253a;--border:#26364d;--text:#eaf0fa;--muted:#9cacc2;background:radial-gradient(ellipse at 75% -10%,rgba(43,83,151,.17),transparent 38%),#0a1220;color-scheme:dark}
+.sidebar{background:var(--surface);border-left:1px solid var(--border);box-shadow:0 0 34px rgba(20,40,75,.035)}
+.theme-dark .sidebar{background:var(--surface);box-shadow:none}
+.brand-mark{background:linear-gradient(145deg,#183b78,#3976df);box-shadow:0 8px 18px rgba(43,93,185,.2)}
+.nav-link{min-height:44px;font-size:12px;letter-spacing:-.1px}
+.nav-link.active{background:#edf3ff;color:#2454ad;box-shadow:inset -3px 0 #3975df}
+.theme-dark .nav-link.active{background:#1b3152;color:#c5d8ff;box-shadow:inset -3px 0 #6b9cff}
+.topbar{background:color-mix(in srgb,var(--surface) 92%,transparent);backdrop-filter:blur(18px);border-bottom:1px solid var(--border)}
+.theme-dark .topbar{background:color-mix(in srgb,var(--surface) 90%,transparent)}
+.breadcrumbs strong{font-weight:700}
+.global-search{height:41px;border-radius:13px;background:var(--soft)}
+.global-search:focus-within{border-color:#9bb8e8;box-shadow:0 0 0 4px rgba(59,130,246,.09)}
+.page-content{max-width:1480px;padding:38px clamp(18px,3vw,44px) 24px}
+.welcome-row{margin-bottom:30px}
+.welcome-row h1{font-size:clamp(23px,2vw,29px);letter-spacing:-.7px}
+.eyebrow{font-weight:600;letter-spacing:.1px}
+.page-subtitle{font-size:12px;line-height:2}
+.primary-button,.secondary-button{min-height:43px;border-radius:12px;font-size:11px;transition:transform .18s ease,box-shadow .18s ease,border-color .18s ease}
+.primary-button{background:linear-gradient(135deg,#214da9,#3677e3);border-color:#2b61c6;box-shadow:0 7px 17px rgba(39,93,190,.18)}
+.primary-button:hover{transform:translateY(-1px);box-shadow:0 11px 22px rgba(39,93,190,.22)}
+.secondary-button:hover{border-color:#b9c9e2;background:var(--soft)}
+.metric-card,.panel{background:var(--surface);border:1px solid var(--border);border-radius:18px;box-shadow:0 7px 24px rgba(20,40,75,.035)}
+.metric-card{padding:20px}
+.metric-card:hover,.panel:hover{border-color:#d6e1f0;box-shadow:0 12px 30px rgba(20,40,75,.06)}
+.theme-dark .metric-card:hover,.theme-dark .panel:hover{border-color:#354b68}
+.metric-top{font-weight:600}
+.metric-icon,.action-icon{border-radius:13px}
+.metric-card>strong{font-variant-numeric:tabular-nums}
+.panel{padding:clamp(17px,2vw,24px)}
+.panel-heading h2{font-size:15px;letter-spacing:-.2px}
+.panel-heading p{font-size:11px;line-height:1.8}
+.action-row{min-height:68px;border-radius:13px;padding:12px 8px}
+.action-row:hover{background:var(--soft)}
+.empty-state{gap:2px}
+.empty-illustration{width:58px;height:58px;border-radius:18px;background:linear-gradient(145deg,#edf3ff,#e6edfb);color:#4b6db5}
+.theme-dark .empty-illustration{background:#1c3152;color:#a9c5ff}
+.privacy-note{background:#f0f5ff;border-color:#dce7fa;color:#49648e;border-radius:14px}
+.theme-dark .privacy-note{background:#142743;border-color:#2b4263;color:#b5c9e8}
+.page-footer{margin-top:30px;padding:18px 4px 8px;border-top:1px solid var(--border);font-size:10px}
+.profile-mini{border-top-color:var(--border)}
+.icon-button{border-radius:12px}
+.icon-button:focus-visible,.nav-link:focus-visible,.action-row:focus-visible{outline:3px solid rgba(59,130,246,.28);outline-offset:2px}
+@media(max-width:760px){.page-content{padding:24px 15px 18px}.welcome-row{gap:14px}.welcome-row h1{font-size:23px}.page-footer{margin-top:22px;gap:12px;flex-wrap:wrap}}
+@media(prefers-reduced-motion:reduce){.app-shell *,.app-shell *:before,.app-shell *:after{transition:none!important;animation:none!important}}
