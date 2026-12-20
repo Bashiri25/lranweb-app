@@ -84,3 +84,11 @@ class SecurityAuditEvent(models.Model):
         ordering = ["-created_at"]
         indexes = [models.Index(fields=["user", "-created_at"]),
                    models.Index(fields=["event_type", "-created_at"])]
+
+    def save(self, *args, **kwargs):
+        if self.pk and SecurityAuditEvent.objects.filter(pk=self.pk).exists():
+            raise RuntimeError("Security audit events are append-only.")
+        super().save(*args, **kwargs)
+
+    def delete(self, *args, **kwargs):
+        raise RuntimeError("Security audit events cannot be deleted.")
