@@ -82,6 +82,8 @@ class SecurityAuditEvent(models.Model):
         PASSWORD_RESET = "password_reset", "بازیابی رمز"
         PHONE_VERIFIED = "phone_verified", "تأیید تلفن"
         OTP_LOGIN = "otp_login", "ورود با کد یک‌بارمصرف"
+        GOOGLE_LOGIN = "google_login", "ورود با گوگل"
+        GOOGLE_LINKED = "google_linked", "اتصال حساب گوگل"
         LOGOUT = "logout", "خروج"
         LOGOUT_ALL = "logout_all", "خروج از همه نشست‌ها"
         SESSION_REVOKED = "session_revoked", "لغو نشست"
