@@ -4,7 +4,7 @@ from django.contrib.auth import get_user_model
 from django.utils import timezone
 from rest_framework.test import APITestCase
 from apps.marketplace.models import Order, OrderItem, Product, SellerProfile
-from .models import PlatformManagerAccount, CommissionRule, CommissionCharge, DiscountCode, SubscriptionPlan, CommercialAuditLog, ManagerEquityTransferRequest, EquityHolder, EquityLedgerEntry, FinancialAccount, FinancialTransaction, FinancialLedgerEntry
+from .models import PlatformManagerAccount, CommissionRule, CommissionCharge, DiscountCode, SubscriptionPlan, CommercialAuditLog, ManagerEquityTransferRequest, ManagerEquityOpeningProposal, EquityHolder, EquityLedgerEntry, FinancialAccount, FinancialTransaction, FinancialLedgerEntry
 
 User = get_user_model()
 
@@ -175,6 +175,98 @@ class CommercialManagerAccessTests(APITestCase):
         second = self.client.post(url, payload, format="json")
         self.assertEqual(second.status_code, 400)
 
+
+
+class ManagerInitialEquityApprovalTests(APITestCase):
+    def setUp(self):
+        self.manager_one = User.objects.create_user(username="opening-manager-one", password="StrongPass123!")
+        self.manager_two = User.objects.create_user(username="opening-manager-two", password="StrongPass123!")
+        self.member = User.objects.create_user(username="opening-member", password="StrongPass123!")
+        self.first = PlatformManagerAccount.objects.create(
+            user=self.manager_one, slot=PlatformManagerAccount.Slot.FIRST
+        )
+        self.second = PlatformManagerAccount.objects.create(
+            user=self.manager_two, slot=PlatformManagerAccount.Slot.SECOND
+        )
+        self.url = "/api/v1/commercial/manager-equity-opening-proposals/"
+
+    def test_initial_shares_are_only_applied_after_other_manager_approves(self):
+        self.client.force_authenticate(self.manager_one)
+        created = self.client.post(self.url, {
+            "manager_one_percent": "60.00",
+            "manager_two_percent": "40.00",
+            "reason": "توافق اولیه دو مدیر",
+        }, format="json")
+        self.assertEqual(created.status_code, 201, created.data)
+        proposal_id = created.data["public_id"]
+        self.first.refresh_from_db()
+        self.second.refresh_from_db()
+        self.assertEqual(self.first.equity_percent, Decimal("0.00"))
+        self.assertEqual(self.second.equity_percent, Decimal("0.00"))
+        self.assertEqual(EquityLedgerEntry.objects.filter(
+            entry_type=EquityLedgerEntry.EntryType.OPENING_BALANCE
+        ).count(), 0)
+
+        self.client.force_authenticate(self.manager_one)
+        self.assertEqual(self.client.post(
+            f"{self.url}{proposal_id}/review/",
+            {"decision": "approve"}, format="json"
+        ).status_code, 403)
+
+        self.client.force_authenticate(self.manager_two)
+        approved = self.client.post(
+            f"{self.url}{proposal_id}/review/",
+            {"decision": "approve", "review_note": "توافق شد"},
+            format="json",
+        )
+        self.assertEqual(approved.status_code, 200, approved.data)
+        self.first.refresh_from_db()
+        self.second.refresh_from_db()
+        self.assertEqual(self.first.equity_percent, Decimal("60.00"))
+        self.assertEqual(self.second.equity_percent, Decimal("40.00"))
+        entries = EquityLedgerEntry.objects.filter(
+            entry_type=EquityLedgerEntry.EntryType.OPENING_BALANCE
+        )
+        self.assertEqual(entries.count(), 2)
+        self.assertEqual(entries.get(manager=self.first).balance_after, Decimal("60.00"))
+        self.assertEqual(entries.get(manager=self.second).balance_after, Decimal("40.00"))
+        self.assertFalse(entries.filter(holder__isnull=False).exists())
+
+    def test_initial_share_allocation_must_total_exactly_one_hundred(self):
+        self.client.force_authenticate(self.manager_one)
+        response = self.client.post(self.url, {
+            "manager_one_percent": "55.00",
+            "manager_two_percent": "40.00",
+        }, format="json")
+        self.assertEqual(response.status_code, 400)
+        self.assertFalse(ManagerEquityOpeningProposal.objects.exists())
+
+    def test_second_manager_can_reject_without_changing_shares(self):
+        self.client.force_authenticate(self.manager_one)
+        created = self.client.post(self.url, {
+            "manager_one_percent": "50.00",
+            "manager_two_percent": "50.00",
+        }, format="json")
+        self.assertEqual(created.status_code, 201, created.data)
+        self.client.force_authenticate(self.manager_two)
+        rejected = self.client.post(
+            f"{self.url}{created.data['public_id']}/review/",
+            {"decision": "reject", "review_note": "نیازمند مذاکره مجدد"},
+            format="json",
+        )
+        self.assertEqual(rejected.status_code, 200, rejected.data)
+        self.first.refresh_from_db()
+        self.second.refresh_from_db()
+        self.assertEqual(self.first.equity_percent, Decimal("0.00"))
+        self.assertEqual(self.second.equity_percent, Decimal("0.00"))
+        self.assertFalse(EquityLedgerEntry.objects.filter(
+            entry_type=EquityLedgerEntry.EntryType.OPENING_BALANCE
+        ).exists())
+
+    def test_regular_user_cannot_propose_or_review_initial_equity(self):
+        self.client.force_authenticate(self.member)
+        self.assertEqual(self.client.get(self.url).status_code, 403)
+        self.assertEqual(self.client.post(self.url, {}).status_code, 403)
 
 class TreasuryLedgerWorkflowTests(APITestCase):
     def setUp(self):
