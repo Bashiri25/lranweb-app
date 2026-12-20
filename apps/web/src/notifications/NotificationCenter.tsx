@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useState } from "react";
-import { Bell, CheckCheck, LoaderCircle, RefreshCw } from "lucide-react";
+import { Bell, BellRing, CheckCheck, LoaderCircle, RefreshCw } from "lucide-react";
 import { api } from "../auth/api";
 import { Drawer, useToast } from "../components/advanced";
 import "./notification-center.css";
@@ -162,7 +162,7 @@ export function NotificationCenter() {
       aria-expanded={open}
       onClick={() => setOpen(true)}
     >
-      <Bell size={19}/>
+      <BellRing size={19} strokeWidth={1.9}/>
       {unreadCount > 0 && <span className="notification-count" aria-hidden="true">{unreadCount > 99 ? "۹۹+" : unreadCount.toLocaleString("fa-IR")}</span>}
     </button>
     <Drawer
