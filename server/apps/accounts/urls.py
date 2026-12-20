@@ -1,6 +1,7 @@
 from django.urls import path
 from .views import (
     CurrentUserView, RegisterView, PasswordResetRequestView, PasswordResetConfirmView, SecurityEventListView,
+    PlatformAdminMeView, PlatformAdminProfileView, PlatformAdminOverviewView, PlatformAdminMessagesView,
     PhoneVerificationSendView, PhoneVerificationConfirmView, LoginOTPRequestView,
     LoginOTPConfirmView, LogoutView, LogoutAllView, SessionListView, SessionRevokeView,
 )
@@ -19,4 +20,8 @@ urlpatterns = [
     path("security/events/", SecurityEventListView.as_view(), name="security-event-list"),
     path("sessions/<str:jti>/revoke/", SessionRevokeView.as_view(), name="session-revoke"),
     path("me/", CurrentUserView.as_view(), name="current-user"),
+    path("platform-admin/me/", PlatformAdminMeView.as_view(), name="platform-admin-me"),
+    path("platform-admin/profile/", PlatformAdminProfileView.as_view(), name="platform-admin-profile"),
+    path("platform-admin/overview/", PlatformAdminOverviewView.as_view(), name="platform-admin-overview"),
+    path("platform-admin/messages/", PlatformAdminMessagesView.as_view(), name="platform-admin-messages"),
 ]
