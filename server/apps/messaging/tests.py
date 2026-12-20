@@ -78,6 +78,9 @@ class CommunityGroupTests(APITestCase):
         )
         self.assertEqual(submitted.status_code, 202)
         self.assertTrue(submitted.data["request_pending"])
+        directory = self.client.get("/api/v1/messaging/community/groups/")
+        group_item = next(item for item in directory.data if item["public_id"] == str(conversation.public_id))
+        self.assertEqual(group_item["my_membership_status"], "pending")
         self.assertFalse(Participant.objects.filter(
             conversation=conversation, user=self.member, is_active=True
         ).exists())
@@ -102,6 +105,12 @@ class CommunityGroupTests(APITestCase):
         self.assertTrue(Participant.objects.filter(
             conversation=conversation, user=self.member, is_active=True
         ).exists())
+        directory_after_approval = self.client.get("/api/v1/messaging/community/groups/")
+        approved_group_item = next(
+            item for item in directory_after_approval.data
+            if item["public_id"] == str(conversation.public_id)
+        )
+        self.assertEqual(approved_group_item["my_membership_status"], "member")
         self.assertTrue(Notification.objects.filter(
             recipient=self.member, target_type="community_group",
             target_id=str(conversation.public_id), title="درخواست عضویت تأیید شد",
