@@ -11,6 +11,15 @@ interface SessionRecord {
   expires_at: string;
 }
 interface SessionResponse { sessions: SessionRecord[]; }
+interface SecurityEventRecord {
+  event_type: string;
+  event_label: string;
+  success: boolean;
+  ip_address: string | null;
+  user_agent: string;
+  created_at: string;
+}
+interface SecurityEventResponse { events: SecurityEventRecord[]; }
 
 function readJti(token: string | null): string | null {
   if (!token) return null;
@@ -35,6 +44,7 @@ export function SecuritySessions() {
   const refreshToken = useAuthStore(state => state.refreshToken);
   const currentJti = useMemo(() => readJti(refreshToken), [refreshToken]);
   const [sessions, setSessions] = useState<SessionRecord[]>([]);
+  const [events, setEvents] = useState<SecurityEventRecord[]>([]);
   const [loading, setLoading] = useState(true);
   const [busyJti, setBusyJti] = useState<string | null>(null);
   const [allBusy, setAllBusy] = useState(false);
@@ -45,8 +55,12 @@ export function SecuritySessions() {
     setLoading(true);
     setError("");
     try {
-      const response = await api.get<SessionResponse>("accounts/sessions/");
+      const [response, eventResponse] = await Promise.all([
+        api.get<SessionResponse>("accounts/sessions/"),
+        api.get<SecurityEventResponse>("accounts/security/events/"),
+      ]);
       setSessions(response.sessions);
+      setEvents(eventResponse.events);
     } catch (cause) {
       setError(cause instanceof Error ? cause.message : "دریافت نشست‌ها انجام نشد.");
     } finally {
@@ -121,6 +135,17 @@ export function SecuritySessions() {
           </article>;
         })}
     </div>
+    <section className="security-events" aria-labelledby="security-events-title">
+      <div className="security-events__heading">
+        <div><h3 id="security-events-title">تاریخچه رویدادهای امنیتی</h3><p>آخرین ۵۰ رویداد ثبت‌شده برای حساب شما</p></div>
+        <Badge tone="info">{events.length.toLocaleString("fa-IR")} رویداد</Badge>
+      </div>
+      {events.length === 0 ? <p className="security-events__empty">هنوز رویداد امنیتی ثبت نشده است.</p> :
+        <div className="security-events__list">{events.map((event,index)=><article className="security-event" key={event.event_type+"-"+event.created_at+"-"+index}>
+          <span className={event.success ? "security-event__status success" : "security-event__status failed"}><ShieldCheck size={16}/></span>
+          <div className="security-event__main"><strong>{event.event_label}</strong><span>{formatDate(event.created_at)} · {event.success ? "موفق" : "ناموفق"}</span><small>{event.ip_address ? "IP ثبت‌شده: "+event.ip_address : "نشانی IP در دسترس نیست"}{event.user_agent ? " · "+event.user_agent : ""}</small></div>
+        </article>)}</div>}
+    </section>
     <p className="security-sessions__footnote"><AlertTriangle size={14}/> باطل‌کردن نشست، توکن تمدید آن را از کار می‌اندازد. توکن‌های دسترسی کوتاه‌مدت ممکن است تا زمان انقضا معتبر بمانند.</p>
   </section>;
 }
