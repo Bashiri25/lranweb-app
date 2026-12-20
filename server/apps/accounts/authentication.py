@@ -20,6 +20,9 @@ class SanctionAwareJWTAuthentication(JWTAuthentication):
             status=AccountSanction.Status.ACTIVE,
             starts_at__lte=now,
         ).filter(Q(expires_at__isnull=True) | Q(expires_at__gt=now)).exists()
+        if blocked and request.path == "/api/v1/support/moderation/sanctions/appeals/":
+            # A sanctioned user may access only their own sanction summary and appeal endpoint.
+            return user, token
         if blocked:
             raise AuthenticationFailed(
                 "دسترسی این حساب به‌دلیل محدودیت تأییدشده موقتاً غیرفعال است."
