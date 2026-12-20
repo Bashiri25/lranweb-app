@@ -1,7 +1,8 @@
 from rest_framework import serializers
+from django.db.models import Q
 from django.conf import settings
 from django.utils import timezone
-from .models import SellerProfile, Product, ProductVariant, Order, OrderItem, PaymentTransaction, StoreDiscountCode
+from .models import SellerProfile, Product, ProductVariant, Order, OrderItem, PaymentTransaction, StoreDiscountCode, StoreMembership
 
 class SellerProfileSerializer(serializers.ModelSerializer):
     class Meta:
@@ -60,7 +61,16 @@ class SellerOrderSerializer(serializers.ModelSerializer):
         request = self.context.get("request")
         if request is None or not request.user.is_authenticated:
             return []
-        seller_items = order.items.filter(seller__user=request.user)
+        managed_store_ids = [
+            membership.seller_id
+            for membership in StoreMembership.objects.filter(
+                user=request.user, is_active=True
+            )
+            if "manage_orders" in membership.permissions
+        ]
+        seller_items = order.items.filter(
+            Q(seller__user=request.user) | Q(seller_id__in=managed_store_ids)
+        ).distinct()
         return OrderItemSerializer(seller_items, many=True).data
 
 
