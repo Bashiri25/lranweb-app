@@ -54,12 +54,13 @@ class ConversationSerializer(serializers.ModelSerializer):
 
     def get_unread_count(self, obj):
         participant = self._current_participant(obj)
-        if participant is None:
+        request = self.context.get("request")
+        if participant is None or request is None:
             return 0
         unread = obj.messages.filter(
             deleted_at__isnull=True,
             created_at__gte=participant.joined_at,
-        ).exclude(sender=self.context["request"].user)
+        ).exclude(sender=request.user)
         if participant.last_read_at:
             unread = unread.filter(created_at__gt=participant.last_read_at)
         return unread.count()
