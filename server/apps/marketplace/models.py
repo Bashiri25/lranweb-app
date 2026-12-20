@@ -328,6 +328,21 @@ class PlatformChangeRequest(models.Model):
     reviewed_at = models.DateTimeField(null=True, blank=True)
     applied_at = models.DateTimeField(null=True, blank=True)
 
+    def save(self, *args, **kwargs):
+        if self.pk:
+            original = PlatformChangeRequest.objects.filter(pk=self.pk).values(
+                "category", "action", "payload", "requested_by_id", "requested_at"
+            ).first()
+            if original and any(
+                original[field] != getattr(self, field)
+                for field in ("category", "action", "payload", "requested_by_id", "requested_at")
+            ):
+                raise RuntimeError("Submitted platform change request details are immutable.")
+        super().save(*args, **kwargs)
+
+    def delete(self, *args, **kwargs):
+        raise RuntimeError("Platform change requests cannot be deleted.")
+
     class Meta:
         ordering = ["-requested_at"]
         constraints = [
