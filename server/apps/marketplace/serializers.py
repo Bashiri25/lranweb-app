@@ -30,19 +30,12 @@ class OrderItemSerializer(serializers.ModelSerializer):
         fields = ["product", "product_title", "unit_price", "quantity", "line_total"]
         read_only_fields = fields
 
-class OrderSerializer(serializers.ModelSerializer):
-    items = OrderItemSerializer(many=True, read_only=True)
-    class Meta:
-        model = Order
-        fields = ["public_id", "status", "payment_expires_at", "total_amount", "currency", "shipping_name", "shipping_phone", "shipping_address", "shipping_postal_code", "items", "created_at"]
-        read_only_fields = ["public_id", "status", "total_amount", "currency", "items", "created_at"]
-
 class SellerOrderSerializer(serializers.ModelSerializer):
     items = serializers.SerializerMethodField()
 
     class Meta:
         model = Order
-        fields = ["public_id", "status", "total_amount", "currency", "shipping_name",
+        fields = ["public_id", "status", "payment_expires_at", "total_amount", "currency", "shipping_name",
                   "shipping_phone", "shipping_address", "shipping_postal_code", "items", "created_at"]
         read_only_fields = fields
 
