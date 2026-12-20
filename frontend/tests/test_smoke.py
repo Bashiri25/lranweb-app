@@ -102,6 +102,8 @@ class FrontendSmokeTests(unittest.TestCase):
         self.assertIn("./auth-live.js", self.html)
         self.assertIn("./messaging-live.js", self.html)
         self.assertIn("./moderation-live.js", self.html)
+        self.assertIn("./events-live.js", self.html)
+        self.assertIn('id="eventOpsPanel"', self.html)
         self.assertIn("./extensions-live.js", self.html)
         self.assertIn('id="extensionPublicList"', self.html)
         self.assertIn('data-page="extensions-page"', self.html)
@@ -219,6 +221,15 @@ class FrontendSmokeTests(unittest.TestCase):
         self.assertIn('id:"extensions"', extensions)
         self.assertIn('nav:{group:"primary",label:"مرکز افزونه‌ها"}', extensions)
         self.assertIn('window.IdeafarinModules?.register', extensions)
+
+    def test_system_event_monitor_is_manager_only_and_live(self):
+        events = (ROOT / "events-live.js").read_text(encoding="utf-8")
+        self.assertIn("/api/v1/events/", events)
+        self.assertIn("ideafarin:route-changed", events)
+        self.assertIn("sessionStorage.getItem(\"ideafarin_access\")", events)
+        self.assertIn("window.IDEAFARIN_DEMO_MODE !== false", events)
+        self.assertIn('data-page="events-page"', self.html)
+        self.assertIn("payload محرمانه", self.html)
 
     def test_css_braces_are_balanced(self):
         self.assertEqual(self.css.count("{"), self.css.count("}"))
