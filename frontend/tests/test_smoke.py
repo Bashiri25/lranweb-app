@@ -47,7 +47,7 @@ class FrontendSmokeTests(unittest.TestCase):
     def test_page_routes_are_unique(self):
         duplicates = sorted({x for x in self.parser.pages if self.parser.pages.count(x) > 1})
         self.assertEqual([], duplicates, f"Duplicate page routes: {duplicates}")
-        self.assertGreaterEqual(len(self.parser.pages), 17)
+        self.assertGreaterEqual(len(self.parser.pages), 18)
 
     def test_navigation_targets_exist(self):
         missing = sorted(set(self.parser.routes) - set(self.parser.pages))
@@ -59,9 +59,9 @@ class FrontendSmokeTests(unittest.TestCase):
             "investment.html", "workspace.html", "messages.html", "profile.html",
             "learning.html", "events.html", "saved.html", "market.html",
             "community.html", "team.html", "notifications.html", "signup.html",
-            "role.html",
+            "role.html", "extensions.html",
         ]
-        self.assertEqual(17, len(entry_pages))
+        self.assertEqual(18, len(entry_pages))
         missing = [name for name in entry_pages if not (ROOT / name).is_file()]
         self.assertEqual([], missing, f"Missing standalone page entry files: {missing}")
         for name in entry_pages[1:]:
@@ -78,7 +78,7 @@ class FrontendSmokeTests(unittest.TestCase):
         self.assertIn('view.dataset.page === route', self.js)
         self.assertIn('.page-view.active{display:block}', self.css)
         self.assertIn('.page-view{display:none', self.css)
-        self.assertEqual(17, len(self.parser.pages))
+        self.assertEqual(18, len(self.parser.pages))
 
     def test_local_assets_exist(self):
         missing = [x for x in self.parser.assets if not (ROOT / x).is_file()]
@@ -101,6 +101,9 @@ class FrontendSmokeTests(unittest.TestCase):
     def test_live_messaging_assets_are_loaded(self):
         self.assertIn("./auth-live.js", self.html)
         self.assertIn("./messaging-live.js", self.html)
+        self.assertIn("./extensions-live.js", self.html)
+        self.assertIn('id="extensionPublicList"', self.html)
+        self.assertIn('data-page="extensions-page"', self.html)
         self.assertIn('id="liveConversationList"', self.html)
         self.assertIn('id="liveChatMessages"', self.html)
         self.assertNotIn("هیچ گفت‌وگوی خصوصی نمونه‌ای", self.html)
