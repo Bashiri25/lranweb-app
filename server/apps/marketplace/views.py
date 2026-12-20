@@ -8,6 +8,8 @@ from rest_framework.response import Response
 from rest_framework.views import APIView
 from .models import SellerProfile, Product, Order, OrderItem, StoreDiscountCode, StoreDiscountRedemption
 from .services import release_unpaid_order
+from .models import PlatformChangeRequest
+from .platform_controls import submit_platform_change, decide_platform_change, cancel_platform_change
 from .serializers import SellerProfileSerializer, ProductSerializer, OrderSerializer, SellerOrderSerializer, PaymentTransactionSerializer, StoreDiscountCodeSerializer, PublicStoreSerializer
 
 class MySellerProfileView(generics.RetrieveUpdateAPIView):
@@ -380,3 +382,68 @@ class OrderCancelView(APIView):
             "detail": "سفارش لغو شد و موجودی و سهمیه تخفیف آن آزاد شد.",
             "status": Order.Status.CANCELLED,
         })
+
+
+class PlatformChangeRequestListCreateView(APIView):
+    permission_classes = [permissions.IsAuthenticated]
+
+    def get(self, request):
+        category_permissions = {
+            "commission": ("marketplace.submit_commission_change", "marketplace.approve_commission_change"),
+            "subscription": ("marketplace.submit_subscription_change", "marketplace.approve_subscription_change"),
+            "platform_discount": ("marketplace.submit_platform_discount_change", "marketplace.approve_platform_discount_change"),
+        }
+        visible = [
+            category for category, perms in category_permissions.items()
+            if any(request.user.has_perm(permission) for permission in perms)
+        ]
+        queryset = PlatformChangeRequest.objects.filter(category__in=visible) if visible else PlatformChangeRequest.objects.none()
+        rows = [{
+            "id": item.pk, "category": item.category, "action": item.action,
+            "payload": item.payload, "status": item.status,
+            "requested_by": item.requested_by_id,
+            "approved_by": item.approved_by_id,
+            "requested_at": item.requested_at,
+            "reviewed_at": item.reviewed_at, "applied_at": item.applied_at,
+        } for item in queryset.select_related("requested_by", "approved_by")[:200]]
+        return Response({"results": rows})
+
+    def post(self, request):
+        change = submit_platform_change(
+            actor=request.user,
+            category=request.data.get("category"),
+            action=request.data.get("action"),
+            payload=request.data.get("payload"),
+        )
+        return Response({
+            "id": change.pk, "category": change.category,
+            "action": change.action, "status": change.status,
+            "requested_at": change.requested_at,
+        }, status=status.HTTP_201_CREATED)
+
+
+class PlatformChangeDecisionView(APIView):
+    permission_classes = [permissions.IsAuthenticated]
+
+    def post(self, request, pk):
+        change = decide_platform_change(
+            actor=request.user, request_id=pk,
+            decision=request.data.get("decision"),
+            note=str(request.data.get("note", ""))[:2000],
+        )
+        return Response({
+            "id": change.pk, "status": change.status,
+            "approved_by": change.approved_by_id,
+            "reviewed_at": change.reviewed_at, "applied_at": change.applied_at,
+        })
+
+
+class PlatformChangeCancelView(APIView):
+    permission_classes = [permissions.IsAuthenticated]
+
+    def post(self, request, pk):
+        change = cancel_platform_change(
+            actor=request.user, request_id=pk,
+            note=str(request.data.get("note", ""))[:2000],
+        )
+        return Response({"id": change.pk, "status": change.status})
