@@ -4,7 +4,7 @@ from django.contrib.auth import get_user_model
 from django.utils import timezone
 from rest_framework.test import APITestCase
 from apps.marketplace.models import Order, OrderItem, Product, SellerProfile
-from .models import PlatformManagerAccount, CommissionRule, CommissionCharge, DiscountCode, SubscriptionPlan, CommercialAuditLog, ManagerEquityTransferRequest, EquityHolder, EquityLedgerEntry
+from .models import PlatformManagerAccount, CommissionRule, CommissionCharge, DiscountCode, SubscriptionPlan, CommercialAuditLog, ManagerEquityTransferRequest, EquityHolder, EquityLedgerEntry, FinancialAccount, FinancialTransaction, FinancialLedgerEntry
 
 User = get_user_model()
 
@@ -174,6 +174,94 @@ class CommercialManagerAccessTests(APITestCase):
         payload["equity_percent"] = "4.00"
         second = self.client.post(url, payload, format="json")
         self.assertEqual(second.status_code, 400)
+
+
+class TreasuryLedgerWorkflowTests(APITestCase):
+    def setUp(self):
+        self.manager_one = User.objects.create_user(username="treasury-manager-one", password="StrongPass123!")
+        self.manager_two = User.objects.create_user(username="treasury-manager-two", password="StrongPass123!")
+        self.member = User.objects.create_user(username="treasury-member", password="StrongPass123!")
+        PlatformManagerAccount.objects.create(user=self.manager_one, slot=PlatformManagerAccount.Slot.FIRST)
+        PlatformManagerAccount.objects.create(user=self.manager_two, slot=PlatformManagerAccount.Slot.SECOND)
+        self.account = FinancialAccount.objects.create(
+            code="main-treasury", title="خزانه اصلی", currency="IRR"
+        )
+        self.base_url = "/api/v1/commercial/financial-transactions/"
+
+    def _create_transaction(self, direction="in", amount="100000", purpose="capital"):
+        self.client.force_authenticate(self.manager_one)
+        return self.client.post(self.base_url, {
+            "account": self.account.pk, "direction": direction, "purpose": purpose,
+            "amount": amount, "description": "ثبت آورده آزمایشی",
+            "external_reference": "BANK-REF-001",
+        }, format="json")
+
+    def test_incoming_funds_require_second_manager_and_post_once_to_ledger(self):
+        created = self._create_transaction()
+        self.assertEqual(created.status_code, 201, created.data)
+        transaction_id = created.data["public_id"]
+        self.assertEqual(created.data["status"], "pending")
+        self.account.refresh_from_db()
+        self.assertEqual(self.account.balance, Decimal("0.00"))
+
+        self.client.force_authenticate(self.manager_one)
+        self.assertEqual(self.client.post(
+            f"{self.base_url}{transaction_id}/review/",
+            {"decision": "approve"}, format="json"
+        ).status_code, 403)
+
+        self.client.force_authenticate(self.manager_two)
+        approved = self.client.post(
+            f"{self.base_url}{transaction_id}/review/",
+            {"decision": "approve", "review_note": "با سند بانکی تطبیق شد"},
+            format="json",
+        )
+        self.assertEqual(approved.status_code, 200, approved.data)
+        self.account.refresh_from_db()
+        self.assertEqual(self.account.balance, Decimal("100000.00"))
+        entry = FinancialLedgerEntry.objects.get(transaction__public_id=transaction_id)
+        self.assertEqual(entry.balance_before, Decimal("0.00"))
+        self.assertEqual(entry.balance_after, Decimal("100000.00"))
+        self.assertEqual(entry.amount, Decimal("100000.00"))
+        self.assertEqual(FinancialLedgerEntry.objects.count(), 1)
+        with self.assertRaises(ValueError):
+            entry.delete()
+
+    def test_outgoing_transaction_cannot_overdraw_account(self):
+        self.account.balance = Decimal("500.00")
+        self.account.save(update_fields=["balance", "updated_at"])
+        created = self._create_transaction(direction="out", amount="501", purpose="expense")
+        self.assertEqual(created.status_code, 201, created.data)
+        transaction_id = created.data["public_id"]
+        self.client.force_authenticate(self.manager_two)
+        response = self.client.post(
+            f"{self.base_url}{transaction_id}/review/",
+            {"decision": "approve"}, format="json"
+        )
+        self.assertEqual(response.status_code, 400)
+        self.account.refresh_from_db()
+        self.assertEqual(self.account.balance, Decimal("500.00"))
+        self.assertFalse(FinancialLedgerEntry.objects.exists())
+
+    def test_regular_user_cannot_create_or_read_financial_transactions(self):
+        self.client.force_authenticate(self.member)
+        self.assertEqual(self.client.get(self.base_url).status_code, 403)
+        self.assertEqual(self.client.post(self.base_url, {}).status_code, 403)
+
+    def test_rejected_transaction_never_changes_balance(self):
+        created = self._create_transaction()
+        transaction_id = created.data["public_id"]
+        self.client.force_authenticate(self.manager_two)
+        response = self.client.post(
+            f"{self.base_url}{transaction_id}/review/",
+            {"decision": "reject", "review_note": "سند کافی نیست"},
+            format="json"
+        )
+        self.assertEqual(response.status_code, 200)
+        self.account.refresh_from_db()
+        self.assertEqual(self.account.balance, Decimal("0.00"))
+        self.assertFalse(FinancialLedgerEntry.objects.exists())
+
 
 class MarketplaceCommercialCheckoutTests(APITestCase):
     def setUp(self):
