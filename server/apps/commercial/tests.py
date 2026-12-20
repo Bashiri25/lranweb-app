@@ -870,3 +870,21 @@ class AdminPanelHardeningTests(APITestCase):
         self.client.force_login(staff)
         response = self.client.get("/admin/")
         self.assertEqual(response.status_code, 302)
+
+    def test_active_superuser_can_enter_admin(self):
+        superuser = User.objects.create_superuser(
+            username="platform-root-test", email="root@example.test", password="StrongPass123!"
+        )
+        self.client.force_login(superuser)
+        response = self.client.get("/admin/")
+        self.assertEqual(response.status_code, 200)
+
+    def test_inactive_superuser_cannot_enter_admin(self):
+        superuser = User.objects.create_superuser(
+            username="inactive-root-test", email="inactive-root@example.test", password="StrongPass123!"
+        )
+        superuser.is_active = False
+        superuser.save(update_fields=["is_active"])
+        self.client.force_login(superuser)
+        response = self.client.get("/admin/")
+        self.assertEqual(response.status_code, 302)
