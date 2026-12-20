@@ -347,7 +347,7 @@ class ManagerCommissionPayoutRequestSerializer(serializers.ModelSerializer):
                             "failure_reason", "created_at", "processed_at", "destination_iban_last4"]
 
     def get_destination_iban_last4(self, obj):
-        return obj.destination_iban[-4:]
+        return obj.get_decrypted_iban()[-4:]
 
     def validate_currency(self, value):
         value = value.strip().upper()
