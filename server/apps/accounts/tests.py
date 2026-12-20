@@ -343,6 +343,54 @@ class PlatformAdminPanelTests(APITestCase):
         stored = PlatformAdminMessage.objects.get(pk=sent.data["id"])
         self.assertIsNotNone(stored.read_at)
 
+    def test_founders_can_search_and_filter_user_directory(self):
+        User.objects.create_user(
+            username="active-search-user", display_name="کاربر آزمایشی",
+            email="active@example.test", password="Strong-Password-928!",
+            phone_number="+989121234567", phone_verified=True,
+        )
+        inactive = User.objects.create_user(
+            username="inactive-search-user", display_name="کاربر غیرفعال",
+            password="Strong-Password-928!",
+        )
+        inactive.is_active = False
+        inactive.save(update_fields=["is_active"])
+
+        self.first_admin.profile_completed = True
+        self.first_admin.position = "مدیر مؤسس"
+        self.first_admin.save(update_fields=["profile_completed", "position"])
+        self.client.force_authenticate(self.first)
+
+        response = self.client.get("/api/v1/accounts/platform-admin/users/?q=active-search&status=active")
+        self.assertEqual(response.status_code, 200)
+        self.assertEqual(response.data["count"], 1)
+        self.assertEqual(response.data["users"][0]["username"], "active-search-user")
+        self.assertTrue(response.data["users"][0]["phone_verified"])
+        self.assertNotIn("founder-one-test", [item["username"] for item in response.data["users"]])
+
+        inactive_response = self.client.get("/api/v1/accounts/platform-admin/users/?status=inactive")
+        self.assertEqual(inactive_response.status_code, 200)
+        self.assertEqual(inactive_response.data["count"], 1)
+        self.assertEqual(inactive_response.data["users"][0]["username"], "inactive-search-user")
+
+    def test_ordinary_user_cannot_access_user_directory_and_uncompleted_admin_is_blocked(self):
+        self.client.force_authenticate(self.outsider)
+        denied = self.client.get("/api/v1/accounts/platform-admin/users/")
+        self.assertEqual(denied.status_code, 404)
+
+        self.client.force_authenticate(self.first)
+        denied = self.client.get("/api/v1/accounts/platform-admin/users/")
+        self.assertEqual(denied.status_code, 403)
+
+    def test_user_directory_rejects_invalid_status(self):
+        self.first_admin.profile_completed = True
+        self.first_admin.position = "مدیر مؤسس"
+        self.first_admin.save(update_fields=["profile_completed", "position"])
+        self.client.force_authenticate(self.first)
+        response = self.client.get("/api/v1/accounts/platform-admin/users/?status=deleted")
+        self.assertEqual(response.status_code, 400)
+
+
     def test_overview_exposes_read_only_counts_for_existing_modules(self):
         self.client.force_authenticate(self.first)
         response = self.client.get("/api/v1/accounts/platform-admin/overview/")
