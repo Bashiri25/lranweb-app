@@ -58,7 +58,12 @@ class StoreDiscountCode(models.Model):
         PERCENT = "percent", "درصدی"
         FIXED = "fixed", "مبلغ ثابت"
 
-    seller = models.ForeignKey(SellerProfile, on_delete=models.PROTECT, related_name="discount_codes")
+    class Issuer(models.TextChoices):
+        SELLER = "seller", "فروشنده"
+        PLATFORM = "platform", "پلتفرم"
+
+    seller = models.ForeignKey(SellerProfile, null=True, blank=True, on_delete=models.PROTECT, related_name="discount_codes")
+    issuer = models.CharField(max_length=10, choices=Issuer.choices, default=Issuer.SELLER, db_index=True)
     code = models.CharField(max_length=40)
     discount_type = models.CharField(max_length=10, choices=DiscountType.choices)
     value = models.PositiveBigIntegerField()
@@ -72,11 +77,13 @@ class StoreDiscountCode(models.Model):
     applies_to_all_products = models.BooleanField(default=True)
     products = models.ManyToManyField(Product, blank=True, related_name="store_discount_codes")
     is_active = models.BooleanField(default=True)
+    is_exhausted = models.BooleanField(default=False)
+    deleted_at = models.DateTimeField(null=True, blank=True)
     created_at = models.DateTimeField(auto_now_add=True)
 
     class Meta:
         constraints = [
-            models.UniqueConstraint(fields=["code"], name="uniq_store_discount_code"),
+            models.UniqueConstraint(fields=["code"], condition=models.Q(is_active=True, deleted_at__isnull=True), name="uniq_active_discount_code"),
             models.CheckConstraint(condition=models.Q(value__gt=0), name="store_discount_value_positive"),
             models.CheckConstraint(condition=models.Q(per_user_limit__gt=0), name="store_discount_per_user_positive"),
             models.CheckConstraint(condition=~models.Q(discount_type="percent") | models.Q(value__lte=100), name="discount_percent_max_100"),
@@ -88,7 +95,8 @@ class StoreDiscountCode(models.Model):
         super().save(*args, **kwargs)
 
     def __str__(self):
-        return f"{self.seller.store_name}: {self.code}"
+        owner = self.seller.store_name if self.seller_id else "پلتفرم"
+        return f"{owner}: {self.code}"
 
 
 def default_order_payment_expiry():
@@ -128,6 +136,7 @@ class StoreDiscountRedemption(models.Model):
     order = models.ForeignKey(Order, on_delete=models.PROTECT, related_name="discount_redemptions")
     discount_amount = models.PositiveBigIntegerField()
     is_released = models.BooleanField(default=False)
+    seller_allocations = models.JSONField(default=dict, blank=True)
     created_at = models.DateTimeField(auto_now_add=True)
 
     class Meta:
