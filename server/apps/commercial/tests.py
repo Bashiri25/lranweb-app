@@ -4,7 +4,7 @@ from django.contrib.auth import get_user_model
 from django.utils import timezone
 from rest_framework.test import APITestCase
 from apps.marketplace.models import Order, OrderItem, Product, SellerProfile
-from .models import PlatformManagerAccount, CommissionRule, CommissionCharge, DiscountCode, SubscriptionPlan, CommercialAuditLog, ManagerEquityTransferRequest, ManagerEquityOpeningProposal, EquityHolder, EquityLedgerEntry, FinancialAccount, FinancialTransaction, FinancialLedgerEntry, ManagerCommissionAllocation, ManagerCommissionPayoutRequest
+from .models import PlatformManagerAccount, CommissionRule, CommissionCharge, DiscountCode, SubscriptionPlan, CommercialAuditLog, ManagerEquityTransferRequest, ManagerEquityOpeningProposal, EquityHolder, EquityLedgerEntry, FinancialAccount, FinancialTransaction, FinancialLedgerEntry, ManagerCommissionAllocation, ManagerCommissionPayoutRequest, EmployeeSalaryExpense
 
 User = get_user_model()
 
@@ -677,3 +677,60 @@ class ManagerCommissionPayoutTests(APITestCase):
         self.client.force_authenticate(self.member)
         self.assertEqual(self.client.get("/api/v1/commercial/manager-commission-balance/").status_code, 403)
         self.assertEqual(self.client.post("/api/v1/commercial/manager-commission-payouts/", {}).status_code, 403)
+
+
+class EmployeeSalaryDeductionTests(APITestCase):
+    def setUp(self):
+        self.manager_one = User.objects.create_user(username="salary-manager-one", password="StrongPass123!")
+        self.manager_two = User.objects.create_user(username="salary-manager-two", password="StrongPass123!")
+        self.first = PlatformManagerAccount.objects.create(
+            user=self.manager_one, slot=PlatformManagerAccount.Slot.FIRST, equity_percent=Decimal("60.00")
+        )
+        self.second = PlatformManagerAccount.objects.create(
+            user=self.manager_two, slot=PlatformManagerAccount.Slot.SECOND, equity_percent=Decimal("40.00")
+        )
+
+    def test_approved_employee_salary_is_deducted_before_manager_shares(self):
+        from apps.commercial.services import record_commission_charge
+        record_commission_charge(
+            scope=CommissionRule.Scope.GENERAL, category="default",
+            target_type="salary-test", target_reference="salary-deduction-001",
+            base_amount=100000, currency="IRR", rate_snapshot="10.00",
+            amount_snapshot=10000,
+        )
+        expense = EmployeeSalaryExpense.objects.create(
+            employee_name="کارمند آزمایشی", amount=Decimal("2000.00"), currency="IRR",
+            salary_period_start=timezone.now().date().replace(day=1),
+            salary_period_end=timezone.now().date(),
+            proposed_by=self.first, status=EmployeeSalaryExpense.Status.APPROVED,
+            reviewed_by=self.second,
+        )
+        self.client.force_authenticate(self.manager_one)
+        response = self.client.get("/api/v1/commercial/manager-commission-balance/")
+        self.assertEqual(response.status_code, 200)
+        row = response.data["balances"][0]
+        self.assertEqual(row["total_accrued"], "4800.00")
+        self.assertEqual(row["available"], "4800.00")
+        self.assertEqual(expense.status, EmployeeSalaryExpense.Status.APPROVED)
+
+    def test_salary_expense_requires_other_manager_approval(self):
+        self.client.force_authenticate(self.manager_one)
+        created = self.client.post("/api/v1/commercial/employee-salary-expenses/", {
+            "employee_name": "کارمند", "amount": "2000", "currency": "IRR",
+            "salary_period_start": "2026-12-01", "salary_period_end": "2026-12-30",
+            "note": "حقوق ماهانه",
+        }, format="json")
+        self.assertEqual(created.status_code, 201, created.data)
+        self.assertEqual(created.data["status"], "pending")
+        review = self.client.post(
+            f"/api/v1/commercial/employee-salary-expenses/{created.data['public_id']}/review/",
+            {"action": "approve"}, format="json",
+        )
+        self.assertEqual(review.status_code, 400)
+        self.client.force_authenticate(self.manager_two)
+        review = self.client.post(
+            f"/api/v1/commercial/employee-salary-expenses/{created.data['public_id']}/review/",
+            {"action": "approve", "review_note": "بررسی شد"}, format="json",
+        )
+        self.assertEqual(review.status_code, 200, review.data)
+        self.assertEqual(review.data["status"], "approved")
