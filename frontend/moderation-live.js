@@ -15,6 +15,81 @@
   };
   let selectedCase=null, evidenceOffset=0, evidenceHasMore=false;
 
+  async function loadAppeals() {
+    if(!window.IdeafarinMessagingApi?.api||!sessionStorage.getItem("ideafarin_access")) return;
+    const userPanel=$("#moderationAppealUserPanel"), managerPanel=$("#moderationAppealManagerPanel");
+    try {
+      const data=await api("/api/v1/support/moderation/appeals/");
+      const eligible=data.eligible_tickets||[], mine=data.results||[];
+      const isManager=!Object.prototype.hasOwnProperty.call(data,"eligible_tickets");
+      if(isManager) {
+        if(userPanel) userPanel.hidden=true;
+        if(managerPanel) managerPanel.hidden=false;
+        renderAppealQueue(mine);
+      } else {
+        if(managerPanel) managerPanel.hidden=true;
+        if(userPanel) userPanel.hidden=!(eligible.length||mine.length);
+        renderEligibleAppeals(eligible,mine);
+      }
+    } catch(error) {
+      if(userPanel) userPanel.hidden=true;
+      if(managerPanel) managerPanel.hidden=true;
+    }
+  }
+
+  function renderEligibleAppeals(eligible,mine) {
+    const root=$("#moderationAppealEligible"), history=$("#moderationMyAppeals");
+    if(!root||!history) return;
+    root.replaceChildren();history.replaceChildren();
+    if(eligible.length) {
+      root.append(make("h3","رأی‌های قابل اعتراض"));
+      eligible.forEach(ticket=>{
+        const card=make("article","");card.className="moderation-appeal-card";
+        card.append(make("b",ticket.decision==="warning"?"اخطار ثبت‌شده":"حذف محتوای گزارش‌شده"));
+        card.append(make("p",ticket.decision_note||"بدون توضیح"));
+        card.append(make("small","زمان رأی: "+new Date(ticket.decided_at).toLocaleString("fa-IR")));
+        const form=make("form","");form.className="moderation-appeal-form";form.dataset.ticketId=ticket.ticket_id;
+        const label=make("label","شرح اعتراض (حداقل ۲۰ نویسه)");
+        const textarea=make("textarea","");textarea.name="body";textarea.required=true;textarea.minLength=20;textarea.maxLength=3000;textarea.rows=3;
+        label.append(textarea);
+        const button=make("button","ثبت درخواست بررسی دوباره");button.type="submit";button.className="btn btn-outline";
+        form.append(label,button);card.append(form);root.append(card);
+      });
+    } else root.append(make("p","در حال حاضر رأی قابل اعتراضی برای حساب تو وجود ندارد.","muted"));
+    if(mine.length) {
+      history.append(make("h3","درخواست‌های قبلی من"));
+      mine.forEach(item=>{
+        const card=make("article","");card.className="moderation-appeal-card";
+        const state={pending:"در انتظار بررسی",confirmed:"رأی قبلی تأیید شد",overturned:"رأی قبلی نقض شد"}[item.status]||item.status;
+        card.append(make("b",state));card.append(make("p",item.body));
+        if(item.review_note) card.append(make("small","نتیجه: "+item.review_note));
+        history.append(card);
+      });
+    }
+  }
+
+  function renderAppealQueue(items) {
+    const root=$("#moderationAppealQueue");if(!root)return;root.replaceChildren();
+    if(!items.length){root.append(make("p","اعتراض در انتظار رسیدگی وجود ندارد.","muted"));return;}
+    items.forEach(item=>{
+      const card=make("article","");card.className="moderation-appeal-card";
+      card.append(make("h3",item.appellant_name+" · "+(item.reported_user_name||"کاربر گزارش‌شده")));
+      card.append(make("p","رأی اولیه: "+(item.original_decision==="warning"?"اخطار":"حذف محتوا")));
+      card.append(make("p","دلیل رأی اولیه: "+(item.original_decision_note||"—")));
+      card.append(make("p","شرح اعتراض: "+item.body));
+      card.append(make("small","دسته گزارش: "+(item.report_category||"سایر")));
+      const form=make("form","");form.className="moderation-appeal-review-form";form.dataset.appealId=item.public_id;
+      const outcomeLabel=make("label","نتیجه رسیدگی"), select=make("select","");
+      select.name="outcome";
+      [["confirmed","تأیید رأی قبلی"],["overturned","نقض رأی قبلی"]].forEach(([value,label])=>{const option=make("option",label);option.value=value;select.append(option);});
+      outcomeLabel.append(select);
+      const noteLabel=make("label","دلیل تصمیم"), textarea=make("textarea","");
+      textarea.name="review_note";textarea.required=true;textarea.minLength=3;textarea.maxLength=3000;textarea.rows=3;noteLabel.append(textarea);
+      const button=make("button","ثبت نتیجه رسیدگی");button.type="submit";button.className="btn btn-glow";
+      form.append(outcomeLabel,noteLabel,button);card.append(form);root.append(card);
+    });
+  }
+
   function renderCases(items) {
     const root=$("#moderationCaseList");
     root.replaceChildren();
@@ -128,6 +203,28 @@
 
   document.addEventListener("submit",async event=>{
     const form=event.target;
+    if(form.matches(".moderation-appeal-form")) {
+      event.preventDefault();const button=form.querySelector('button[type="submit"]');button.disabled=true;
+      const message=$("#moderationAppealUserStatus");
+      try {
+        await api("/api/v1/support/moderation/appeals/",{method:"POST",body:JSON.stringify({ticket_id:form.dataset.ticketId,body:form.elements.body.value})});
+        if(message) message.textContent="اعتراض ثبت شد و برای مدیران ارسال شد.";
+        await loadAppeals();
+      } catch(error) {if(message)message.textContent=error.message;}
+      finally {button.disabled=false;}
+      return;
+    }
+    if(form.matches(".moderation-appeal-review-form")) {
+      event.preventDefault();const button=form.querySelector('button[type="submit"]');button.disabled=true;
+      const message=$("#moderationAppealManagerStatus");
+      try {
+        await api("/api/v1/support/moderation/appeals/"+form.dataset.appealId+"/review/",{method:"PATCH",body:JSON.stringify({outcome:form.elements.outcome.value,review_note:form.elements.review_note.value})});
+        if(message)message.textContent="نتیجه اعتراض ثبت و به طرف‌های مرتبط اعلان شد.";
+        await loadAppeals();
+      } catch(error) {if(message)message.textContent=error.message;}
+      finally {button.disabled=false;}
+      return;
+    }
     if(form.id!=="moderationDecisionForm"||!selectedCase)return;
     event.preventDefault();
     const button=form.querySelector('button[type="submit"]');
@@ -152,6 +249,7 @@
 
   document.addEventListener("click",async event=>{
     if(event.target.closest("#refreshModerationCases")){await loadQueue();return;}
+    if(event.target.closest("#refreshModerationAppeals")){await loadAppeals();return;}
     if(event.target.closest("#loadMoreModerationMessages")&&selectedCase&&evidenceHasMore){
       const button=$("#loadMoreModerationMessages");button.disabled=true;
       try{await loadEvidence(selectedCase.public_id,evidenceOffset,true);}
@@ -160,10 +258,10 @@
     }
   });
 
-  window.addEventListener("ideafarin:authenticated",loadQueue);
-  window.addEventListener("ideafarin:load-messages",loadQueue);
+  window.addEventListener("ideafarin:authenticated",()=>{loadQueue();loadAppeals();});
+  window.addEventListener("ideafarin:load-messages",()=>{loadQueue();loadAppeals();});
   document.addEventListener("click",event=>{
     if(event.target.closest('[data-route="messages-page"],[data-route-link="messages-page"]')) loadQueue();
   });
-  if(location.hash==="#messages-page") loadQueue();
+  if(location.hash==="#messages-page") {loadQueue();loadAppeals();}
 })();
