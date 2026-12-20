@@ -15,6 +15,23 @@ from .audit import record_security_event
 User = get_user_model()
 
 
+@override_settings(REST_FRAMEWORK={"DEFAULT_THROTTLE_RATES": {"password_login": "2/minute"}})
+class PasswordLoginThrottleTests(APITestCase):
+    def setUp(self):
+        from django.core.cache import cache
+        cache.clear()
+
+    def test_password_login_is_rate_limited_by_ip(self):
+        url = "/api/v1/auth/token/"
+        payload = {"username": "unknown-account", "password": "Wrong-Password-928!"}
+        first = self.client.post(url, payload, format="json")
+        second = self.client.post(url, payload, format="json")
+        third = self.client.post(url, payload, format="json")
+        self.assertEqual(first.status_code, 401)
+        self.assertEqual(second.status_code, 401)
+        self.assertEqual(third.status_code, 429)
+
+
 class SecurityAuditTests(APITestCase):
     def test_audit_uses_remote_addr_not_untrusted_forwarded_header(self):
         request = RequestFactory().post("/login/")
