@@ -22,7 +22,10 @@ class ZarinpalGateway:
 
     @property
     def configured(self):
-        return bool(self.merchant_id and self.callback_url)
+        return bool(
+            re.fullmatch(r"[0-9a-fA-F-]{36}", self.merchant_id)
+            and self.callback_url.startswith("https://")
+        )
 
     @property
     def api_base(self):
