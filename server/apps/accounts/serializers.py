@@ -37,3 +37,16 @@ class CurrentUserSerializer(serializers.ModelSerializer):
 
     def validate_phone_number(self, value):
         return value or None
+
+
+from rest_framework.exceptions import AuthenticationFailed
+from rest_framework_simplejwt.serializers import TokenObtainPairSerializer
+from apps.marketplace.platform_controls import is_platform_admin_user
+
+
+class StandardUserTokenObtainPairSerializer(TokenObtainPairSerializer):
+    def validate(self, attrs):
+        data = super().validate(attrs)
+        if is_platform_admin_user(self.user):
+            raise AuthenticationFailed("حساب مدیریتی باید از مسیر ورود دومرحله‌ای پنل مدیریت وارد شود.")
+        return data
