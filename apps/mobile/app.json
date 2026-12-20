@@ -1,0 +1,1 @@
+{"expo":{"name":"ایران‌وب","slug":"iranweb-platform","scheme":"iranweb","version":"0.1.0","orientation":"portrait","userInterfaceStyle":"light","newArchEnabled":true,"plugins":["expo-router"],"experiments":{"typedRoutes":true},"android":{"package":"ir.iranweb.platform"},"ios":{"bundleIdentifier":"ir.iranweb.platform"}}}
