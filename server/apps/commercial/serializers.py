@@ -166,7 +166,8 @@ class ManagerDecisionSerializer(serializers.ModelSerializer):
 
 
 class ManagerEquityTransferRequestSerializer(serializers.ModelSerializer):
-    recipient_identifier = serializers.CharField(required=True, allow_blank=False, max_length=180)
+    recipient_identifier = serializers.CharField(required=False, allow_blank=True, max_length=180)
+    recipient_manager_slot = serializers.CharField(source="recipient_manager.get_slot_display", read_only=True, allow_null=True)
     from_manager_slot = serializers.CharField(source="from_manager.get_slot_display", read_only=True)
     reviewed_by_slot = serializers.CharField(source="reviewed_by.get_slot_display", read_only=True)
 
@@ -174,10 +175,11 @@ class ManagerEquityTransferRequestSerializer(serializers.ModelSerializer):
         model = ManagerEquityTransferRequest
         fields = [
             "public_id", "from_manager_slot", "recipient_name", "recipient_identifier",
+            "recipient_manager_slot", "transfer_kind", "consideration_amount", "consideration_currency",
             "equity_percent", "reason", "status", "reviewed_by_slot",
             "review_note", "created_at", "reviewed_at",
         ]
-        read_only_fields = ["public_id", "from_manager_slot", "status", "reviewed_by_slot", "review_note", "created_at", "reviewed_at"]
+        read_only_fields = ["public_id", "from_manager_slot", "recipient_manager_slot", "status", "reviewed_by_slot", "review_note", "created_at", "reviewed_at"]
 
     def validate_equity_percent(self, value):
         if value <= 0 or value > 100:
@@ -191,10 +193,20 @@ class ManagerEquityTransferRequestSerializer(serializers.ModelSerializer):
         return value
 
     def validate_recipient_identifier(self, value):
-        value = value.strip()
-        if not value:
-            raise serializers.ValidationError("شناسه یکتای سهام‌دار برای ثبت در دفتر سهام الزامی است.")
-        return value
+        return value.strip()
+
+    def validate(self, attrs):
+        recipient_identifier = attrs.get("recipient_identifier", "")
+        recipient_manager = attrs.get("recipient_manager")
+        if bool(recipient_identifier) == bool(recipient_manager):
+            raise serializers.ValidationError("برای دریافت‌کننده، یا شناسه سهام‌دار را وارد کنید یا حساب مدیر مقصد را انتخاب کنید.")
+        if recipient_manager and recipient_manager.is_active is False:
+            raise serializers.ValidationError({"recipient_manager": "حساب مدیر مقصد فعال نیست."})
+        amount = attrs.get("consideration_amount")
+        if amount is not None and amount < 0:
+            raise serializers.ValidationError({"consideration_amount": "ارزش معامله نمی‌تواند منفی باشد."})
+        attrs["consideration_currency"] = attrs.get("consideration_currency", "IRR").upper()
+        return attrs
 
 
 class EquityHolderSerializer(serializers.ModelSerializer):
