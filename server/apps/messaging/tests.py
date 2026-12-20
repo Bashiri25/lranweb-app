@@ -248,7 +248,7 @@ class MessagePrivacyTests(APITestCase):
         group.refresh_from_db()
         self.assertTrue(group.show_previous_messages_to_new_members)
 
-        self.client.force_authenticate(self.member)
+        self.client.force_authenticate(self.other)
         forbidden = self.client.patch(
             setting_url,
             {"show_previous_messages_to_new_members": False},
@@ -297,7 +297,7 @@ class MessagePrivacyTests(APITestCase):
         )
         self.assertEqual(disabled.status_code, 200)
 
-        self.client.force_authenticate(self.member)
+        self.client.force_authenticate(self.other)
         self.client.post(
             f"/api/v1/messaging/community/groups/{conversation.public_id}/join/",
             {}, format="json",
