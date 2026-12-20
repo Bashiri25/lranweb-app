@@ -15,6 +15,8 @@ class SanctionAwareJWTAuthentication(JWTAuthentication):
         if not authenticated:
             return None
         user, token = authenticated
+        if token.get("session_version", 1) != user.auth_token_version:
+            raise AuthenticationFailed("نشست شما پس از تغییر تنظیمات امنیتی حساب باطل شده است؛ دوباره وارد شوید.")
         device_id = token.get("device_id")
         if device_id and not UserDevice.objects.filter(
             user=user, device_id=device_id, is_active=True
