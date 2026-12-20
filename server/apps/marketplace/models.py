@@ -1,6 +1,8 @@
 import uuid
+from datetime import timedelta
 from django.conf import settings
 from django.db import models
+from django.utils import timezone
 
 class SellerProfile(models.Model):
     class SellerType(models.TextChoices):
@@ -89,6 +91,10 @@ class StoreDiscountCode(models.Model):
         return f"{self.seller.store_name}: {self.code}"
 
 
+def default_order_payment_expiry():
+    return timezone.now() + timedelta(minutes=15)
+
+
 class Order(models.Model):
     class Status(models.TextChoices):
         PENDING = "pending", "در انتظار پرداخت"
@@ -101,6 +107,7 @@ class Order(models.Model):
     public_id = models.UUIDField(default=uuid.uuid4, unique=True, editable=False)
     buyer = models.ForeignKey(settings.AUTH_USER_MODEL, on_delete=models.PROTECT, related_name="market_orders")
     status = models.CharField(max_length=12, choices=Status.choices, default=Status.PENDING)
+    payment_expires_at = models.DateTimeField(default=default_order_payment_expiry, db_index=True)
     total_amount = models.PositiveBigIntegerField(default=0)
     subtotal_amount = models.PositiveBigIntegerField(default=0)
     discount_amount = models.PositiveBigIntegerField(default=0)
