@@ -139,6 +139,10 @@ REST_FRAMEWORK = {
         "community_group_create": "5/hour",
         "community_group_invite": "30/hour",
         "community_group_join_request": "10/hour",
+        "calendar_event_create": "10/hour",
+        "calendar_event_invite": "30/hour",
+        "calendar_event_response": "30/hour",
+        "calendar_minutes_write": "20/hour",
     },
 }
 SIMPLE_JWT = {
