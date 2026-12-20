@@ -224,6 +224,12 @@ class FinancialAccountSerializer(serializers.ModelSerializer):
         fields = ["public_id", "code", "title", "currency", "balance", "is_active", "created_at", "updated_at"]
         read_only_fields = ["public_id", "balance", "created_at", "updated_at"]
 
+    def validate_currency(self, value):
+        value = value.strip().upper()
+        if len(value) != 3 or not value.isalpha():
+            raise serializers.ValidationError("کد ارز باید سه حرف لاتین باشد.")
+        return value
+
 
 class FinancialTransactionSerializer(serializers.ModelSerializer):
     account_title = serializers.CharField(source="account.title", read_only=True)
