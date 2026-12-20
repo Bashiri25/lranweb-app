@@ -1,7 +1,7 @@
 import uuid
 from django.conf import settings
 from django.db import models
-from django.db.models import Q
+from django.db.models import F, Q
 from django.utils import timezone
 
 
@@ -170,13 +170,8 @@ class ManagerEquityOpeningProposal(models.Model):
                 name="equity_opening_each_share_range",
             ),
             models.CheckConstraint(
-                condition=Q(manager_one_percent__gt=0) & Q(manager_two_percent__gt=0)
-                & (Q(manager_one_percent=100) | Q(manager_two_percent=100) | Q(manager_one_percent__lte=100)),
-                name="equity_opening_shares_positive",
-            ),
-            models.CheckConstraint(
-                condition=Q(manager_one_percent__lte=100) & Q(manager_two_percent__lte=100),
-                name="equity_opening_shares_max",
+                condition=Q(manager_one_percent=100 - F("manager_two_percent")),
+                name="equity_opening_total_exactly_100",
             ),
             models.UniqueConstraint(
                 fields=["status"], condition=Q(status="pending"),
