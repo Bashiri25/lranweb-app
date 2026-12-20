@@ -177,8 +177,21 @@ class CommunityGroupListView(APIView):
         ).select_related("conversation").order_by("group_type", "city")
         results = []
         for group in groups:
+            membership = Participant.objects.filter(
+                conversation=group.conversation, user=request.user
+            ).first()
+            if membership and membership.is_active:
+                membership_status = "member"
+            elif CommunityGroupJoinRequest.objects.filter(
+                group=group, user=request.user,
+                status=CommunityGroupJoinRequest.Status.PENDING,
+            ).exists():
+                membership_status = "pending"
+            else:
+                membership_status = "not_member"
             results.append({
                 "public_id": str(group.conversation.public_id),
+                "my_membership_status": membership_status,
                 "title": group.conversation.title,
                 "group_type": group.group_type,
                 "group_type_label": group.get_group_type_display(),
