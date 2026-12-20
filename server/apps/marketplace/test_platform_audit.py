@@ -36,7 +36,7 @@ class PlatformSecurityAuditAPITests(TestCase):
             user=self.admin,
             event_type=SecurityAuditEvent.EventType.LOGOUT,
             success=True,
-            details={"target_type": "session", "target_id": "abc", "secret": "must-not-leak"},
+            details={"target_type": "session", "target_id": "abc", "secret": "must-not-leak",\n                     "category": {"secret": "nested-must-not-leak"}, "priority": "P" * 500},
         )
         SecurityAuditEvent.objects.create(
             user=self.second_admin,
@@ -54,7 +54,7 @@ class PlatformSecurityAuditAPITests(TestCase):
         self.assertEqual(filtered.status_code, 200)
         self.assertEqual(filtered.data["count"], 1)
         self.assertEqual(filtered.data["results"][0]["details"]["target_type"], "session")
-        self.assertNotIn("secret", filtered.data["results"][0]["details"])
+        self.assertNotIn("secret", filtered.data["results"][0]["details"])\n        self.assertEqual(filtered.data["results"][0]["details"]["category"], None)\n        self.assertEqual(len(filtered.data["results"][0]["details"]["priority"]), 200)
 
     def test_rejects_invalid_pagination_and_event_filters(self):
         self.client.force_authenticate(self.admin, token={"platform_admin_mfa": True})
