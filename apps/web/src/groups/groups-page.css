@@ -44,3 +44,5 @@
 .group-request-row__actions{display:flex;flex-wrap:wrap;gap:7px;flex:0 0 auto}
 .group-request-row .group-manager-row__identity p{margin:4px 0 0;color:var(--text);font-size:11px;line-height:1.8;overflow-wrap:anywhere}
 @media(max-width:520px){.group-request-row{flex-direction:column}.group-request-row__actions{width:100%}.group-request-row__actions>button{flex:1}}
+
+.group-card__badges{display:flex;align-items:center;justify-content:flex-end;flex-wrap:wrap;gap:6px;min-width:0}
