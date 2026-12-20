@@ -1052,6 +1052,7 @@ class AccountSanctionListCreateView(APIView):
             "public_id": str(sanction.public_id),
             "target_user_id": str(sanction.target_user.public_id),
             "target_user_name": sanction.target_user.display_name or sanction.target_user.username,
+            "source_report_id": str(sanction.source_report.public_id) if sanction.source_report_id else None,
             "kind": sanction.kind,
             "status": sanction.status,
             "reason": sanction.reason,
@@ -1072,7 +1073,7 @@ class AccountSanctionListCreateView(APIView):
         rows = AccountSanction.objects.filter(status=status)
         if not _is_manager(request.user):
             rows = rows.filter(requested_by=request.user)
-        rows = rows.select_related("target_user", "requested_by", "approved_by")[:100]
+        rows = rows.select_related("target_user", "requested_by", "approved_by", "source_report")[:100]
         return Response({"results": [self._serialize(row) for row in rows]})
 
     @transaction.atomic
@@ -1101,6 +1102,23 @@ class AccountSanctionListCreateView(APIView):
             raise ValidationError({"target_user_id": "محدودسازی حساب مدیران باید از فرایند مستقل حاکمیت مدیران انجام شود."})
         if ModerationStaffAccess.objects.filter(user=target_user, is_active=True).exists():
             raise ValidationError({"target_user_id": "محدودسازی کارکنان رسیدگی باید از فرایند مستقل منابع انسانی انجام شود."})
+
+        source_report = None
+        raw_report_id = request.data.get("source_report_id")
+        if raw_report_id:
+            try:
+                report_uuid = UUID(str(raw_report_id))
+            except (ValueError, TypeError, AttributeError):
+                raise ValidationError({"source_report_id": "شناسه گزارش معتبر نیست."})
+            source_report = AccountUserReport.objects.select_for_update().filter(
+                public_id=report_uuid,
+                target_user=target_user,
+                status=AccountUserReport.Status.CONFIRMED,
+            ).first()
+            if source_report is None:
+                raise ValidationError({
+                    "source_report_id": "فقط گزارش تأییدشده مربوط به همین حساب می‌تواند مبنای درخواست محدودیت باشد."
+                })
 
         kind = request.data.get("kind")
         if kind not in AccountSanction.Kind.values:
@@ -1149,12 +1167,14 @@ class AccountSanctionListCreateView(APIView):
         sanction = AccountSanction.objects.create(
             target_user=target_user, kind=kind, reason=reason.strip(),
             starts_at=now, expires_at=expires_at, requested_by=request.user,
+            source_report=source_report,
         )
         AccountSanctionAuditLog.objects.create(
             sanction=sanction, actor=request.user, action="requested",
             metadata={
                 "kind": kind, "duration_minutes": duration_minutes,
                 "requested_by_role": "platform_manager" if is_manager else "moderation_staff",
+                "source_report_public_id": str(source_report.public_id) if source_report else None,
             },
         )
         _notify_sanction_managers(
