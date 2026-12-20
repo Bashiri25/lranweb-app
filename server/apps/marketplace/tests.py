@@ -2,8 +2,8 @@ from django.contrib.auth import get_user_model
 from rest_framework.test import APITestCase
 from django.core.management import call_command
 from io import StringIO
-from .models import Order, PaymentTransaction, SellerProfile, Product, OrderItem
-User = get_user_model()
+from .models import (Order, PaymentTransaction, SellerProfile, Product, OrderItem,\n    PaymentCapture, SellerPaymentAllocation, StoreDiscountCode, StoreDiscountRedemption)
+from .services import record_verified_payment\nUser = get_user_model()
 
 class PaymentIntentTests(APITestCase):
  def setUp(self):
@@ -385,3 +385,66 @@ class DiscountedPaymentAmountTests(APITestCase):
   response=self.client.post("/api/v1/marketplace/orders/"+str(order.public_id)+"/payment-intent/",
    {"idempotency_key":"expired-order-payment"},format="json")
   self.assertEqual(response.status_code,400)
+
+
+class VerifiedPaymentAllocationTests(APITestCase):
+ def setUp(self):
+  from datetime import timedelta
+  from django.utils import timezone
+  self.buyer=User.objects.create_user(username="capture-buyer",password="Strong-Password-928!")
+  self.store_one_user=User.objects.create_user(username="capture-store-one",password="Strong-Password-928!")
+  self.store_two_user=User.objects.create_user(username="capture-store-two",password="Strong-Password-928!")
+  self.store_one=SellerProfile.objects.create(user=self.store_one_user,store_name="فروشگاه سهم اول",is_active=True)
+  self.store_two=SellerProfile.objects.create(user=self.store_two_user,store_name="فروشگاه سهم دوم",is_active=True)
+  product_one=Product.objects.create(seller=self.store_one,title="کالای اول",description="شرح",category="عمومی",price_amount=100000,stock_quantity=1,status=Product.Status.ACTIVE)
+  product_two=Product.objects.create(seller=self.store_two,title="کالای دوم",description="شرح",category="عمومی",price_amount=200000,stock_quantity=1,status=Product.Status.ACTIVE)
+  self.order=Order.objects.create(buyer=self.buyer,subtotal_amount=300000,discount_amount=30000,
+   total_amount=270000,currency="IRR",shipping_name="گیرنده",shipping_phone="09120000000",
+   shipping_address="نشانی")
+  OrderItem.objects.create(order=self.order,product=product_one,seller=self.store_one,
+   product_title=product_one.title,unit_price=100000,quantity=1,line_total=100000)
+  OrderItem.objects.create(order=self.order,product=product_two,seller=self.store_two,
+   product_title=product_two.title,unit_price=200000,quantity=1,line_total=200000)
+  now=timezone.now()
+  discount_one=StoreDiscountCode.objects.create(seller=self.store_one,code="CAPTURE10",
+   discount_type="percent",value=10,starts_at=now-timedelta(days=1),ends_at=now+timedelta(days=1))
+  discount_two=StoreDiscountCode.objects.create(seller=self.store_two,code="CAPTURE20",
+   discount_type="percent",value=10,starts_at=now-timedelta(days=1),ends_at=now+timedelta(days=1))
+  StoreDiscountRedemption.objects.create(discount_code=discount_one,user=self.buyer,order=self.order,discount_amount=10000)
+  StoreDiscountRedemption.objects.create(discount_code=discount_two,user=self.buyer,order=self.order,discount_amount=20000)
+  self.payment=PaymentTransaction.objects.create(order=self.order,buyer=self.buyer,
+   amount=270000,currency="IRR",provider="test-gateway",status=PaymentTransaction.Status.PENDING,
+   idempotency_key="capture-payment-once")
+
+ def test_capture_allocates_only_net_paid_amount_per_store(self):
+  capture=record_verified_payment(self.payment.pk,provider="test-gateway",
+   provider_reference="gateway-ref-001",captured_amount=270000,currency="IRR")
+  rows={row.seller_id:row for row in capture.seller_allocations.all()}
+  self.assertEqual(capture.amount,270000)
+  self.assertEqual(rows[self.store_one.pk].subtotal_amount,100000)
+  self.assertEqual(rows[self.store_one.pk].discount_amount,10000)
+  self.assertEqual(rows[self.store_one.pk].net_paid_amount,90000)
+  self.assertEqual(rows[self.store_two.pk].subtotal_amount,200000)
+  self.assertEqual(rows[self.store_two.pk].discount_amount,20000)
+  self.assertEqual(rows[self.store_two.pk].net_paid_amount,180000)
+  self.order.refresh_from_db()
+  self.payment.refresh_from_db()
+  self.assertEqual(self.order.status,Order.Status.PAID)
+  self.assertEqual(self.payment.status,PaymentTransaction.Status.SUCCEEDED)
+
+ def test_duplicate_verified_callback_is_idempotent(self):
+  first=record_verified_payment(self.payment.pk,provider="test-gateway",
+   provider_reference="gateway-ref-002",captured_amount=270000,currency="IRR")
+  second=record_verified_payment(self.payment.pk,provider="test-gateway",
+   provider_reference="gateway-ref-002",captured_amount=270000,currency="IRR")
+  self.assertEqual(first.pk,second.pk)
+  self.assertEqual(PaymentCapture.objects.filter(order=self.order).count(),1)
+  self.assertEqual(SellerPaymentAllocation.objects.filter(capture=first).count(),2)
+
+ def test_capture_rejects_amount_mismatch(self):
+  with self.assertRaises(ValueError):
+   record_verified_payment(self.payment.pk,provider="test-gateway",
+    provider_reference="gateway-ref-003",captured_amount=280000,currency="IRR")
+  self.assertEqual(PaymentCapture.objects.filter(order=self.order).count(),0)
+  self.order.refresh_from_db()
+  self.assertEqual(self.order.status,Order.Status.PENDING)
