@@ -1,6 +1,6 @@
 from django.utils import timezone
 from rest_framework import serializers
-from .models import CommissionRule, CommissionCharge, SubscriptionPlan, DiscountCode, PlatformManagerAccount, ManagerDecision, ManagerDecisionVote, ManagerEquityTransferRequest
+from .models import CommissionRule, CommissionCharge, SubscriptionPlan, DiscountCode, PlatformManagerAccount, ManagerDecision, ManagerDecisionVote, ManagerEquityTransferRequest, EquityHolder, EquityLedgerEntry
 
 
 class PlatformManagerAccountSerializer(serializers.ModelSerializer):
