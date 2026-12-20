@@ -531,3 +531,49 @@ class StoreAccessAudit(models.Model):
 
     def delete(self, *args, **kwargs):
         raise RuntimeError("Store access audit records cannot be deleted.")
+
+
+class InventoryMovement(models.Model):
+    """Immutable stock adjustment ledger for a store product."""
+    class Reason(models.TextChoices):
+        INITIAL = "initial", "ثبت اولیه"
+        RESTOCK = "restock", "تأمین موجودی"
+        CORRECTION = "correction", "اصلاح شمارش"
+        DAMAGED = "damaged", "کالای آسیب‌دیده"
+        RETURNED = "returned", "مرجوعی قابل فروش"
+        OTHER = "other", "سایر"
+
+    seller = models.ForeignKey(SellerProfile, on_delete=models.PROTECT, related_name="inventory_movements")
+    product = models.ForeignKey(Product, on_delete=models.PROTECT, related_name="inventory_movements")
+    actor = models.ForeignKey(settings.AUTH_USER_MODEL, on_delete=models.PROTECT, related_name="inventory_movements")
+    quantity_delta = models.IntegerField()
+    quantity_before = models.PositiveIntegerField()
+    quantity_after = models.PositiveIntegerField()
+    reason = models.CharField(max_length=16, choices=Reason.choices)
+    note = models.CharField(max_length=500, blank=True)
+    idempotency_key = models.CharField(max_length=100)
+    created_at = models.DateTimeField(auto_now_add=True)
+
+    class Meta:
+        ordering = ["-created_at", "-id"]
+        constraints = [
+            models.UniqueConstraint(fields=["seller", "idempotency_key"], name="uniq_inventory_store_idempotency"),
+            models.CheckConstraint(condition=~models.Q(quantity_delta=0), name="inventory_delta_nonzero"),
+            models.CheckConstraint(condition=models.Q(quantity_after__gte=0), name="inventory_after_nonnegative"),
+        ]
+        indexes = [
+            models.Index(fields=["seller", "-created_at"], name="inventory_store_created_idx"),
+            models.Index(fields=["product", "-created_at"], name="inventory_product_created_idx"),
+        ]
+
+    def save(self, *args, **kwargs):
+        if self.pk and InventoryMovement.objects.filter(pk=self.pk).exists():
+            raise RuntimeError("Inventory movement records are immutable.")
+        if self.quantity_before + self.quantity_delta != self.quantity_after:
+            raise ValueError("Inventory movement quantities do not reconcile.")
+        if self.quantity_after < 0 or self.quantity_delta == 0:
+            raise ValueError("Invalid inventory movement.")
+        super().save(*args, **kwargs)
+
+    def delete(self, *args, **kwargs):
+        raise RuntimeError("Inventory movement records cannot be deleted.")
