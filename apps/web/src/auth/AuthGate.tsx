@@ -1,4 +1,4 @@
-import { useEffect } from "react";
+import { useEffect, useState } from "react";
 import { api } from "./api";
 import { useAuthStore } from "./session";
 import { AuthPage, PhoneVerificationPage } from "./AuthPage";
@@ -18,13 +18,13 @@ export function AuthGate() {
   if (hasResetLink) return <PasswordResetPage />;
   if (isPrivateAdminPath) return <PlatformAdminGate />;
   if (!accessToken) return <AuthPage />;
-  if (user && !user.phone_verified) return <PhoneVerificationPage />;
-  return <PublicAppGate adminPath={configuredAdminPath} />;
+  return <PublicAppGate adminPath={configuredAdminPath} phoneVerified={user?.phone_verified ?? true} />;
 }
 
 
-function PublicAppGate({ adminPath }: { adminPath?: string }) {
+function PublicAppGate({ adminPath, phoneVerified }: { adminPath?: string; phoneVerified: boolean }) {
   const accessToken = useAuthStore(state => state.accessToken);
+  const [checked, setChecked] = useState(!adminPath);
   useEffect(() => {
     if (!adminPath || !accessToken) return;
     let active = true;
@@ -32,8 +32,10 @@ function PublicAppGate({ adminPath }: { adminPath?: string }) {
       if (active) window.location.replace(`/${adminPath}`);
     }).catch(() => {
       // Ordinary accounts receive the normal public application.
-    });
+    }).finally(() => { if (active) setChecked(true); });
     return () => { active = false; };
   }, [adminPath, accessToken]);
+  if (!phoneVerified && !checked) return <main className="auth-page" dir="rtl"><p>در حال بررسی حساب...</p></main>;
+  if (!phoneVerified) return <PhoneVerificationPage />;
   return <App />;
 }
