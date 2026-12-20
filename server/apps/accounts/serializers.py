@@ -12,14 +12,11 @@ class SanctionAwareTokenObtainPairSerializer(TokenObtainPairSerializer):
         request = self.context.get("request")
         if request is not None and getattr(self, "user", None) is not None:
             from rest_framework_simplejwt.tokens import RefreshToken
-            from .device_tracking import record_login_device
+            from .device_tracking import record_login_device, register_login_session
             device = record_login_device(request, self.user)
             refresh = RefreshToken(data["refresh"])
-            refresh["session_version"] = self.user.auth_token_version
-            if device:
-                refresh["device_id"] = str(device.device_id)
-            data["refresh"] = str(refresh)
-            data["access"] = str(refresh.access_token)
+            data["refresh"] = register_login_session(self.user, refresh, device)
+            data["access"] = str(RefreshToken(data["refresh"]).access_token)
         return data
 
 
