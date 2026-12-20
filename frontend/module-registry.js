@@ -11,10 +11,14 @@
     if(modules.has(input.id))throw new Error("شناسه ماژول تکراری است.");
     if(!Array.isArray(input.routes)||!input.routes.length)throw new TypeError("ماژول باید حداقل یک مسیر داشته باشد.");
     const module={id:input.id,title:String(input.title||input.id),version:String(input.version||"1.0.0"),enabled:input.enabled!==false,featureFlag:input.featureFlag||null,permissions:Array.isArray(input.permissions)?input.permissions.slice():[],routes:[]};
+    const localRouteIds=new Set();
     input.routes.forEach(route=>{
-      if(!route||!idPattern.test(route.id||"")||routes.has(route.id))throw new TypeError("شناسه مسیر نامعتبر یا تکراری است.");
+      if(!route||!idPattern.test(route.id||"")||routes.has(route.id)||localRouteIds.has(route.id))throw new TypeError("شناسه مسیر نامعتبر یا تکراری است.");
+      localRouteIds.add(route.id);
       if(typeof route.title!=="string"||!route.title.trim())throw new TypeError("عنوان مسیر الزامی است.");
       if(route.render!==undefined&&typeof route.render!=="function")throw new TypeError("render باید تابع باشد.");
+      if(route.mount!==undefined&&typeof route.mount!=="function")throw new TypeError("mount باید تابع باشد.");
+      if(route.onEnter!==undefined&&typeof route.onEnter!=="function")throw new TypeError("onEnter باید تابع باشد.");
       module.routes.push({id:route.id,title:route.title,elementId:route.elementId||route.id,nav:route.nav||null,permission:route.permission||null,featureFlag:route.featureFlag||null,render:route.render||null,mount:route.mount||null,onEnter:route.onEnter||null});
     });
     modules.set(module.id,module);
