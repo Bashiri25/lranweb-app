@@ -3,6 +3,7 @@ from .store_access import StoreMembersView, StoreMemberDetailView
 from .inventory import StoreInventoryView
 from .variants import StoreProductVariantsView, StoreProductVariantDetailView
 from .cart import ShoppingCartView, ShoppingCartItemView
+from .platform_equity_views import PlatformEquityOverviewView, PlatformEquityInitializeView, PlatformEquityTransferListCreateView, PlatformEquityTransferDecisionView
 from .views import (
     MySellerProfileView, MySellerStoresView, MySellerStoreDetailView, PublicStoreDetailView, ProductListCreateView, ProductDetailView,
     ProductPublishView, OrderCreateView, MyOrdersView, SellerOrdersView,
@@ -12,6 +13,10 @@ from .views import (
 )
 
 urlpatterns = [
+    path("platform-admin/equity/", PlatformEquityOverviewView.as_view(), name="platform-equity-overview"),
+    path("platform-admin/equity/initialize/", PlatformEquityInitializeView.as_view(), name="platform-equity-initialize"),
+    path("platform-admin/equity/transfers/", PlatformEquityTransferListCreateView.as_view(), name="platform-equity-transfer-list-create"),
+    path("platform-admin/equity/transfers/<int:pk>/decision/", PlatformEquityTransferDecisionView.as_view(), name="platform-equity-transfer-decision"),
     path("platform-admin/profile/", PlatformAdminSelfProfileView.as_view(), name="platform-admin-profile"),
     path("platform-admin/access-grants/", PlatformAdminGrantListCreateView.as_view(), name="platform-admin-grants"),
     path("platform-admin/access-grants/<int:pk>/revoke/", PlatformAdminGrantRevokeView.as_view(), name="platform-admin-grant-revoke"),
