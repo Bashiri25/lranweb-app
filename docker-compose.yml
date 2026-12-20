@@ -36,6 +36,24 @@ services:
       db:
         condition: service_healthy
     command: sh -c "python manage.py migrate --noinput && python manage.py runserver 0.0.0.0:8000"
+  order-expirer:
+    build: ./server
+    restart: unless-stopped
+    env_file:
+      - ./server/.env
+    environment:
+      DB_ENGINE: postgres
+      DB_HOST: db
+      DB_PORT: 5432
+      DB_NAME: ${DB_NAME:-ideafarin}
+      DB_USER: ${DB_USER:-ideafarin}
+      DB_PASSWORD: ${DB_PASSWORD:-local-dev-password}
+    volumes:
+      - ./server:/app
+    depends_on:
+      db:
+        condition: service_healthy
+    command: python manage.py expire_pending_orders --loop --interval 60 --batch-size 100
 volumes:
   postgres_data:
   media_data:
