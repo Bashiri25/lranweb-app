@@ -35,3 +35,11 @@
 .notification-read-all{border-color:var(--accent);background:var(--accent)}
 .notification-refresh,.notification-read-all,.notification-load-more{border-radius:8px}
 .notification-load-more{color:var(--accent)}
+
+
+/* Notification center details */
+.notification-button{border-radius:10px}.notification-count{font-variant-numeric:tabular-nums}
+.notification-item{gap:11px}.notification-item__content>strong{letter-spacing:-.1px}
+.notification-refresh,.notification-read-all,.notification-load-more{min-height:40px;border-radius:8px}
+.notification-empty{padding:22px}.notification-empty>svg{color:var(--accent)}
+@media(max-width:600px){.notification-footer{gap:8px}.notification-refresh,.notification-read-all{flex:1;padding-inline:8px}}
