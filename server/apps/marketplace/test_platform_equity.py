@@ -5,7 +5,6 @@ from rest_framework.test import APIClient
 
 from apps.notifications.models import Notification
 from apps.accounts.models import SecurityAuditEvent
-from apps.accounts.models import SecurityAuditEvent
 
 from .models import (
     PlatformAdminAccount, PlatformEquityConfiguration,
