@@ -1,28 +1,21 @@
-import re
-import secrets
-
 from django.conf import settings
 
 
-_SCRIPT_TAG = re.compile(rb"<script(?=[\s>])", re.IGNORECASE)
-
-
 class SecurityHeadersMiddleware:
-    """Add browser security headers and a per-response nonce-based CSP."""
+    """Add browser security headers with a strict policy for application/API routes."""
 
     def __init__(self, get_response):
         self.get_response = get_response
 
     def __call__(self, request):
-        nonce = secrets.token_urlsafe(18)
-        request.csp_nonce = nonce
         response = self.get_response(request)
-
-        content_type = response.get("Content-Type", "")
-        if content_type.startswith("text/html") and not response.streaming:
-            nonce_attribute = f'<script nonce="{nonce}"'.encode("ascii")
-            response.content = _SCRIPT_TAG.sub(nonce_attribute, response.content)
-
+        # Django admin currently relies on inline scripts. Keep that exception
+        # isolated to the admin path; never grant it to user-facing/API routes.
+        script_policy = (
+            "script-src 'self' 'unsafe-inline';"
+            if request.path.startswith("/admin/")
+            else "script-src 'self';"
+        )
         response["Content-Security-Policy"] = (
             "default-src 'self'; "
             "base-uri 'self'; "
@@ -32,7 +25,7 @@ class SecurityHeadersMiddleware:
             "img-src 'self' data:; "
             "font-src 'self' data:; "
             "style-src 'self' 'unsafe-inline'; "
-            f"script-src 'self' 'nonce-{nonce}'; "
+            + script_policy + " "
             "connect-src 'self'; "
             + ("" if settings.DEBUG else "upgrade-insecure-requests")
         )
