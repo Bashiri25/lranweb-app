@@ -16,7 +16,7 @@ from rest_framework.response import Response
 from rest_framework.throttling import AnonRateThrottle, UserRateThrottle
 from rest_framework.views import APIView
 from rest_framework_simplejwt.views import TokenObtainPairView
-from .serializers import AuditedTokenObtainPairSerializer
+from .serializers import AuditedTokenObtainPairSerializer, TrackedTokenRefreshSerializer
 from rest_framework_simplejwt.tokens import RefreshToken
 from rest_framework_simplejwt.exceptions import TokenError
 from rest_framework_simplejwt.token_blacklist.models import BlacklistedToken, OutstandingToken
@@ -24,6 +24,8 @@ from .models import PhoneVerification, SecurityAuditEvent, phone_validator
 from .audit import record_security_event
 from .serializers import CurrentUserSerializer, RegistrationSerializer
 from .sms import send_verification_code
+from .session_tracking import track_refresh_token
+from .models import AccountSession
 
 User = get_user_model()
 logger = logging.getLogger(__name__)
@@ -204,8 +206,13 @@ class LoginOTPConfirmView(APIView):
         challenge.save(update_fields=["consumed_at"])
         refresh = RefreshToken.for_user(user)
         record_security_event(request, SecurityAuditEvent.EventType.OTP_LOGIN, user=user)
+        track_refresh_token(request, user, str(refresh))
         return Response({"refresh": str(refresh), "access": str(refresh.access_token),
                          "user": CurrentUserSerializer(user).data})
+
+class TrackedTokenRefreshView(TokenRefreshView):
+    serializer_class = TrackedTokenRefreshSerializer
+
 
 class LogoutView(APIView):
     permission_classes = [permissions.IsAuthenticated]
@@ -218,6 +225,8 @@ class LogoutView(APIView):
             if str(token["user_id"]) != str(request.user.pk):
                 raise serializers.ValidationError({"refresh": "این توکن متعلق به حساب فعلی نیست."})
             token.blacklist()
+            AccountSession.objects.filter(user=request.user, refresh_jti=str(token["jti"]),
+                revoked_at__isnull=True).update(revoked_at=timezone.now())
             record_security_event(request, SecurityAuditEvent.EventType.LOGOUT, user=request.user)
         except (ValueError, TypeError, KeyError, TokenError):
             raise serializers.ValidationError({"refresh": "توکن معتبر نیست."})
@@ -229,6 +238,7 @@ class LogoutAllView(APIView):
         # همه توکن‌های تمدید صادرشده برای این حساب باطل می‌شوند.
         for outstanding in OutstandingToken.objects.filter(user=request.user):
             BlacklistedToken.objects.get_or_create(token=outstanding)
+        AccountSession.objects.filter(user=request.user, revoked_at__isnull=True).update(revoked_at=timezone.now())
         record_security_event(request, SecurityAuditEvent.EventType.LOGOUT_ALL, user=request.user)
         return Response({"detail": "همه نشست‌های مبتنی بر توکن تمدید باطل شدند."})
 
@@ -237,15 +247,22 @@ class SessionListView(APIView):
     permission_classes = [permissions.IsAuthenticated]
     def get(self, request):
         sessions = OutstandingToken.objects.filter(user=request.user).order_by("-created_at")
+        metadata = {item.refresh_jti: item for item in AccountSession.objects.filter(
+            user=request.user, revoked_at__isnull=True, expires_at__gt=timezone.now()
+        )}
         results = []
         for item in sessions:
             revoked = BlacklistedToken.objects.filter(token=item).exists()
             if item.expires_at <= timezone.now() or revoked:
                 continue
+            details = metadata.get(item.jti)
             results.append({
                 "jti": item.jti,
                 "created_at": item.created_at,
                 "expires_at": item.expires_at,
+                "ip_address": details.ip_address if details else None,
+                "user_agent": details.user_agent if details else "",
+                "last_refreshed_at": details.last_refreshed_at if details else None,
             })
         return Response({"sessions": results})
 
@@ -256,6 +273,8 @@ class SessionRevokeView(APIView):
         if not outstanding:
             raise serializers.ValidationError({"detail": "نشست موردنظر پیدا نشد."})
         BlacklistedToken.objects.get_or_create(token=outstanding)
+        AccountSession.objects.filter(user=request.user, refresh_jti=jti,
+            revoked_at__isnull=True).update(revoked_at=timezone.now())
         record_security_event(request, SecurityAuditEvent.EventType.SESSION_REVOKED, user=request.user,
                               details={"session_jti": jti})
         return Response({"detail": "نشست انتخاب‌شده باطل شد."})
