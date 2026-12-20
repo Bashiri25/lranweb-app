@@ -194,3 +194,24 @@ class ManagerEquityTransferRequestSerializer(serializers.ModelSerializer):
         if not value:
             raise serializers.ValidationError("شناسه یکتای سهام‌دار برای ثبت در دفتر سهام الزامی است.")
         return value
+
+
+class EquityHolderSerializer(serializers.ModelSerializer):
+    class Meta:
+        model = EquityHolder
+        fields = ["public_id", "name", "identifier", "equity_percent", "created_at", "updated_at"]
+        read_only_fields = fields
+
+
+class EquityLedgerEntrySerializer(serializers.ModelSerializer):
+    holder_name = serializers.CharField(source="holder.name", read_only=True)
+    source_manager_slot = serializers.CharField(source="source_manager.get_slot_display", read_only=True)
+
+    class Meta:
+        model = EquityLedgerEntry
+        fields = [
+            "public_id", "holder_name", "entry_type", "amount_percent",
+            "balance_before", "balance_after", "source_manager_slot",
+            "source_balance_before", "source_balance_after", "created_at",
+        ]
+        read_only_fields = fields
