@@ -1,6 +1,6 @@
 from django.urls import path
 from .views import (
-    CurrentUserView, PublicProfileView, UserRatingsView, UserRatingReplyView, UserConnectionsView, UserConnectionRespondView, UserConnectionDeleteView, RegisterView, PasswordResetRequestView, PasswordResetConfirmView,
+    CurrentUserView, PublicProfileView, UserRatingsView, UserRatingReplyView, UserRatingReportCreateView, UserRatingReportQueueView, UserRatingReportReviewView, UserRatingReportAppealCreateView, UserRatingReportAppealQueueView, UserRatingReportAppealReviewView, UserConnectionsView, UserConnectionRespondView, UserConnectionDeleteView, RegisterView, PasswordResetRequestView, PasswordResetConfirmView,
     PhoneVerificationSendView, PhoneVerificationConfirmView, LoginOTPRequestView,
     LoginOTPConfirmView, LogoutView, LogoutAllView, SessionListView, SessionRevokeView,
     GoogleLoginView, GoogleIdentityLinkView, UserDeviceListView, UserDeviceRevokeView, PasswordChangeView,
@@ -27,6 +27,12 @@ urlpatterns = [
     path("profiles/<uuid:public_id>/", PublicProfileView.as_view(), name="public-profile"),
     path("profiles/<uuid:public_id>/ratings/", UserRatingsView.as_view(), name="user-ratings"),
     path("ratings/<uuid:public_id>/reply/", UserRatingReplyView.as_view(), name="user-rating-reply"),
+    path("ratings/<uuid:public_id>/reports/", UserRatingReportCreateView.as_view(), name="user-rating-report-create"),
+    path("ratings/reports/", UserRatingReportQueueView.as_view(), name="user-rating-report-queue"),
+    path("ratings/reports/<uuid:public_id>/review/", UserRatingReportReviewView.as_view(), name="user-rating-report-review"),
+    path("ratings/reports/<uuid:public_id>/appeal/", UserRatingReportAppealCreateView.as_view(), name="user-rating-report-appeal-create"),
+    path("ratings/report-appeals/", UserRatingReportAppealQueueView.as_view(), name="user-rating-report-appeal-queue"),
+    path("ratings/report-appeals/<uuid:public_id>/review/", UserRatingReportAppealReviewView.as_view(), name="user-rating-report-appeal-review"),
     path("connections/", UserConnectionsView.as_view(), name="user-connections"),
     path("connections/<uuid:public_id>/respond/", UserConnectionRespondView.as_view(), name="user-connection-respond"),
     path("connections/<uuid:public_id>/", UserConnectionDeleteView.as_view(), name="user-connection-delete"),
