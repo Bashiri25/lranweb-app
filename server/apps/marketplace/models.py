@@ -137,6 +137,7 @@ class StoreDiscountRedemption(models.Model):
     discount_amount = models.PositiveBigIntegerField()
     is_released = models.BooleanField(default=False)
     seller_allocations = models.JSONField(default=dict, blank=True)
+    item_allocations = models.JSONField(default=dict, blank=True)
     created_at = models.DateTimeField(auto_now_add=True)
 
     class Meta:
