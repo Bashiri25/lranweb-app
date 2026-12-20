@@ -221,7 +221,11 @@ def _attempt_commission_allocation(charge):
     from .models import CommissionCharge
     try:
         with transaction.atomic():
-            allocate_commission_to_managers(charge)
+            from .models import CommissionCharge
+            locked_charge = CommissionCharge.objects.select_for_update().get(pk=charge.pk)
+            if locked_charge.allocation_status == CommissionCharge.AllocationStatus.ALLOCATED:
+                return True
+            allocate_commission_to_managers(locked_charge)
     except ValidationError as exc:
         CommissionCharge.objects.filter(pk=charge.pk).update(
             allocation_status=CommissionCharge.AllocationStatus.BLOCKED,
