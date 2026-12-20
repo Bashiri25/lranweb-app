@@ -94,6 +94,9 @@
         data.conversation_snapshot.participants.forEach(person=>{
           participants.append(make("span",person.display_name+(person.is_active?"":" · در آن زمان خارج‌شده")));
         });
+        if(data.conversation_snapshot.participants_truncated) {
+          participants.append(make("small","فهرست اعضای زمان گزارش محدود شده است ("+data.conversation_snapshot.participant_count+" عضو)."));
+        }
       }
       participants.append(make("b","اعضای فعلی گفتگو"));
       (data.participants||[]).forEach(person=>{
