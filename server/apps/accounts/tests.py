@@ -332,6 +332,22 @@ class PlatformAdminPanelTests(APITestCase):
         stored = PlatformAdminMessage.objects.get(pk=sent.data["id"])
         self.assertIsNotNone(stored.read_at)
 
+    def test_overview_exposes_read_only_counts_for_existing_modules(self):
+        self.client.force_authenticate(self.first)
+        response = self.client.get("/api/v1/accounts/platform-admin/overview/")
+        self.assertEqual(response.status_code, 200)
+        self.assertEqual(response.data["total_users"], 3)
+        expected = {
+            "ideas_total", "ideas_published", "teams_total", "verified_experts",
+            "active_services", "active_products", "orders_total", "workspaces_total",
+            "open_tasks", "conversations_total", "community_groups_total",
+            "pending_investment_proposals", "pending_agreements", "active_documents",
+            "ai_requests_total", "notifications_total",
+        }
+        self.assertEqual(set(response.data["platform_stats"]), expected)
+        self.assertFalse(response.data["equity_module_enabled"])
+        self.assertIsNone(response.data["equity_data"])
+
     def test_admin_profile_rejects_non_https_avatar(self):
         self.client.force_authenticate(self.first)
         response = self.client.patch("/api/v1/accounts/platform-admin/profile/", {
