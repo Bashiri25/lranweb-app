@@ -54,7 +54,7 @@ export function PasswordResetPage() {
       <div className="auth-form-wrap">
         <div className="auth-heading"><span className="auth-heading-icon"><LockKeyhole size={20}/></span><p>بازیابی حساب</p><h2>{done ? "رمز عبور تغییر کرد" : "انتخاب رمز جدید"}</h2><small>{done ? "اکنون می‌توانید با رمز جدید وارد حساب شوید." : "رمز جدید و تکرار آن را وارد کنید."}</small></div>
         {error && <Notice tone="danger">{error}</Notice>}
-        {done ? <Notice tone="success">رمز عبور با موفقیت تغییر کرد. نشست‌های قبلی حساب نیز باطل شده‌اند.</Notice> : <form className="auth-form" onSubmit={submit}>
+        {done ? <Notice tone="success">رمز عبور با موفقیت تغییر کرد و توکن‌های تمدید قبلی باطل شدند. ممکن است توکن‌های دسترسی صادرشده تا پایان اعتبار کوتاه خود همچنان معتبر باشند.</Notice> : <form className="auth-form" onSubmit={submit}>
           <TextField label="رمز عبور جدید" value={password} onChange={event=>setPassword(event.target.value)} placeholder="حداقل ۸ نویسه" type="password" required minLength={8} autoComplete="new-password" leadingIcon={<KeyRound size={16}/>}/>
           <TextField label="تکرار رمز عبور" value={confirmation} onChange={event=>setConfirmation(event.target.value)} placeholder="رمز جدید را دوباره وارد کنید" type="password" required minLength={8} autoComplete="new-password"/>
           <Button type="submit" loading={busy} size="lg">ثبت رمز جدید <ArrowLeft size={17}/></Button>
