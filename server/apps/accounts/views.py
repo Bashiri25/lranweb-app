@@ -21,10 +21,11 @@ from rest_framework.views import APIView
 from rest_framework_simplejwt.tokens import RefreshToken
 from rest_framework_simplejwt.exceptions import TokenError
 from rest_framework_simplejwt.token_blacklist.models import BlacklistedToken, OutstandingToken
-from .models import GoogleIdentity, LoginOTPAttemptState, PhoneVerification, SecurityAuditEvent, UserConnection, phone_validator
+from .models import GoogleIdentity, LoginOTPAttemptState, PhoneVerification, SecurityAuditEvent, UserConnection, UserDevice, phone_validator
 from .audit import record_security_event
 from .serializers import CurrentUserSerializer, RegistrationSerializer, SanctionAwareTokenObtainPairSerializer
 from .sms import send_verification_code
+from .device_tracking import record_login_device
 
 User = get_user_model()
 
@@ -124,8 +125,10 @@ class GoogleLoginView(APIView):
             GoogleIdentity.objects.create(
                 user=user, subject=claims["sub"], email=claims["email"].lower()
             )
+        tokens = _issue_user_tokens(user)
         record_security_event(request, SecurityAuditEvent.EventType.GOOGLE_LOGIN, user=user)
-        return Response(_issue_user_tokens(user))
+        record_login_device(request, user)
+        return Response(tokens)
 
 
 class GoogleIdentityLinkView(APIView):
@@ -399,6 +402,7 @@ class LoginOTPConfirmView(APIView):
 
         refresh = RefreshToken.for_user(user)
         record_security_event(request, SecurityAuditEvent.EventType.OTP_LOGIN, user=user)
+        record_login_device(request, user)
         return Response({"refresh": str(refresh), "access": str(refresh.access_token),
                          "user": CurrentUserSerializer(user).data})
 
@@ -600,3 +604,26 @@ class CurrentUserView(generics.RetrieveUpdateAPIView):
     permission_classes = [permissions.IsAuthenticated]
     def get_object(self):
         return self.request.user
+
+
+class UserDeviceListView(APIView):
+    """Return only device records belonging to the authenticated account."""
+    permission_classes = [permissions.IsAuthenticated]
+
+    def get(self, request):
+        devices = UserDevice.objects.filter(user=request.user, is_active=True).order_by("-last_seen_at")
+        raw_device_id = request.headers.get("X-Device-ID", "")
+        try:
+            current_device_id = uuid.UUID(raw_device_id)
+        except (ValueError, TypeError, AttributeError):
+            current_device_id = None
+        return Response({"devices": [{
+            "public_id": str(device.public_id),
+            "device_id": str(device.device_id),
+            "device_name": device.device_name or "دستگاه ناشناس",
+            "ip_address": device.ip_address,
+            "user_agent": device.user_agent,
+            "first_seen_at": device.first_seen_at,
+            "last_seen_at": device.last_seen_at,
+            "is_current": device.device_id == current_device_id,
+        } for device in devices[:50]]})
