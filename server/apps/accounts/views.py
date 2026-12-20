@@ -16,6 +16,7 @@ from rest_framework.response import Response
 from rest_framework.throttling import AnonRateThrottle, UserRateThrottle
 from rest_framework.views import APIView
 from rest_framework_simplejwt.views import TokenObtainPairView
+from .serializers import AuditedTokenObtainPairSerializer
 from rest_framework_simplejwt.tokens import RefreshToken
 from rest_framework_simplejwt.exceptions import TokenError
 from rest_framework_simplejwt.token_blacklist.models import BlacklistedToken, OutstandingToken
@@ -32,6 +33,7 @@ class PasswordLoginThrottle(AnonRateThrottle):
 
 
 class PasswordLoginView(TokenObtainPairView):
+    serializer_class = AuditedTokenObtainPairSerializer
     throttle_classes = [PasswordLoginThrottle]
 
 
