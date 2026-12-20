@@ -281,6 +281,8 @@ class ManagerEquityTransferRequestListCreateView(generics.ListCreateAPIView):
             recipient_manager = serializer.validated_data.get("recipient_manager")
             holder = None
             if recipient_manager:
+                if not serializer.validated_data.get("recipient_name"):
+                    serializer.validated_data["recipient_name"] = recipient_manager.user.display_name or recipient_manager.user.username
                 if recipient_manager.pk == manager.pk:
                     raise ValidationError({"recipient_manager": "انتقال سهم به خودتان مجاز نیست."})
                 if not recipient_manager.is_active:
