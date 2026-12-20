@@ -491,6 +491,7 @@ class PlatformAdminGrant(models.Model):
         APPROVE_SUBSCRIPTION = "marketplace.approve_subscription_change", "تأیید اشتراک"
         SUBMIT_PLATFORM_DISCOUNT = "marketplace.submit_platform_discount_change", "ثبت درخواست تخفیف پلتفرم"
         APPROVE_PLATFORM_DISCOUNT = "marketplace.approve_platform_discount_change", "تأیید تخفیف پلتفرم"
+        SUBMIT_EMPLOYEE_REQUEST = "marketplace.submit_employee_request", "ارسال درخواست کارکنان"
 
     user = models.ForeignKey(
         settings.AUTH_USER_MODEL, on_delete=models.PROTECT,
