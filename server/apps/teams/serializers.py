@@ -23,3 +23,15 @@ class InvitationSerializer(serializers.ModelSerializer):
         fields = ["public_id", "team", "team_title", "invited_user", "invited_by", "message",
                   "status", "created_at", "responded_at"]
         read_only_fields = fields
+
+
+class TeamMemberSerializer(serializers.ModelSerializer):
+    user_id = serializers.UUIDField(source="user.public_id", read_only=True)
+    display_name = serializers.SerializerMethodField()
+
+    class Meta:
+        model = TeamMembership
+        fields = ["user_id", "display_name", "role", "joined_at"]
+
+    def get_display_name(self, obj):
+        return obj.user.display_name or obj.user.username

@@ -9,6 +9,7 @@ class Notification(models.Model):
         TEAM = "team", "تیم"
         SERVICE = "service", "خدمات"
         ORDER = "order", "سفارش"
+        MESSAGE = "message", "پیام"
     public_id = models.UUIDField(default=uuid.uuid4, unique=True, editable=False)
     recipient = models.ForeignKey(settings.AUTH_USER_MODEL, on_delete=models.CASCADE, related_name="notifications")
     actor = models.ForeignKey(settings.AUTH_USER_MODEL, on_delete=models.SET_NULL, null=True, blank=True, related_name="triggered_notifications")
