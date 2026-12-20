@@ -263,6 +263,8 @@ class MessagePrivacyTests(APITestCase):
             {}, format="json",
         )
         self.assertEqual(joined.status_code, 200)
+        membership = Participant.objects.get(conversation=conversation, user=self.other)
+        self.assertTrue(membership.can_view_history)
         history = self.client.get(
             f"/api/v1/messaging/conversations/{conversation.public_id}/messages/"
         )
@@ -302,6 +304,42 @@ class MessagePrivacyTests(APITestCase):
             f"/api/v1/messaging/community/groups/{conversation.public_id}/join/",
             {}, format="json",
         )
+        history = self.client.get(
+            f"/api/v1/messaging/conversations/{conversation.public_id}/messages/"
+        )
+        self.assertEqual(history.status_code, 200)
+        self.assertEqual(history.data["results"], [])
+
+    def test_changing_group_setting_does_not_retroactively_change_existing_members(self):
+        conversation = Conversation.objects.create(
+            created_by=self.owner,
+            title="گروه سیاست آینده",
+            conversation_type=Conversation.ConversationType.GROUP,
+        )
+        CommunityGroup.objects.create(
+            conversation=conversation,
+            created_by=self.owner,
+            is_active=True,
+        )
+        old_message = Message.objects.create(
+            conversation=conversation,
+            sender=self.owner,
+            body="پیام پیش از عضو شدن",
+        )
+        membership = Participant.objects.create(
+            conversation=conversation,
+            user=self.other,
+            is_active=True,
+        )
+        self.client.patch(
+            f"/api/v1/messaging/community/groups/{conversation.public_id}/history-settings/",
+            {"show_previous_messages_to_new_members": True},
+            format="json",
+        )
+        membership.refresh_from_db()
+        self.assertFalse(membership.can_view_history)
+
+        self.client.force_authenticate(self.other)
         history = self.client.get(
             f"/api/v1/messaging/conversations/{conversation.public_id}/messages/"
         )
