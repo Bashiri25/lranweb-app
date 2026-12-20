@@ -525,7 +525,6 @@ class AccountSanctionWorkflowTests(APITestCase):
     def test_temporary_sanction_requires_two_managers_and_blocks_jwt_access(self):
         from datetime import timedelta
         from rest_framework.test import APIRequestFactory
-        from rest_framework_simplejwt.tokens import RefreshToken
         from rest_framework.exceptions import AuthenticationFailed
         from apps.accounts.authentication import SanctionAwareJWTAuthentication
 
@@ -562,7 +561,12 @@ class AccountSanctionWorkflowTests(APITestCase):
             delta=2,
         )
 
-        token = str(RefreshToken.for_user(self.target).access_token)
+        self.client.force_authenticate(user=None)
+        login = self.client.post(reverse("token_obtain_pair"), {
+            "username": self.target.username, "password": "test-pass-123",
+        }, format="json")
+        self.assertEqual(login.status_code, 200, login.data)
+        token = login.data["access"]
         request = APIRequestFactory().get(
             "/api/v1/accounts/me/", HTTP_AUTHORIZATION=f"Bearer {token}"
         )
