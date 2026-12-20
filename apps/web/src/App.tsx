@@ -4,6 +4,7 @@ import { logoutCurrentSession } from "./auth/api";
 import { SecuritySessions } from "./security/SecuritySessions";
 import { NotificationCenter } from "./notifications/NotificationCenter";
 import { GroupsPage } from "./groups/GroupsPage";
+import { MessagingPage } from "./messaging/MessagingPage";
 import { Activity, BriefcaseBusiness, CalendarDays, ChevronDown, CircleHelp, Command, Compass, FolderKanban, Home, LayoutDashboard, LogOut, Menu, MessageCircle, Moon, Search, Settings, ShieldCheck, Sparkles, Sun, TrendingUp, Users, Wallet, X } from "lucide-react";
 
 type Section = "overview" | "ideas" | "messages" | "groups" | "projects" | "finance" | "calendar" | "team" | "security";
@@ -58,7 +59,7 @@ export default function App() {
             <article className="panel"><div className="panel-heading"><div><h2>نمای هوشمند</h2><p>مرکز خلاصه فعالیت‌های شما</p></div><Sparkles size={20}/></div><div className="empty-state"><div className="empty-illustration"><LayoutDashboard size={27}/></div><strong>هنوز داده‌ای برای نمایش نیست</strong><p>با اتصال حساب و شروع فعالیت‌ها، خلاصه شخصی شما اینجا نمایش داده می‌شود.</p></div></article>
           </section>
           <div className="privacy-note"><ShieldCheck size={18}/><span>اطلاعات خصوصی، گپ‌ها و منابع مالی فقط بر اساس سطح دسترسی شما نمایش داده خواهند شد.</span></div>
-        </>:active==="security"?<SecuritySessions/>:active==="groups"?<GroupsPage/>:<section className="panel section-placeholder"><div className="empty-illustration"><LayoutDashboard size={27}/></div><h2>{titles[active]}</h2><p>پوسته و ناوبری این بخش آماده است. مرحله بعد، اتصال امن این صفحه به API و تکمیل گردش‌کارهای واقعی آن است.</p><button className="secondary-button" onClick={()=>setActive("overview")}><Home size={16}/> بازگشت به نمای کلی</button></section>}
+        </>:active==="security"?<SecuritySessions/>:active==="groups"?<GroupsPage/>:active==="messages"?<MessagingPage/>:<section className="panel section-placeholder"><div className="empty-illustration"><LayoutDashboard size={27}/></div><h2>{titles[active]}</h2><p>پوسته و ناوبری این بخش آماده است. مرحله بعد، اتصال امن این صفحه به API و تکمیل گردش‌کارهای واقعی آن است.</p><button className="secondary-button" onClick={()=>setActive("overview")}><Home size={16}/> بازگشت به نمای کلی</button></section>}
         <footer className="page-footer"><span>ایران‌وب · نسخه توسعه</span><span>طراحی‌شده برای وب و موبایل</span></footer>
       </div>
     </main>
