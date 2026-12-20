@@ -4,7 +4,7 @@ from django.contrib.auth import get_user_model
 from django.utils import timezone
 from rest_framework.test import APITestCase
 from apps.marketplace.models import Order, OrderItem, Product, SellerProfile
-from .models import PlatformManagerAccount, CommissionRule, CommissionCharge, DiscountCode, SubscriptionPlan, CommercialAuditLog, ManagerEquityTransferRequest, ManagerEquityOpeningProposal, EquityHolder, EquityLedgerEntry, FinancialAccount, FinancialTransaction, FinancialLedgerEntry, ManagerCommissionAllocation, ManagerCommissionPayoutRequest, EmployeeSalaryExpense, EquityHolderCommissionAllocation
+from .models import PlatformManagerAccount, CommissionRule, CommissionCharge, DiscountCode, SubscriptionPlan, CommercialAuditLog, ManagerEquityTransferRequest, ManagerEquityOpeningProposal, EquityHolder, EquityLedgerEntry, FinancialAccount, FinancialTransaction, FinancialLedgerEntry, ManagerCommissionAllocation, ManagerCommissionPayoutRequest, EmployeeSalaryExpense, EquityHolderCommissionAllocation, EmployeeSalaryExpenseAllocation
 
 User = get_user_model()
 
@@ -702,9 +702,13 @@ class EmployeeSalaryDeductionTests(APITestCase):
             employee_name="کارمند آزمایشی", amount=Decimal("2000.00"), currency="IRR",
             salary_period_start=timezone.now().date().replace(day=1),
             salary_period_end=timezone.now().date(),
-            proposed_by=self.first, status=EmployeeSalaryExpense.Status.APPROVED,
-            reviewed_by=self.second,
+            proposed_by=self.first, status=EmployeeSalaryExpense.Status.PENDING,
         )
+        from apps.commercial.services import allocate_salary_expense_to_owners
+        allocate_salary_expense_to_owners(expense)
+        expense.status = EmployeeSalaryExpense.Status.APPROVED
+        expense.reviewed_by = self.second
+        expense.save(update_fields=["status", "reviewed_by"])
         self.client.force_authenticate(self.manager_one)
         response = self.client.get("/api/v1/commercial/manager-commission-balance/")
         self.assertEqual(response.status_code, 200)
