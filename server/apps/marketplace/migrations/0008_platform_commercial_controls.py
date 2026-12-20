@@ -27,7 +27,7 @@ class Migration(migrations.Migration):
             options={
                 "constraints": [
                     models.CheckConstraint(condition=models.Q(("rate_bps__lte", 10000)), name="commission_rate_at_most_100pct"),
-                    models.CheckConstraint(condition=models.Q(("effective_until__isnull", True), ("effective_until__gt", models.F("effective_from")), _connector="OR"), name="commission_rule_valid_period"),
+                    models.CheckConstraint(condition=(models.Q(effective_until__isnull=True) | models.Q(effective_until__gt=models.F("effective_from"))), name="commission_rule_valid_period"),
                     models.UniqueConstraint(fields=("scope", "category_key", "seller", "version"), name="uniq_commission_rule_version"),
                 ],
             },
@@ -75,7 +75,7 @@ class Migration(migrations.Migration):
             options={
                 "ordering": ["-requested_at"],
                 "constraints": [
-                    models.CheckConstraint(condition=models.Q(("approved_by__isnull", True), models.Q(("approved_by", models.F("requested_by"))).__invert__(), _connector="OR"), name="platform_change_two_distinct_admins"),
+                    models.CheckConstraint(condition=(models.Q(approved_by__isnull=True) | ~models.Q(approved_by=models.F("requested_by"))), name="platform_change_two_distinct_admins"),
                 ],
                 "indexes": [models.Index(fields=["category", "status", "requested_at"], name="marketplace_catega_6c1a8b_idx")],
             },
