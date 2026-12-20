@@ -57,6 +57,7 @@ export function GroupsPage() {
   const [members, setMembers] = useState<GroupMember[]>([]);
   const [membersLoading, setMembersLoading] = useState(false);
   const [moderationLogs, setModerationLogs] = useState<GroupModerationLog[]>([]);
+  const [moderationReason, setModerationReason] = useState("");
   const [requestsGroup, setRequestsGroup] = useState<CommunityGroup | null>(null);
   const [joinRequests, setJoinRequests] = useState<GroupJoinRequest[]>([]);
   const [requestsLoading, setRequestsLoading] = useState(false);
@@ -192,6 +193,7 @@ export function GroupsPage() {
       await api.post(`messaging/community/groups/${manageGroup.public_id}/moderation/`, {
         user_public_id: member.user_public_id,
         action,
+        reason: moderationReason,
       });
       const [memberResult, logResult] = await Promise.all([
         api.get<GroupMember[]>(`messaging/community/groups/${manageGroup.public_id}/members/`),
@@ -199,6 +201,7 @@ export function GroupsPage() {
       ]);
       setMembers(memberResult);
       setModerationLogs(logResult);
+      setModerationReason("");
       showToast({
         tone: "success",
         title: action === "remove" ? "عضو از گروه حذف شد" : action === "ban" ? "کاربر مسدود شد" : "مسدودسازی لغو شد",
@@ -348,6 +351,10 @@ export function GroupsPage() {
       description={manageGroup ? `اعضا و سوابق مدیریتی گروه «${manageGroup.title}»` : undefined}
       footer={<Button variant="secondary" onClick={() => setManageGroup(null)}>بستن</Button>}
     >
+      <label className="group-moderation-reason">
+        <span>دلیل اقدام (اختیاری)</span>
+        <textarea value={moderationReason} maxLength={500} rows={2} placeholder="در صورت نیاز، دلیل حذف یا مسدودسازی را بنویسید..." onChange={event => setModerationReason(event.target.value)} />
+      </label>
       {membersLoading ? <div className="groups-page__loading"><LoaderCircle size={20} className="groups-page__spin"/> در حال دریافت اعضا...</div>
         : members.length === 0 ? <EmptyState title="عضو فعالی وجود ندارد" description="اعضای فعال گروه در این بخش نمایش داده می‌شوند."/>
         : <div className="group-manager-list">
