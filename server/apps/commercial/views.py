@@ -293,6 +293,7 @@ class ManagerEquityTransferReviewView(APIView):
     permission_classes = [IsPlatformManager]
 
     def post(self, request, public_id):
+        _require_two_active_managers()
         manager = PlatformManagerAccount.objects.get(user=request.user, is_active=True)
         decision = str(request.data.get("decision", "")).strip().lower()
         note = str(request.data.get("review_note", "")).strip()
