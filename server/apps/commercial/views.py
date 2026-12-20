@@ -681,3 +681,76 @@ class FinancialSummaryView(APIView):
                          "to": end.isoformat() if end else None,
                          "basis": "approved_financial_ledger_entries",
                          "currencies": results})
+
+
+class ManagerCommissionBalanceView(APIView):
+    permission_classes = [IsPlatformManager]
+
+    def get(self, request):
+        from django.db.models import Sum
+        from .models import ManagerCommissionAllocation, ManagerCommissionPayoutRequest
+        manager = PlatformManagerAccount.objects.get(user=request.user, is_active=True)
+        currencies = set(ManagerCommissionAllocation.objects.filter(manager=manager).values_list("currency", flat=True))
+        currencies.update(ManagerCommissionPayoutRequest.objects.filter(manager=manager).values_list("currency", flat=True))
+        rows = []
+        reserved_statuses = [ManagerCommissionPayoutRequest.Status.PENDING, ManagerCommissionPayoutRequest.Status.PROCESSING]
+        for currency in sorted(currencies):
+            accrued = ManagerCommissionAllocation.objects.filter(manager=manager, currency=currency).aggregate(total=Sum("amount"))["total"] or Decimal("0.00")
+            paid = ManagerCommissionPayoutRequest.objects.filter(manager=manager, currency=currency, status=ManagerCommissionPayoutRequest.Status.PAID).aggregate(total=Sum("amount"))["total"] or Decimal("0.00")
+            reserved = ManagerCommissionPayoutRequest.objects.filter(manager=manager, currency=currency, status__in=reserved_statuses).aggregate(total=Sum("amount"))["total"] or Decimal("0.00")
+            rows.append({"currency": currency, "total_accrued": str(accrued), "already_paid": str(paid),
+                         "reserved": str(reserved), "available": str(max(Decimal("0.00"), accrued - paid - reserved))})
+        return Response({"balances": rows})
+
+
+class ManagerCommissionPayoutListCreateView(generics.ListCreateAPIView):
+    serializer_class = ManagerCommissionPayoutRequestSerializer
+    permission_classes = [IsPlatformManager]
+
+    def get_queryset(self):
+        from .models import ManagerCommissionPayoutRequest
+        return ManagerCommissionPayoutRequest.objects.filter(
+            manager__user=self.request.user
+        ).select_related("manager").order_by("-created_at")
+
+    def create(self, request, *args, **kwargs):
+        from django.db import transaction
+        from django.db.models import Sum
+        from .models import ManagerCommissionAllocation, ManagerCommissionPayoutRequest
+        serializer = self.get_serializer(data=request.data)
+        serializer.is_valid(raise_exception=True)
+        with transaction.atomic():
+            manager = PlatformManagerAccount.objects.select_for_update().get(user=request.user, is_active=True)
+            amount = serializer.validated_data["amount"]
+            currency = serializer.validated_data["currency"]
+            accrued = ManagerCommissionAllocation.objects.filter(manager=manager, currency=currency).aggregate(total=Sum("amount"))["total"] or Decimal("0.00")
+            reserved_statuses = [ManagerCommissionPayoutRequest.Status.PENDING, ManagerCommissionPayoutRequest.Status.PROCESSING]
+            paid = ManagerCommissionPayoutRequest.objects.filter(manager=manager, currency=currency, status=ManagerCommissionPayoutRequest.Status.PAID).aggregate(total=Sum("amount"))["total"] or Decimal("0.00")
+            reserved = ManagerCommissionPayoutRequest.objects.filter(manager=manager, currency=currency, status__in=reserved_statuses).aggregate(total=Sum("amount"))["total"] or Decimal("0.00")
+            available = accrued - paid - reserved
+            if amount > available:
+                raise ValidationError({"amount": f"موجودی قابل برداشت کافی نیست. موجودی قابل برداشت: {available} {currency}"})
+            payout = serializer.save(manager=manager)
+        from .views import _audit
+        _audit(request.user, "manager_commission_payout.requested", "manager_commission_payout",
+               payout.public_id, {"amount": str(payout.amount), "currency": payout.currency, "status": payout.status})
+        return Response(self.get_serializer(payout).data, status=201)
+
+
+class ManagerCommissionPayoutCancelView(APIView):
+    permission_classes = [IsPlatformManager]
+
+    def post(self, request, public_id):
+        from django.db import transaction
+        from .models import ManagerCommissionPayoutRequest
+        with transaction.atomic():
+            payout = ManagerCommissionPayoutRequest.objects.select_for_update().filter(
+                public_id=public_id, manager__user=request.user
+            ).first()
+            if not payout:
+                raise ValidationError("درخواست برداشت پیدا نشد.")
+            if payout.status != ManagerCommissionPayoutRequest.Status.PENDING:
+                raise ValidationError("فقط درخواستِ در صف پرداخت قابل لغو است.")
+            payout.status = ManagerCommissionPayoutRequest.Status.CANCELLED
+            payout.save(update_fields=["status", "updated_at"])
+        return Response(ManagerCommissionPayoutRequestSerializer(payout).data)
