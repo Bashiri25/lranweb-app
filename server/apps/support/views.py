@@ -975,10 +975,13 @@ class AccountSanctionReviewView(APIView):
                 notification_type=Notification.Type.SYSTEM,
                 title="محدودیت دسترسی حساب",
                 body=(
-                    "دسترسی حساب شما به‌صورت موقت محدود شده است."
+                    (
+                        f"حساب شما به‌صورت موقت محدود شد. دلیل: {sanction.reason} "
+                        f"پایان محدودیت: {timezone.localtime(now + duration).strftime('%Y-%m-%d %H:%M')}."
+                    )
                     if sanction.kind == AccountSanction.Kind.TEMPORARY
-                    else "دسترسی حساب شما به‌صورت دائمی محدود شده است."
-                ),
+                    else f"حساب شما به‌صورت دائمی محدود شد. دلیل: {sanction.reason}"
+                )[:500],
                 target_type="account_sanction", target_id=str(sanction.public_id),
             )
         else:
