@@ -4,8 +4,11 @@ from django.core.files.uploadedfile import SimpleUploadedFile
 from django.test import TestCase, override_settings
 from django.utils import timezone
 from rest_framework.test import APIClient
+from unittest.mock import patch
 from .models import SecureDocument, DocumentAccess
 from .permissions import can_access_document
+from .serializers import SecureDocumentSerializer
+from .antivirus import MalwareDetected, AntivirusUnavailable
 import tempfile
 
 User = get_user_model()
@@ -122,3 +125,60 @@ class DocumentGrantExpiryValidationTests(TestCase):
             "expires_at": "2030-01-01T10:00:00+03:30"
         }, format="json")
         self.assertEqual(response.status_code, 201)
+
+@override_settings(MAX_UPLOAD_BYTES=100, ANTIVIRUS_SCAN_ENABLED=True)
+class DocumentMalwareScanTests(TestCase):
+    def setUp(self):
+        self.owner = User.objects.create_user(username="malware-upload-owner", password="StrongPass123!")
+
+    def test_upload_is_scanned_before_serializer_accepts_it(self):
+        uploaded = SimpleUploadedFile("notes.txt", b"safe document")
+        with patch("apps.documents.serializers.scan_uploaded_file") as scanner:
+            serializer = SecureDocumentSerializer(data={
+                "title": "Notes",
+                "classification": "limited",
+                "file": uploaded,
+            })
+            self.assertTrue(serializer.is_valid(), serializer.errors)
+            scanner.assert_called_once_with(uploaded)
+
+    def test_infected_upload_is_rejected(self):
+        uploaded = SimpleUploadedFile("infected.txt", b"malware sample")
+        with patch(
+            "apps.documents.serializers.scan_uploaded_file",
+            side_effect=MalwareDetected(),
+        ):
+            serializer = SecureDocumentSerializer(data={
+                "title": "Unsafe file",
+                "classification": "limited",
+                "file": uploaded,
+            })
+            self.assertFalse(serializer.is_valid())
+            self.assertIn("file", serializer.errors)
+
+    def test_upload_fails_closed_when_scanner_is_unavailable(self):
+        uploaded = SimpleUploadedFile("unknown.txt", b"cannot scan")
+        with patch(
+            "apps.documents.serializers.scan_uploaded_file",
+            side_effect=AntivirusUnavailable(),
+        ):
+            serializer = SecureDocumentSerializer(data={
+                "title": "Unscanned file",
+                "classification": "limited",
+                "file": uploaded,
+            })
+            self.assertFalse(serializer.is_valid())
+            self.assertIn("file", serializer.errors)
+
+    def test_oversized_upload_is_rejected_before_scanning(self):
+        uploaded = SimpleUploadedFile("large.txt", b"x" * 101)
+        with patch("apps.documents.serializers.scan_uploaded_file") as scanner:
+            serializer = SecureDocumentSerializer(data={
+                "title": "Large file",
+                "classification": "limited",
+                "file": uploaded,
+            })
+            self.assertFalse(serializer.is_valid())
+            self.assertIn("file", serializer.errors)
+            scanner.assert_not_called()
+
