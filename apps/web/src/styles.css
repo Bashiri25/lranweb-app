@@ -131,3 +131,15 @@ button:focus-visible,input:focus-visible,textarea:focus-visible{outline:2px soli
 
 
 .nav-empty{margin:8px 0;padding:12px 10px;border:1px dashed var(--border);border-radius:9px;color:var(--muted);font-size:11px;line-height:1.8;text-align:center}
+
+
+/* Shared page system: consistent surfaces, spacing and accessible interaction */
+.app-shell{--accent:#315b8b;--accent-soft:#eef3f8;--page:#f5f6f8;--surface:#fff;--soft:#f8f9fb;--border:#e6e9ee;--text:#202b3b;--muted:#758091}
+.app-shell.theme-dark{--page:#111923;--surface:#192431;--soft:#202d3b;--border:#2c3948;--text:#e8edf3;--muted:#9ba8b7;--accent:#a9c2e2;--accent-soft:#26384d}
+.main-area{min-height:100dvh}.page-content{width:100%;max-width:1480px;padding-inline:clamp(16px,3vw,42px)}
+.metric-card,.panel,.module-panel,.groups-card,.security-card,.messaging-page{box-shadow:none}
+button:disabled{cursor:not-allowed}.nav-link,.icon-button,.primary-button,.secondary-button{transition:background-color .16s ease,border-color .16s ease,color .16s ease,transform .16s ease}
+button:focus-visible,a:focus-visible,input:focus-visible,textarea:focus-visible,select:focus-visible{outline:2px solid color-mix(in srgb,var(--accent) 70%,white);outline-offset:3px}
+::selection{background:#dce7f4;color:#1d3554}
+@media(max-width:760px){.page-content{width:100%;padding-inline:14px}.welcome-row{gap:12px}.app-topbar .topbar-actions{gap:4px}}
+@media(prefers-reduced-motion:reduce){*,*::before,*::after{transition-duration:.01ms!important;animation-duration:.01ms!important;animation-iteration-count:1!important}}
