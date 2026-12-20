@@ -125,3 +125,11 @@ class ModerationAuditLog(models.Model):
             models.Index(fields=["ticket", "-created_at"], name="moderation_audit_ticket_idx"),
             models.Index(fields=["actor", "-created_at"], name="moderation_audit_actor_idx"),
         ]
+
+    def save(self, *args, **kwargs):
+        if self.pk:
+            raise ValueError("Moderation audit records are append-only.")
+        super().save(*args, **kwargs)
+
+    def delete(self, *args, **kwargs):
+        raise ValueError("Moderation audit records cannot be deleted.")
