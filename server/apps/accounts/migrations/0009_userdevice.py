@@ -9,7 +9,7 @@ class Migration(migrations.Migration):
     ]
 
     operations = [
-        migrations.AddField(
+        migrations.AlterField(
             model_name="securityauditevent",
             name="event_type",
             field=models.CharField(
@@ -50,6 +50,6 @@ class Migration(migrations.Migration):
         ),
         migrations.AddIndex(
             model_name="userdevice",
-            index=models.Index(fields=["user", "is_active", "-last_seen_at"], name="accounts_us_user_id_6d7f0f_idx"),
+            index=models.Index(fields=["user", "is_active", "-last_seen_at"], name="acct_device_active_idx"),
         ),
     ]
