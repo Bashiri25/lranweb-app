@@ -168,6 +168,38 @@ class ModerationReportTests(APITestCase):
             1,
         )
 
+    def test_manager_can_assign_case_to_another_active_manager_with_audit(self):
+        second_user = User.objects.create_user(username="moderation_manager_two", password="test-pass-123")
+        second_manager = PlatformManagerAccount.objects.create(
+            user=second_user, slot=PlatformManagerAccount.Slot.SECOND
+        )
+        self.client.force_authenticate(self.reporter)
+        created = self.client.post(
+            reverse("conversation-report-create"), self.report_payload, format="json"
+        )
+        ticket_id = created.data["ticket"]["public_id"]
+        self.client.force_authenticate(self.manager_user)
+        response = self.client.patch(
+            reverse("support-ticket-manage", kwargs={"public_id": ticket_id}),
+            {"assigned_manager": second_manager.pk}, format="json",
+        )
+        self.assertEqual(response.status_code, 200, response.data)
+        ticket = SupportTicket.objects.get(public_id=ticket_id)
+        self.assertEqual(ticket.assigned_manager_id, second_manager.pk)
+        audit = ModerationAuditLog.objects.filter(
+            ticket=ticket, action=ModerationAuditLog.Action.TICKET_UPDATED
+        ).first()
+        self.assertEqual(audit.metadata["assigned_manager_id"], second_manager.pk)
+
+    def test_generic_ticket_endpoint_rejects_unlinked_moderation_reports(self):
+        self.client.force_authenticate(self.reporter)
+        response = self.client.post(
+            reverse("support-tickets"),
+            {"kind": "report", "subject": "گزارش تخلف", "description": "شرح گزارش"},
+            format="json",
+        )
+        self.assertEqual(response.status_code, 400)
+
     def test_manager_cannot_record_decision_without_reason(self):
         self.client.force_authenticate(self.reporter)
         created = self.client.post(
