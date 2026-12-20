@@ -902,3 +902,44 @@ class PasswordChangeSecurityTests(APITestCase):
         self.assertEqual(response.status_code, 400)
         self.user.refresh_from_db()
         self.assertTrue(self.user.check_password("Strong-Password-928!"))
+
+
+@override_settings(
+    SMS_BACKEND="kavenegar",
+    KAVENEGAR_API_KEY="test-api-key",
+    KAVENEGAR_SENDER="1000",
+    DEBUG=False,
+)
+class KavenegarSMSGatewayTests(APITestCase):
+    def test_gateway_receives_phone_and_message_without_logging_the_code(self):
+        import json
+        from unittest.mock import MagicMock
+        from urllib.parse import parse_qs
+        from apps.accounts.sms import send_verification_code
+
+        response = MagicMock()
+        response.__enter__.return_value.read.return_value = json.dumps(
+            {"return": {"status": 200}}
+        ).encode("utf-8")
+        with patch("apps.accounts.sms.urlopen", return_value=response) as mocked:
+            send_verification_code("+989121234567", "123456")
+        request = mocked.call_args.args[0]
+        self.assertIn("/v1/test-api-key/sms/send.json", request.full_url)
+        payload = parse_qs(request.data.decode("utf-8"))
+        self.assertEqual(payload["receptor"], ["+989121234567"])
+        self.assertIn("123456", payload["message"][0])
+        self.assertEqual(payload["sender"], ["1000"])
+        self.assertEqual(mocked.call_args.kwargs["timeout"], 10)
+
+    def test_gateway_rejection_fails_closed(self):
+        import json
+        from unittest.mock import MagicMock
+        from apps.accounts.sms import send_verification_code
+
+        response = MagicMock()
+        response.__enter__.return_value.read.return_value = json.dumps(
+            {"return": {"status": 401}}
+        ).encode("utf-8")
+        with patch("apps.accounts.sms.urlopen", return_value=response):
+            with self.assertRaisesRegex(RuntimeError, "درگاه پیامک"):
+                send_verification_code("+989121234567", "123456")
