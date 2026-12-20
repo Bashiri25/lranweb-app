@@ -1,6 +1,6 @@
 from rest_framework import serializers
 from django.utils import timezone
-from .models import SellerProfile, Product, Order, OrderItem, PaymentTransaction, StoreDiscountCode
+from .models import SellerProfile, Product, ProductVariant, Order, OrderItem, PaymentTransaction, StoreDiscountCode
 
 class SellerProfileSerializer(serializers.ModelSerializer):
     class Meta:
@@ -8,14 +8,22 @@ class SellerProfileSerializer(serializers.ModelSerializer):
         fields = ["id", "slug", "seller_type", "store_name", "description", "is_active", "created_at"]
         read_only_fields = ["id", "slug", "is_active", "created_at"]
 
+class ProductVariantPublicSerializer(serializers.ModelSerializer):
+    class Meta:
+        model = ProductVariant
+        fields = ["public_id", "title", "sku", "attributes", "price_amount", "stock_quantity"]
+        read_only_fields = fields
+
+
 class ProductSerializer(serializers.ModelSerializer):
+    variants = ProductVariantPublicSerializer(many=True, read_only=True)
     store_name = serializers.CharField(source="seller.store_name", read_only=True)
     store_id = serializers.IntegerField(source="seller.id", read_only=True)
     seller_id = serializers.UUIDField(source="seller.user.public_id", read_only=True)
     target_store_id = serializers.IntegerField(write_only=True, required=False)
     class Meta:
         model = Product
-        fields = ["public_id", "seller_id", "store_id", "target_store_id", "store_name", "title", "description", "category", "sku", "price_amount", "currency", "stock_quantity", "status", "created_at", "updated_at"]
+        fields = ["public_id", "seller_id", "store_id", "target_store_id", "store_name", "title", "description", "category", "sku", "price_amount", "currency", "stock_quantity", "variants", "status", "created_at", "updated_at"]
         read_only_fields = ["public_id", "seller_id", "store_id", "store_name", "status", "created_at", "updated_at"]
 
     def validate(self, attrs):
@@ -132,10 +140,11 @@ class OrderSerializer(serializers.ModelSerializer):
 
 
 class PublicStoreProductSerializer(serializers.ModelSerializer):
+    variants = ProductVariantPublicSerializer(many=True, read_only=True)
     class Meta:
         model = Product
         fields = ["public_id", "title", "description", "category", "sku",
-                  "price_amount", "currency", "stock_quantity", "created_at"]
+                  "price_amount", "currency", "stock_quantity", "variants", "created_at"]
         read_only_fields = fields
 
 
