@@ -348,3 +348,33 @@ class ManagerCommissionPayoutRequestSerializer(serializers.ModelSerializer):
         if value <= 0:
             raise serializers.ValidationError("مبلغ برداشت باید بیشتر از صفر باشد.")
         return value
+
+
+class EmployeeSalaryExpenseSerializer(serializers.ModelSerializer):
+    proposed_by_slot = serializers.CharField(source="proposed_by.get_slot_display", read_only=True)
+    reviewed_by_slot = serializers.CharField(source="reviewed_by.get_slot_display", read_only=True)
+
+    class Meta:
+        from .models import EmployeeSalaryExpense
+        model = EmployeeSalaryExpense
+        fields = [
+            "public_id", "employee_name", "employee_reference", "amount", "currency",
+            "salary_period_start", "salary_period_end", "payment_reference", "note",
+            "status", "proposed_by_slot", "reviewed_by_slot", "review_note",
+            "created_at", "reviewed_at",
+        ]
+        read_only_fields = ["public_id", "status", "proposed_by_slot", "reviewed_by_slot",
+                            "review_note", "created_at", "reviewed_at"]
+
+    def validate_currency(self, value):
+        value = value.strip().upper()
+        if len(value) != 3 or not value.isalpha():
+            raise serializers.ValidationError("کد ارز باید سه حرف باشد.")
+        return value
+
+    def validate(self, attrs):
+        if attrs.get("amount", 0) <= 0:
+            raise serializers.ValidationError({"amount": "مبلغ حقوق باید بیشتر از صفر باشد."})
+        if attrs.get("salary_period_end") < attrs.get("salary_period_start"):
+            raise serializers.ValidationError("پایان دوره حقوق نمی‌تواند قبل از شروع آن باشد.")
+        return attrs
