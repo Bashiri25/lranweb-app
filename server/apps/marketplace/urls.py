@@ -1,4 +1,5 @@
 from django.urls import path
+from .store_access import StoreMembersView, StoreMemberDetailView
 from .views import (
     MySellerProfileView, MySellerStoresView, MySellerStoreDetailView, PublicStoreDetailView, ProductListCreateView, ProductDetailView,
     ProductPublishView, OrderCreateView, MyOrdersView, SellerOrdersView,
@@ -20,6 +21,8 @@ urlpatterns = [
     path("seller/me/", MySellerProfileView.as_view(), name="seller-profile"),
     path("seller/stores/", MySellerStoresView.as_view(), name="seller-store-list-create"),
     path("seller/stores/<int:pk>/", MySellerStoreDetailView.as_view(), name="seller-store-detail"),
+    path("seller/stores/<int:store_id>/members/", StoreMembersView.as_view(), name="seller-store-members"),
+    path("seller/stores/<int:store_id>/members/<int:member_id>/", StoreMemberDetailView.as_view(), name="seller-store-member-detail"),
     path("store/<slug:slug>/", PublicStoreDetailView.as_view(), name="public-store-detail"),
     path("products/", ProductListCreateView.as_view(), name="product-list-create"),
     path("products/<uuid:public_id>/", ProductDetailView.as_view(), name="product-detail"),
