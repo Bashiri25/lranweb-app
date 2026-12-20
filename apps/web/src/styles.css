@@ -300,3 +300,33 @@ button:focus-visible,input:focus-visible,textarea:focus-visible{outline:2px soli
 .sidebar-scrim{backdrop-filter:blur(2px)}
 @media(max-height:720px) and (min-width:761px){.sidebar{padding-top:17px;padding-bottom:12px}.brand{padding-bottom:17px}.side-nav{padding-top:14px}.nav-group{margin-bottom:13px}.nav-link{min-height:38px;padding-block:8px}}
 @media(max-width:760px){.side-nav{padding-top:14px}.page-content{padding-top:20px}.page-intro{align-items:flex-start}.page-intro__actions{width:100%}}
+
+
+/* Calm, conventional product UI */
+.app-shell{--accent:#315b8b;--accent-soft:#eef3f8;--page:#f5f6f8;--surface:#fff;--soft:#f8f9fb;--border:#e4e8ee;--text:#202b3b;--muted:#758091}
+.app-shell.theme-dark{--page:#111923;--surface:#192431;--soft:#202d3b;--border:#2c3948;--text:#e8edf3;--muted:#9ba8b7;--accent:#a9c2e2;--accent-soft:#26384d}
+.brand-mark{border-radius:9px;box-shadow:none}
+.workspace-switch,.metric-card,.panel,.page-intro{border-radius:9px;box-shadow:none}
+.page-intro{min-height:0;padding:21px 23px;border-radius:9px}
+.page-intro:after{width:3px}
+.page-intro h1{font-size:23px;font-weight:650;letter-spacing:0}
+.page-intro__eyebrow span{display:none}
+.quick-grid{gap:11px}
+.metric-card{min-height:105px;padding:14px 16px}
+.metric-icon,.action-icon{border-radius:8px}
+.metric-card>strong{font-size:23px;font-weight:650}
+.content-grid{gap:12px}
+.panel{padding:17px}
+.panel-heading h2{font-size:13px;font-weight:650}
+.action-row{min-height:60px}
+.action-icon{width:34px;height:34px;flex-basis:34px}
+.primary-button,.secondary-button{min-height:38px;border-radius:7px;box-shadow:none}
+.primary-button:hover{transform:none}
+.empty-illustration{border-radius:9px;background:var(--soft)}
+.privacy-note{border-radius:7px}
+@media(max-width:760px){
+ .page-intro{padding:16px;border-radius:8px}
+ .page-intro h1{font-size:20px}
+ .metric-card{min-height:100px}
+ .panel{padding:14px}
+}
