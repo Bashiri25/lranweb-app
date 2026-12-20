@@ -146,6 +146,10 @@ class ModerationReportTests(APITestCase):
             audit.save()
         with self.assertRaises(ValueError):
             audit.delete()
+        with self.assertRaises(ValueError):
+            ModerationAuditLog.objects.filter(pk=audit.pk).update(metadata={"tampered": True})
+        with self.assertRaises(ValueError):
+            ModerationAuditLog.objects.filter(pk=audit.pk).delete()
         self.assertTrue(ModerationAuditLog.objects.filter(pk=audit.pk).exists())
 
     def test_report_time_evidence_survives_conversation_deletion(self):
