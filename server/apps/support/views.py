@@ -12,9 +12,11 @@ from rest_framework.response import Response
 from rest_framework.views import APIView
 from apps.commercial.models import PlatformManagerAccount
 from apps.notifications.models import Notification
+from apps.accounts.models import UserConnection, UserRating, SecurityAuditEvent
 from .models import (
     SupportTicket, SupportTicketMessage, ModerationAuditLog, ModerationAppeal,
     AccountSanction, AccountSanctionAppeal, AccountSanctionAuditLog, ModerationStaffAccess, ModerationStaffAuditLog,
+    AccountUserReport, AccountUserReportAuditLog,
 )
 from apps.messaging.models import Conversation, Participant, Message
 from .permissions import IsPlatformManager, IsModerationStaffOrPlatformManager
@@ -812,6 +814,226 @@ class ModerationStaffAccessDetailView(APIView):
             metadata={"public_id": str(access.public_id)},
         )
         return Response({"public_id": str(access.public_id), "is_active": False})
+
+
+
+class AccountUserReportCreateView(APIView):
+    permission_classes = [IsAuthenticated]
+    throttle_classes = [ScopedRateThrottle]
+    throttle_scope = "support_report"
+
+    @transaction.atomic
+    def post(self, request):
+        raw_target_id = request.data.get("target_user_id")
+        try:
+            target_uuid = UUID(str(raw_target_id))
+        except (ValueError, TypeError, AttributeError):
+            raise ValidationError({"target_user_id": "شناسه عمومی حساب معتبر نیست."})
+
+        target = UserModel.objects.select_for_update().filter(
+            public_id=target_uuid, is_active=True
+        ).first()
+        if target is None:
+            raise NotFound("حساب فعال پیدا نشد.")
+        if target.pk == request.user.pk:
+            raise ValidationError({"target_user_id": "نمی‌توان حساب خودت را گزارش کنی."})
+
+        category = request.data.get("category", AccountUserReport.Category.OTHER)
+        if category not in AccountUserReport.Category.values:
+            raise ValidationError({"category": "دسته‌بندی گزارش معتبر نیست."})
+        reason = request.data.get("reason")
+        if not isinstance(reason, str) or not 20 <= len(reason.strip()) <= 3000:
+            raise ValidationError({"reason": "شرح گزارش باید بین ۲۰ تا ۳۰۰۰ نویسه باشد."})
+        if AccountUserReport.objects.filter(
+            reporter=request.user, target_user=target
+        ).exists():
+            raise ValidationError({
+                "target_user_id": "قبلاً درباره این حساب گزارش ثبت کرده‌اید؛ برای تکمیل اطلاعات از پرونده قبلی استفاده کنید."
+            })
+
+        report = AccountUserReport.objects.create(
+            reporter=request.user, target_user=target,
+            category=category, reason=reason.strip(),
+        )
+        AccountUserReportAuditLog.objects.create(
+            report=report, actor=request.user,
+            action=AccountUserReportAuditLog.Action.SUBMITTED,
+            metadata={"category": category},
+        )
+        recipients = PlatformManagerAccount.objects.filter(
+            is_active=True
+        ).exclude(user=request.user).select_related("user")
+        Notification.objects.bulk_create([
+            Notification(
+                recipient=item.user, actor=request.user,
+                notification_type=Notification.Type.SYSTEM,
+                title="گزارش جدید درباره یک حساب کاربری",
+                body="گزارش جدیدی درباره یک حساب برای بررسی ثبت شده است.",
+                target_type="account_user_report",
+                target_id=str(report.public_id),
+            ) for item in recipients
+        ])
+        return Response({
+            "public_id": str(report.public_id),
+            "status": report.status,
+            "detail": "گزارش محرمانه برای بررسی مدیران ثبت شد.",
+        }, status=201)
+
+
+class MyAccountUserReportsView(APIView):
+    permission_classes = [IsAuthenticated]
+
+    def get(self, request):
+        rows = AccountUserReport.objects.filter(
+            reporter=request.user
+        ).select_related("target_user").order_by("-created_at")[:100]
+        return Response({"results": [{
+            "public_id": str(row.public_id),
+            "target_user_id": str(row.target_user.public_id),
+            "target_display_name": row.target_user.display_name or row.target_user.username,
+            "category": row.category,
+            "status": row.status,
+            "review_note": row.review_note,
+            "created_at": row.created_at,
+            "reviewed_at": row.reviewed_at,
+        } for row in rows]})
+
+
+class AccountUserReportModerationQueueView(APIView):
+    permission_classes = [IsPlatformManager]
+    throttle_classes = [ScopedRateThrottle]
+    throttle_scope = "manager_sensitive"
+
+    def get(self, request):
+        status = request.query_params.get("status", AccountUserReport.Status.PENDING)
+        if status not in AccountUserReport.Status.values:
+            raise ValidationError({"status": "وضعیت گزارش معتبر نیست."})
+        try:
+            limit = int(request.query_params.get("limit", 50))
+            offset = int(request.query_params.get("offset", 0))
+        except (TypeError, ValueError):
+            raise ValidationError({"pagination": "limit و offset باید عدد صحیح باشند."})
+        if not 1 <= limit <= 100 or not 0 <= offset <= 10000:
+            raise ValidationError({"pagination": "limit باید ۱ تا ۱۰۰ و offset باید ۰ تا ۱۰۰۰۰ باشد."})
+
+        queryset = AccountUserReport.objects.filter(status=status).select_related(
+            "reporter", "target_user", "reviewer"
+        ).order_by("created_at", "pk")
+        total = queryset.count()
+        rows = list(queryset[offset:offset + limit])
+        now = timezone.now()
+        results = []
+        for row in rows:
+            target = row.target_user
+            connection_count = UserConnection.objects.filter(
+                status=UserConnection.Status.ACCEPTED
+            ).filter(
+                Q(requester=target) | Q(recipient=target)
+            ).count()
+            visible_rating_count = UserRating.objects.filter(
+                subject=target, is_hidden=False
+            ).count()
+            pending_report_count = AccountUserReport.objects.filter(
+                target_user=target, status=AccountUserReport.Status.PENDING
+            ).count()
+            confirmed_report_count = AccountUserReport.objects.filter(
+                target_user=target, status=AccountUserReport.Status.CONFIRMED
+            ).count()
+            recent_failed_otp_count = SecurityAuditEvent.objects.filter(
+                user=target,
+                event_type=SecurityAuditEvent.EventType.OTP_LOGIN_FAILED,
+                created_at__gte=now - timedelta(days=30),
+            ).count()
+            results.append({
+                "public_id": str(row.public_id),
+                "reporter": {
+                    "public_id": str(row.reporter.public_id),
+                    "display_name": row.reporter.display_name or row.reporter.username,
+                },
+                "target": {
+                    "public_id": str(target.public_id),
+                    "display_name": target.display_name or target.username,
+                    "username": target.username,
+                    "is_active": target.is_active,
+                    "phone_verified": target.phone_verified,
+                    "profile_complete": target.is_profile_complete,
+                    "account_age_days": max(0, (now - target.created_at).days),
+                },
+                "category": row.category,
+                "reason": row.reason,
+                "status": row.status,
+                "review_note": row.review_note,
+                "created_at": row.created_at,
+                "risk_indicators": {
+                    "pending_reports_about_account": pending_report_count,
+                    "previous_confirmed_reports": confirmed_report_count,
+                    "accepted_connections": connection_count,
+                    "visible_peer_ratings": visible_rating_count,
+                    "failed_otp_attempts_last_30_days": recent_failed_otp_count,
+                    "warning": "این شاخص‌ها صرفاً سرنخ بررسی‌اند و به‌تنهایی اثبات تخلف یا جعلی‌بودن حساب نیستند.",
+                },
+            })
+        return Response({
+            "results": results,
+            "pagination": {
+                "limit": limit, "offset": offset, "total": total,
+                "has_more": offset + len(rows) < total,
+            },
+        })
+
+
+class AccountUserReportReviewView(APIView):
+    permission_classes = [IsPlatformManager]
+    throttle_classes = [ScopedRateThrottle]
+    throttle_scope = "manager_sensitive"
+
+    @transaction.atomic
+    def patch(self, request, public_id):
+        report = AccountUserReport.objects.select_for_update().select_related(
+            "reporter", "target_user"
+        ).filter(public_id=public_id).first()
+        if report is None:
+            raise NotFound("گزارش حساب کاربری پیدا نشد.")
+        if report.status != AccountUserReport.Status.PENDING:
+            raise ValidationError({"status": "این گزارش قبلاً بررسی شده است."})
+        if report.target_user_id == request.user.pk:
+            raise PermissionDenied("مدیر نمی‌تواند گزارشی را که درباره حساب خودش ثبت شده بررسی کند.")
+        outcome = request.data.get("outcome")
+        if outcome not in (
+            AccountUserReport.Status.CONFIRMED,
+            AccountUserReport.Status.DISMISSED,
+            AccountUserReport.Status.DUPLICATE,
+        ):
+            raise ValidationError({"outcome": "نتیجه باید confirmed، dismissed یا duplicate باشد."})
+        note = request.data.get("review_note")
+        if not isinstance(note, str) or not 10 <= len(note.strip()) <= 1000:
+            raise ValidationError({"review_note": "دلیل تصمیم باید بین ۱۰ تا ۱۰۰۰ نویسه باشد."})
+
+        report.status = outcome
+        report.reviewer = request.user
+        report.review_note = note.strip()
+        report.reviewed_at = timezone.now()
+        report.save(update_fields=[
+            "status", "reviewer", "review_note", "reviewed_at", "updated_at"
+        ])
+        AccountUserReportAuditLog.objects.create(
+            report=report, actor=request.user,
+            action=AccountUserReportAuditLog.Action.REVIEWED,
+            metadata={"outcome": outcome, "review_note": note.strip()},
+        )
+        Notification.objects.create(
+            recipient=report.reporter, actor=request.user,
+            notification_type=Notification.Type.SYSTEM,
+            title="نتیجه بررسی گزارش حساب",
+            body=(
+                "گزارش شما تأیید شد؛ در صورت نیاز مدیران از فرایند مستقل محدودسازی استفاده می‌کنند."
+                if outcome == AccountUserReport.Status.CONFIRMED
+                else "گزارش شما بررسی شد و نتیجه در سوابق گزارش قابل مشاهده است."
+            ),
+            target_type="account_user_report",
+            target_id=str(report.public_id),
+        )
+        return Response({"public_id": str(report.public_id), "status": report.status})
 
 
 class AccountSanctionListCreateView(APIView):
