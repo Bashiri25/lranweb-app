@@ -26,8 +26,17 @@ PERMISSIONS = {
 }
 
 
-def has_platform_permission(user, permission):
+def is_platform_admin_user(user):
     if not getattr(user, "is_authenticated", False):
+        return False
+    return (
+        PlatformAdminAccount.objects.filter(user=user, is_active=True).exists()
+        or PlatformAdminGrant.objects.filter(user=user, revoked_at__isnull=True).exists()
+    )
+
+
+def has_platform_permission(user, permission):
+    if not is_platform_admin_user(user):
         return False
     if PlatformAdminAccount.objects.filter(user=user, is_active=True).exists():
         return True
