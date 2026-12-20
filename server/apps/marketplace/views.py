@@ -566,6 +566,7 @@ class PlatformAdminSelfProfileView(APIView):
         if not account and not grants:
             raise PermissionDenied("این حساب دسترسی مدیریتی پلتفرم ندارد.")
         return Response({
+            "user_id": request.user.pk,
             "username": request.user.get_username(),
             "slot": account.slot if account else "delegated",
             "display_name": account.display_name if account else request.user.display_name,
