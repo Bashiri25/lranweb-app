@@ -114,3 +114,8 @@ class EventResourceSerializer(serializers.ModelSerializer):
 
 class ResourceReservationInputSerializer(serializers.Serializer):
     resource_public_id = serializers.UUIDField()
+
+
+
+class MeetingActionItemStatusSerializer(serializers.Serializer):
+    status = serializers.ChoiceField(choices=("open", "in_progress", "completed", "cancelled"))
