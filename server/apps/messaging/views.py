@@ -1,12 +1,12 @@
 from django.contrib.auth import get_user_model
 from django.db import transaction
-from django.db.models import Q, Max
+from django.db.models import Q, Max, Count
 from django.utils import timezone
 from rest_framework import generics, permissions
 from rest_framework.exceptions import NotFound, ValidationError, PermissionDenied
 from rest_framework.response import Response
 from rest_framework.views import APIView
-from .models import Conversation, Participant, Message, CommunityGroup, CommunityGroupManager
+from .models import Conversation, Participant, Message, CommunityGroup, CommunityGroupManager, CommunityGroupJoinRequest
 from .serializers import ConversationSerializer, MessageSerializer
 from apps.notifications.models import Notification
 from apps.notifications.services import create_user_notification
@@ -172,26 +172,53 @@ class CommunityGroupListView(APIView):
     permission_classes = [permissions.IsAuthenticated]
 
     def get(self, request):
-        groups = CommunityGroup.objects.filter(
+        groups = list(CommunityGroup.objects.filter(
             is_active=True
-        ).select_related("conversation").order_by("group_type", "city")
+        ).select_related("conversation").annotate(
+            active_member_count=Count(
+                "conversation__participants",
+                filter=Q(conversation__participants__is_active=True),
+                distinct=True,
+            )
+        ).order_by("group_type", "city"))
+        group_ids = [group.id for group in groups]
+        conversation_ids = [group.conversation_id for group in groups]
+        memberships = {
+            item.conversation_id: item.is_active
+            for item in Participant.objects.filter(
+                conversation_id__in=conversation_ids, user=request.user
+            )
+        }
+        pending_group_ids = set(CommunityGroupJoinRequest.objects.filter(
+            group_id__in=group_ids, user=request.user,
+            status=CommunityGroupJoinRequest.Status.PENDING,
+        ).values_list("group_id", flat=True))
+        managed_group_ids = set(CommunityGroupManager.objects.filter(
+            group_id__in=group_ids,
+            user=request.user,
+            group__conversation__participants__user=request.user,
+            group__conversation__participants__is_active=True,
+        ).values_list("group_id", flat=True))
         results = []
         for group in groups:
+            if memberships.get(group.conversation_id, False):
+                membership_status = "member"
+            elif group.id in pending_group_ids:
+                membership_status = "pending"
+            else:
+                membership_status = "not_member"
             results.append({
                 "public_id": str(group.conversation.public_id),
+                "my_membership_status": membership_status,
                 "title": group.conversation.title,
                 "group_type": group.group_type,
                 "group_type_label": group.get_group_type_display(),
                 "city": group.city or None,
                 "description": group.description,
-                "member_count": Participant.objects.filter(
-                    conversation=group.conversation, is_active=True
-                ).count(),
+                "member_count": group.active_member_count,
                 "show_previous_messages_to_new_members": group.show_previous_messages_to_new_members,
-                "can_manage": group.created_by_id == request.user.id or (
-                    CommunityGroupManager.objects.filter(group=group, user=request.user).exists()
-                    and Participant.objects.filter(conversation=group.conversation, user=request.user, is_active=True).exists()
-                ),
+                "requires_approval": group.requires_approval,
+                "can_manage": group.created_by_id == request.user.id or group.id in managed_group_ids,
                 "is_owner": group.created_by_id == request.user.id,
             })
         return Response(results)
@@ -353,16 +380,55 @@ class JoinCommunityGroupView(APIView):
         ).select_related("conversation").first()
         if not group:
             raise NotFound("گروه پیدا نشد.")
-        participant, created = Participant.objects.get_or_create(
-            conversation=group.conversation,
-            user=request.user,
-            defaults={
-                "is_active": True,
-                "can_view_history": group.show_previous_messages_to_new_members,
-            },
-        )
-        was_active = participant.is_active
-        if not was_active:
+        participant = Participant.objects.filter(
+            conversation=group.conversation, user=request.user
+        ).first()
+        if participant and participant.is_active:
+            return Response({
+                "joined": True, "already_member": True,
+                "group_id": str(group.conversation.public_id),
+            }, status=200)
+
+        if group.requires_approval:
+            join_request, created = CommunityGroupJoinRequest.objects.get_or_create(
+                group=group, user=request.user, status=CommunityGroupJoinRequest.Status.PENDING,
+                defaults={"message": str(request.data.get("message", "")).strip()[:500]},
+            )
+            if created:
+                manager_ids = set(
+                    CommunityGroupManager.objects.filter(
+                        group=group,
+                        user__is_active=True,
+                        user__private_conversations__conversation=group.conversation,
+                        user__private_conversations__is_active=True,
+                    ).values_list("user_id", flat=True)
+                )
+                recipients = User.objects.filter(
+                    Q(id=group.created_by_id) | Q(id__in=manager_ids), is_active=True
+                ).distinct()
+                for recipient in recipients:
+                    if recipient.id == request.user.id:
+                        continue
+                    create_user_notification(
+                        recipient=recipient, actor=request.user,
+                        notification_type=Notification.Type.SYSTEM,
+                        title="درخواست عضویت جدید",
+                        body=f"برای گروه «{group.conversation.title[:100]}» درخواست عضویت ثبت شده است.",
+                        target_type="group_join_request",
+                        target_id=str(join_request.public_id),
+                    )
+            return Response({
+                "joined": False, "request_pending": True,
+                "request_id": str(join_request.public_id),
+                "detail": "درخواست عضویت برای مدیران ارسال شد.",
+            }, status=202)
+
+        if participant is None:
+            Participant.objects.create(
+                conversation=group.conversation, user=request.user,
+                is_active=True, can_view_history=group.show_previous_messages_to_new_members,
+            )
+        else:
             participant.is_active = True
             participant.joined_at = timezone.now()
             participant.last_read_at = None
@@ -371,11 +437,80 @@ class JoinCommunityGroupView(APIView):
                 "is_active", "joined_at", "last_read_at", "can_view_history"
             ])
         return Response({
-            "joined": True,
-            "already_member": (not created and was_active),
+            "joined": True, "already_member": False,
             "group_id": str(group.conversation.public_id),
         }, status=200)
 
+
+class CommunityGroupJoinRequestsView(APIView):
+    """مدیران فعال، درخواست‌های عضویت گروه را بررسی می‌کنند."""
+    permission_classes = [permissions.IsAuthenticated]
+
+    def _managed_group(self, public_id, user):
+        group = CommunityGroup.objects.filter(conversation__public_id=public_id, is_active=True).select_related("conversation").first()
+        if group is None or not (
+            group.created_by_id == user.id or (
+                CommunityGroupManager.objects.filter(group=group, user=user).exists()
+                and Participant.objects.filter(conversation=group.conversation, user=user, is_active=True).exists()
+            )
+        ):
+            raise NotFound("گروه پیدا نشد.")
+        return group
+
+    def get(self, request, public_id):
+        group = self._managed_group(public_id, request.user)
+        requests = CommunityGroupJoinRequest.objects.filter(
+            group=group, status=CommunityGroupJoinRequest.Status.PENDING
+        ).select_related("user").order_by("created_at")
+        return Response([{
+            "public_id": str(item.public_id),
+            "user_public_id": str(item.user.public_id),
+            "display_name": item.user.display_name or item.user.username,
+            "message": item.message,
+            "created_at": item.created_at,
+        } for item in requests])
+
+    @transaction.atomic
+    def post(self, request, public_id, request_public_id):
+        group = self._managed_group(public_id, request.user)
+        action = request.data.get("action")
+        if action not in ["approve", "reject"]:
+            raise ValidationError({"action": "عملیات باید approve یا reject باشد."})
+        join_request = CommunityGroupJoinRequest.objects.select_for_update().filter(
+            public_id=request_public_id, group=group, status=CommunityGroupJoinRequest.Status.PENDING
+        ).select_related("user").first()
+        if join_request is None:
+            raise NotFound("درخواست در انتظار بررسی پیدا نشد.")
+        now = timezone.now()
+        join_request.status = (
+            CommunityGroupJoinRequest.Status.APPROVED if action == "approve"
+            else CommunityGroupJoinRequest.Status.REJECTED
+        )
+        join_request.reviewed_at = now
+        join_request.reviewed_by = request.user
+        join_request.save(update_fields=["status", "reviewed_at", "reviewed_by"])
+        if action == "approve":
+            participant, created = Participant.objects.get_or_create(
+                conversation=group.conversation, user=join_request.user,
+                defaults={"is_active": True, "can_view_history": group.show_previous_messages_to_new_members},
+            )
+            if not created and not participant.is_active:
+                participant.is_active = True
+                participant.joined_at = now
+                participant.last_read_at = None
+                participant.can_view_history = group.show_previous_messages_to_new_members
+                participant.save(update_fields=["is_active", "joined_at", "last_read_at", "can_view_history"])
+        create_user_notification(
+            recipient=join_request.user, actor=request.user,
+            notification_type=Notification.Type.SYSTEM,
+            title="درخواست عضویت تأیید شد" if action == "approve" else "درخواست عضویت رد شد",
+            body=f"درخواست شما برای گروه «{group.conversation.title[:100]}» بررسی شد.",
+            target_type="community_group", target_id=str(group.conversation.public_id),
+        )
+        return Response({
+            "status": join_request.status,
+            "detail": "عضویت تأیید شد." if action == "approve" else "درخواست عضویت رد شد.",
+        })
 
 class CommunityGroupMembersView(APIView):
     """فهرست اعضای فعال فقط برای مالک گروه، جهت مدیریت نقش‌ها."""
@@ -465,21 +600,30 @@ class CommunityGroupHistorySettingsView(APIView):
             # پاسخ یکسان، برای جلوگیری از افشای گروه‌های خارج از اختیار کاربر
             raise NotFound("گروه پیدا نشد.")
 
-        value = request.data.get("show_previous_messages_to_new_members")
-        if not isinstance(value, bool):
-            raise ValidationError({
-                "show_previous_messages_to_new_members": "مقدار باید درست یا نادرست باشد."
-            })
+        updates = {}
+        if "show_previous_messages_to_new_members" in request.data:
+            value = request.data.get("show_previous_messages_to_new_members")
+            if not isinstance(value, bool):
+                raise ValidationError({
+                    "show_previous_messages_to_new_members": "مقدار باید درست یا نادرست باشد."
+                })
+            updates["show_previous_messages_to_new_members"] = value
+        if "requires_approval" in request.data:
+            value = request.data.get("requires_approval")
+            if not isinstance(value, bool):
+                raise ValidationError({"requires_approval": "مقدار باید درست یا نادرست باشد."})
+            updates["requires_approval"] = value
+        if not updates:
+            raise ValidationError("حداقل یک تنظیم معتبر ارسال کنید.")
 
-        group.show_previous_messages_to_new_members = value
-        group.save(update_fields=["show_previous_messages_to_new_members"])
+        for field, value in updates.items():
+            setattr(group, field, value)
+        group.save(update_fields=list(updates))
         return Response({
             "group_id": str(group.conversation.public_id),
             "show_previous_messages_to_new_members": group.show_previous_messages_to_new_members,
-            "detail": (
-                "تاریخچه برای اعضای جدید قابل مشاهده است."
-                if value else "اعضای جدید فقط پیام‌های پس از عضویت خود را می‌بینند."
-            ),
+            "requires_approval": group.requires_approval,
+            "detail": "تنظیمات گروه ذخیره شد.",
         })
 
 
