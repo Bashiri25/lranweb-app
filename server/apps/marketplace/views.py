@@ -7,7 +7,7 @@ from rest_framework.exceptions import PermissionDenied, ValidationError
 from rest_framework.response import Response
 from rest_framework.views import APIView
 from .models import SellerProfile, Product, Order, OrderItem, StoreDiscountCode, StoreDiscountRedemption
-from .serializers import SellerProfileSerializer, ProductSerializer, OrderSerializer, SellerOrderSerializer, PaymentTransactionSerializer, StoreDiscountCodeSerializer
+from .serializers import SellerProfileSerializer, ProductSerializer, OrderSerializer, SellerOrderSerializer, PaymentTransactionSerializer, StoreDiscountCodeSerializer, PublicStoreSerializer
 
 class MySellerProfileView(generics.RetrieveUpdateAPIView):
     serializer_class = SellerProfileSerializer
@@ -39,6 +39,15 @@ class MySellerStoreDetailView(generics.RetrieveUpdateAPIView):
 
     def get_queryset(self):
         return SellerProfile.objects.filter(user=self.request.user)
+
+
+class PublicStoreDetailView(generics.RetrieveAPIView):
+    serializer_class = PublicStoreSerializer
+    permission_classes = [permissions.AllowAny]
+    lookup_field = "slug"
+
+    def get_queryset(self):
+        return SellerProfile.objects.filter(is_active=True)
 
 class ProductListCreateView(generics.ListCreateAPIView):
     serializer_class = ProductSerializer
