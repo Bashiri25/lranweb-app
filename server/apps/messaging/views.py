@@ -183,10 +183,12 @@ class CommunityGroupListView(APIView):
                 "group_type": group.group_type,
                 "group_type_label": group.get_group_type_display(),
                 "city": group.city or None,
+                "description": group.description,
                 "member_count": Participant.objects.filter(
                     conversation=group.conversation, is_active=True
                 ).count(),
                 "show_previous_messages_to_new_members": group.show_previous_messages_to_new_members,
+                "can_manage": group.created_by_id == request.user.id,
             })
         return Response(results)
 
