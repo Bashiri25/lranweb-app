@@ -8,7 +8,7 @@ from django.utils import timezone
 from rest_framework.test import APITestCase
 from rest_framework_simplejwt.tokens import RefreshToken
 from rest_framework_simplejwt.token_blacklist.models import BlacklistedToken, OutstandingToken
-from .models import GoogleIdentity, LoginOTPAttemptState, PhoneVerification, UserConnection, SecurityAuditEvent, UserDevice
+from .models import GoogleIdentity, LoginOTPAttemptState, PhoneVerification, UserConnection, SecurityAuditEvent, UserDevice, UserSession
 from .views import _phone_digest
 from .audit import record_security_event
 
@@ -491,6 +491,30 @@ class LoginAndLogoutTests(APITestCase):
         revoked = self.client.post(f"/api/v1/accounts/sessions/{refresh['jti']}/revoke/", {}, format="json")
         self.assertEqual(revoked.status_code, 200)
         self.assertTrue(BlacklistedToken.objects.filter(token__jti=refresh["jti"]).exists())
+
+    def test_revoking_one_login_session_invalidates_its_access_token_immediately(self):
+        login = self.client.post(
+            "/api/v1/auth/token/",
+            {"username": "session-owner", "password": "Strong-Password-928!"},
+            format="json",
+        )
+        self.assertEqual(login.status_code, 200, login.data)
+        refresh = RefreshToken(login.data["refresh"])
+        self.assertTrue(UserSession.objects.filter(
+            user=self.user, session_id=refresh["session_id"], is_active=True
+        ).exists())
+        self.client.force_authenticate(self.user)
+        revoked = self.client.post(
+            f"/api/v1/accounts/sessions/{refresh['jti']}/revoke/", {}, format="json"
+        )
+        self.assertEqual(revoked.status_code, 200, revoked.data)
+        self.assertFalse(UserSession.objects.filter(
+            user=self.user, session_id=refresh["session_id"], is_active=True
+        ).exists())
+        self.client.force_authenticate(user=None)
+        self.client.credentials(HTTP_AUTHORIZATION=f"Bearer {login.data['access']}")
+        protected = self.client.get("/api/v1/accounts/me/")
+        self.assertEqual(protected.status_code, 401)
 
 
 class OTPPurposeIsolationTests(APITestCase):
