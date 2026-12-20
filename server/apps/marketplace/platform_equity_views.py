@@ -68,6 +68,7 @@ class PlatformEquityInitializeView(APIView):
             request, SecurityAuditEvent.EventType.EQUITY_INITIALIZED,
             details={"target_type": "platform_equity_configuration", "target_id": configuration.pk,
                      "total_shares": configuration.total_shares},
+            raise_on_error=True,
         )
         return Response({
             "initialized": True,
@@ -121,6 +122,7 @@ class PlatformEquityTransferListCreateView(APIView):
             request, SecurityAuditEvent.EventType.EQUITY_TRANSFER_CREATED,
             details={"target_type": "platform_equity_transfer", "target_id": transfer.pk,
                      "shares": transfer.shares, "recipient_user_id": transfer.to_holder_id},
+            raise_on_error=True,
         )
         reviewer_ids = list(
             PlatformAdminAccount.objects.filter(is_active=True)
@@ -166,6 +168,7 @@ class PlatformEquityTransferDecisionView(APIView):
             request, SecurityAuditEvent.EventType.EQUITY_TRANSFER_DECIDED,
             details={"target_type": "platform_equity_transfer", "target_id": transfer.pk,
                      "shares": transfer.shares, "decision": transfer.status},
+            raise_on_error=True,
         )
         decision_label = "تأیید شد" if transfer.status == PlatformEquityTransferRequest.Status.APPROVED else "رد شد"
         Notification.objects.create(
