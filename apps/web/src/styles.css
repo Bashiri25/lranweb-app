@@ -284,3 +284,19 @@ button:focus-visible,input:focus-visible,textarea:focus-visible{outline:2px soli
 .ui-preview-banner strong{color:#315b8b}
 .theme-dark .ui-preview-banner{border-color:var(--border);background:var(--soft);color:var(--muted)}
 .theme-dark .ui-preview-banner strong,.theme-dark .ui-preview-banner svg{color:var(--accent)}
+
+/* Navigation and layout refinements for the complete workspace */
+.sidebar{min-height:0}
+.side-nav{min-height:0;overflow-y:auto;overscroll-behavior:contain;scrollbar-width:thin;scrollbar-color:var(--border) transparent}
+.nav-group{padding-inline:1px}
+.nav-link{flex:0 0 auto}
+.nav-link svg{flex:0 0 18px}
+.page-content{width:100%}
+.app-topbar{backdrop-filter:saturate(140%) blur(12px)}
+.page-intro{align-items:flex-end}
+.page-intro__copy{min-width:0}
+.page-intro__actions{flex-wrap:wrap}
+.page-footer{margin-top:24px;padding-top:16px;border-top:1px solid var(--border)}
+.sidebar-scrim{backdrop-filter:blur(2px)}
+@media(max-height:720px) and (min-width:761px){.sidebar{padding-top:17px;padding-bottom:12px}.brand{padding-bottom:17px}.side-nav{padding-top:14px}.nav-group{margin-bottom:13px}.nav-link{min-height:38px;padding-block:8px}}
+@media(max-width:760px){.side-nav{padding-top:14px}.page-content{padding-top:20px}.page-intro{align-items:flex-start}.page-intro__actions{width:100%}}
