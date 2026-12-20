@@ -59,6 +59,7 @@ class EmployeeRequestListCreateView(APIView):
             queryset = queryset.filter(submitted_by=request.user)
         return Response(EmployeeRequestSerializer(queryset[:200], many=True).data)
 
+    @transaction.atomic
     def post(self, request):
         if not has_platform_permission(request.user, EMPLOYEE_REQUEST_PERMISSION):
             raise PermissionDenied("دسترسی ارسال درخواست کارکنان برای حساب شما فعال نیست.")
