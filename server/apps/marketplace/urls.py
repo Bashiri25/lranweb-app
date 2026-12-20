@@ -1,6 +1,7 @@
 from django.urls import path
 from .store_access import StoreMembersView, StoreMemberDetailView
 from .inventory import StoreInventoryView
+from .variants import StoreProductVariantsView, StoreProductVariantDetailView
 from .views import (
     MySellerProfileView, MySellerStoresView, MySellerStoreDetailView, PublicStoreDetailView, ProductListCreateView, ProductDetailView,
     ProductPublishView, OrderCreateView, MyOrdersView, SellerOrdersView,
@@ -25,6 +26,8 @@ urlpatterns = [
     path("seller/stores/<int:store_id>/members/", StoreMembersView.as_view(), name="seller-store-members"),
     path("seller/stores/<int:store_id>/members/<int:member_id>/", StoreMemberDetailView.as_view(), name="seller-store-member-detail"),
     path("seller/stores/<int:store_id>/inventory/movements/", StoreInventoryView.as_view(), name="seller-store-inventory-movements"),
+    path("seller/stores/<int:store_id>/products/<uuid:product_id>/variants/", StoreProductVariantsView.as_view(), name="seller-store-product-variants"),
+    path("seller/stores/<int:store_id>/products/<uuid:product_id>/variants/<uuid:variant_id>/", StoreProductVariantDetailView.as_view(), name="seller-store-product-variant-detail"),
     path("store/<slug:slug>/", PublicStoreDetailView.as_view(), name="public-store-detail"),
     path("products/", ProductListCreateView.as_view(), name="product-list-create"),
     path("products/<uuid:public_id>/", ProductDetailView.as_view(), name="product-detail"),
