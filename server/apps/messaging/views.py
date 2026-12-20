@@ -629,7 +629,12 @@ class CommunityGroupModerationView(APIView):
                 raise NotFound("عضو فعالی با این شناسه پیدا نشد.")
             participant.is_active = False
             participant.save(update_fields=["is_active"])
-            if actor_is_owner:
+            if actor_is_owner and target_is_manager:
+                CommunityGroupModerationLog.objects.create(
+                    group=group, actor=request.user, target=target,
+                    action=CommunityGroupModerationLog.Action.MANAGER_REMOVE,
+                    reason="نقش مدیریتی همراه با حذف عضویت لغو شد.",
+                )
                 CommunityGroupManager.objects.filter(group=group, user=target).delete()
         elif action == "ban":
             if active_ban:
@@ -643,7 +648,12 @@ class CommunityGroupModerationView(APIView):
             if participant and participant.is_active:
                 participant.is_active = False
                 participant.save(update_fields=["is_active"])
-            if actor_is_owner:
+            if actor_is_owner and target_is_manager:
+                CommunityGroupModerationLog.objects.create(
+                    group=group, actor=request.user, target=target,
+                    action=CommunityGroupModerationLog.Action.MANAGER_REMOVE,
+                    reason="نقش مدیریتی همراه با مسدودسازی لغو شد.",
+                )
                 CommunityGroupManager.objects.filter(group=group, user=target).delete()
             CommunityGroupJoinRequest.objects.filter(
                 group=group, user=target, status=CommunityGroupJoinRequest.Status.PENDING
