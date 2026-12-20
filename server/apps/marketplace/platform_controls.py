@@ -119,8 +119,8 @@ def _validate_payload(category, action, payload):
         if scope == "seller" and not payload.get("seller_id"):
             raise ValidationError({"seller_id": "شناسه فروشگاه لازم است."})
         basis = payload.get("commission_basis")
-        if basis not in (None, "seller_gross", "customer_paid"):
-            raise ValidationError({"commission_basis": "مبنای محاسبه پورسانت معتبر نیست."})
+        if basis not in ("seller_gross", "customer_paid"):
+            raise ValidationError({"commission_basis": "انتخاب صریح مبنای محاسبه پورسانت الزامی است."})
         _date(payload.get("effective_from"), "effective_from")
     elif category == PlatformChangeRequest.Category.SUBSCRIPTION:
         if action != "create":
