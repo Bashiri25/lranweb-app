@@ -586,36 +586,6 @@ class ManagerCommissionPayoutRequest(models.Model):
         raise ValueError("سوابق درخواست برداشت قابل حذف نیستند.")
 
 
-class EmployeeSalaryExpenseAllocation(models.Model):
-    """Immutable snapshot assigning an approved payroll expense to owners."""
-    public_id = models.UUIDField(default=uuid.uuid4, unique=True, editable=False)
-    expense = models.ForeignKey(EmployeeSalaryExpense, on_delete=models.PROTECT, related_name="owner_allocations")
-    manager = models.ForeignKey(PlatformManagerAccount, on_delete=models.PROTECT, null=True, blank=True, related_name="salary_expense_allocations")
-    holder = models.ForeignKey(EquityHolder, on_delete=models.PROTECT, null=True, blank=True, related_name="salary_expense_allocations")
-    share_percent = models.DecimalField(max_digits=5, decimal_places=2)
-    amount = models.DecimalField(max_digits=20, decimal_places=2)
-    currency = models.CharField(max_length=3)
-    created_at = models.DateTimeField(auto_now_add=True)
-
-    class Meta:
-        ordering = ["-created_at"]
-        constraints = [
-            models.CheckConstraint(condition=(Q(manager__isnull=False, holder__isnull=True) | Q(manager__isnull=True, holder__isnull=False)), name="salary_alloc_exactly_one_owner"),
-            models.CheckConstraint(condition=Q(share_percent__gt=0) & Q(share_percent__lte=100), name="salary_alloc_share_range"),
-            models.CheckConstraint(condition=Q(amount__gte=0), name="salary_alloc_amount_nonnegative"),
-            models.UniqueConstraint(fields=["expense", "manager"], condition=Q(manager__isnull=False), name="salary_alloc_expense_manager_uniq"),
-            models.UniqueConstraint(fields=["expense", "holder"], condition=Q(holder__isnull=False), name="salary_alloc_expense_holder_uniq"),
-        ]
-
-    def save(self, *args, **kwargs):
-        if self.pk:
-            raise ValueError("تخصیص قطعی هزینه حقوق قابل ویرایش نیست.")
-        super().save(*args, **kwargs)
-
-    def delete(self, *args, **kwargs):
-        raise ValueError("سوابق تخصیص هزینه حقوق قابل حذف نیستند.")
-
-
 class EmployeeSalaryExpense(models.Model):
     class Status(models.TextChoices):
         PENDING = "pending", "در انتظار تأیید مدیر دیگر"
@@ -658,3 +628,33 @@ class EmployeeSalaryExpense(models.Model):
 
     def delete(self, *args, **kwargs):
         raise ValueError("سوابق هزینه حقوق قابل حذف نیستند.")
+
+class EmployeeSalaryExpenseAllocation(models.Model):
+    """Immutable snapshot assigning an approved payroll expense to owners."""
+    public_id = models.UUIDField(default=uuid.uuid4, unique=True, editable=False)
+    expense = models.ForeignKey(EmployeeSalaryExpense, on_delete=models.PROTECT, related_name="owner_allocations")
+    manager = models.ForeignKey(PlatformManagerAccount, on_delete=models.PROTECT, null=True, blank=True, related_name="salary_expense_allocations")
+    holder = models.ForeignKey(EquityHolder, on_delete=models.PROTECT, null=True, blank=True, related_name="salary_expense_allocations")
+    share_percent = models.DecimalField(max_digits=5, decimal_places=2)
+    amount = models.DecimalField(max_digits=20, decimal_places=2)
+    currency = models.CharField(max_length=3)
+    created_at = models.DateTimeField(auto_now_add=True)
+
+    class Meta:
+        ordering = ["-created_at"]
+        constraints = [
+            models.CheckConstraint(condition=(Q(manager__isnull=False, holder__isnull=True) | Q(manager__isnull=True, holder__isnull=False)), name="salary_alloc_exactly_one_owner"),
+            models.CheckConstraint(condition=Q(share_percent__gt=0) & Q(share_percent__lte=100), name="salary_alloc_share_range"),
+            models.CheckConstraint(condition=Q(amount__gte=0), name="salary_alloc_amount_nonnegative"),
+            models.UniqueConstraint(fields=["expense", "manager"], condition=Q(manager__isnull=False), name="salary_alloc_expense_manager_uniq"),
+            models.UniqueConstraint(fields=["expense", "holder"], condition=Q(holder__isnull=False), name="salary_alloc_expense_holder_uniq"),
+        ]
+
+    def save(self, *args, **kwargs):
+        if self.pk:
+            raise ValueError("تخصیص قطعی هزینه حقوق قابل ویرایش نیست.")
+        super().save(*args, **kwargs)
+
+    def delete(self, *args, **kwargs):
+        raise ValueError("سوابق تخصیص هزینه حقوق قابل حذف نیستند.")
+
