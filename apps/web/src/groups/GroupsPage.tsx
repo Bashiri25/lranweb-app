@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useState } from "react";
-import { LoaderCircle, MapPin, RefreshCw, ShieldCheck, Users, UsersRound, UserCog, UserPlus, UserMinus, ClipboardList, Check, X } from "lucide-react";
+import { LoaderCircle, MapPin, RefreshCw, ShieldCheck, Users, UsersRound, UserCog, UserPlus, UserMinus, ClipboardList, Check, X, Ban, UserX, Unlock, History } from "lucide-react";
 import { api } from "../auth/api";
 import { Badge, Button, EmptyState, Notice } from "../components/ui";
 import { Modal } from "../components/advanced";
@@ -34,6 +34,18 @@ interface GroupMember {
   display_name: string;
   is_owner: boolean;
   is_manager: boolean;
+  is_active: boolean;
+  is_banned: boolean;
+  can_moderate: boolean;
+}
+
+interface GroupModerationLog {
+  action: string;
+  action_label: string;
+  actor_name: string;
+  target_name: string;
+  reason: string;
+  created_at: string;
 }
 
 export function GroupsPage() {
@@ -44,6 +56,7 @@ export function GroupsPage() {
   const [manageGroup, setManageGroup] = useState<CommunityGroup | null>(null);
   const [members, setMembers] = useState<GroupMember[]>([]);
   const [membersLoading, setMembersLoading] = useState(false);
+  const [moderationLogs, setModerationLogs] = useState<GroupModerationLog[]>([]);
   const [requestsGroup, setRequestsGroup] = useState<CommunityGroup | null>(null);
   const [joinRequests, setJoinRequests] = useState<GroupJoinRequest[]>([]);
   const [requestsLoading, setRequestsLoading] = useState(false);
@@ -67,12 +80,16 @@ export function GroupsPage() {
   }, [loadGroups]);
 
   const openManagerPanel = async (group: CommunityGroup) => {
-    if (!group.is_owner) return;
+    if (!group.can_manage) return;
     setManageGroup(group);
     setMembersLoading(true);
     try {
-      const result = await api.get<GroupMember[]>(`messaging/community/groups/${group.public_id}/members/`);
-      setMembers(result);
+      const [memberResult, logResult] = await Promise.all([
+        api.get<GroupMember[]>(`messaging/community/groups/${group.public_id}/members/`),
+        api.get<GroupModerationLog[]>(`messaging/community/groups/${group.public_id}/moderation/`),
+      ]);
+      setMembers(memberResult);
+      setModerationLogs(logResult);
     } catch {
       showToast({ tone: "error", title: "دریافت اعضای گروه انجام نشد" });
       setManageGroup(null);
@@ -163,6 +180,33 @@ export function GroupsPage() {
       });
     } catch {
       showToast({ tone: "error", title: "تغییر نقش انجام نشد", description: "فقط مالک گروه می‌تواند مدیران را تعیین کند." });
+    } finally {
+      setWorkingId(null);
+    }
+  };
+
+  const moderateMember = async (member: GroupMember, action: "remove" | "ban" | "unban") => {
+    if (!manageGroup || !member.can_moderate || workingId) return;
+    setWorkingId(member.user_public_id);
+    try {
+      await api.post(`messaging/community/groups/${manageGroup.public_id}/moderation/`, {
+        user_public_id: member.user_public_id,
+        action,
+      });
+      const [memberResult, logResult] = await Promise.all([
+        api.get<GroupMember[]>(`messaging/community/groups/${manageGroup.public_id}/members/`),
+        api.get<GroupModerationLog[]>(`messaging/community/groups/${manageGroup.public_id}/moderation/`),
+      ]);
+      setMembers(memberResult);
+      setModerationLogs(logResult);
+      showToast({
+        tone: "success",
+        title: action === "remove" ? "عضو از گروه حذف شد" : action === "ban" ? "کاربر مسدود شد" : "مسدودسازی لغو شد",
+        description: member.display_name,
+      });
+      await loadGroups();
+    } catch {
+      showToast({ tone: "error", title: "اقدام مدیریتی انجام نشد", description: "مجوز یا وضعیت عضویت را بررسی کنید." });
     } finally {
       setWorkingId(null);
     }
@@ -300,8 +344,8 @@ export function GroupsPage() {
     <Modal
       open={manageGroup !== null}
       onClose={() => setManageGroup(null)}
-      title="مدیریت مدیران گروه"
-      description={manageGroup ? `اعضای فعال گروه «${manageGroup.title}»؛ فقط مالک گروه می‌تواند نقش مدیر را تغییر دهد.` : undefined}
+      title="مدیریت اعضای گروه"
+      description={manageGroup ? `اعضا و سوابق مدیریتی گروه «${manageGroup.title}»` : undefined}
       footer={<Button variant="secondary" onClick={() => setManageGroup(null)}>بستن</Button>}
     >
       {membersLoading ? <div className="groups-page__loading"><LoaderCircle size={20} className="groups-page__spin"/> در حال دریافت اعضا...</div>
@@ -312,16 +356,29 @@ export function GroupsPage() {
               <strong>{member.display_name}</strong>
               <span>{member.is_owner ? "مالک گروه" : member.is_manager ? "مدیر گروه" : "عضو گروه"}</span>
             </div>
-            {member.is_owner ? <Badge tone="info">مالک</Badge> : <Button
-              size="sm"
-              variant={member.is_manager ? "danger" : "secondary"}
-              leadingIcon={member.is_manager ? <UserMinus size={14}/> : <UserPlus size={14}/>}
-              loading={workingId === member.user_public_id}
-              disabled={workingId !== null}
-              onClick={() => void changeManager(member)}
-            >{member.is_manager ? "لغو مدیریت" : "تعیین مدیر"}</Button>}
+            <div className="group-manager-row__actions">
+              {member.is_owner ? <Badge tone="info">مالک</Badge> : <>
+                {manageGroup?.is_owner && member.is_active && <Button
+                  size="sm" variant={member.is_manager ? "danger" : "secondary"}
+                  leadingIcon={member.is_manager ? <UserMinus size={14}/> : <UserPlus size={14}/>}
+                  loading={workingId === member.user_public_id} disabled={workingId !== null}
+                  onClick={() => void changeManager(member)}
+                >{member.is_manager ? "لغو مدیریت" : "تعیین مدیر"}</Button>}
+                {member.can_moderate && (member.is_banned
+                  ? <Button size="sm" variant="secondary" leadingIcon={<Unlock size={14}/>} disabled={workingId !== null} onClick={() => void moderateMember(member, "unban")}>رفع مسدودسازی</Button>
+                  : member.is_active && <><Button size="sm" variant="secondary" leadingIcon={<UserX size={14}/>} disabled={workingId !== null} onClick={() => void moderateMember(member, "remove")}>حذف</Button><Button size="sm" variant="danger" leadingIcon={<Ban size={14}/>} disabled={workingId !== null} onClick={() => void moderateMember(member, "ban")}>مسدودسازی</Button></>)}
+              </>}
+            </div>
           </div>)}
         </div>}
+      <div className="group-moderation-history">
+        <h4><History size={15}/> سوابق اقدامات مدیریتی</h4>
+        {moderationLogs.length === 0 ? <p>هنوز اقدامی ثبت نشده است.</p> : moderationLogs.map((log, index) => <div className="group-moderation-log" key={index}>
+          <strong>{log.action_label}: {log.target_name}</strong>
+          <span>{log.actor_name} · {new Date(log.created_at).toLocaleString("fa-IR")}</span>
+          {log.reason && <p>{log.reason}</p>}
+        </div>)}
+      </div>
     </Modal>
     <Modal
       open={requestsGroup !== null}
