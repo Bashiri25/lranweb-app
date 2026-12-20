@@ -8,7 +8,7 @@ from django.utils import timezone
 from rest_framework.test import APITestCase
 from rest_framework_simplejwt.tokens import RefreshToken
 from rest_framework_simplejwt.token_blacklist.models import BlacklistedToken, OutstandingToken
-from .models import GoogleIdentity, LoginOTPAttemptState, PhoneVerification, UserConnection, SecurityAuditEvent
+from .models import GoogleIdentity, LoginOTPAttemptState, PhoneVerification, UserConnection, SecurityAuditEvent, UserDevice
 from .views import _phone_digest
 from .audit import record_security_event
 
@@ -685,3 +685,54 @@ class UserConnectionAPITests(APITestCase):
         response = self.client.delete(f"/api/v1/accounts/connections/{connection.public_id}/")
         self.assertEqual(response.status_code, 204)
         self.assertFalse(UserConnection.objects.filter(pk=connection.pk).exists())
+
+
+class LoginDeviceTrackingTests(APITestCase):
+    def setUp(self):
+        self.user = User.objects.create_user(username="device-owner", password="Strong-Password-928!")
+
+    def test_first_login_from_device_creates_record_and_security_notification(self):
+        response = self.client.post(
+            "/api/v1/auth/token/",
+            {"username": "device-owner", "password": "Strong-Password-928!"},
+            format="json",
+            HTTP_X_DEVICE_ID="d2719a21-4c8b-4e31-b1a4-b3f9c31ac900",
+            HTTP_X_DEVICE_NAME="گوشی شخصی",
+            HTTP_USER_AGENT="Test Browser",
+        )
+        self.assertEqual(response.status_code, 200, response.data)
+        device = UserDevice.objects.get(user=self.user)
+        self.assertEqual(device.device_name, "گوشی شخصی")
+        self.assertEqual(device.user_agent, "Test Browser")
+        self.assertTrue(SecurityAuditEvent.objects.filter(
+            user=self.user, event_type=SecurityAuditEvent.EventType.NEW_DEVICE_LOGIN
+        ).exists())
+        from apps.notifications.models import Notification
+        self.assertEqual(Notification.objects.filter(
+            recipient=self.user, target_type="security_device"
+        ).count(), 1)
+
+    def test_repeat_login_from_same_device_does_not_duplicate_alert(self):
+        headers = {"HTTP_X_DEVICE_ID": "d2719a21-4c8b-4e31-b1a4-b3f9c31ac900"}
+        for _ in range(2):
+            response = self.client.post(
+                "/api/v1/auth/token/",
+                {"username": "device-owner", "password": "Strong-Password-928!"},
+                format="json", **headers,
+            )
+            self.assertEqual(response.status_code, 200, response.data)
+        self.assertEqual(UserDevice.objects.filter(user=self.user).count(), 1)
+        self.assertEqual(SecurityAuditEvent.objects.filter(
+            user=self.user, event_type=SecurityAuditEvent.EventType.NEW_DEVICE_LOGIN
+        ).count(), 1)
+
+    def test_device_list_is_private_to_authenticated_owner(self):
+        UserDevice.objects.create(
+            user=self.user, device_id="d2719a21-4c8b-4e31-b1a4-b3f9c31ac900",
+            device_name="لپ‌تاپ",
+        )
+        other = User.objects.create_user(username="device-other", password="Strong-Password-928!")
+        self.client.force_authenticate(other)
+        response = self.client.get("/api/v1/accounts/devices/")
+        self.assertEqual(response.status_code, 200)
+        self.assertEqual(response.data["devices"], [])
