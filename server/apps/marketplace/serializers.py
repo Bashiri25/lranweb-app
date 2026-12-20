@@ -79,7 +79,7 @@ class StoreDiscountCodeSerializer(serializers.ModelSerializer):
         code = value.strip().upper()
         if not code or len(code) > 40 or not code.replace("-", "").replace("_", "").isalnum():
             raise serializers.ValidationError("کد باید فقط شامل حروف، اعداد، خط تیره یا زیرخط باشد.")
-        duplicates = StoreDiscountCode.objects.filter(code=code, is_active=True, deleted_at__isnull=True)
+        duplicates = StoreDiscountCode.objects.filter(code=code, is_active=True, is_exhausted=False, deleted_at__isnull=True)
         if self.instance is not None:
             duplicates = duplicates.exclude(pk=self.instance.pk)
         if duplicates.exists():
