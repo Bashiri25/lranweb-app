@@ -200,6 +200,50 @@ class ConversationReportCreateView(APIView):
         }, status=201)
 
 
+class ModerationCaseListView(APIView):
+    permission_classes = [IsPlatformManager]
+    throttle_classes = [ScopedRateThrottle]
+    throttle_scope = "manager_sensitive"
+
+    def get(self, request):
+        try:
+            limit = int(request.query_params.get("limit", 50))
+            offset = int(request.query_params.get("offset", 0))
+        except (TypeError, ValueError):
+            raise ValidationError({"pagination": "limit و offset باید عدد صحیح باشند."})
+        if not 1 <= limit <= 100 or not 0 <= offset <= 10000:
+            raise ValidationError({"pagination": "limit باید ۱ تا ۱۰۰ و offset باید ۰ تا ۱۰۰۰۰ باشد."})
+
+        queryset = SupportTicket.objects.filter(
+            kind=SupportTicket.Kind.REPORT
+        ).select_related(
+            "user", "assigned_manager", "assigned_manager__user",
+            "reported_conversation", "reported_message", "reported_user", "decided_by",
+        ).prefetch_related("messages", "messages__sender").order_by("-last_message_at", "-pk")
+        status = request.query_params.get("status")
+        if status:
+            if status not in SupportTicket.Status.values:
+                raise ValidationError({"status": "وضعیت پرونده معتبر نیست."})
+            queryset = queryset.filter(status=status)
+        priority = request.query_params.get("priority")
+        if priority:
+            if priority not in SupportTicket.Priority.values:
+                raise ValidationError({"priority": "اولویت پرونده معتبر نیست."})
+            queryset = queryset.filter(priority=priority)
+
+        total = queryset.count()
+        rows = list(queryset[offset:offset + limit])
+        return Response({
+            "results": SupportTicketSerializer(
+                rows, many=True, context={"request": request, "is_manager": True}
+            ).data,
+            "pagination": {
+                "limit": limit, "offset": offset, "total": total,
+                "has_more": offset + len(rows) < total,
+            },
+        })
+
+
 class ModerationEvidenceView(APIView):
     permission_classes = [IsPlatformManager]
     throttle_classes = [ScopedRateThrottle]
