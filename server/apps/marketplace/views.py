@@ -320,7 +320,8 @@ class OrderCreateView(APIView):
                 )
                 order_item = OrderItem.objects.create(
                     order=order, product=product, variant=variant, seller=product.seller,
-                    product_title=(f"{product.title} - {variant.title}" if variant else product.title)[:180],
+                    product_title=product.title,
+                    variant_title=variant.title if variant else "",
                     unit_price=unit_price, quantity=qty, line_total=line,
                     commission_rate_bps=commission_rule.rate_bps if commission_rule else None,
                     commission_rule_version=commission_rule.version if commission_rule else None,
