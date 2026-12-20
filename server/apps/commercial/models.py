@@ -347,3 +347,95 @@ class CommissionCharge(models.Model):
 
     def delete(self, *args, **kwargs):
         raise ValueError("سوابق کمیسیون قطعی قابل حذف نیستند.")
+
+
+class FinancialAccount(models.Model):
+    """حساب داخلی پلتفرم با موجودی تفکیک‌شده بر اساس ارز."""
+    public_id = models.UUIDField(default=uuid.uuid4, unique=True, editable=False)
+    code = models.SlugField(max_length=60)
+    title = models.CharField(max_length=140)
+    currency = models.CharField(max_length=3, default="IRR")
+    balance = models.DecimalField(max_digits=20, decimal_places=2, default=0)
+    is_active = models.BooleanField(default=True)
+    created_at = models.DateTimeField(auto_now_add=True)
+    updated_at = models.DateTimeField(auto_now=True)
+
+    class Meta:
+        ordering = ["code", "currency"]
+        constraints = [
+            models.UniqueConstraint(fields=["code", "currency"], name="commercial_fin_account_code_currency_uniq"),
+            models.CheckConstraint(condition=Q(balance__gte=0), name="commercial_fin_account_balance_nonnegative"),
+        ]
+
+    def __str__(self):
+        return f"{self.title} ({self.currency})"
+
+
+class FinancialTransaction(models.Model):
+    class Direction(models.TextChoices):
+        IN = "in", "ورودی"
+        OUT = "out", "خروجی"
+
+    class Purpose(models.TextChoices):
+        CAPITAL = "capital", "آورده سرمایه"
+        INVESTMENT = "investment", "سرمایه‌گذاری"
+        REVENUE = "revenue", "درآمد"
+        EXPENSE = "expense", "هزینه"
+        REFUND = "refund", "بازپرداخت"
+        PAYOUT = "payout", "تسویه و پرداخت"
+        OTHER = "other", "سایر"
+
+    class Status(models.TextChoices):
+        PENDING = "pending", "در انتظار تأیید مدیر دیگر"
+        APPROVED = "approved", "ثبت‌شده در دفتر مالی"
+        REJECTED = "rejected", "ردشده"
+
+    public_id = models.UUIDField(default=uuid.uuid4, unique=True, editable=False)
+    account = models.ForeignKey(FinancialAccount, on_delete=models.PROTECT, related_name="transactions")
+    direction = models.CharField(max_length=3, choices=Direction.choices)
+    purpose = models.CharField(max_length=12, choices=Purpose.choices, default=Purpose.OTHER)
+    amount = models.DecimalField(max_digits=20, decimal_places=2)
+    description = models.CharField(max_length=500)
+    external_reference = models.CharField(max_length=160, blank=True)
+    initiated_by = models.ForeignKey(PlatformManagerAccount, on_delete=models.PROTECT, related_name="initiated_financial_transactions")
+    reviewed_by = models.ForeignKey(PlatformManagerAccount, on_delete=models.PROTECT, null=True, blank=True, related_name="reviewed_financial_transactions")
+    status = models.CharField(max_length=10, choices=Status.choices, default=Status.PENDING)
+    review_note = models.CharField(max_length=1000, blank=True)
+    created_at = models.DateTimeField(auto_now_add=True)
+    reviewed_at = models.DateTimeField(null=True, blank=True)
+
+    class Meta:
+        ordering = ["-created_at"]
+        indexes = [models.Index(fields=["status", "-created_at"], name="comm_fin_tx_status_idx")]
+        constraints = [
+            models.CheckConstraint(condition=Q(amount__gt=0), name="commercial_fin_tx_amount_positive"),
+        ]
+
+
+class FinancialLedgerEntry(models.Model):
+    """دفتر مالی تغییرناپذیر؛ هر تراکنش تأییدشده دقیقاً یک سطر دارد."""
+    public_id = models.UUIDField(default=uuid.uuid4, unique=True, editable=False)
+    transaction = models.OneToOneField(FinancialTransaction, on_delete=models.PROTECT, related_name="ledger_entry")
+    account = models.ForeignKey(FinancialAccount, on_delete=models.PROTECT, related_name="ledger_entries")
+    direction = models.CharField(max_length=3, choices=FinancialTransaction.Direction.choices)
+    amount = models.DecimalField(max_digits=20, decimal_places=2)
+    balance_before = models.DecimalField(max_digits=20, decimal_places=2)
+    balance_after = models.DecimalField(max_digits=20, decimal_places=2)
+    actor = models.ForeignKey(settings.AUTH_USER_MODEL, on_delete=models.PROTECT, related_name="financial_ledger_entries")
+    created_at = models.DateTimeField(auto_now_add=True)
+
+    class Meta:
+        ordering = ["-created_at", "-pk"]
+        indexes = [models.Index(fields=["account", "-created_at"], name="comm_fin_ledger_acc_idx")]
+        constraints = [
+            models.CheckConstraint(condition=Q(amount__gt=0), name="commercial_fin_ledger_amount_positive"),
+            models.CheckConstraint(condition=Q(balance_before__gte=0) & Q(balance_after__gte=0), name="commercial_fin_ledger_balances_nonnegative"),
+        ]
+
+    def save(self, *args, **kwargs):
+        if self.pk:
+            raise ValueError("دفتر مالی فقط‌افزودنی است و قابل ویرایش نیست.")
+        super().save(*args, **kwargs)
+
+    def delete(self, *args, **kwargs):
+        raise ValueError("سوابق دفتر مالی قابل حذف نیستند.")
