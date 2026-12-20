@@ -209,6 +209,26 @@ class LoginAndLogoutTests(APITestCase):
         }, format="json")
         self.assertEqual(response.status_code, 400)
         self.assertEqual(PhoneVerification.objects.get(user=self.user, purpose="login").attempts, 1)
+
+    def test_login_code_is_locked_after_five_failed_attempts(self):
+        challenge = PhoneVerification.objects.create(
+            user=self.user, phone_number=self.user.phone_number, purpose="login",
+            code_digest=_phone_digest("246810"),
+            expires_at=timezone.now()+timedelta(minutes=3),
+        )
+        for _ in range(5):
+            response = self.client.post("/api/v1/accounts/login/otp/confirm/", {
+                "phone_number": self.user.phone_number, "code": "000000",
+            }, format="json")
+            self.assertEqual(response.status_code, 400)
+        challenge.refresh_from_db()
+        self.assertEqual(challenge.attempts, 5)
+        blocked = self.client.post("/api/v1/accounts/login/otp/confirm/", {
+            "phone_number": self.user.phone_number, "code": "246810",
+        }, format="json")
+        self.assertEqual(blocked.status_code, 400)
+        challenge.refresh_from_db()
+        self.assertIsNone(challenge.consumed_at)
     def test_logout_blacklists_refresh_token(self):
         refresh = RefreshToken.for_user(self.user)
         self.client.force_authenticate(self.user)
