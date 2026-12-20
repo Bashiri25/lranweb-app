@@ -1,7 +1,7 @@
 from django.contrib import admin
 from types import MethodType
 from django.urls import path, include
-from rest_framework_simplejwt.views import TokenObtainPairView, TokenRefreshView
+from apps.accounts.views import ThrottledTokenObtainPairView, ThrottledTokenRefreshView
 
 def _superuser_admin_permission(self, request):
     return bool(request.user and request.user.is_active and request.user.is_superuser)
@@ -27,6 +27,6 @@ urlpatterns = [
     path("api/v1/ai/", include("apps.ai_gateway.urls")),
     path("api/v1/investments/", include("apps.investments.urls")),
     path("api/v1/agreements/", include("apps.legal.urls")),
-    path("api/v1/auth/token/", TokenObtainPairView.as_view(), name="token_obtain_pair"),
-    path("api/v1/auth/token/refresh/", TokenRefreshView.as_view(), name="token_refresh"),
+    path("api/v1/auth/token/", ThrottledTokenObtainPairView.as_view(), name="token_obtain_pair"),
+    path("api/v1/auth/token/refresh/", ThrottledTokenRefreshView.as_view(), name="token_refresh"),
 ]
