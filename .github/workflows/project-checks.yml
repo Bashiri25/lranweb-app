@@ -36,6 +36,12 @@ jobs:
         run: set -o pipefail; python manage.py check 2>&1 | tee ci-logs/django-check.log
       - name: Run backend tests
         run: set -o pipefail; python manage.py test --verbosity 2 2>&1 | tee ci-logs/django-tests.log
+      - name: Print backend diagnostics on failure
+        if: failure()
+        run: |
+          for file in ci-logs/*.log; do
+            [ -f "$file" ] && { echo "===== $file ====="; cat "$file"; }
+          done
       - name: Upload backend diagnostic logs
         if: always()
         uses: actions/upload-artifact@v4
@@ -58,6 +64,12 @@ jobs:
         run: mkdir -p ci-logs
       - name: Run frontend smoke tests
         run: set -o pipefail; python -m unittest discover -s frontend/tests -v 2>&1 | tee ci-logs/frontend-smoke.log
+      - name: Print frontend diagnostics on failure
+        if: failure()
+        run: |
+          for file in ci-logs/*.log; do
+            [ -f "$file" ] && { echo "===== $file ====="; cat "$file"; }
+          done
       - name: Upload frontend diagnostic logs
         if: always()
         uses: actions/upload-artifact@v4
