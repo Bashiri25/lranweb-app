@@ -628,7 +628,7 @@ class PlatformTwoPersonApprovalTests(APITestCase):
    actor=self.first,target=limited,
    permission_code=PlatformAdminGrant.Permission.SUBMIT_COMMISSION
   )
-  self.client.force_authenticate(limited)
+  self.client.force_authenticate(limited,token={"platform_admin_mfa":True})
   url="/api/v1/marketplace/platform-admin/overview/"
   response=self.client.get(url)
   self.assertEqual(response.status_code,200)
@@ -638,10 +638,9 @@ class PlatformTwoPersonApprovalTests(APITestCase):
 
  def test_commercial_overview_returns_no_financial_sections_without_grants(self):
   user=User.objects.create_user(username="ordinary-user-overview",password="Strong-Password-928!")
-  self.client.force_authenticate(user)
+  self.client.force_authenticate(user,token={"platform_admin_mfa":True})
   response=self.client.get("/api/v1/marketplace/platform-admin/overview/")
-  self.assertEqual(response.status_code,200)
-  self.assertEqual(set(response.data.keys()),{"as_of"})
+  self.assertEqual(response.status_code,403)
 
 
  def test_only_primary_admin_can_grant_or_revoke_permissions(self):
