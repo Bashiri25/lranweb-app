@@ -165,6 +165,13 @@ def record_verified_payment(
     if PaymentCapture.objects.filter(order=order).exists():
         raise ValueError("This order already has a verified payment capture.")
 
+    order_items = list(OrderItem.objects.select_for_update().filter(order=order).order_by("pk"))
+    if not order_items or any(
+        item.commission_rate_bps is None or item.commission_basis is None
+        for item in order_items
+    ):
+        raise ValueError("A valid commission rate and basis must be snapshotted before payment capture.")
+
     seller_subtotals = {}
     for seller_id, subtotal in (
         OrderItem.objects.filter(order=order)
@@ -194,16 +201,49 @@ def record_verified_payment(
 
     allocations = []
     allocated_total = 0
+    commission_by_seller = {}
     for seller_id, subtotal in sorted(seller_subtotals.items()):
         seller_discount = seller_discounts.get(seller_id, 0)
         platform_discount = platform_discounts.get(seller_id, 0)
-        if seller_discount + platform_discount > subtotal:
+        combined_discount = seller_discount + platform_discount
+        if combined_discount > subtotal:
             raise ValueError("Combined discounts exceed that store's order subtotal.")
         seller_payable = subtotal - seller_discount
         customer_paid = seller_payable - platform_discount
+
+        seller_items = [item for item in order_items if item.seller_id == seller_id]
+        shares = {}
+        allocated_discount = 0
+        for item in seller_items:
+            share = (combined_discount * item.line_total) // subtotal
+            shares[item.pk] = share
+            allocated_discount += share
+        remainder = combined_discount - allocated_discount
+        for item in seller_items[:remainder]:
+            shares[item.pk] += 1
+
+        commission_total = 0
+        for item in seller_items:
+            if item.commission_basis == "seller_gross":
+                commission_base = item.line_total
+            elif item.commission_basis == "customer_paid":
+                commission_base = item.line_total - shares[item.pk]
+            else:
+                raise ValueError("Unknown commission calculation basis.")
+            commission_amount = (commission_base * item.commission_rate_bps) // 10000
+            item.commission_amount = commission_amount
+            item.commission_status = "calculated"
+            commission_total += commission_amount
+        OrderItem.objects.bulk_update(
+            seller_items, ["commission_amount", "commission_status"]
+        )
+        seller_receivable = seller_payable - commission_total
+        if seller_receivable < 0:
+            raise ValueError("Commission exceeds the seller's payable balance.")
+        commission_by_seller[seller_id] = commission_total
         allocations.append((
             seller_id, subtotal, seller_discount, platform_discount,
-            seller_payable, customer_paid,
+            seller_payable, commission_total, seller_receivable, customer_paid,
         ))
         allocated_total += customer_paid
 
@@ -227,11 +267,14 @@ def record_verified_payment(
             discount_amount=seller_discount,
             platform_discount_amount=platform_discount,
             seller_payable_amount=seller_payable,
+            commission_amount=commission_total,
+            seller_receivable_amount=seller_receivable,
+            commission_status="calculated",
             net_paid_amount=customer_paid,
         )
         for (
             seller_id, subtotal, seller_discount, platform_discount,
-            seller_payable, customer_paid,
+            seller_payable, commission_total, seller_receivable, customer_paid,
         ) in allocations
     ])
 
