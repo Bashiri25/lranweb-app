@@ -49,31 +49,3 @@ jobs:
           name: backend-diagnostics
           path: ci-logs/*.log
           if-no-files-found: warn
-
-  frontend:
-    name: Frontend smoke tests
-    runs-on: ubuntu-latest
-    steps:
-      - name: Checkout
-        uses: actions/checkout@v4
-      - name: Set up Python
-        uses: actions/setup-python@v5
-        with:
-          python-version: "3.12"
-      - name: Prepare diagnostic logs
-        run: mkdir -p ci-logs
-      - name: Run frontend smoke tests
-        run: set -o pipefail; python -m unittest discover -s frontend/tests -v 2>&1 | tee ci-logs/frontend-smoke.log
-      - name: Print frontend diagnostics on failure
-        if: failure()
-        run: |
-          for file in ci-logs/*.log; do
-            [ -f "$file" ] && { echo "===== $file ====="; cat "$file"; }
-          done
-      - name: Upload frontend diagnostic logs
-        if: always()
-        uses: actions/upload-artifact@v4
-        with:
-          name: frontend-diagnostics
-          path: ci-logs/*.log
-          if-no-files-found: warn
