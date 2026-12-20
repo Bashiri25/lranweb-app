@@ -1,4 +1,5 @@
 from rest_framework import serializers
+from django.conf import settings
 from django.utils import timezone
 from .models import SellerProfile, Product, ProductVariant, Order, OrderItem, PaymentTransaction, StoreDiscountCode
 
@@ -64,10 +65,24 @@ class SellerOrderSerializer(serializers.ModelSerializer):
 
 
 class PaymentTransactionSerializer(serializers.ModelSerializer):
+    payment_url = serializers.SerializerMethodField()
+
     class Meta:
         model = PaymentTransaction
-        fields = ["public_id", "order", "amount", "currency", "provider", "status", "provider_reference", "failure_reason", "created_at", "updated_at"]
+        fields = ["public_id", "order", "amount", "currency", "provider", "status",
+                  "provider_reference", "payment_url", "failure_reason",
+                  "created_at", "updated_at"]
         read_only_fields = fields
+
+    def get_payment_url(self, payment):
+        if (
+            payment.provider != "zarinpal"
+            or not payment.provider_authority
+            or payment.status != PaymentTransaction.Status.PENDING
+        ):
+            return None
+        host = "https://sandbox.zarinpal.com" if settings.ZARINPAL_SANDBOX else "https://www.zarinpal.com"
+        return f"{host}/pg/StartPay/{payment.provider_authority}"
 
 
 class StoreDiscountCodeSerializer(serializers.ModelSerializer):
