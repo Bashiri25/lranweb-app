@@ -408,9 +408,9 @@ class VerifiedPaymentAllocationTests(APITestCase):
    total_amount=270000,currency="IRR",shipping_name="گیرنده",shipping_phone="09120000000",
    shipping_address="نشانی")
   OrderItem.objects.create(order=self.order,product=product_one,seller=self.store_one,
-   product_title=product_one.title,unit_price=100000,quantity=1,line_total=100000)
+   product_title=product_one.title,unit_price=100000,quantity=1,line_total=100000, commission_rate_bps=0, commission_basis="seller_gross", commission_status="awaiting_capture")
   OrderItem.objects.create(order=self.order,product=product_two,seller=self.store_two,
-   product_title=product_two.title,unit_price=200000,quantity=1,line_total=200000)
+   product_title=product_two.title,unit_price=200000,quantity=1,line_total=200000, commission_rate_bps=0, commission_basis="seller_gross", commission_status="awaiting_capture")
   now=timezone.now()
   discount_one=StoreDiscountCode.objects.create(seller=self.store_one,code="CAPTURE10",
    discount_type="percent",value=10,starts_at=now-timedelta(days=1),ends_at=now+timedelta(days=1))
