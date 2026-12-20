@@ -31,17 +31,17 @@ jobs:
       - name: Install dependencies
         run: python -m pip install -r requirements.txt
       - name: Prepare diagnostic logs
-        run: mkdir -p ../ci-logs
+        run: mkdir -p ci-logs
       - name: Django system check
-        run: set -o pipefail; python manage.py check 2>&1 | tee ../ci-logs/django-check.log
+        run: set -o pipefail; python manage.py check 2>&1 | tee ci-logs/django-check.log
       - name: Run backend tests
-        run: set -o pipefail; python manage.py test --verbosity 2 2>&1 | tee ../ci-logs/django-tests.log
+        run: set -o pipefail; python manage.py test --verbosity 2 2>&1 | tee ci-logs/django-tests.log
       - name: Upload backend diagnostic logs
         if: always()
         uses: actions/upload-artifact@v4
         with:
           name: backend-diagnostics
-          path: ../ci-logs/*.log
+          path: ci-logs/*.log
           if-no-files-found: warn
 
   frontend:
