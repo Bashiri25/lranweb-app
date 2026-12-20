@@ -70,6 +70,7 @@ REST_FRAMEWORK = {
         "phone_send": "5/hour", "phone_verify": "10/hour",
         "login_otp_request": "5/hour", "login_otp_verify": "10/hour",
         "platform_admin_login_request": "3/minute", "platform_admin_login_verify": "5/minute",
+        "payment_intent": "5/minute", "payment_callback": "60/minute",
     },
 }
 SIMPLE_JWT = {
