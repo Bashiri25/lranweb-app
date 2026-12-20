@@ -46,7 +46,16 @@ class MySellerStoreDetailView(generics.RetrieveUpdateAPIView):
     permission_classes = [permissions.IsAuthenticated]
 
     def get_queryset(self):
-        return SellerProfile.objects.filter(user=self.request.user)
+        return SellerProfile.objects.filter(
+            Q(user=self.request.user) | Q(memberships__user=self.request.user, memberships__is_active=True)
+        ).distinct()
+
+    def get_object(self):
+        store = super().get_object()
+        required = "view_store" if self.request.method in permissions.SAFE_METHODS else "manage_store_profile"
+        if not store_has_permission(self.request.user, store, required):
+            raise PermissionDenied("برای مشاهده یا ویرایش این فروشگاه مجوز لازم را نداری.")
+        return store
 
 
 class PublicStoreDetailView(generics.RetrieveAPIView):
