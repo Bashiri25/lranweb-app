@@ -61,6 +61,8 @@ class PlatformEmployeeRequestTests(TestCase):
         )
 
         self.client.force_authenticate(self.admin)
+        self.assertEqual(self.client.get(self.list_url).status_code, 403)
+        self.client.force_authenticate(self.admin, token={"platform_admin_mfa": True})
         self.assertEqual(len(self.client.get(self.list_url).data), 1)
 
         self.client.force_authenticate(self.other)
@@ -86,6 +88,12 @@ class PlatformEmployeeRequestTests(TestCase):
         self.assertEqual(denied.status_code, 403)
 
         self.client.force_authenticate(self.admin)
+        no_mfa = self.client.post(
+            f"{self.list_url}{item.public_id}/decision/",
+            {"decision": "approved"}, format="json"
+        )
+        self.assertEqual(no_mfa.status_code, 403)
+        self.client.force_authenticate(self.admin, token={"platform_admin_mfa": True})
         approved = self.client.post(
             f"{self.list_url}{item.public_id}/decision/",
             {"decision": "approved", "resolution": "تأیید شد."}, format="json"
@@ -109,7 +117,7 @@ class PlatformEmployeeRequestTests(TestCase):
             submitted_by=self.admin, category="work",
             subject="درخواست مدیر", body="شرح درخواست",
         )
-        self.client.force_authenticate(self.admin)
+        self.client.force_authenticate(self.admin, token={"platform_admin_mfa": True})
         response = self.client.post(
             f"{self.list_url}{item.public_id}/decision/",
             {"decision": "rejected", "resolution": "نامناسب است."}, format="json"
@@ -120,7 +128,7 @@ class PlatformEmployeeRequestTests(TestCase):
             submitted_by=self.employee, category="work",
             subject="درخواست کارمند", body="شرح درخواست",
         )
-        self.client.force_authenticate(self.admin)
+        self.client.force_authenticate(self.admin, token={"platform_admin_mfa": True})
         response = self.client.post(
             f"{self.list_url}{other_item.public_id}/decision/",
             {"decision": "rejected"}, format="json"
