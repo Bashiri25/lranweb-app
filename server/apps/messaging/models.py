@@ -46,6 +46,34 @@ class CommunityGroupManager(models.Model):
         ]
 
 
+class CommunityGroupJoinRequest(models.Model):
+    class Status(models.TextChoices):
+        PENDING = "pending", "در انتظار بررسی"
+        APPROVED = "approved", "تأییدشده"
+        REJECTED = "rejected", "ردشده"
+
+    public_id = models.UUIDField(default=uuid.uuid4, unique=True, editable=False)
+    group = models.ForeignKey("CommunityGroup", on_delete=models.CASCADE, related_name="join_requests")
+    user = models.ForeignKey(settings.AUTH_USER_MODEL, on_delete=models.CASCADE, related_name="community_group_join_requests")
+    status = models.CharField(max_length=12, choices=Status.choices, default=Status.PENDING)
+    message = models.CharField(max_length=500, blank=True, default="")
+    created_at = models.DateTimeField(auto_now_add=True)
+    reviewed_at = models.DateTimeField(null=True, blank=True)
+    reviewed_by = models.ForeignKey(
+        settings.AUTH_USER_MODEL, on_delete=models.SET_NULL, null=True, blank=True,
+        related_name="reviewed_community_group_requests",
+    )
+
+    class Meta:
+        ordering = ["-created_at"]
+        constraints = [
+            models.UniqueConstraint(
+                fields=["group", "user"],
+                condition=models.Q(status="pending"),
+                name="unique_pending_group_join_request",
+            )
+        ]
+
 class Message(models.Model):
     public_id = models.UUIDField(default=uuid.uuid4, unique=True, editable=False)
     conversation = models.ForeignKey(Conversation, on_delete=models.CASCADE, related_name="messages")
@@ -72,6 +100,8 @@ class CommunityGroup(models.Model):
     description = models.TextField(blank=True, default="")
     # مدیر گروه تعیین می‌کند اعضای جدید تاریخچه قبل از عضویت را ببینند یا نه.
     show_previous_messages_to_new_members = models.BooleanField(default=False)
+    # False preserves immediate joining; owners/managers may require approval.
+    requires_approval = models.BooleanField(default=False)
     group_type = models.CharField(max_length=24, choices=GroupType.choices, default=GroupType.CITY)
     city = models.CharField(max_length=100, blank=True, default="")
     is_active = models.BooleanField(default=True)
