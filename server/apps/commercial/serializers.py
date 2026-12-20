@@ -258,8 +258,12 @@ class FinancialTransactionSerializer(serializers.ModelSerializer):
         description = attrs.get("description", "")
         if not description.strip():
             raise serializers.ValidationError({"description": "شرح تراکنش الزامی است."})
-        if len(attrs.get("external_reference", "")) > 160:
+        reference = attrs.get("external_reference", "").strip()
+        if not reference:
+            raise serializers.ValidationError({"external_reference": "شماره پیگیری بانکی یا شناسه سند مالی الزامی است."})
+        if len(reference) > 160:
             raise serializers.ValidationError({"external_reference": "شناسه مرجع بیش از حد مجاز است."})
+        attrs["external_reference"] = reference
         return attrs
 
 
