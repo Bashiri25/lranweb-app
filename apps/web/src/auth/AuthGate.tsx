@@ -13,9 +13,11 @@ export function AuthGate() {
   const isPrivateAdminPath = Boolean(configuredAdminPath) && window.location.pathname === `/${configuredAdminPath}`;
   const resetParams = new URLSearchParams(window.location.search);
   const hasResetLink = resetParams.has("uid") && resetParams.has("token");
+  const uiPreview = import.meta.env.DEV && resetParams.get("ui-preview") === "1";
 
   // A password-reset link must remain usable even if another account is signed in.
   if (hasResetLink) return <PasswordResetPage />;
+  if (uiPreview) return <App />;
   if (isPrivateAdminPath) return <PlatformAdminGate />;
   if (!accessToken) return <AuthPage />;
   return <PublicAppGate adminPath={configuredAdminPath} phoneVerified={user?.phone_verified ?? true} />;
