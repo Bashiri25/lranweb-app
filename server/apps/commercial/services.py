@@ -1,5 +1,5 @@
 from decimal import Decimal, ROUND_HALF_UP
-from django.db import transaction
+from django.db import IntegrityError, transaction
 from django.utils import timezone
 from rest_framework.exceptions import ValidationError
 from .models import CommissionRule, DiscountCode, DiscountRedemption
@@ -106,12 +106,25 @@ def record_commission_charge(*, scope, category="default", target_type, target_r
         rule, rate, fee = calculate_commission(
             base_amount, scope=scope, category=category, at=assessed_at
         )
-    charge = CommissionCharge.objects.create(
-        rule=rule, scope=scope, category=category, target_type=target_type,
-        target_reference=target_reference, currency=currency,
-        base_amount=base_amount, rate_percent=rate,
-        commission_amount=fee, assessed_at=assessed_at,
-    )
+    try:
+        # The unique constraint is the final idempotency guard when two requests
+        # race and both observe that the target has not been recorded yet.
+        with transaction.atomic():
+            charge = CommissionCharge.objects.create(
+                rule=rule, scope=scope, category=category, target_type=target_type,
+                target_reference=target_reference, currency=currency,
+                base_amount=base_amount, rate_percent=rate,
+                commission_amount=fee, assessed_at=assessed_at,
+            )
+    except IntegrityError:
+        existing = CommissionCharge.objects.select_for_update().filter(
+            scope=scope, target_type=target_type, target_reference=target_reference
+        ).first()
+        if existing is None:
+            raise
+        if existing.base_amount != base_amount or existing.currency != currency:
+            raise ValidationError("این رویداد قبلاً با مبلغ دیگری ثبت شده و قابل محاسبه مجدد نیست.")
+        return existing
     allocate_commission_to_managers(charge)
     return charge
 
