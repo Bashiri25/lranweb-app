@@ -1,0 +1,241 @@
+<!doctype html>
+<html lang="fa" dir="rtl">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="robots" content="noindex,nofollow,noarchive">
+  <meta name="referrer" content="same-origin">
+  <meta name="theme-color" content="#090d1c">
+  <title>ورود امن مدیریت پلتفرم</title>
+  <style>
+    :root{color-scheme:dark;--bg:#090d1c;--panel:#111a2b;--panel2:#172238;--line:#263650;--text:#edf3ff;--muted:#91a2bc;--cyan:#5ee7ef;--blue:#6c8cff;--purple:#b18aff;--green:#7ce0b1;--red:#ff8797}
+    *{box-sizing:border-box}body{margin:0;background:radial-gradient(ellipse at 12% 0%,#182b4b 0,transparent 38%),radial-gradient(ellipse at 90% 90%,#271b43 0,transparent 34%),var(--bg);color:var(--text);font-family:Tahoma,Arial,sans-serif;min-height:100vh}
+    button,input,select,textarea{font:inherit}button{cursor:pointer}button:disabled{opacity:.5;cursor:not-allowed}
+    .wrap{width:min(1180px,calc(100% - 32px));margin:0 auto;padding:36px 0 70px}.brand{display:flex;align-items:center;gap:12px;margin-bottom:26px}.mark{width:44px;height:44px;border-radius:15px;background:linear-gradient(135deg,#4de3e8,#637cff 58%,#b77cff);display:grid;place-items:center;color:#071120;font-weight:900;font-size:22px;box-shadow:0 12px 35px #506dff38}.brand b{display:block;font-size:16px}.brand small{color:var(--muted);font-size:11px;display:block;margin-top:5px}
+    .card{background:linear-gradient(145deg,#141f33f2,#0e1728f5);border:1px solid var(--line);border-radius:20px;padding:22px;box-shadow:0 22px 60px #0005}.login{max-width:470px;margin:9vh auto 0}.eyebrow{color:var(--cyan);font-size:11px;letter-spacing:.3px}.login h1,.section-head h1{font-size:24px;margin:10px 0}.muted{color:var(--muted);font-size:12px;line-height:2}.field{display:grid;gap:8px;margin:15px 0}.field label{font-size:12px;color:#c5d2e8}.field input,.field select,.field textarea{width:100%;border:1px solid var(--line);background:#091323;color:var(--text);border-radius:11px;padding:12px;outline:none;min-height:44px}.field input:focus,.field select:focus,.field textarea:focus{border-color:var(--cyan);box-shadow:0 0 0 3px #5ee7ef16}.btn{border:0;border-radius:11px;padding:12px 17px;color:#071322;background:linear-gradient(110deg,var(--cyan),#8bb6ff);font-weight:700}.btn.secondary{background:#1d2b43;color:var(--text);border:1px solid var(--line)}.btn.danger{background:#3a1c2a;color:#ffc0c9;border:1px solid #6c3344}.btn.small{padding:7px 10px;font-size:11px}.actions{display:flex;gap:9px;flex-wrap:wrap;margin-top:16px}.notice{font-size:11px;color:var(--muted);line-height:2;margin-top:15px;border-top:1px solid var(--line);padding-top:12px}.status{min-height:22px;color:var(--cyan);font-size:12px;margin-top:10px}.hidden{display:none!important}
+    .top{display:flex;align-items:center;justify-content:space-between;gap:16px;margin:20px 0}.top .identity{color:var(--muted);font-size:12px}.tabs{display:flex;gap:8px;flex-wrap:wrap;margin:20px 0}.tab{border:1px solid var(--line);background:#111c30;color:#b8c6dc;padding:10px 15px;border-radius:12px;font-size:12px}.tab.active{background:#1c3650;border-color:#427f94;color:#a5f4f4}
+    .grid{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:14px}.metric{background:#101b2e;border:1px solid var(--line);border-radius:15px;padding:16px;min-height:110px}.metric small{display:block;color:var(--muted);font-size:11px}.metric strong{display:block;font-size:20px;margin-top:14px;overflow-wrap:anywhere}.section{margin-top:20px}.section h2{font-size:16px;margin:0 0 14px}.section-head{display:flex;align-items:center;justify-content:space-between;gap:12px}.columns{display:grid;grid-template-columns:1fr 1fr;gap:16px}.list{display:grid;gap:10px}.item{background:#0d1728;border:1px solid var(--line);border-radius:13px;padding:14px}.item-head{display:flex;justify-content:space-between;gap:12px;align-items:flex-start}.item b{font-size:12px}.item p{color:var(--muted);font-size:11px;line-height:1.9;margin:8px 0}.tag{display:inline-block;background:#24334c;border-radius:30px;padding:4px 8px;color:#c9dcf4;font-size:10px}.item pre{white-space:pre-wrap;overflow-wrap:anywhere;color:#b6c8df;background:#081120;border-radius:9px;padding:10px;font-size:10px;max-height:160px;overflow:auto}
+    .form-grid{display:grid;grid-template-columns:1fr 1fr;gap:0 14px}.form-grid .wide{grid-column:1/-1}.empty{color:var(--muted);font-size:12px;padding:20px;text-align:center;border:1px dashed var(--line);border-radius:13px}.foot{margin-top:30px;color:#71829e;font-size:10px;text-align:center}
+    @media(max-width:820px){.grid{grid-template-columns:repeat(2,minmax(0,1fr))}.columns{grid-template-columns:1fr}}@media(max-width:560px){.wrap{width:min(100% - 20px,1180px);padding-top:20px}.card{padding:16px}.grid,.form-grid{grid-template-columns:1fr}.form-grid .wide{grid-column:auto}.top{align-items:flex-start;flex-direction:column}.section-head{align-items:flex-start;flex-direction:column}}
+  </style>
+</head>
+<body>
+  <main class="wrap">
+    <div class="brand"><div class="mark">ا</div><div><b>مرکز مدیریت پلتفرم</b><small>دسترسی محدود · احراز هویت دومرحله‌ای</small></div></div>
+
+    <section class="card login" id="loginPanel">
+      <div class="eyebrow">SECURE ADMIN ACCESS</div>
+      <h1>ورود مدیران پلتفرم</h1>
+      <p class="muted">ابتدا نام کاربری و رمز عبور حساب مدیریتی را وارد کن. سپس کد یک‌بارمصرف به شماره تأییدشده حساب ارسال می‌شود.</p>
+      <form id="passwordForm">
+        <div class="field"><label for="username">نام کاربری</label><input id="username" name="username" autocomplete="username" maxlength="150" required></div>
+        <div class="field"><label for="password">رمز عبور</label><input id="password" name="password" type="password" autocomplete="current-password" maxlength="256" required></div>
+        <button class="btn" type="submit">ادامه و دریافت کد تأیید</button>
+      </form>
+      <form id="otpForm" class="hidden">
+        <div class="field"><label for="otp">کد شش‌رقمی پیامک‌شده</label><input id="otp" name="otp" inputmode="numeric" pattern="[0-9]{6}" maxlength="6" autocomplete="one-time-code" required></div>
+        <button class="btn" type="submit">تأیید و ورود</button>
+        <button class="btn secondary" type="button" id="backLogin">بازگشت</button>
+      </form>
+      <div class="status" id="loginStatus" role="status" aria-live="polite"></div>
+      <div class="notice">این صفحه در منوها و صفحات عمومی پیوند ندارد. مخفی بودن نشانی، جایگزین احراز هویت و مجوز سمت سرور نیست. ورود فقط برای حساب‌های مدیریتی فعال مجاز است.</div>
+    </section>
+
+    <section id="consolePanel" class="hidden">
+      <div class="top"><div class="identity" id="identity">حساب مدیریتی</div><div class="actions"><button class="btn secondary small" id="refreshAll">به‌روزرسانی</button><button class="btn danger small" id="logout">خروج امن</button></div></div>
+      <nav class="tabs" aria-label="بخش‌های مدیریت">
+        <button class="tab active" data-tab="overview">نمای کلی</button>
+        <button class="tab" data-tab="requests">درخواست‌های دو‌امضایی</button>
+        <button class="tab" data-tab="create">ثبت تغییر جدید</button>
+        <button class="tab" data-tab="grants" id="grantsTab">مدیریت دسترسی‌ها</button>
+        <button class="tab" data-tab="profile">مشخصات مدیر</button>
+      </nav>
+
+      <section class="tab-page" id="page-overview">
+        <div class="section-head"><div><div class="eyebrow">COMMERCIAL CONTROL</div><h1>وضعیت تنظیمات تجاری</h1></div><span class="tag" id="asOf">در حال دریافت اطلاعات</span></div>
+        <div class="grid" id="metrics"></div>
+        <div class="columns section">
+          <div class="card"><h2>قواعد پورسانت</h2><div class="list" id="commissionList"></div></div>
+          <div class="card"><h2>پلن‌های اشتراک</h2><div class="list" id="subscriptionList"></div></div>
+        </div>
+        <div class="card section"><h2>تخفیف‌های پلتفرم</h2><div class="list" id="discountList"></div></div>
+      </section>
+
+      <section class="tab-page hidden" id="page-requests">
+        <div class="section-head"><div><div class="eyebrow">DUAL APPROVAL</div><h1>درخواست‌های مدیریتی</h1></div><button class="btn secondary small" id="refreshRequests">بازخوانی درخواست‌ها</button></div>
+        <div class="list section" id="requestList"></div>
+      </section>
+
+      <section class="tab-page hidden" id="page-create">
+        <div class="section-head"><div><div class="eyebrow">PROPOSE A CHANGE</div><h1>ثبت درخواست تغییر</h1></div><span class="tag">اعمال نهایی پس از تأیید مدیر دوم</span></div>
+        <div class="columns section">
+          <form class="card" id="commissionForm">
+            <h2>قانون پورسانت</h2>
+            <div class="field"><label>دامنه</label><select name="scope"><option value="global">کل پلتفرم</option><option value="category">دسته‌بندی</option><option value="seller">فروشگاه</option></select></div>
+            <div class="field"><label>شناسه دسته‌بندی (برای دامنه دسته‌بندی)</label><input name="category_key" maxlength="120"></div>
+            <div class="field"><label>شناسه فروشگاه (برای دامنه فروشگاه)</label><input name="seller_id" inputmode="numeric"></div>
+            <div class="field"><label>نرخ پورسانت (درصد)</label><input name="rate_percent" type="number" min="0" max="100" step="0.01" required></div>
+            <div class="field"><label>مبنای محاسبه</label><select name="commission_basis" required><option value="">انتخاب مبنا</option><option value="seller_gross">مبلغ اصلی فروشنده</option><option value="customer_paid">مبلغ پرداختی مشتری</option></select></div>
+            <div class="field"><label>زمان شروع</label><input name="effective_from" type="datetime-local" required></div>
+            <button class="btn" type="submit">ارسال برای تأیید دوم</button>
+          </form>
+
+          <form class="card" id="subscriptionForm">
+            <h2>پلن اشتراک</h2>
+            <div class="field"><label>کد پلن</label><input name="code" maxlength="60" required></div>
+            <div class="field"><label>عنوان پلن</label><input name="title" maxlength="120" required></div>
+            <div class="field"><label>قیمت (ریال)</label><input name="price_amount" type="number" min="0" required></div>
+            <div class="field"><label>مدت (روز)</label><input name="duration_days" type="number" min="1" required></div>
+            <div class="field wide"><label>توضیحات</label><textarea name="description" rows="2"></textarea></div>
+            <div class="field"><label>زمان شروع</label><input name="effective_from" type="datetime-local" required></div>
+            <button class="btn" type="submit">ارسال برای تأیید دوم</button>
+          </form>
+        </div>
+        <form class="card section" id="discountForm">
+          <h2>تخفیف تأمین‌شده توسط پلتفرم</h2>
+          <div class="form-grid">
+            <div class="field"><label>کد تخفیف</label><input name="code" maxlength="40" required></div>
+            <div class="field"><label>نوع تخفیف</label><select name="discount_type"><option value="percent">درصدی</option><option value="fixed">مبلغ ثابت</option></select></div>
+            <div class="field"><label>مقدار</label><input name="value" type="number" min="1" required></div>
+            <div class="field"><label>حداقل مبلغ سفارش (ریال)</label><input name="minimum_order_amount" type="number" min="0" value="0"></div>
+            <div class="field"><label>سقف تعداد استفاده (خالی = بدون سقف)</label><input name="usage_limit" type="number" min="1"></div>
+            <div class="field"><label>سقف استفاده برای هر کاربر</label><input name="per_user_limit" type="number" min="1" value="1"></div>
+            <div class="field"><label>شروع اعتبار</label><input name="starts_at" type="datetime-local" required></div>
+            <div class="field"><label>پایان اعتبار</label><input name="ends_at" type="datetime-local" required></div>
+          </div>
+          <button class="btn" type="submit">ارسال تخفیف برای تأیید دوم</button>
+        </form>
+        <p class="muted">این فرم‌ها فقط درخواست ثبت می‌کنند؛ تغییر قیمت، پورسانت و تخفیف بدون تأیید مدیر دوم فعال نمی‌شود.</p>
+      </section>
+
+      <section class="tab-page hidden" id="page-grants">
+        <div class="section-head"><div><div class="eyebrow">ACCESS GOVERNANCE</div><h1>واگذاری اختیارات</h1></div><button class="btn secondary small" id="refreshGrants">بازخوانی دسترسی‌ها</button></div>
+        <form class="card section" id="grantForm">
+          <div class="form-grid">
+            <div class="field"><label>شناسه حساب کاربر</label><input name="user_id" type="number" min="1" required></div>
+            <div class="field"><label>مجوز قابل واگذاری</label><select name="permission_code">
+              <option value="marketplace.submit_commission_change">ثبت درخواست پورسانت</option>
+              <option value="marketplace.approve_commission_change">تأیید پورسانت</option>
+              <option value="marketplace.submit_subscription_change">ثبت درخواست اشتراک</option>
+              <option value="marketplace.approve_subscription_change">تأیید اشتراک</option>
+              <option value="marketplace.submit_platform_discount_change">ثبت درخواست تخفیف</option>
+              <option value="marketplace.approve_platform_discount_change">تأیید تخفیف</option>
+            </select></div>
+            <div class="field wide"><label>یادداشت دلیل واگذاری</label><input name="note" maxlength="500"></div>
+          </div>
+          <button class="btn" type="submit">واگذاری مجوز</button>
+        </form>
+        <div class="list section" id="grantList"></div>
+      </section>
+
+      <section class="tab-page hidden" id="page-profile">
+        <div class="card" style="max-width:600px">
+          <h2>مشخصات حساب مدیریتی</h2>
+          <div class="field"><label>نام کاربری</label><input id="profileUsername" readonly></div>
+          <div class="field"><label>جایگاه</label><input id="profileSlot" readonly></div>
+          <form id="profileForm"><div class="field"><label>نام نمایشی</label><input id="displayName" name="display_name" maxlength="120"></div><button class="btn" type="submit">ذخیره نام نمایشی</button></form>
+          <p class="muted">تغییر رمز عبور از مسیر بازیابی امن حساب انجام می‌شود؛ رمز عبور در این صفحه نمایش داده یا ذخیره نمی‌شود.</p>
+        </div>
+      </section>
+      <div class="status" id="panelStatus" role="status" aria-live="polite"></div>
+    </section>
+    <div class="foot">تمام دسترسی‌ها در سمت سرور کنترل می‌شوند. مسیر مخفی به‌تنهایی مجوز دسترسی ایجاد نمی‌کند.</div>
+  </main>
+
+  <script>
+  (() => {
+    "use strict";
+    const API = (window.IDEAFARIN_API_BASE || window.location.origin).replace(/\/$/, "");
+    const $ = (s, root=document) => root.querySelector(s);
+    const loginPanel=$("#loginPanel"), consolePanel=$("#consolePanel"), loginStatus=$("#loginStatus"), panelStatus=$("#panelStatus");
+    let username="", currentProfile=null, overviewData={}, requestRows=[], grantsAvailable=false;
+    const token=()=>sessionStorage.getItem("ideafarin_platform_access");
+    const refreshToken=()=>sessionStorage.getItem("ideafarin_platform_refresh");
+    const say=(node,message)=>{node.textContent=message||"";};
+    const dateValue=value=>new Date(value).toLocaleString("fa-IR");
+    const money=value=>new Intl.NumberFormat("fa-IR").format(Number(value||0))+" ریال";
+    const el=(tag,text,className)=>{const node=document.createElement(tag);if(text!==undefined)node.textContent=String(text);if(className)node.className=className;return node;};
+    const api=async(path,options={},retry=true)=>{
+      const headers={"Content-Type":"application/json",...(options.headers||{})};
+      if(token())headers.Authorization="Bearer "+token();
+      let response=await fetch(API+path,{...options,headers,credentials:"omit",cache:"no-store"});
+      if(response.status===401&&retry&&refreshToken()&&path!=="/api/v1/auth/token/refresh/"){
+        const refreshed=await fetch(API+"/api/v1/auth/token/refresh/",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({refresh:refreshToken()}),credentials:"omit",cache:"no-store"});
+        if(refreshed.ok){const data=await refreshed.json();sessionStorage.setItem("ideafarin_platform_access",data.access);if(data.refresh)sessionStorage.setItem("ideafarin_platform_refresh",data.refresh);return api(path,options,false);}
+      }
+      const data=response.status===204?{}:await response.json().catch(()=>({}));
+      if(!response.ok)throw new Error(data.detail||Object.values(data).flat().join(" ")||"درخواست انجام نشد.");
+      return data;
+    };
+    const showLogin=()=>{sessionStorage.removeItem("ideafarin_platform_access");sessionStorage.removeItem("ideafarin_platform_refresh");consolePanel.classList.add("hidden");loginPanel.classList.remove("hidden");$("#passwordForm").classList.remove("hidden");$("#otpForm").classList.add("hidden");$("#password").value="";$("#otp").value="";};
+    const setTab=name=>{$$(".tab").forEach(button=>button.classList.toggle("active",button.dataset.tab===name));$$(".tab-page").forEach(page=>page.classList.toggle("hidden",page.id!=="page-"+name));};
+    const $$= (s,root=document)=>Array.from(root.querySelectorAll(s));
+    const statusTag=status=>({pending:"در انتظار تأیید",applied:"اجراشده",approved:"تأییدشده",rejected:"ردشده",cancelled:"لغوشده"}[status]||status);
+    function renderList(target,items,renderer,emptyText){target.replaceChildren();if(!items?.length){target.append(el("div",emptyText,"empty"));return;}items.forEach(item=>target.append(renderer(item)));}
+    function renderOverview(data){
+      overviewData=data;$("#asOf").textContent="به‌روزرسانی: "+dateValue(data.as_of);
+      const metrics=$("#metrics");metrics.replaceChildren();
+      const cards=[
+        ["قواعد پورسانت",data.commission_rules?.length??"—"],
+        ["پلن‌های اشتراک",data.subscription_plans?.length??"—"],
+        ["کدهای تخفیف پلتفرم",data.platform_discounts?.length??"—"]
+      ];
+      cards.forEach(([label,value])=>{const box=el("div",undefined,"metric");box.append(el("small",label),el("strong",value));metrics.append(box);});
+      renderList($("#commissionList"),data.commission_rules||[],item=>{const box=el("article",undefined,"item");box.append(el("b",item.scope==="global"?"کل پلتفرم":item.scope==="category"?"دسته‌بندی: "+item.category_key:"فروشگاه: "+item.seller_id));box.append(el("p","نرخ: "+(item.rate_bps/100)+"٪ · مبنا: "+(item.commission_basis==="seller_gross"?"مبلغ اصلی فروشنده":"مبلغ پرداختی مشتری")+" · نسخه "+item.version));box.append(el("small",dateValue(item.effective_from)+(item.effective_until?" تا "+dateValue(item.effective_until):" · بدون پایان"),"muted"));return box;},"قانون پورسانتی ثبت نشده است.");
+      renderList($("#subscriptionList"),data.subscription_plans||[],item=>{const box=el("article",undefined,"item");box.append(el("b",item.title+" · "+item.code));box.append(el("p",money(item.price_amount)+" · "+item.duration_days+" روز · نسخه "+item.version));box.append(el("small",dateValue(item.effective_from)+(item.effective_until?" تا "+dateValue(item.effective_until):""),"muted"));return box;},"پلن اشتراکی ثبت نشده است.");
+      renderList($("#discountList"),data.platform_discounts||[],item=>{const box=el("article",undefined,"item");box.append(el("b",item.code+" · "+(item.discount_type==="percent"?item.value+"٪":money(item.value))));box.append(el("p","استفاده: "+item.usage_count+(item.usage_limit?" از "+item.usage_limit:"")+" · حداقل سفارش: "+money(item.minimum_order_amount)));box.append(el("small",dateValue(item.starts_at)+" تا "+dateValue(item.ends_at)+" · "+(item.is_active&&!item.is_exhausted?"فعال":"غیرفعال"),"muted"));return box;},"کد تخفیف پلتفرمی وجود ندارد.");
+    }
+    function renderRequests(rows){
+      requestRows=rows;renderList($("#requestList"),rows,item=>{
+        const box=el("article",undefined,"item");const head=el("div",undefined,"item-head");
+        head.append(el("b",(item.category==="commission"?"پورسانت":item.category==="subscription"?"اشتراک":"تخفیف پلتفرم")+" · "+item.action));
+        head.append(el("span",statusTag(item.status),"tag"));box.append(head);
+        box.append(el("p","درخواست‌کننده: "+item.requested_by+" · تأییدکننده: "+(item.approved_by??"—")+" · "+dateValue(item.requested_at)));
+        box.append(el("pre",JSON.stringify(item.payload,null,2)));
+        if(item.decisions?.length){const history=el("p","تاریخچه: "+item.decisions.map(d=>d.actor_id+" · "+d.decision+" · "+dateValue(d.created_at)).join(" | "));box.append(history);}
+        if(item.status==="pending"){
+          const actions=el("div",undefined,"actions");
+          const approve=el("button","تأیید و اجرا","btn small");approve.type="button";approve.addEventListener("click",()=>decide(item.id,"approved"));
+          const reject=el("button","رد درخواست","btn danger small");reject.type="button";reject.addEventListener("click",()=>decide(item.id,"rejected"));
+          const cancel=el("button","لغو درخواست خودم","btn secondary small");cancel.type="button";cancel.addEventListener("click",()=>cancelRequest(item.id));
+          actions.append(approve,reject,cancel);box.append(actions);
+        }
+        return box;
+      },"درخواستی برای نمایش وجود ندارد.");
+    }
+    async function loadRequests(){const data=await api("/api/v1/marketplace/platform-admin/change-requests/");renderRequests(data.results||[]);}
+    async function decide(id,decision){if(!confirm(decision==="approved"?"این تغییر پس از تأیید فوراً اعمال می‌شود. مطمئنی؟":"درخواست رد شود؟"))return;try{await api("/api/v1/marketplace/platform-admin/change-requests/"+id+"/decision/",{method:"POST",body:JSON.stringify({decision})});say(panelStatus,"تصمیم ثبت شد.");await refreshAll();setTab("requests");}catch(e){say(panelStatus,e.message);}}
+    async function cancelRequest(id){if(!confirm("درخواست لغو شود؟"))return;try{await api("/api/v1/marketplace/platform-admin/change-requests/"+id+"/cancel/",{method:"POST",body:"{}"});say(panelStatus,"درخواست لغو شد.");await refreshAll();setTab("requests");}catch(e){say(panelStatus,e.message);}}
+    async function submitChange(category,action,payload){try{await api("/api/v1/marketplace/platform-admin/change-requests/",{method:"POST",body:JSON.stringify({category,action,payload})});say(panelStatus,"درخواست ثبت شد و تا تأیید مدیر دوم اجرا نمی‌شود.");await refreshAll();setTab("requests");}catch(e){say(panelStatus,e.message);}}
+    async function loadGrants(){
+      try{const data=await api("/api/v1/marketplace/platform-admin/access-grants/");grantsAvailable=true;$("#grantsTab").classList.remove("hidden");
+        renderList($("#grantList"),data.results||[],item=>{const box=el("article",undefined,"item");box.append(el("b",item.user__username+" · "+item.permission_code));box.append(el("p","واگذارکننده: "+item.granted_by_id+" · "+dateValue(item.granted_at)));if(item.revoked_at)box.append(el("small","لغوشده توسط "+item.revoked_by_id+" · "+dateValue(item.revoked_at),"muted"));else{const revoke=el("button","لغو این دسترسی","btn danger small");revoke.type="button";revoke.addEventListener("click",async()=>{try{await api("/api/v1/marketplace/platform-admin/access-grants/"+item.id+"/revoke/",{method:"POST",body:JSON.stringify({note:"لغو از پنل مدیر اصلی"})});await loadGrants();say(panelStatus,"دسترسی لغو شد.");}catch(e){say(panelStatus,e.message);}});box.append(revoke);}return box;},"مجوز واگذارشده‌ای ثبت نشده است.");
+      }catch(e){grantsAvailable=false;$("#grantsTab").classList.add("hidden");$("#grantList").replaceChildren(el("div","این بخش فقط برای دو مدیر اصلی فعال است.","empty"));}
+    }
+    async function refreshAll(){
+      try{
+        const [profile,overview]=await Promise.all([
+          api("/api/v1/marketplace/platform-admin/profile/"),
+          api("/api/v1/marketplace/platform-admin/overview/")
+        ]);
+        currentProfile=profile;$("#identity").textContent=(profile.display_name||profile.username)+" · "+(profile.slot==="first"?"مدیر اصلی اول":profile.slot==="second"?"مدیر اصلی دوم":"مدیر واگذارشده");
+        $("#profileUsername").value=profile.username;$("#profileSlot").value=profile.slot==="first"?"مدیر اصلی اول":profile.slot==="second"?"مدیر اصلی دوم":"مدیر با اختیارات محدود";$("#displayName").value=profile.display_name||"";
+        renderOverview(overview);await loadRequests();await loadGrants();say(panelStatus,"اطلاعات با موفقیت به‌روزرسانی شد.");
+      }catch(e){say(panelStatus,e.message);if(/اعتبار|ورود|دسترسی/.test(e.message))showLogin();}
+    }
+    $("#passwordForm").addEventListener("submit",async event=>{event.preventDefault();username=$("#username").value.trim();const password=$("#password").value;say(loginStatus,"در حال بررسی اطلاعات...");try{await api("/api/v1/accounts/platform-admin/login/",{method:"POST",body:JSON.stringify({username,password})});$("#passwordForm").classList.add("hidden");$("#otpForm").classList.remove("hidden");say(loginStatus,"اگر اطلاعات ورود معتبر باشد، کد تأیید ارسال شده است.");$("#otp").focus();}catch(e){say(loginStatus,e.message);}});
+    $("#otpForm").addEventListener("submit",async event=>{event.preventDefault();say(loginStatus,"در حال تأیید کد...");try{const data=await api("/api/v1/accounts/platform-admin/login/confirm/",{method:"POST",body:JSON.stringify({username,code:$("#otp").value.trim()})});sessionStorage.setItem("ideafarin_platform_access",data.access);sessionStorage.setItem("ideafarin_platform_refresh",data.refresh);loginPanel.classList.add("hidden");consolePanel.classList.remove("hidden");await refreshAll();}catch(e){say(loginStatus,e.message);}});
+    $("#backLogin").addEventListener("click",()=>{ $("#otpForm").classList.add("hidden");$("#passwordForm").classList.remove("hidden");say(loginStatus,"");});
+    $$(".tab").forEach(button=>button.addEventListener("click",()=>setTab(button.dataset.tab)));
+    $("#refreshAll").addEventListener("click",refreshAll);$("#refreshRequests").addEventListener("click",()=>loadRequests().catch(e=>say(panelStatus,e.message)));$("#refreshGrants").addEventListener("click",()=>loadGrants());
+    $("#logout").addEventListener("click",async()=>{try{await api("/api/v1/accounts/logout/",{method:"POST",body:JSON.stringify({refresh:refreshToken()})});}catch{}showLogin();say(loginStatus,"از پنل خارج شدی.");});
+    $("#commissionForm").addEventListener("submit",event=>{event.preventDefault();const f=new FormData(event.currentTarget),scope=f.get("scope"),percent=Number(f.get("rate_percent"));if(!Number.isFinite(percent)||percent<0||percent>100){say(panelStatus,"نرخ پورسانت باید بین صفر تا ۱۰۰ درصد باشد.");return;}const payload={scope,rate_bps:Math.round(percent*100),commission_basis:f.get("commission_basis"),effective_from:new Date(f.get("effective_from")).toISOString()};if(scope==="category")payload.category_key=String(f.get("category_key")).trim();if(scope==="seller")payload.seller_id=Number(f.get("seller_id"));submitChange("commission","create",payload);});
+    $("#subscriptionForm").addEventListener("submit",event=>{event.preventDefault();const f=new FormData(event.currentTarget);submitChange("subscription","create",{code:String(f.get("code")).trim(),title:String(f.get("title")).trim(),description:String(f.get("description")).trim(),price_amount:Number(f.get("price_amount")),duration_days:Number(f.get("duration_days")),effective_from:new Date(f.get("effective_from")).toISOString()});});
+    $("#discountForm").addEventListener("submit",event=>{event.preventDefault();const f=new FormData(event.currentTarget),usage=String(f.get("usage_limit")).trim();submitChange("platform_discount","create",{code:String(f.get("code")).trim(),discount_type:f.get("discount_type"),value:Number(f.get("value")),minimum_order_amount:Number(f.get("minimum_order_amount")||0),usage_limit:usage?Number(usage):null,per_user_limit:Number(f.get("per_user_limit")||1),starts_at:new Date(f.get("starts_at")).toISOString(),ends_at:new Date(f.get("ends_at")).toISOString(),applies_to_all_products:true});});
+    $("#grantForm").addEventListener("submit",async event=>{event.preventDefault();const f=new FormData(event.currentTarget);try{await api("/api/v1/marketplace/platform-admin/access-grants/",{method:"POST",body:JSON.stringify({user_id:Number(f.get("user_id")),permission_code:f.get("permission_code"),note:f.get("note")})});event.currentTarget.reset();await loadGrants();say(panelStatus,"مجوز با موفقیت واگذار شد.");}catch(e){say(panelStatus,e.message);}});
+    $("#profileForm").addEventListener("submit",async event=>{event.preventDefault();try{const data=await api("/api/v1/marketplace/platform-admin/profile/",{method:"PATCH",body:JSON.stringify({display_name:$("#displayName").value})});$("#identity").textContent=data.display_name+" · "+(data.slot==="first"?"مدیر اصلی اول":"مدیر اصلی دوم");say(panelStatus,"نام نمایشی ذخیره شد.");}catch(e){say(panelStatus,e.message);}});
+    if(token()){loginPanel.classList.add("hidden");consolePanel.classList.remove("hidden");refreshAll();}
+  })();
+  </script>
+</body>
+</html>
