@@ -2,10 +2,13 @@ from django.contrib.auth import get_user_model
 from rest_framework.test import APITestCase
 from django.core.management import call_command
 from django.db import IntegrityError, transaction
+from django.contrib.auth.models import Permission
 from io import StringIO
 from .models import (Order, PaymentTransaction, SellerProfile, Product, OrderItem,
-    PaymentCapture, SellerPaymentAllocation, StoreDiscountCode, StoreDiscountRedemption)
+    PaymentCapture, SellerPaymentAllocation, StoreDiscountCode, StoreDiscountRedemption,
+    PlatformChangeRequest, PlatformCommissionRule, PlatformChangeDecision)
 from .services import record_verified_payment, expire_discount_codes
+from .platform_controls import submit_platform_change, decide_platform_change
 User = get_user_model()
 
 class PaymentIntentTests(APITestCase):
@@ -552,3 +555,37 @@ class PlatformDiscountFundingTests(APITestCase):
   created=StoreDiscountCode.objects.get(code="FORGED-PLATFORM")
   self.assertEqual(created.issuer,StoreDiscountCode.Issuer.SELLER)
   self.assertEqual(created.seller_id,self.store.pk)
+
+
+class PlatformTwoPersonApprovalTests(APITestCase):
+ def setUp(self):
+  self.first=User.objects.create_user(username="platform-admin-one",password="Strong-Password-928!")
+  self.second=User.objects.create_user(username="platform-admin-two",password="Strong-Password-928!")
+  submit=Permission.objects.get(codename="submit_commission_change")
+  approve=Permission.objects.get(codename="approve_commission_change")
+  self.first.user_permissions.add(submit,approve)
+  self.second.user_permissions.add(submit,approve)
+
+ def test_requester_cannot_approve_own_commission_change(self):
+  from django.utils import timezone
+  from rest_framework.exceptions import PermissionDenied
+  change=submit_platform_change(
+   actor=self.first,category=PlatformChangeRequest.Category.COMMISSION,
+   action="create",payload={"scope":"global","rate_bps":500,"effective_from":timezone.now().isoformat()}
+  )
+  with self.assertRaises(PermissionDenied):
+   decide_platform_change(actor=self.first,request_id=change.pk,decision="approved")
+  change.refresh_from_db()
+  self.assertEqual(change.status,PlatformChangeRequest.Status.PENDING)
+
+ def test_second_admin_approval_applies_commission_rule_and_audit(self):
+  from django.utils import timezone
+  change=submit_platform_change(
+   actor=self.first,category=PlatformChangeRequest.Category.COMMISSION,
+   action="create",payload={"scope":"global","rate_bps":500,"effective_from":timezone.now().isoformat()}
+  )
+  decided=decide_platform_change(actor=self.second,request_id=change.pk,decision="approved",note="تأیید مدیر دوم")
+  self.assertEqual(decided.status,PlatformChangeRequest.Status.APPLIED)
+  self.assertEqual(decided.approved_by_id,self.second.pk)
+  self.assertEqual(PlatformCommissionRule.objects.filter(scope="global",rate_bps=500).count(),1)
+  self.assertEqual(PlatformChangeDecision.objects.filter(request=change,actor=self.second,decision="approved").count(),1)
