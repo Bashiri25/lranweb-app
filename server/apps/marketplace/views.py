@@ -333,7 +333,7 @@ class OrderCancelView(APIView):
         except Order.DoesNotExist:
             raise ValidationError("سفارش پیدا نشد.")
 
-        if not release_unpaid_order(order.pk):
+        if not release_unpaid_order(order.pk, allow_before_deadline=True):
             raise ValidationError(
                 "سفارش قابل لغو نیست؛ ممکن است مهلت پرداخت تمام نشده باشد یا وضعیت پرداخت نیازمند استعلام از درگاه باشد."
             )
