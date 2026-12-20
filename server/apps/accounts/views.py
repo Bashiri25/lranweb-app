@@ -20,7 +20,7 @@ from rest_framework.views import APIView
 from rest_framework_simplejwt.tokens import RefreshToken
 from rest_framework_simplejwt.exceptions import TokenError
 from rest_framework_simplejwt.token_blacklist.models import BlacklistedToken, OutstandingToken
-from .models import PhoneVerification, SecurityAuditEvent, UserConnection, phone_validator
+from .models import LoginOTPAttemptState, PhoneVerification, SecurityAuditEvent, UserConnection, phone_validator
 from .audit import record_security_event
 from .serializers import CurrentUserSerializer, RegistrationSerializer, SanctionAwareTokenObtainPairSerializer
 from .sms import send_verification_code
@@ -178,6 +178,8 @@ class PhoneVerificationConfirmView(APIView):
 class LoginOTPRequestView(APIView):
     permission_classes = [permissions.AllowAny]
     throttle_classes = [LoginOTPRequestThrottle]
+
+    @transaction.atomic
     def post(self, request):
         phone = request.data.get("phone_number")
         if not isinstance(phone, str) or not phone:
@@ -186,49 +188,101 @@ class LoginOTPRequestView(APIView):
             phone_validator(phone)
         except DjangoValidationError as exc:
             raise serializers.ValidationError({"phone_number": list(exc.messages)})
-        user = User.objects.filter(phone_number=phone, phone_verified=True, is_active=True).first()
-        # پاسخ عمومی برای جلوگیری از تشخیص شماره‌های ثبت‌شده.
+
+        # Serialize requests for the same account to prevent cooldown bypass.
+        user = User.objects.select_for_update().filter(
+            phone_number=phone, phone_verified=True, is_active=True
+        ).first()
         if user:
             now = timezone.now()
-            if PhoneVerification.objects.filter(user=user, purpose="login", created_at__gte=now-timedelta(minutes=10)).count() < 3:
+            state, _ = LoginOTPAttemptState.objects.get_or_create(user=user)
+            if state.locked_until and state.locked_until > now:
+                remaining = max(1, int((state.locked_until - now).total_seconds()) + 1)
+                minutes = max(1, (remaining + 59) // 60)
+                return Response({
+                    "detail": f"به‌دلیل ورود چندباره کد اشتباه، تا {minutes} دقیقه دیگر نمی‌توانید کد جدید دریافت کنید.",
+                    "retry_after_seconds": remaining,
+                }, status=429, headers={"Retry-After": str(remaining)})
+
+            if PhoneVerification.objects.filter(
+                user=user, purpose="login",
+                created_at__gte=now-timedelta(minutes=10)
+            ).count() < 3:
                 code = f"{secrets.randbelow(1_000_000):06d}"
-                challenge = PhoneVerification.objects.create(user=user, phone_number=phone,
-                    code_digest=_phone_digest(code), purpose="login", expires_at=now+timedelta(minutes=3))
+                challenge = PhoneVerification.objects.create(
+                    user=user, phone_number=phone,
+                    code_digest=_phone_digest(code), purpose="login",
+                    expires_at=now+timedelta(minutes=3)
+                )
                 try:
                     send_verification_code(phone, code)
                 except Exception:
                     challenge.delete()
                     raise
-                # Keep the previous code valid unless the new SMS was sent successfully.
                 PhoneVerification.objects.filter(
                     user=user, purpose="login", consumed_at__isnull=True
                 ).exclude(pk=challenge.pk).update(consumed_at=now)
+
         return Response({"detail": "اگر حساب فعال و تأییدشده‌ای با این شماره وجود داشته باشد، کد ورود ارسال می‌شود."})
+
 
 class LoginOTPConfirmView(APIView):
     permission_classes = [permissions.AllowAny]
     throttle_classes = [LoginOTPVerifyThrottle]
+
     @transaction.atomic
     def post(self, request):
         phone, code = request.data.get("phone_number"), request.data.get("code")
         if not isinstance(phone, str) or not isinstance(code, str) or len(code) != 6 or not code.isdigit():
             raise serializers.ValidationError({"detail": "شماره یا کد واردشده معتبر نیست."})
-        user = User.objects.filter(phone_number=phone, phone_verified=True, is_active=True).first()
-        challenge = PhoneVerification.objects.select_for_update().filter(user=user, phone_number=phone, purpose="login",
-            consumed_at__isnull=True, expires_at__gt=timezone.now()).first() if user else None
+
+        user = User.objects.select_for_update().filter(
+            phone_number=phone, phone_verified=True, is_active=True
+        ).first()
+        if not user:
+            raise serializers.ValidationError({"detail": "کد ورود معتبر یا فعال نیست؛ دوباره درخواست کد کنید."})
+
+        state, _ = LoginOTPAttemptState.objects.get_or_create(user=user)
+        now = timezone.now()
+        if state.locked_until and state.locked_until > now:
+            remaining = max(1, int((state.locked_until - now).total_seconds()) + 1)
+            minutes = max(1, (remaining + 59) // 60)
+            return Response({
+                "detail": f"به‌دلیل ورود چندباره کد اشتباه، تا {minutes} دقیقه دیگر امکان ورود ندارید.",
+                "retry_after_seconds": remaining,
+            }, status=429, headers={"Retry-After": str(remaining)})
+
+        challenge = PhoneVerification.objects.select_for_update().filter(
+            user=user, phone_number=phone, purpose="login",
+            consumed_at__isnull=True, expires_at__gt=now
+        ).first()
         if not challenge:
             raise serializers.ValidationError({"detail": "کد ورود معتبر یا فعال نیست؛ دوباره درخواست کد کنید."})
-        if challenge.attempts >= 5:
-            raise serializers.ValidationError({
-                "detail": "این کد پس از ۵ تلاش ناموفق منقضیِ امنیتی شده است. حساب شما قفل نشده؛ به صفحه ورود برگردید و کد تازه درخواست کنید."
-            })
+
         challenge.attempts += 1
-        challenge.save(update_fields=["attempts"])
         if not hmac.compare_digest(challenge.code_digest, _phone_digest(code)):
-            # Keep the failed-attempt counter even though the API response is an error.
+            if challenge.attempts >= 5:
+                durations = (2, 5, 15, 30)
+                duration_minutes = durations[min(state.consecutive_lockouts, len(durations) - 1)]
+                state.consecutive_lockouts += 1
+                state.locked_until = now + timedelta(minutes=duration_minutes)
+                state.save(update_fields=["consecutive_lockouts", "locked_until", "updated_at"])
+                challenge.consumed_at = now
+                challenge.save(update_fields=["attempts", "consumed_at"])
+                return Response({
+                    "code": "کد ورود صحیح نیست.",
+                    "detail": f"۵ بار کد اشتباه وارد شد. برای امنیت حساب، تا {duration_minutes} دقیقه امکان دریافت کد جدید و ورود ندارید.",
+                    "retry_after_seconds": duration_minutes * 60,
+                }, status=429, headers={"Retry-After": str(duration_minutes * 60)})
+            challenge.save(update_fields=["attempts"])
             return Response({"code": "کد ورود صحیح نیست."}, status=400)
-        challenge.consumed_at = timezone.now()
-        challenge.save(update_fields=["consumed_at"])
+
+        challenge.consumed_at = now
+        challenge.save(update_fields=["attempts", "consumed_at"])
+        state.consecutive_lockouts = 0
+        state.locked_until = None
+        state.save(update_fields=["consecutive_lockouts", "locked_until", "updated_at"])
+
         refresh = RefreshToken.for_user(user)
         record_security_event(request, SecurityAuditEvent.EventType.OTP_LOGIN, user=user)
         return Response({"refresh": str(refresh), "access": str(refresh.access_token),
