@@ -6,7 +6,7 @@ from rest_framework import generics, permissions
 from rest_framework.exceptions import NotFound, ValidationError, PermissionDenied
 from rest_framework.response import Response
 from rest_framework.views import APIView
-from .models import Conversation, Participant, Message, CommunityGroup
+from .models import Conversation, Participant, Message, CommunityGroup, CommunityGroupManager
 from .serializers import ConversationSerializer, MessageSerializer
 from apps.notifications.models import Notification
 from apps.notifications.services import create_user_notification
@@ -183,10 +183,16 @@ class CommunityGroupListView(APIView):
                 "group_type": group.group_type,
                 "group_type_label": group.get_group_type_display(),
                 "city": group.city or None,
+                "description": group.description,
                 "member_count": Participant.objects.filter(
                     conversation=group.conversation, is_active=True
                 ).count(),
                 "show_previous_messages_to_new_members": group.show_previous_messages_to_new_members,
+                "can_manage": group.created_by_id == request.user.id or (
+                    CommunityGroupManager.objects.filter(group=group, user=request.user).exists()
+                    and Participant.objects.filter(conversation=group.conversation, user=request.user, is_active=True).exists()
+                ),
+                "is_owner": group.created_by_id == request.user.id,
             })
         return Response(results)
 
@@ -371,6 +377,73 @@ class JoinCommunityGroupView(APIView):
         }, status=200)
 
 
+class CommunityGroupMembersView(APIView):
+    """فهرست اعضای فعال فقط برای مالک گروه، جهت مدیریت نقش‌ها."""
+    permission_classes = [permissions.IsAuthenticated]
+
+    def get(self, request, public_id):
+        group = CommunityGroup.objects.filter(conversation__public_id=public_id, is_active=True).first()
+        if group is None or group.created_by_id != request.user.id:
+            raise NotFound("گروه پیدا نشد.")
+        manager_ids = set(CommunityGroupManager.objects.filter(group=group).values_list("user_id", flat=True))
+        participants = Participant.objects.filter(conversation=group.conversation, is_active=True).select_related("user").order_by("joined_at")
+        return Response([{
+            "user_public_id": str(item.user.public_id),
+            "display_name": item.user.display_name or item.user.username,
+            "is_owner": item.user_id == group.created_by_id,
+            "is_manager": item.user_id in manager_ids,
+        } for item in participants])
+
+class CommunityGroupManagersView(APIView):
+    """فقط مالک گروه می‌تواند مدیران کمکی را مشاهده یا تعیین کند."""
+    permission_classes = [permissions.IsAuthenticated]
+
+    def _owned_group(self, public_id, user):
+        group = CommunityGroup.objects.filter(
+            conversation__public_id=public_id, is_active=True
+        ).select_related("conversation").first()
+        if group is None or group.created_by_id != user.id:
+            raise NotFound("گروه پیدا نشد.")
+        return group
+
+    def get(self, request, public_id):
+        group = self._owned_group(public_id, request.user)
+        managers = CommunityGroupManager.objects.filter(group=group).select_related("user").order_by("created_at")
+        return Response([{
+            "user_public_id": str(item.user.public_id),
+            "display_name": item.user.display_name or item.user.username,
+            "assigned_at": item.created_at,
+        } for item in managers])
+
+    @transaction.atomic
+    def post(self, request, public_id):
+        group = self._owned_group(public_id, request.user)
+        user_public_id = request.data.get("user_public_id")
+        if not user_public_id:
+            raise ValidationError({"user_public_id": "شناسه عمومی عضو الزامی است."})
+        member = User.objects.filter(public_id=user_public_id, is_active=True).first()
+        if member is None or member.id == group.created_by_id:
+            raise NotFound("عضو فعالی با این شناسه در گروه پیدا نشد.")
+        if not Participant.objects.filter(conversation=group.conversation, user=member, is_active=True).exists():
+            raise NotFound("عضو فعالی با این شناسه در گروه پیدا نشد.")
+        manager, created = CommunityGroupManager.objects.get_or_create(
+            group=group, user=member, defaults={"assigned_by": request.user}
+        )
+        return Response({
+            "user_public_id": str(member.public_id),
+            "display_name": member.display_name or member.username,
+            "created": created,
+            "detail": "مدیر گروه تعیین شد." if created else "این عضو از قبل مدیر گروه است.",
+        }, status=201 if created else 200)
+
+    @transaction.atomic
+    def delete(self, request, public_id, user_public_id):
+        group = self._owned_group(public_id, request.user)
+        deleted, _ = CommunityGroupManager.objects.filter(group=group, user__public_id=user_public_id).delete()
+        if not deleted:
+            raise NotFound("مدیر موردنظر پیدا نشد.")
+        return Response({"detail": "دسترسی مدیریتی عضو لغو شد."}, status=200)
+
 class CommunityGroupHistorySettingsView(APIView):
     """فقط سازنده/مدیر ثبت‌شده گروه می‌تواند نمایش تاریخچه را تغییر دهد."""
     permission_classes = [permissions.IsAuthenticated]
@@ -380,7 +453,15 @@ class CommunityGroupHistorySettingsView(APIView):
             conversation__public_id=public_id,
             is_active=True,
         ).select_related("conversation").first()
-        if group is None or group.created_by_id != request.user.id:
+        if group is None or not (
+            group.created_by_id == request.user.id
+            or (
+                CommunityGroupManager.objects.filter(group=group, user=request.user).exists()
+                and Participant.objects.filter(
+                    conversation=group.conversation, user=request.user, is_active=True
+                ).exists()
+            )
+        ):
             # پاسخ یکسان، برای جلوگیری از افشای گروه‌های خارج از اختیار کاربر
             raise NotFound("گروه پیدا نشد.")
 

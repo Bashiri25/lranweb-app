@@ -1,7 +1,7 @@
 from django.contrib.auth import get_user_model
 from rest_framework.test import APITestCase
 
-from .models import CommunityGroup, Conversation, Message, Participant
+from .models import CommunityGroup, CommunityGroupManager, Conversation, Message, Participant
 from apps.notifications.models import Notification
 
 User = get_user_model()
@@ -37,6 +37,30 @@ class CommunityGroupTests(APITestCase):
         )
         self.assertEqual(response.status_code, 200)
         self.assertTrue(Participant.objects.filter(conversation=conversation, user=self.member, is_active=True).exists())
+
+    def test_group_directory_marks_manager_without_exposing_owner_identity(self):
+        conversation = Conversation.objects.create(
+            created_by=self.owner,
+            title="گروه فهرست",
+            conversation_type=Conversation.ConversationType.GROUP,
+        )
+        CommunityGroup.objects.create(
+            conversation=conversation,
+            created_by=self.owner,
+            description="توضیح گروه",
+            is_active=True,
+        )
+        owner_response = self.client.get("/api/v1/messaging/community/groups/")
+        self.assertEqual(owner_response.status_code, 200)
+        owner_item = next(item for item in owner_response.data if item["public_id"] == str(conversation.public_id))
+        self.assertTrue(owner_item["can_manage"])
+        self.assertEqual(owner_item["description"], "توضیح گروه")
+        self.assertNotIn("created_by", owner_item)
+
+        self.client.force_authenticate(self.member)
+        member_response = self.client.get("/api/v1/messaging/community/groups/")
+        member_item = next(item for item in member_response.data if item["public_id"] == str(conversation.public_id))
+        self.assertFalse(member_item["can_manage"])
 
     def test_inactive_group_cannot_be_joined(self):
         conversation = Conversation.objects.create(
@@ -220,6 +244,66 @@ class MessagePrivacyTests(APITestCase):
             if item["public_id"] == str(self.conversation.public_id)
         )
         self.assertEqual(refreshed_data["unread_count"], 0)
+
+    def test_group_owner_can_assign_and_revoke_an_active_member_as_manager(self):
+        conversation = Conversation.objects.create(
+            created_by=self.owner,
+            title="گروه مدیران",
+            conversation_type=Conversation.ConversationType.GROUP,
+        )
+        group = CommunityGroup.objects.create(
+            conversation=conversation,
+            created_by=self.owner,
+            is_active=True,
+        )
+        Participant.objects.create(conversation=conversation, user=self.owner, is_active=True)
+        Participant.objects.create(conversation=conversation, user=self.other, is_active=True)
+        managers_url = f"/api/v1/messaging/community/groups/{conversation.public_id}/managers/"
+
+        assigned = self.client.post(
+            managers_url,
+            {"user_public_id": str(self.other.public_id)},
+            format="json",
+        )
+        self.assertEqual(assigned.status_code, 201)
+        self.assertTrue(CommunityGroupManager.objects.filter(group=group, user=self.other).exists())
+        roster = self.client.get(
+            f"/api/v1/messaging/community/groups/{conversation.public_id}/members/"
+        )
+        self.assertEqual(roster.status_code, 200)
+        self.assertEqual(len(roster.data), 2)
+        self.assertTrue(next(row for row in roster.data if row["user_public_id"] == str(self.other.public_id))["is_manager"])
+
+        self.client.force_authenticate(self.other)
+        forbidden_roster = self.client.get(
+            f"/api/v1/messaging/community/groups/{conversation.public_id}/members/"
+        )
+        self.assertEqual(forbidden_roster.status_code, 404)
+        listing = self.client.get("/api/v1/messaging/community/groups/")
+        item = next(row for row in listing.data if row["public_id"] == str(conversation.public_id))
+        self.assertTrue(item["can_manage"])
+        self.assertFalse(item["is_owner"])
+
+        history_setting = self.client.patch(
+            f"/api/v1/messaging/community/groups/{conversation.public_id}/history-settings/",
+            {"show_previous_messages_to_new_members": True},
+            format="json",
+        )
+        self.assertEqual(history_setting.status_code, 200)
+
+        cannot_assign = self.client.post(
+            managers_url,
+            {"user_public_id": str(self.owner.public_id)},
+            format="json",
+        )
+        self.assertEqual(cannot_assign.status_code, 404)
+        cannot_list_managers = self.client.get(managers_url)
+        self.assertEqual(cannot_list_managers.status_code, 404)
+
+        self.client.force_authenticate(self.owner)
+        revoked = self.client.delete(managers_url + str(self.other.public_id) + "/")
+        self.assertEqual(revoked.status_code, 200)
+        self.assertFalse(CommunityGroupManager.objects.filter(group=group, user=self.other).exists())
 
     def test_group_manager_can_enable_history_for_new_members(self):
         conversation = Conversation.objects.create(
