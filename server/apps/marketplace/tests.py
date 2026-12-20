@@ -2,8 +2,10 @@ from django.contrib.auth import get_user_model
 from rest_framework.test import APITestCase
 from django.core.management import call_command
 from io import StringIO
-from .models import (Order, PaymentTransaction, SellerProfile, Product, OrderItem,\n    PaymentCapture, SellerPaymentAllocation, StoreDiscountCode, StoreDiscountRedemption)
-from .services import record_verified_payment\nUser = get_user_model()
+from .models import (Order, PaymentTransaction, SellerProfile, Product, OrderItem,
+    PaymentCapture, SellerPaymentAllocation, StoreDiscountCode, StoreDiscountRedemption)
+from .services import record_verified_payment
+User = get_user_model()
 
 class PaymentIntentTests(APITestCase):
  def setUp(self):
