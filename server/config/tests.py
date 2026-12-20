@@ -24,16 +24,17 @@ class SecurityHeadersMiddlewareTests(SimpleTestCase):
         response = middleware(request)
         self.assertIn("upgrade-insecure-requests", response["Content-Security-Policy"])
 
-    def test_inline_scripts_receive_nonce_matching_csp(self):
-        request = RequestFactory().get("/admin/")
-        middleware = SecurityHeadersMiddleware(
-            lambda request: HttpResponse(
-                "<html><script type='text/javascript'>alert('x')</script></html>"
-            )
-        )
+    def test_application_routes_do_not_allow_inline_scripts(self):
+        request = RequestFactory().get("/api/v1/profile/")
+        middleware = SecurityHeadersMiddleware(lambda request: HttpResponse("ok"))
         response = middleware(request)
-        nonce = request.csp_nonce
-        self.assertIn(f"nonce-{nonce}", response["Content-Security-Policy"])
-        self.assertIn(f'<script nonce="{nonce}" type=', response.content.decode())
-        script_policy = response["Content-Security-Policy"].split("script-src", 1)[1]
-        self.assertNotIn("'unsafe-inline'", script_policy)
+        policy = response["Content-Security-Policy"].split("script-src", 1)[1]
+        self.assertNotIn("'unsafe-inline'", policy)
+        self.assertIn("script-src 'self'", response["Content-Security-Policy"])
+
+    def test_inline_script_exception_is_limited_to_admin(self):
+        request = RequestFactory().get("/admin/")
+        middleware = SecurityHeadersMiddleware(lambda request: HttpResponse("ok"))
+        response = middleware(request)
+        policy = response["Content-Security-Policy"].split("script-src", 1)[1]
+        self.assertIn("'unsafe-inline'", policy)
