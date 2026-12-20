@@ -203,6 +203,7 @@ class ResourceReservation(models.Model):
     class Status(models.TextChoices):
         RESERVED = "reserved", "رزروشده"
         CANCELLED = "cancelled", "لغوشده"
+        RELEASED = "released", "آزادشده پس از پایان رویداد"
 
     resource = models.ForeignKey(EventResource, on_delete=models.PROTECT, related_name="reservations")
     event = models.ForeignKey(CalendarEvent, on_delete=models.CASCADE, related_name="resource_reservations")
