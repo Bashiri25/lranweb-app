@@ -98,3 +98,51 @@ class AccountSession(models.Model):
             models.Index(fields=["user", "-last_refreshed_at"]),
             models.Index(fields=["expires_at"]),
         ]
+
+
+class PlatformAdministrator(models.Model):
+    """Two founder seats for the private platform control panels."""
+    class Seat(models.TextChoices):
+        FOUNDER_ONE = "founder_one", "مدیر کل اول"
+        FOUNDER_TWO = "founder_two", "مدیر کل دوم"
+
+    user = models.OneToOneField(
+        "accounts.User", on_delete=models.PROTECT, related_name="platform_administrator"
+    )
+    seat = models.CharField(max_length=20, choices=Seat.choices, unique=True)
+    is_active = models.BooleanField(default=True)
+    profile_completed = models.BooleanField(default=False)
+    position = models.CharField(max_length=120, blank=True, default="")
+    bio = models.CharField(max_length=1000, blank=True, default="")
+    avatar_url = models.URLField(max_length=500, blank=True, default="")
+    created_at = models.DateTimeField(auto_now_add=True)
+    updated_at = models.DateTimeField(auto_now=True)
+
+    class Meta:
+        ordering = ["seat"]
+
+    def __str__(self):
+        return f"{self.get_seat_display()} · {self.user.username}"
+
+
+class PlatformAdminMessage(models.Model):
+    """Private, auditable direct messages exchanged only by platform founders."""
+    sender = models.ForeignKey(
+        "accounts.User", on_delete=models.PROTECT, related_name="platform_admin_messages_sent"
+    )
+    recipient = models.ForeignKey(
+        "accounts.User", on_delete=models.PROTECT, related_name="platform_admin_messages_received"
+    )
+    body = models.TextField(max_length=5000)
+    created_at = models.DateTimeField(auto_now_add=True)
+    read_at = models.DateTimeField(null=True, blank=True)
+
+    class Meta:
+        ordering = ["created_at"]
+        indexes = [
+            models.Index(fields=["sender", "recipient", "created_at"]),
+            models.Index(fields=["recipient", "read_at"]),
+        ]
+
+    def __str__(self):
+        return f"Platform admin message #{self.pk}"
