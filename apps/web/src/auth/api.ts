@@ -7,7 +7,11 @@ let refreshInFlight: Promise<string | null> | null = null;
 async function getValidAccessToken(): Promise<string | null> {
   const state = useAuthStore.getState();
   if (!state.accessToken) return null;
-  if (!state.accessExpiresAt || state.accessExpiresAt > Date.now() + 45_000) return state.accessToken;
+  if (!state.accessExpiresAt) {
+    useAuthStore.getState().clearSession();
+    return null;
+  }
+  if (state.accessExpiresAt > Date.now() + 45_000) return state.accessToken;
   if (!state.refreshToken) {
     useAuthStore.getState().clearSession();
     return null;
