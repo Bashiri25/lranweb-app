@@ -5,16 +5,18 @@ from .models import SellerProfile, Product, Order, OrderItem, PaymentTransaction
 class SellerProfileSerializer(serializers.ModelSerializer):
     class Meta:
         model = SellerProfile
-        fields = ["seller_type", "store_name", "description", "is_active", "created_at"]
+        fields = ["id", "slug", "seller_type", "store_name", "description", "is_active", "created_at"]
         read_only_fields = ["is_active", "created_at"]
 
 class ProductSerializer(serializers.ModelSerializer):
     store_name = serializers.CharField(source="seller.store_name", read_only=True)
+    store_id = serializers.IntegerField(source="seller.id", read_only=True)
     seller_id = serializers.UUIDField(source="seller.user.public_id", read_only=True)
+    target_store_id = serializers.IntegerField(write_only=True, required=False)
     class Meta:
         model = Product
-        fields = ["public_id", "seller_id", "store_name", "title", "description", "category", "sku", "price_amount", "currency", "stock_quantity", "status", "created_at", "updated_at"]
-        read_only_fields = ["public_id", "seller_id", "store_name", "status", "created_at", "updated_at"]
+        fields = ["public_id", "seller_id", "store_id", "target_store_id", "store_name", "title", "description", "category", "sku", "price_amount", "currency", "stock_quantity", "status", "created_at", "updated_at"]
+        read_only_fields = ["public_id", "seller_id", "store_id", "store_name", "status", "created_at", "updated_at"]
 
 class OrderItemSerializer(serializers.ModelSerializer):
     class Meta:
@@ -55,6 +57,8 @@ class PaymentTransactionSerializer(serializers.ModelSerializer):
 
 class StoreDiscountCodeSerializer(serializers.ModelSerializer):
     seller_name = serializers.CharField(source="seller.store_name", read_only=True)
+    store_id = serializers.IntegerField(source="seller.id", read_only=True)
+    target_store_id = serializers.IntegerField(write_only=True, required=False)
     products = serializers.PrimaryKeyRelatedField(
         many=True, queryset=Product.objects.all(), required=False
     )
@@ -62,12 +66,12 @@ class StoreDiscountCodeSerializer(serializers.ModelSerializer):
     class Meta:
         model = StoreDiscountCode
         fields = [
-            "id", "seller_name", "code", "discount_type", "value",
+            "id", "seller_name", "store_id", "target_store_id", "code", "discount_type", "value",
             "max_discount_amount", "minimum_order_amount", "starts_at",
             "ends_at", "usage_limit", "per_user_limit", "usage_count",
             "applies_to_all_products", "products", "is_active", "created_at",
         ]
-        read_only_fields = ["id", "seller_name", "usage_count", "created_at"]
+        read_only_fields = ["id", "seller_name", "store_id", "usage_count", "created_at"]
 
     def validate_code(self, value):
         code = value.strip().upper()
