@@ -4,6 +4,7 @@ from rest_framework.exceptions import AuthenticationFailed
 from rest_framework_simplejwt.authentication import JWTAuthentication
 
 from apps.support.models import AccountSanction
+from .models import UserDevice
 
 
 class SanctionAwareJWTAuthentication(JWTAuthentication):
@@ -14,6 +15,11 @@ class SanctionAwareJWTAuthentication(JWTAuthentication):
         if not authenticated:
             return None
         user, token = authenticated
+        device_id = token.get("device_id")
+        if device_id and not UserDevice.objects.filter(
+            user=user, device_id=device_id, is_active=True
+        ).exists():
+            raise AuthenticationFailed("این دستگاه غیرفعال شده است؛ دوباره وارد حساب شوید.")
         now = timezone.now()
         blocked = AccountSanction.objects.filter(
             target_user=user,
