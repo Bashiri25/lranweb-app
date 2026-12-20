@@ -242,7 +242,8 @@ class OrderCreateView(APIView):
             )
             total = 0
             eligible_totals = {}
-            eligible_by_seller = {}
+            eligible_by_item = {}
+            item_seller_ids = {}
             for row in items:
                 if not isinstance(row, dict): raise ValidationError("قلم سبد نامعتبر است.")
                 product = products.get(str(row.get("product_id")))
@@ -259,7 +260,7 @@ class OrderCreateView(APIView):
                     "awaiting_rule" if commission_rule is None
                     else ("awaiting_basis" if commission_basis is None else "awaiting_capture")
                 )
-                OrderItem.objects.create(
+                order_item = OrderItem.objects.create(
                     order=order, product=product, seller=product.seller,
                     product_title=product.title, unit_price=product.price_amount,
                     quantity=qty, line_total=line,
@@ -268,6 +269,7 @@ class OrderCreateView(APIView):
                     commission_basis=commission_basis,
                     commission_status=commission_status,
                 )
+                item_seller_ids[order_item.pk] = product.seller_id
                 product.stock_quantity -= qty
                 product.save(update_fields=["stock_quantity", "updated_at"])
                 total += line
@@ -282,8 +284,8 @@ class OrderCreateView(APIView):
                     )
                     if seller_matches and product_matches:
                         eligible_totals[discount.pk] = eligible_totals.get(discount.pk, 0) + line
-                        by_seller = eligible_by_seller.setdefault(discount.pk, {})
-                        by_seller[product.seller_id] = by_seller.get(product.seller_id, 0) + line
+                        by_item = eligible_by_item.setdefault(discount.pk, {})
+                        by_item[order_item.pk] = line
 
             total_discount = 0
             for discount in discounts:
@@ -301,16 +303,22 @@ class OrderCreateView(APIView):
                 if discount_amount <= 0:
                     raise ValidationError({"discount_codes": f"مبلغ تخفیف کد {discount.code} معتبر نیست."})
                 total_discount += discount_amount
-                seller_weights = eligible_by_seller.get(discount.pk, {})
-                seller_allocations = {}
+                item_weights = eligible_by_item.get(discount.pk, {})
+                item_allocations = {}
                 allocated = 0
-                for seller_id, weight in sorted(seller_weights.items()):
+                for item_id, weight in sorted(item_weights.items()):
                     part = (discount_amount * weight) // eligible_total
-                    seller_allocations[str(seller_id)] = part
+                    item_allocations[str(item_id)] = part
                     allocated += part
                 remainder = discount_amount - allocated
-                for seller_id in sorted(seller_weights)[:remainder]:
-                    seller_allocations[str(seller_id)] += 1
+                for item_id in sorted(item_weights)[:remainder]:
+                    item_allocations[str(item_id)] += 1
+
+                seller_allocations = {}
+                for item_key, amount in item_allocations.items():
+                    seller_id = item_seller_ids[int(item_key)]
+                    seller_key = str(seller_id)
+                    seller_allocations[seller_key] = seller_allocations.get(seller_key, 0) + amount
 
                 discount.usage_count += 1
                 update_fields = ["usage_count"]
@@ -321,7 +329,8 @@ class OrderCreateView(APIView):
                 discount.save(update_fields=update_fields)
                 StoreDiscountRedemption.objects.create(
                     discount_code=discount, user=request.user, order=order,
-                    discount_amount=discount_amount, seller_allocations=seller_allocations
+                    discount_amount=discount_amount, seller_allocations=seller_allocations,
+                    item_allocations=item_allocations,
                 )
 
             order.subtotal_amount = total
