@@ -83,7 +83,36 @@ function MarketplacePage(){
   <section className="market-empty"><span className="market-empty-icon">{section==='محصولات'?<PackageSearch size={25}/>:section==='فروشگاه‌ها'?<Store size={25}/>:<BriefcaseBusiness size={25}/>}</span><h2>{query?'نتیجه‌ای برای نمایش وجود ندارد':'آماده‌سازی فهرست '+section}</h2><p>{query?'جست‌وجو و فیلترها پس از اتصال به سرویس بازار روی داده‌های واقعی اعمال می‌شوند.':'برای جلوگیری از نمایش اطلاعات ساختگی، تا اتصال API هیچ محصول، فروشگاه یا قیمت نمونه‌ای نمایش داده نمی‌شود.'}</p><div className="market-empty-note"><Info size={15}/> اطلاعات قیمت، موجودی و اعتبار فقط از داده‌های تأییدشده نمایش داده خواهند شد.</div></section>
  </div>;
 }
-function InvestmentPage(){
+
+function StoreDirectoryPage(){
+ const [term,setTerm]=useState('');
+ const [status,setStatus]=useState('همه فروشگاه‌ها');
+ const [sort,setSort]=useState('پیشنهادی');
+ return <div className="store-directory">
+  <section className="page-intro market-heading"><div><span className="eyebrow">بازار فروشندگان</span><h1>فروشگاه‌ها</h1><p>فروشگاه‌ها را بر اساس نام، دسته فعالیت و وضعیت تأیید بررسی کن.</p></div><span className="investment-heading-icon"><Store size={23}/></span></section>
+  <div className="store-tools"><label className="market-search"><Search size={17}/><input value={term} onChange={e=>setTerm(e.target.value)} placeholder="جست‌وجوی نام یا شناسه فروشگاه"/></label><label className="sort-control"><ArrowUpDown size={14}/><select value={sort} onChange={e=>setSort(e.target.value)}><option>پیشنهادی</option><option>تازه‌ترین</option><option>بالاترین اعتبار</option></select></label></div>
+  <div className="store-status-tabs">{['همه فروشگاه‌ها','تأییدشده‌ها','فروشگاه‌های جدید'].map(x=><button key={x} className={status===x?'selected':''} onClick={()=>setStatus(x)}>{x}</button>)}</div>
+  <section className="store-empty"><span className="store-empty-icon"><Store size={26}/></span><h2>{term?'فروشگاهی با این مشخصات پیدا نشد':'هنوز فروشگاه فعالی برای نمایش وجود ندارد'}</h2><p>فهرست فروشگاه‌ها پس از اتصال سرویس بازار و تأیید وضعیت انتشار از اطلاعات واقعی پُر می‌شود. اطلاعات هویتی مالک فروشگاه عمومی نخواهد بود.</p><div className="store-privacy"><ShieldCheck size={15}/> فقط نام عمومی، شناسه و اطلاعاتی که فروشگاه مجاز کرده نمایش داده می‌شود.</div><NavLink to="/market" className="secondary-button"><ShoppingBag size={15}/> بازگشت به بازار محصولات</NavLink></section>
+ </div>;
+}
+function ProductComparisonPage(){
+ const [offerSort,setOfferSort]=useState('قیمت نهایی');
+ const [tab,setTab]=useState('عرضه‌های فروشندگان');
+ return <div className="product-detail-page">
+  <div className="product-breadcrumb"><NavLink to="/market">بازار محصولات</NavLink><ChevronLeft size={13}/><span>صفحه محصول</span></div>
+  <section className="product-detail-top">
+   <div className="product-gallery-empty"><span><PackageSearch size={32}/></span><b>تصاویر محصول پس از ثبت کالا نمایش داده می‌شوند</b></div>
+   <div className="product-summary"><span className="eyebrow">جزئیات محصول</span><h1>صفحه مقایسه و بررسی محصول</h1><p>در این صفحه مشخصات یک محصول اصلی از عرضه‌های فروشندگان جدا نگهداری می‌شود؛ هر فروشگاه قیمت، موجودی، ضمانت و شرایط ارسال مستقل دارد.</p><div className="product-facts"><div><small>شناسه محصول</small><b>پس از انتخاب محصول</b></div><div><small>وضعیت موجودی</small><b>نیازمند داده معتبر</b></div><div><small>امتیاز محصول</small><b>پس از ثبت نظر خریداران</b></div></div><div className="product-actions"><button className="secondary-button"><Bookmark size={15}/> ذخیره محصول</button><button className="secondary-button"><ShieldCheck size={15}/> گزارش مشکل</button></div></div>
+  </section>
+  <section className="product-tabs">{['عرضه‌های فروشندگان','مشخصات فنی','نظرات خریداران','پرسش و پاسخ'].map(x=><button key={x} className={tab===x?'active':''} onClick={()=>setTab(x)}>{x}</button>)}</section>
+  <section className="seller-offers">
+   <div className="seller-offers-head"><div><h2>{tab}</h2><p>قیمت و شرایط هر عرضه جداگانه بررسی می‌شود.</p></div><label className="sort-control"><ArrowUpDown size={14}/><select value={offerSort} onChange={e=>setOfferSort(e.target.value)}><option>قیمت نهایی</option><option>قیمت کالا</option><option>اعتبار فروشگاه</option><option>زمان ارسال</option></select></label></div>
+   <div className="offer-empty"><Store size={23}/><b>عرضه معتبری برای مقایسه ثبت نشده است</b><span>پس از ثبت و تأیید عرضه فروشندگان، قیمت کالا، هزینه ارسال، موجودی، ضمانت و اعتبار فروشگاه در این جدول قابل مقایسه خواهد بود.</span></div>
+  </section>
+  <section className="comparison-rules"><div><ShieldCheck size={17}/><b>مقایسه منصفانه</b><p>قیمت نهایی با هزینه ارسال قابل محاسبه نمایش داده می‌شود. عرضه ناموجود یا تعلیق‌شده در پیشنهاد خرید قرار نمی‌گیرد.</p></div><div><BadgeCheck size={17}/><b>نظر خریدار واقعی</b><p>ثبت نظر خرید فقط برای سفارش معتبر و تحویل‌شده فعال می‌شود؛ امتیاز فروشگاه از امتیاز محصول جداست.</p></div></section>
+ </div>;
+}
+\nfunction InvestmentPage(){
  const [kind,setKind]=useState('همه روش‌ها');
  const methods=[
   {name:'سرمایه‌گذاری خرد',desc:'مشارکت با مبالغ پایین‌تر، در چارچوب حداقل و حداکثر مجاز هر فرصت.',icon:CircleDollarSign},
@@ -111,6 +140,6 @@ function App(){
  const location=useLocation();
  const key=location.pathname.replace('/','')||'home';
  const page=pageInfo[key]||pageInfo.home;
- return <div className="app-shell"><Sidebar/><main className="main"><Header title={page[0]}/><div className="page-content"><Routes><Route path="/" element={<Navigate to="/home" replace/>}/><Route path="/home" element={<Home/>}/><Route path="/market" element={<MarketplacePage/>}/><Route path="/investment" element={<InvestmentPage/>}/>{Object.entries(pageInfo).filter(([id])=>!["home","market","investment"].includes(id)).map(([id,info])=><Route key={id} path={"/"+id} element={<GenericPage page={info}/>}/>) }<Route path="*" element={<Navigate to="/home" replace/>}/></Routes></div><footer><span>© ایده‌آفرین</span><span>ساخته‌شده برای خلق فرصت‌های بهتر</span></footer></main></div>;
+ return <div className="app-shell"><Sidebar/><main className="main"><Header title={page[0]}/><div className="page-content"><Routes><Route path="/" element={<Navigate to="/home" replace/>}/><Route path="/home" element={<Home/>}/><Route path="/market" element={<MarketplacePage/>}/><Route path="/stores" element={<StoreDirectoryPage/>}/><Route path="/product" element={<ProductComparisonPage/>}/><Route path="/investment" element={<InvestmentPage/>}/>{Object.entries(pageInfo).filter(([id])=>!["home","market","investment"].includes(id)).map(([id,info])=><Route key={id} path={"/"+id} element={<GenericPage page={info}/>}/>) }<Route path="*" element={<Navigate to="/home" replace/>}/></Routes></div><footer><span>© ایده‌آفرین</span><span>ساخته‌شده برای خلق فرصت‌های بهتر</span></footer></main></div>;
 }
 export default App;
