@@ -27,7 +27,7 @@ services:
       DB_USER: ${DB_USER:-ideafarin}
       DB_PASSWORD: ${DB_PASSWORD:-local-dev-password}
     ports:
-      - "8000:8000"
+      - "127.0.0.1:8000:8000"
     volumes:
       - ./server:/app
       - media_data:/app/media
