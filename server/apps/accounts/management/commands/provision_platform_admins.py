@@ -1,4 +1,4 @@
-import os
+from decouple import config
 
 from django.contrib.auth import get_user_model
 from django.core.management.base import BaseCommand, CommandError
@@ -16,8 +16,8 @@ class Command(BaseCommand):
             ("founder_two", "PLATFORM_ADMIN_2_USERNAME", "PLATFORM_ADMIN_2_PASSWORD"),
         ]
         for seat, username_key, password_key in seats:
-            username = os.environ.get(username_key, "").strip()
-            password = os.environ.get(password_key, "")
+            username = config(username_key, default="").strip()
+            password = config(password_key, default="")
             if not username or not password:
                 raise CommandError(
                     f"Set {username_key} and {password_key} in the server environment. "
