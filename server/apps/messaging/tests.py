@@ -267,8 +267,18 @@ class MessagePrivacyTests(APITestCase):
         )
         self.assertEqual(assigned.status_code, 201)
         self.assertTrue(CommunityGroupManager.objects.filter(group=group, user=self.other).exists())
+        roster = self.client.get(
+            f"/api/v1/messaging/community/groups/{conversation.public_id}/members/"
+        )
+        self.assertEqual(roster.status_code, 200)
+        self.assertEqual(len(roster.data), 2)
+        self.assertTrue(next(row for row in roster.data if row["user_public_id"] == str(self.other.public_id))["is_manager"])
 
         self.client.force_authenticate(self.other)
+        forbidden_roster = self.client.get(
+            f"/api/v1/messaging/community/groups/{conversation.public_id}/members/"
+        )
+        self.assertEqual(forbidden_roster.status_code, 404)
         listing = self.client.get("/api/v1/messaging/community/groups/")
         item = next(row for row in listing.data if row["public_id"] == str(conversation.public_id))
         self.assertTrue(item["can_manage"])
