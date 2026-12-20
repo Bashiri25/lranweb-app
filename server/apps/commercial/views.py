@@ -262,7 +262,8 @@ class ManagerEquityTransferRequestListCreateView(generics.ListCreateAPIView):
     serializer_class = ManagerEquityTransferRequestSerializer
     permission_classes = [IsPlatformManager]
     queryset = ManagerEquityTransferRequest.objects.select_related(
-        "from_manager", "from_manager__user", "reviewed_by", "reviewed_by__user"
+        "from_manager", "from_manager__user", "reviewed_by", "reviewed_by__user",
+        "recipient_holder", "recipient_manager", "recipient_manager__user"
     ).all()
 
     def perform_create(self, serializer):
@@ -277,13 +278,25 @@ class ManagerEquityTransferRequestListCreateView(generics.ListCreateAPIView):
             ).aggregate(total=Sum("equity_percent"))["total"] or 0
             if manager.equity_percent - reserved < serializer.validated_data["equity_percent"]:
                 raise ValidationError({"equity_percent": "با احتساب درخواست‌های در انتظار، موجودی سهام مدیر برای این انتقال کافی نیست."})
-            holder, _ = EquityHolder.objects.get_or_create(
-                identifier=serializer.validated_data["recipient_identifier"],
-                defaults={"name": serializer.validated_data["recipient_name"]},
+            recipient_manager = serializer.validated_data.get("recipient_manager")
+            holder = None
+            if recipient_manager:
+                if recipient_manager.pk == manager.pk:
+                    raise ValidationError({"recipient_manager": "انتقال سهم به خودتان مجاز نیست."})
+                if not recipient_manager.is_active:
+                    raise ValidationError({"recipient_manager": "حساب مدیر مقصد فعال نیست."})
+            else:
+                identifier = serializer.validated_data["recipient_identifier"]
+                holder, _ = EquityHolder.objects.get_or_create(
+                    identifier=identifier,
+                    defaults={"name": serializer.validated_data["recipient_name"]},
+                )
+                if holder.name != serializer.validated_data["recipient_name"]:
+                    raise ValidationError({"recipient_identifier": "این شناسه قبلاً با نام سهام‌دار دیگری ثبت شده است."})
+            request_obj = serializer.save(
+                from_manager=manager, recipient_holder=holder,
+                recipient_manager=recipient_manager,
             )
-            if holder.name != serializer.validated_data["recipient_name"]:
-                raise ValidationError({"recipient_identifier": "این شناسه قبلاً با نام سهام‌دار دیگری ثبت شده است."})
-            request_obj = serializer.save(from_manager=manager, recipient_holder=holder)
         _audit(self.request.user, "manager_equity_transfer.requested", "manager_equity_transfer",
                request_obj.public_id, ManagerEquityTransferRequestSerializer(request_obj).data)
         _notify_other_managers(self.request.user, "درخواست انتقال سهام مدیر",
@@ -304,7 +317,7 @@ class ManagerEquityTransferReviewView(APIView):
             raise ValidationError({"review_note": "توضیح حداکثر ۱۰۰۰ نویسه است."})
         from django.db import transaction
         with transaction.atomic():
-            transfer = ManagerEquityTransferRequest.objects.select_for_update().select_related("from_manager", "recipient_holder").filter(public_id=public_id).first()
+            transfer = ManagerEquityTransferRequest.objects.select_for_update().select_related("from_manager", "recipient_holder", "recipient_manager").filter(public_id=public_id).first()
             if not transfer:
                 raise ValidationError("درخواست انتقال سهام پیدا نشد.")
             if transfer.from_manager_id == manager.pk:
@@ -313,27 +326,44 @@ class ManagerEquityTransferReviewView(APIView):
                 raise ValidationError("این درخواست قبلاً بررسی شده است.")
             if decision == "approve":
                 source = PlatformManagerAccount.objects.select_for_update().get(pk=transfer.from_manager_id)
-                if not transfer.recipient_holder_id:
-                    raise ValidationError("این درخواست قدیمی به پرونده سهام‌دار متصل نیست؛ درخواست جدید ثبت کنید.")
-                holder = EquityHolder.objects.select_for_update().get(pk=transfer.recipient_holder_id)
                 amount = transfer.equity_percent
                 if source.equity_percent < amount:
                     raise ValidationError("موجودی سهام مدیر برای تکمیل انتقال کافی نیست.")
-                if holder.equity_percent + amount > 100:
-                    raise ValidationError("مجموع سهام ثبت‌شده برای دریافت‌کننده نمی‌تواند از ۱۰۰ درصد بیشتر شود.")
                 source_before = source.equity_percent
-                holder_before = holder.equity_percent
                 source.equity_percent = source_before - amount
-                holder.equity_percent = holder_before + amount
                 source.save(update_fields=["equity_percent", "updated_at"])
-                holder.save(update_fields=["equity_percent", "updated_at"])
-                EquityLedgerEntry.objects.create(
-                    holder=holder, entry_type=EquityLedgerEntry.EntryType.TRANSFER_IN,
-                    amount_percent=amount, balance_before=holder_before, balance_after=holder.equity_percent,
-                    transfer_request=transfer, source_manager=source,
-                    source_balance_before=source_before, source_balance_after=source.equity_percent,
-                    actor=request.user,
-                )
+                if transfer.recipient_manager_id:
+                    recipient = PlatformManagerAccount.objects.select_for_update().get(pk=transfer.recipient_manager_id)
+                    if recipient.pk == source.pk or not recipient.is_active:
+                        raise ValidationError("حساب مدیر مقصد برای دریافت سهام معتبر نیست.")
+                    recipient_before = recipient.equity_percent
+                    if recipient_before + amount > 100:
+                        raise ValidationError("مجموع سهام مدیر مقصد نمی‌تواند از ۱۰۰ درصد بیشتر شود.")
+                    recipient.equity_percent = recipient_before + amount
+                    recipient.save(update_fields=["equity_percent", "updated_at"])
+                    EquityLedgerEntry.objects.create(
+                        manager=recipient, entry_type=EquityLedgerEntry.EntryType.TRANSFER_IN,
+                        amount_percent=amount, balance_before=recipient_before, balance_after=recipient.equity_percent,
+                        transfer_request=transfer, source_manager=source,
+                        source_balance_before=source_before, source_balance_after=source.equity_percent,
+                        actor=request.user,
+                    )
+                else:
+                    if not transfer.recipient_holder_id:
+                        raise ValidationError("این درخواست قدیمی به پرونده سهام‌دار متصل نیست؛ درخواست جدید ثبت کنید.")
+                    holder = EquityHolder.objects.select_for_update().get(pk=transfer.recipient_holder_id)
+                    holder_before = holder.equity_percent
+                    if holder_before + amount > 100:
+                        raise ValidationError("مجموع سهام دریافت‌کننده نمی‌تواند از ۱۰۰ درصد بیشتر شود.")
+                    holder.equity_percent = holder_before + amount
+                    holder.save(update_fields=["equity_percent", "updated_at"])
+                    EquityLedgerEntry.objects.create(
+                        holder=holder, entry_type=EquityLedgerEntry.EntryType.TRANSFER_IN,
+                        amount_percent=amount, balance_before=holder_before, balance_after=holder.equity_percent,
+                        transfer_request=transfer, source_manager=source,
+                        source_balance_before=source_before, source_balance_after=source.equity_percent,
+                        actor=request.user,
+                    )
             transfer.status = (
                 ManagerEquityTransferRequest.Status.APPROVED if decision == "approve"
                 else ManagerEquityTransferRequest.Status.REJECTED
