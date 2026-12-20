@@ -4,7 +4,7 @@ from django.contrib.auth import get_user_model
 from django.utils import timezone
 from rest_framework.test import APITestCase
 from apps.marketplace.models import Order, OrderItem, Product, SellerProfile
-from .models import PlatformManagerAccount, CommissionRule, CommissionCharge, DiscountCode, SubscriptionPlan, CommercialAuditLog, ManagerEquityTransferRequest, ManagerEquityOpeningProposal, EquityHolder, EquityLedgerEntry, FinancialAccount, FinancialTransaction, FinancialLedgerEntry
+from .models import PlatformManagerAccount, CommissionRule, CommissionCharge, DiscountCode, SubscriptionPlan, CommercialAuditLog, ManagerEquityTransferRequest, ManagerEquityOpeningProposal, EquityHolder, EquityLedgerEntry, FinancialAccount, FinancialTransaction, FinancialLedgerEntry, ManagerCommissionAllocation, ManagerCommissionPayoutRequest
 
 User = get_user_model()
 
@@ -599,3 +599,81 @@ class CommissionLedgerApiTests(APITestCase):
                 rule_snapshot=self.rule, rate_snapshot="7.00", amount_snapshot=6999,
             )
         self.assertFalse(CommissionCharge.objects.filter(target_reference="test-item-2").exists())
+
+
+class ManagerCommissionPayoutTests(APITestCase):
+    def setUp(self):
+        self.manager_one = User.objects.create_user(username="commission-owner-one", password="StrongPass123!")
+        self.manager_two = User.objects.create_user(username="commission-owner-two", password="StrongPass123!")
+        self.member = User.objects.create_user(username="commission-payout-member", password="StrongPass123!")
+        self.first = PlatformManagerAccount.objects.create(
+            user=self.manager_one, slot=PlatformManagerAccount.Slot.FIRST, equity_percent=Decimal("60.00")
+        )
+        self.second = PlatformManagerAccount.objects.create(
+            user=self.manager_two, slot=PlatformManagerAccount.Slot.SECOND, equity_percent=Decimal("40.00")
+        )
+
+    def _record_commission(self):
+        from apps.commercial.services import record_commission_charge
+        return record_commission_charge(
+            scope=CommissionRule.Scope.GENERAL, category="default",
+            target_type="payout-test", target_reference="commission-income-001",
+            base_amount=100000, currency="IRR", rate_snapshot="10.00",
+            amount_snapshot=10000,
+        )
+
+    def test_commission_is_allocated_using_equity_snapshot(self):
+        self._record_commission()
+        first = ManagerCommissionAllocation.objects.get(manager=self.first)
+        second = ManagerCommissionAllocation.objects.get(manager=self.second)
+        self.assertEqual(first.amount, Decimal("6000.00"))
+        self.assertEqual(second.amount, Decimal("4000.00"))
+        self.assertEqual(first.share_percent, Decimal("60.00"))
+        self.assertEqual(second.share_percent, Decimal("40.00"))
+
+    def test_manager_can_request_any_amount_within_available_balance_and_reserve_it(self):
+        self._record_commission()
+        self.client.force_authenticate(self.manager_one)
+        url = "/api/v1/commercial/manager-commission-payouts/"
+        created = self.client.post(url, {
+            "amount": "5000.00", "currency": "IRR",
+            "beneficiary_name": "مدیر اول", "destination_iban": "IR120000000000000000000000",
+        }, format="json")
+        self.assertEqual(created.status_code, 201, created.data)
+        self.assertEqual(created.data["status"], "pending")
+        self.assertNotIn("destination_iban", created.data)
+        self.assertEqual(created.data["destination_iban_last4"], "0000")
+        balance = self.client.get("/api/v1/commercial/manager-commission-balance/")
+        self.assertEqual(balance.status_code, 200)
+        self.assertEqual(balance.data["balances"][0]["available"], "1000.00")
+        self.assertEqual(balance.data["balances"][0]["reserved"], "5000.00")
+
+    def test_manager_cannot_withdraw_more_than_their_share(self):
+        self._record_commission()
+        self.client.force_authenticate(self.manager_one)
+        response = self.client.post("/api/v1/commercial/manager-commission-payouts/", {
+            "amount": "6000.01", "currency": "IRR",
+            "beneficiary_name": "مدیر اول", "destination_iban": "IR120000000000000000000000",
+        }, format="json")
+        self.assertEqual(response.status_code, 400)
+
+    def test_cancelling_pending_payout_releases_reserved_balance(self):
+        self._record_commission()
+        self.client.force_authenticate(self.manager_one)
+        created = self.client.post("/api/v1/commercial/manager-commission-payouts/", {
+            "amount": "2000", "currency": "IRR",
+            "beneficiary_name": "مدیر اول", "destination_iban": "IR120000000000000000000000",
+        }, format="json")
+        cancelled = self.client.post(
+            f"/api/v1/commercial/manager-commission-payouts/{created.data['public_id']}/cancel/", {},
+            format="json",
+        )
+        self.assertEqual(cancelled.status_code, 200)
+        self.assertEqual(cancelled.data["status"], "cancelled")
+        balance = self.client.get("/api/v1/commercial/manager-commission-balance/")
+        self.assertEqual(balance.data["balances"][0]["available"], "6000.00")
+
+    def test_regular_user_cannot_access_manager_commission_payouts(self):
+        self.client.force_authenticate(self.member)
+        self.assertEqual(self.client.get("/api/v1/commercial/manager-commission-balance/").status_code, 403)
+        self.assertEqual(self.client.post("/api/v1/commercial/manager-commission-payouts/", {}).status_code, 403)
