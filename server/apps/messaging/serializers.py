@@ -45,10 +45,10 @@ class ConversationSerializer(serializers.ModelSerializer):
         participant = self._current_participant(obj)
         if participant is None:
             return None
-        messages = obj.messages.filter(
-            deleted_at__isnull=True,
-            created_at__gte=participant.joined_at,
-        ).order_by("-created_at")
+        messages = obj.messages.filter(deleted_at__isnull=True)
+        if not participant.can_view_history:
+            messages = messages.filter(created_at__gte=participant.joined_at)
+        messages = messages.order_by("-created_at")
         msg = messages.first()
         return MessageSerializer(msg).data if msg else None
 

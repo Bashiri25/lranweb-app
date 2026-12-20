@@ -220,3 +220,128 @@ class MessagePrivacyTests(APITestCase):
             if item["public_id"] == str(self.conversation.public_id)
         )
         self.assertEqual(refreshed_data["unread_count"], 0)
+
+    def test_group_manager_can_enable_history_for_new_members(self):
+        conversation = Conversation.objects.create(
+            created_by=self.owner,
+            title="گروه با تاریخچه",
+            conversation_type=Conversation.ConversationType.GROUP,
+        )
+        group = CommunityGroup.objects.create(
+            conversation=conversation,
+            created_by=self.owner,
+            is_active=True,
+        )
+        old_message = Message.objects.create(
+            conversation=conversation,
+            sender=self.owner,
+            body="پیام قدیمی گروه",
+        )
+        setting_url = f"/api/v1/messaging/community/groups/{conversation.public_id}/history-settings/"
+
+        enabled = self.client.patch(
+            setting_url,
+            {"show_previous_messages_to_new_members": True},
+            format="json",
+        )
+        self.assertEqual(enabled.status_code, 200)
+        group.refresh_from_db()
+        self.assertTrue(group.show_previous_messages_to_new_members)
+
+        self.client.force_authenticate(self.other)
+        forbidden = self.client.patch(
+            setting_url,
+            {"show_previous_messages_to_new_members": False},
+            format="json",
+        )
+        self.assertEqual(forbidden.status_code, 404)
+        group.refresh_from_db()
+        self.assertTrue(group.show_previous_messages_to_new_members)
+
+        joined = self.client.post(
+            f"/api/v1/messaging/community/groups/{conversation.public_id}/join/",
+            {}, format="json",
+        )
+        self.assertEqual(joined.status_code, 200)
+        membership = Participant.objects.get(conversation=conversation, user=self.other)
+        self.assertTrue(membership.can_view_history)
+        history = self.client.get(
+            f"/api/v1/messaging/conversations/{conversation.public_id}/messages/"
+        )
+        self.assertEqual(history.status_code, 200)
+        self.assertEqual(
+            [item["public_id"] for item in history.data["results"]],
+            [str(old_message.public_id)],
+        )
+
+    def test_group_manager_can_disable_history_again(self):
+        conversation = Conversation.objects.create(
+            created_by=self.owner,
+            title="گروه با تنظیم قابل تغییر",
+            conversation_type=Conversation.ConversationType.GROUP,
+        )
+        group = CommunityGroup.objects.create(
+            conversation=conversation,
+            created_by=self.owner,
+            show_previous_messages_to_new_members=True,
+            is_active=True,
+        )
+        old_message = Message.objects.create(
+            conversation=conversation,
+            sender=self.owner,
+            body="پیام قدیمی",
+        )
+        setting_url = f"/api/v1/messaging/community/groups/{conversation.public_id}/history-settings/"
+        disabled = self.client.patch(
+            setting_url,
+            {"show_previous_messages_to_new_members": False},
+            format="json",
+        )
+        self.assertEqual(disabled.status_code, 200)
+
+        self.client.force_authenticate(self.other)
+        self.client.post(
+            f"/api/v1/messaging/community/groups/{conversation.public_id}/join/",
+            {}, format="json",
+        )
+        history = self.client.get(
+            f"/api/v1/messaging/conversations/{conversation.public_id}/messages/"
+        )
+        self.assertEqual(history.status_code, 200)
+        self.assertEqual(history.data["results"], [])
+
+    def test_changing_group_setting_does_not_retroactively_change_existing_members(self):
+        conversation = Conversation.objects.create(
+            created_by=self.owner,
+            title="گروه سیاست آینده",
+            conversation_type=Conversation.ConversationType.GROUP,
+        )
+        CommunityGroup.objects.create(
+            conversation=conversation,
+            created_by=self.owner,
+            is_active=True,
+        )
+        old_message = Message.objects.create(
+            conversation=conversation,
+            sender=self.owner,
+            body="پیام پیش از عضو شدن",
+        )
+        membership = Participant.objects.create(
+            conversation=conversation,
+            user=self.other,
+            is_active=True,
+        )
+        self.client.patch(
+            f"/api/v1/messaging/community/groups/{conversation.public_id}/history-settings/",
+            {"show_previous_messages_to_new_members": True},
+            format="json",
+        )
+        membership.refresh_from_db()
+        self.assertFalse(membership.can_view_history)
+
+        self.client.force_authenticate(self.other)
+        history = self.client.get(
+            f"/api/v1/messaging/conversations/{conversation.public_id}/messages/"
+        )
+        self.assertEqual(history.status_code, 200)
+        self.assertEqual(history.data["results"], [])
