@@ -7,6 +7,7 @@ from rest_framework.exceptions import PermissionDenied, ValidationError
 from rest_framework.response import Response
 from rest_framework.views import APIView
 from .models import SellerProfile, Product, Order, OrderItem, StoreDiscountCode, StoreDiscountRedemption
+from .services import release_unpaid_order
 from .serializers import SellerProfileSerializer, ProductSerializer, OrderSerializer, SellerOrderSerializer, PaymentTransactionSerializer, StoreDiscountCodeSerializer, PublicStoreSerializer
 
 class MySellerProfileView(generics.RetrieveUpdateAPIView):
@@ -304,6 +305,8 @@ class OrderPaymentIntentView(APIView):
             return Response({"payment": PaymentTransactionSerializer(existing).data})
         if order.status != Order.Status.PENDING or order.total_amount < 1 or order.currency != "IRR":
             raise ValidationError("سفارش برای ایجاد تلاش پرداخت معتبر نیست.")
+        if order.payment_expires_at <= timezone.now():
+            raise ValidationError("مهلت پرداخت سفارش تمام شده است؛ سفارش باید منقضی شود.")
         payment = PaymentTransaction.objects.create(order=order, buyer=request.user,
             amount=order.total_amount, currency=order.currency, provider="unconfigured",
             status=PaymentTransaction.Status.CREATED, idempotency_key=key)
@@ -322,58 +325,19 @@ class MyPaymentTransactionsView(generics.ListAPIView):
 class OrderCancelView(APIView):
     permission_classes = [permissions.IsAuthenticated]
 
-    @transaction.atomic
     def post(self, request, public_id):
-        from .models import PaymentTransaction
         try:
-            order = Order.objects.select_for_update().get(
+            order = Order.objects.only("pk", "buyer_id").get(
                 public_id=public_id, buyer=request.user
             )
         except Order.DoesNotExist:
             raise ValidationError("سفارش پیدا نشد.")
 
-        if order.status != Order.Status.PENDING:
-            raise ValidationError("فقط سفارش در انتظار پرداخت قابل لغو است.")
-
-        payments = PaymentTransaction.objects.select_for_update().filter(order=order)
-        if payments.filter(status__in=[
-            PaymentTransaction.Status.PENDING,
-            PaymentTransaction.Status.SUCCEEDED,
-        ]).exists():
-            raise ValidationError("وضعیت پرداخت اجازه لغو خودکار سفارش را نمی‌دهد.")
-
-        order_items = list(order.items.select_related("product").order_by("product_id"))
-        product_ids = [item.product_id for item in order_items]
-        locked_products = {
-            product.pk: product
-            for product in Product.objects.select_for_update().filter(
-                pk__in=product_ids
-            ).order_by("pk")
-        }
-        for item in order_items:
-            product = locked_products.get(item.product_id)
-            if product is not None:
-                product.stock_quantity += item.quantity
-                product.save(update_fields=["stock_quantity", "updated_at"])
-
-        payments.filter(status=PaymentTransaction.Status.CREATED).update(
-            status=PaymentTransaction.Status.EXPIRED
-        )
-
-        # کدهای رزروشده سفارش لغوشده آزاد می‌شوند؛ سابقه برای حسابرسی باقی می‌ماند.
-        redemptions = list(order.discount_redemptions.select_for_update().filter(
-            is_released=False
-        ).select_related("discount_code"))
-        for redemption in redemptions:
-            StoreDiscountCode.objects.filter(
-                pk=redemption.discount_code_id, usage_count__gt=0
-            ).update(usage_count=F("usage_count") - 1)
-            redemption.is_released = True
-            redemption.save(update_fields=["is_released"])
-
-        order.status = Order.Status.CANCELLED
-        order.save(update_fields=["status", "updated_at"])
+        if not release_unpaid_order(order.pk):
+            raise ValidationError(
+                "سفارش قابل لغو نیست؛ ممکن است مهلت پرداخت تمام نشده باشد یا وضعیت پرداخت نیازمند استعلام از درگاه باشد."
+            )
         return Response({
-            "detail": "سفارش لغو شد و موجودی اقلام به فروشگاه‌ها بازگشت.",
-            "status": order.status,
+            "detail": "سفارش لغو شد و موجودی و سهمیه تخفیف آن آزاد شد.",
+            "status": Order.Status.CANCELLED,
         })
