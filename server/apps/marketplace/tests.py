@@ -1,5 +1,7 @@
 from django.contrib.auth import get_user_model
 from rest_framework.test import APITestCase
+from django.core.management import call_command
+from io import StringIO
 from .models import Order, PaymentTransaction, SellerProfile, Product, OrderItem
 User = get_user_model()
 
@@ -89,6 +91,7 @@ class OrderCancellationTests(APITestCase):
 from django.utils import timezone
 from datetime import timedelta
 from .models import StoreDiscountCode, StoreDiscountRedemption
+from .services import expire_overdue_orders
 
 
 class StoreDiscountCodeTests(APITestCase):
@@ -306,3 +309,79 @@ class MultiStoreOwnershipTests(APITestCase):
    "category":"عمومی","price_amount":12000,"stock_quantity":5
   },format="json")
   self.assertEqual(response.status_code,403)
+
+
+class OrderExpirationTests(APITestCase):
+ def setUp(self):
+  self.buyer=User.objects.create_user(username="expiry-buyer",password="Strong-Password-928!")
+  self.seller_user=User.objects.create_user(username="expiry-seller",password="Strong-Password-928!")
+  self.seller=SellerProfile.objects.create(user=self.seller_user,store_name="فروشگاه انقضا",is_active=True)
+  self.product=Product.objects.create(seller=self.seller,title="کالای رزروی",description="شرح",
+   category="عمومی",price_amount=100000,stock_quantity=1,status=Product.Status.ACTIVE)
+  self.order=Order.objects.create(buyer=self.buyer,total_amount=90000,subtotal_amount=100000,
+   discount_amount=10000,shipping_name="گیرنده",shipping_phone="09120000000",
+   shipping_address="نشانی",payment_expires_at=timezone.now()-timedelta(minutes=1))
+  OrderItem.objects.create(order=self.order,product=self.product,seller=self.seller,
+   product_title=self.product.title,unit_price=100000,quantity=2,line_total=200000)
+  self.discount=StoreDiscountCode.objects.create(seller=self.seller,code="EXPIRE10",
+   discount_type="percent",value=10,starts_at=timezone.now()-timedelta(days=1),
+   ends_at=timezone.now()+timedelta(days=1),usage_count=1)
+  StoreDiscountRedemption.objects.create(discount_code=self.discount,user=self.buyer,
+   order=self.order,discount_amount=10000)
+  self.product.stock_quantity=0
+  self.product.save(update_fields=["stock_quantity"])
+
+ def test_expiration_restores_stock_and_discount_quota_once(self):
+  now=timezone.now()
+  self.assertEqual(expire_overdue_orders(now=now),1)
+  self.product.refresh_from_db()
+  self.discount.refresh_from_db()
+  self.order.refresh_from_db()
+  redemption=StoreDiscountRedemption.objects.get(order=self.order)
+  self.assertEqual(self.product.stock_quantity,2)
+  self.assertEqual(self.discount.usage_count,0)
+  self.assertTrue(redemption.is_released)
+  self.assertEqual(self.order.status,Order.Status.CANCELLED)
+  self.assertEqual(expire_overdue_orders(now=now),0)
+  self.product.refresh_from_db()
+  self.assertEqual(self.product.stock_quantity,2)
+
+ def test_expiration_does_not_release_stock_while_gateway_payment_is_pending(self):
+  PaymentTransaction.objects.create(order=self.order,buyer=self.buyer,amount=self.order.total_amount,
+   currency="IRR",provider="test",status=PaymentTransaction.Status.PENDING,
+   idempotency_key="expiry-pending-payment")
+  self.assertEqual(expire_overdue_orders(now=timezone.now()),0)
+  self.product.refresh_from_db()
+  self.order.refresh_from_db()
+  self.assertEqual(self.product.stock_quantity,0)
+  self.assertEqual(self.order.status,Order.Status.PENDING)
+
+ def test_management_command_runs_a_single_expiration_pass(self):
+  output=StringIO()
+  call_command("expire_pending_orders",stdout=output)
+  self.order.refresh_from_db()
+  self.assertEqual(self.order.status,Order.Status.CANCELLED)
+  self.assertIn("Expired 1",output.getvalue())
+
+
+class DiscountedPaymentAmountTests(APITestCase):
+ def test_payment_intent_uses_net_amount_after_discount(self):
+  buyer=User.objects.create_user(username="discounted-payment-buyer",password="Strong-Password-928!")
+  order=Order.objects.create(buyer=buyer,subtotal_amount=200000,discount_amount=20000,
+   total_amount=180000,currency="IRR",shipping_name="گیرنده",shipping_phone="09120000000",
+   shipping_address="نشانی")
+  self.client.force_authenticate(buyer)
+  response=self.client.post("/api/v1/marketplace/orders/"+str(order.public_id)+"/payment-intent/",
+   {"idempotency_key":"net-after-discount"},format="json")
+  self.assertEqual(response.status_code,201)
+  self.assertEqual(response.data["payment"]["amount"],180000)
+
+ def test_expired_order_cannot_start_a_new_payment_attempt(self):
+  buyer=User.objects.create_user(username="expired-payment-buyer",password="Strong-Password-928!")
+  order=Order.objects.create(buyer=buyer,total_amount=10000,currency="IRR",
+   shipping_name="گیرنده",shipping_phone="09120000000",shipping_address="نشانی",
+   payment_expires_at=timezone.now()-timedelta(minutes=1))
+  self.client.force_authenticate(buyer)
+  response=self.client.post("/api/v1/marketplace/orders/"+str(order.public_id)+"/payment-intent/",
+   {"idempotency_key":"expired-order-payment"},format="json")
+  self.assertEqual(response.status_code,400)
