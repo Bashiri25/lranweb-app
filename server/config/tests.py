@@ -1,3 +1,4 @@
+from django.http import HttpResponse
 from django.test import RequestFactory, SimpleTestCase, override_settings
 
 from config.security_middleware import SecurityHeadersMiddleware
@@ -6,9 +7,7 @@ from config.security_middleware import SecurityHeadersMiddleware
 class SecurityHeadersMiddlewareTests(SimpleTestCase):
     def test_security_headers_are_added_to_responses(self):
         request = RequestFactory().get("/api/v1/health/")
-        middleware = SecurityHeadersMiddleware(lambda request: __import__(
-            "django.http", fromlist=["HttpResponse"]
-        ).HttpResponse("ok"))
+        middleware = SecurityHeadersMiddleware(lambda request: HttpResponse("ok"))
         response = middleware(request)
 
         self.assertEqual(response["X-Download-Options"], "noopen")
