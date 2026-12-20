@@ -458,15 +458,18 @@ class LogoutView(APIView):
 
 class LogoutAllView(APIView):
     permission_classes = [permissions.IsAuthenticated]
+
+    @transaction.atomic
     def post(self, request):
-        # همه توکن‌های تمدید صادرشده برای این حساب باطل می‌شوند.
-        for outstanding in OutstandingToken.objects.filter(user=request.user):
-            BlacklistedToken.objects.get_or_create(token=outstanding)
-        request.user.auth_token_version += 1
-        request.user.save(update_fields=["auth_token_version"])
+        # Revoke server-side sessions first. This waits for any in-flight refresh
+        # holding a session row lock, so its rotated token is included below.
         UserSession.objects.filter(user=request.user, is_active=True).update(
             is_active=False, revoked_at=timezone.now()
         )
+        request.user.auth_token_version += 1
+        request.user.save(update_fields=["auth_token_version"])
+        for outstanding in OutstandingToken.objects.filter(user=request.user):
+            BlacklistedToken.objects.get_or_create(token=outstanding)
         record_security_event(request, SecurityAuditEvent.EventType.LOGOUT_ALL, user=request.user)
         return Response({"detail": "همه نشست‌های مبتنی بر توکن تمدید باطل شدند."})
 
@@ -495,7 +498,9 @@ class SessionRevokeView(APIView):
 
     @transaction.atomic
     def post(self, request, jti):
-        outstanding = OutstandingToken.objects.select_for_update().filter(
+        # Read first without locking the token row: refresh locks the session row
+        # before rotating tokens, so revocation must use the same lock order.
+        outstanding = OutstandingToken.objects.filter(
             user=request.user, jti=jti, expires_at__gt=timezone.now()
         ).first()
         if not outstanding:
@@ -505,7 +510,9 @@ class SessionRevokeView(APIView):
             session_id = refresh.get("session_id")
         except (TokenError, ValueError, TypeError):
             session_id = None
+
         revoked_session = None
+        created_any = False
         if session_id:
             revoked_session = UserSession.objects.select_for_update().filter(
                 user=request.user, session_id=session_id, is_active=True
@@ -514,23 +521,32 @@ class SessionRevokeView(APIView):
                 revoked_session.is_active = False
                 revoked_session.revoked_at = timezone.now()
                 revoked_session.save(update_fields=["is_active", "revoked_at"])
-                for candidate in OutstandingToken.objects.filter(
-                    user=request.user, expires_at__gt=timezone.now()
-                ):
-                    try:
-                        candidate_refresh = RefreshToken(candidate.token)
-                    except (TokenError, ValueError, TypeError):
-                        continue
-                    if str(candidate_refresh.get("session_id", "")) == str(session_id):
-                        BlacklistedToken.objects.get_or_create(token=candidate)
-        _, created = BlacklistedToken.objects.get_or_create(token=outstanding)
-        if created or revoked_session:
+            # Include tokens rotated by a refresh that completed before this lock.
+            for candidate in OutstandingToken.objects.filter(
+                user=request.user, expires_at__gt=timezone.now()
+            ):
+                try:
+                    candidate_refresh = RefreshToken(candidate.token)
+                except (TokenError, ValueError, TypeError):
+                    continue
+                if str(candidate_refresh.get("session_id", "")) == str(session_id):
+                    _, created = BlacklistedToken.objects.get_or_create(token=candidate)
+                    created_any = created_any or created
+        else:
+            locked_token = OutstandingToken.objects.select_for_update().filter(
+                pk=outstanding.pk, user=request.user
+            ).first()
+            if locked_token:
+                _, created_any = BlacklistedToken.objects.get_or_create(token=locked_token)
+
+        if created_any or revoked_session:
             record_security_event(
                 request, SecurityAuditEvent.EventType.SESSION_REVOKED,
                 user=request.user,
                 details={"session_jti": jti, "session_id": str(session_id) if session_id else None},
             )
         return Response({"detail": "نشست انتخاب‌شده باطل شد."})
+
 
 class UserConnectionsView(APIView):
     """فهرست ارتباط‌ها و ایجاد درخواست ارتباط با شناسه عمومی کاربر."""
