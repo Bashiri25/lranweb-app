@@ -171,3 +171,41 @@ class PaymentTransaction(models.Model):
     class Meta:
         ordering = ["-created_at"]
         indexes = [models.Index(fields=["order", "status"])]
+
+
+class PaymentCapture(models.Model):
+    """Immutable record of money confirmed by a trusted payment-provider verifier."""
+    transaction = models.OneToOneField(
+        PaymentTransaction, on_delete=models.PROTECT, related_name="capture"
+    )
+    order = models.ForeignKey(Order, on_delete=models.PROTECT, related_name="payment_captures")
+    provider = models.CharField(max_length=40)
+    provider_reference = models.CharField(max_length=160)
+    amount = models.PositiveBigIntegerField()
+    currency = models.CharField(max_length=3, default="IRR")
+    verified_at = models.DateTimeField()
+    created_at = models.DateTimeField(auto_now_add=True)
+
+    class Meta:
+        constraints = [
+            models.UniqueConstraint(
+                fields=["provider", "provider_reference"],
+                name="uniq_provider_capture_reference",
+            ),
+            models.CheckConstraint(condition=models.Q(amount__gt=0), name="payment_capture_amount_positive"),
+        ]
+
+
+class SellerPaymentAllocation(models.Model):
+    """Allocation of the net captured order amount to each participating store."""
+    capture = models.ForeignKey(PaymentCapture, on_delete=models.PROTECT, related_name="seller_allocations")
+    seller = models.ForeignKey(SellerProfile, on_delete=models.PROTECT, related_name="payment_allocations")
+    subtotal_amount = models.PositiveBigIntegerField()
+    discount_amount = models.PositiveBigIntegerField(default=0)
+    net_paid_amount = models.PositiveBigIntegerField()
+
+    class Meta:
+        constraints = [
+            models.UniqueConstraint(fields=["capture", "seller"], name="uniq_capture_seller_allocation"),
+            models.CheckConstraint(condition=models.Q(net_paid_amount__gte=0), name="seller_allocation_net_nonnegative"),
+        ]
