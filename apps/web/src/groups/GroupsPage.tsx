@@ -48,7 +48,7 @@ interface GroupModerationLog {
   created_at: string;
 }
 
-export function GroupsPage() {
+export function GroupsPage({ previewMode = false }: { previewMode?: boolean }) {
   const [groups, setGroups] = useState<CommunityGroup[]>([]);
   const [loading, setLoading] = useState(true);
   const [workingId, setWorkingId] = useState<string | null>(null);
@@ -64,6 +64,7 @@ export function GroupsPage() {
   const { showToast } = useToast();
 
   const loadGroups = useCallback(async () => {
+    if (previewMode) { setGroups([]); setError(false); setLoading(false); return; }
     setLoading(true);
     setError(false);
     try {
@@ -74,7 +75,7 @@ export function GroupsPage() {
     } finally {
       setLoading(false);
     }
-  }, []);
+  }, [previewMode]);
 
   useEffect(() => {
     void loadGroups();
@@ -271,18 +272,19 @@ export function GroupsPage() {
         <h2>گروه‌های عمومی</h2>
         <p>گروه‌ها را پیدا کنید و تنظیمات مدیریتی گروه خودتان را کنترل کنید.</p>
       </div>
-      <Button variant="secondary" leadingIcon={<RefreshCw size={16}/>} onClick={() => void loadGroups()} disabled={loading}>
+      <Button variant="secondary" leadingIcon={<RefreshCw size={16}/>} onClick={() => void loadGroups()} disabled={loading || previewMode}>
         تازه‌سازی
       </Button>
     </div>
 
+    {previewMode && <Notice tone="info" title="پیش‌نمایش طراحی">این صفحه بدون اتصال به سرور نمایش داده می‌شود؛ برای جلوگیری از نمایش اطلاعات ساختگی، فهرست گروه‌ها خالی است.</Notice>}
     <Notice tone="info" title="قانون نمایش تاریخچه">
       مدیر گروه مشخص می‌کند اعضایی که از این پس عضو می‌شوند، پیام‌های قبل از عضویت را ببینند یا فقط پیام‌های جدید را. تغییر این گزینه، دسترسی اعضای فعلی را تغییر نمی‌دهد.
     </Notice>
 
     {loading ? <div className="groups-page__loading"><LoaderCircle size={22} className="groups-page__spin"/> در حال دریافت گروه‌ها...</div>
       : error ? <EmptyState icon={<UsersRound size={25}/>} title="دریافت گروه‌ها ناموفق بود" description="اتصال را بررسی کنید و دوباره تلاش کنید." action={<Button onClick={() => void loadGroups()}>تلاش دوباره</Button>}/>
-      : groups.length === 0 ? <EmptyState icon={<UsersRound size={25}/>} title="هنوز گروه عمومی فعالی وجود ندارد" description="وقتی گروهی ایجاد یا فعال شود، در این بخش نمایش داده می‌شود."/>
+      : groups.length === 0 ? <EmptyState icon={<UsersRound size={25}/>} title={previewMode ? "فهرست گروه‌ها در پیش‌نمایش خالی است" : "هنوز گروه عمومی فعالی وجود ندارد"} description={previewMode ? "پس از ورود واقعی و اتصال به API، گروه‌هایی که مجاز به مشاهده آن‌ها هستید نمایش داده می‌شوند." : "وقتی گروهی ایجاد یا فعال شود، در این بخش نمایش داده می‌شود."}/>
       : <div className="groups-grid">
         {groups.map(group => <article className="group-card" key={group.public_id}>
           <div className="group-card__top">
