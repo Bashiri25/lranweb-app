@@ -6,12 +6,25 @@ class SellerProfile(models.Model):
     class SellerType(models.TextChoices):
         INDIVIDUAL = "individual", "شخص حقیقی"
         BUSINESS = "business", "کسب‌وکار"
-    user = models.OneToOneField(settings.AUTH_USER_MODEL, on_delete=models.PROTECT, related_name="seller_profile")
+    user = models.ForeignKey(settings.AUTH_USER_MODEL, on_delete=models.PROTECT, related_name="seller_profiles")
+    slug = models.SlugField(max_length=180, unique=True, blank=True, allow_unicode=True)
     seller_type = models.CharField(max_length=12, choices=SellerType.choices, default=SellerType.INDIVIDUAL)
     store_name = models.CharField(max_length=160)
     description = models.TextField(blank=True)
     is_active = models.BooleanField(default=False)
     created_at = models.DateTimeField(auto_now_add=True)
+    def save(self, *args, **kwargs):
+        if not self.slug:
+            from django.utils.text import slugify
+            base = slugify(self.store_name, allow_unicode=True) or "store"
+            candidate = base[:150]
+            suffix = 1
+            while SellerProfile.objects.exclude(pk=self.pk).filter(slug=candidate).exists():
+                suffix += 1
+                candidate = f"{base[:150]}-{suffix}"
+            self.slug = candidate
+        super().save(*args, **kwargs)
+
     def __str__(self): return self.store_name
 
 class Product(models.Model):
