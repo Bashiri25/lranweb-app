@@ -15,17 +15,36 @@ export interface AuthUser {
 interface AuthState {
   accessToken: string | null;
   refreshToken: string | null;
+  accessExpiresAt: number | null;
   user: AuthUser | null;
   setSession: (accessToken: string, refreshToken: string, user: AuthUser) => void;
   setUser: (user: AuthUser) => void;
   clearSession: () => void;
 }
 
+function readExpiry(token: string): number | null {
+  try {
+    const payload = token.split(".")[1];
+    if (!payload) return null;
+    const normalized = payload.replace(/-/g, "+").replace(/_/g, "/");
+    const claims = JSON.parse(atob(normalized)) as { exp?: number };
+    return typeof claims.exp === "number" ? claims.exp * 1000 : null;
+  } catch {
+    return null;
+  }
+}
+
 export const useAuthStore = create<AuthState>((set) => ({
   accessToken: null,
   refreshToken: null,
+  accessExpiresAt: null,
   user: null,
-  setSession: (accessToken, refreshToken, user) => set({ accessToken, refreshToken, user }),
+  setSession: (accessToken, refreshToken, user) => set({
+    accessToken,
+    refreshToken,
+    accessExpiresAt: readExpiry(accessToken),
+    user,
+  }),
   setUser: (user) => set({ user }),
-  clearSession: () => set({ accessToken: null, refreshToken: null, user: null }),
+  clearSession: () => set({ accessToken: null, refreshToken: null, accessExpiresAt: null, user: null }),
 }));
