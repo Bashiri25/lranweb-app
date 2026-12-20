@@ -58,6 +58,7 @@
       mounted.add(id);
     }
     if(route.onEnter)await route.onEnter({element,api,context:{...context}});
+    element.classList.add("active");
     return true;
   }
   function api(path,options={}){
