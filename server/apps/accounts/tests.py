@@ -224,39 +224,66 @@ class LoginAndLogoutTests(APITestCase):
         self.assertEqual(response.status_code, 400)
         self.assertEqual(PhoneVerification.objects.get(user=self.user, purpose="login").attempts, 1)
 
-    def test_login_code_is_locked_after_five_failed_attempts(self):
+    def test_five_wrong_attempts_start_a_two_minute_cooldown_and_consume_code(self):
         challenge = PhoneVerification.objects.create(
             user=self.user, phone_number=self.user.phone_number, purpose="login",
             code_digest=_phone_digest("246810"),
             expires_at=timezone.now()+timedelta(minutes=3),
         )
-        for _ in range(5):
+        for attempt in range(5):
             response = self.client.post("/api/v1/accounts/login/otp/confirm/", {
                 "phone_number": self.user.phone_number, "code": "000000",
             }, format="json")
-            self.assertEqual(response.status_code, 400)
+            self.assertEqual(response.status_code, 429 if attempt == 4 else 400)
         challenge.refresh_from_db()
         self.assertEqual(challenge.attempts, 5)
-        blocked = self.client.post("/api/v1/accounts/login/otp/confirm/", {
-            "phone_number": self.user.phone_number, "code": "246810",
+        self.assertIsNotNone(challenge.consumed_at)
+        request = self.client.post("/api/v1/accounts/login/otp/request/", {
+            "phone_number": self.user.phone_number,
         }, format="json")
-        self.assertEqual(blocked.status_code, 400)
-        challenge.refresh_from_db()
-        self.assertIsNone(challenge.consumed_at)
+        self.assertEqual(request.status_code, 429)
+        self.assertIn("۲ دقیقه", request.data["detail"])
+        self.assertGreater(int(request["Retry-After"]), 0)
 
-    def test_user_can_request_a_fresh_code_after_five_failed_attempts(self):
-        challenge = PhoneVerification.objects.create(
+    def test_lockout_duration_escalates_and_success_resets_the_sequence(self):
+        state, _ = LoginOTPAttemptState.objects.get_or_create(user=self.user)
+        for expected_minutes in (2, 5, 15):
+            PhoneVerification.objects.create(
+                user=self.user, phone_number=self.user.phone_number, purpose="login",
+                code_digest=_phone_digest("246810"),
+                expires_at=timezone.now()+timedelta(minutes=10),
+            )
+            for _ in range(5):
+                response = self.client.post("/api/v1/accounts/login/otp/confirm/", {
+                    "phone_number": self.user.phone_number, "code": "000000",
+                }, format="json")
+            self.assertEqual(response.status_code, 429)
+            state.refresh_from_db()
+            self.assertGreaterEqual(
+                (state.locked_until - timezone.now()).total_seconds(),
+                expected_minutes * 60 - 2,
+            )
+            state.locked_until = timezone.now() - timedelta(seconds=1)
+            state.save(update_fields=["locked_until"])
+
+        PhoneVerification.objects.create(
             user=self.user, phone_number=self.user.phone_number, purpose="login",
             code_digest=_phone_digest("246810"),
             expires_at=timezone.now()+timedelta(minutes=3),
         )
-        for _ in range(5):
-            self.client.post("/api/v1/accounts/login/otp/confirm/", {
-                "phone_number": self.user.phone_number, "code": "000000",
-            }, format="json")
-        challenge.refresh_from_db()
-        self.assertEqual(challenge.attempts, 5)
+        success = self.client.post("/api/v1/accounts/login/otp/confirm/", {
+            "phone_number": self.user.phone_number, "code": "246810",
+        }, format="json")
+        self.assertEqual(success.status_code, 200)
+        state.refresh_from_db()
+        self.assertEqual(state.consecutive_lockouts, 0)
+        self.assertIsNone(state.locked_until)
 
+    def test_fresh_code_can_be_requested_after_cooldown_expires(self):
+        LoginOTPAttemptState.objects.create(
+            user=self.user, consecutive_lockouts=1,
+            locked_until=timezone.now()-timedelta(seconds=1),
+        )
         generated_codes = []
         with patch("apps.accounts.views.send_verification_code",
                    side_effect=lambda phone, code: generated_codes.append(code)):
@@ -265,14 +292,6 @@ class LoginAndLogoutTests(APITestCase):
             }, format="json")
         self.assertEqual(requested.status_code, 200)
         self.assertEqual(len(generated_codes), 1)
-        challenge.refresh_from_db()
-        self.assertIsNotNone(challenge.consumed_at)
-
-        login = self.client.post("/api/v1/accounts/login/otp/confirm/", {
-            "phone_number": self.user.phone_number, "code": generated_codes[0],
-        }, format="json")
-        self.assertEqual(login.status_code, 200)
-        self.assertIn("access", login.data)
 
     def test_logout_blacklists_refresh_token(self):
         refresh = RefreshToken.for_user(self.user)
