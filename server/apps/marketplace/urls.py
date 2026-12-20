@@ -1,6 +1,6 @@
 from django.urls import path
 from .views import (
-    MySellerProfileView, MySellerStoresView, ProductListCreateView, ProductDetailView,
+    MySellerProfileView, MySellerStoresView, MySellerStoreDetailView, ProductListCreateView, ProductDetailView,
     ProductPublishView, OrderCreateView, MyOrdersView, SellerOrdersView,
     OrderPaymentIntentView, MyPaymentTransactionsView, OrderCancelView,
     StoreDiscountCodeListCreateView, StoreDiscountCodeDetailView,
@@ -11,6 +11,7 @@ urlpatterns = [
     path("seller/discount-codes/<int:pk>/", StoreDiscountCodeDetailView.as_view(), name="store-discount-code-detail"),
     path("seller/me/", MySellerProfileView.as_view(), name="seller-profile"),
     path("seller/stores/", MySellerStoresView.as_view(), name="seller-store-list-create"),
+    path("seller/stores/<int:pk>/", MySellerStoreDetailView.as_view(), name="seller-store-detail"),
     path("products/", ProductListCreateView.as_view(), name="product-list-create"),
     path("products/<uuid:public_id>/", ProductDetailView.as_view(), name="product-detail"),
     path("products/<uuid:public_id>/publish/", ProductPublishView.as_view(), name="product-publish"),
