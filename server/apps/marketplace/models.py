@@ -164,6 +164,7 @@ class OrderItem(models.Model):
     commission_status = models.CharField(max_length=20, default="awaiting_basis", choices=[
         ("awaiting_rule", "در انتظار نرخ"),
         ("awaiting_basis", "در انتظار تعیین مبنای پورسانت"),
+        ("awaiting_capture", "در انتظار تأیید پرداخت"),
         ("calculated", "محاسبه‌شده"),
     ])
     class Meta:
