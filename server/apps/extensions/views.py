@@ -45,8 +45,8 @@ class ExtensionSubmissionListCreateView(APIView):
             capability not in ALLOWED_CAPABILITIES for capability in capabilities
         ):
             raise ValidationError({"manifest": "یکی از دسترسی‌های افزونه مجاز نیست."})
-        if data.get("status", Extension.Status.DRAFT) == Extension.Status.ENABLED:
-            raise ValidationError({"status": "افزونه جدید ابتدا باید بررسی و تأیید شود."})
+        if data.get("status", Extension.Status.DRAFT) != Extension.Status.DRAFT:
+            raise ValidationError({"status": "افزونه جدید باید با وضعیت پیش‌نویس ثبت شود و از چرخه بررسی عبور کند."})
         extension = serializer.save(submitted_by=request.user)
         return Response(ExtensionAdminSerializer(extension).data, status=status.HTTP_201_CREATED)
 
