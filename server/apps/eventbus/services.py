@@ -138,5 +138,5 @@ def retry_event(event_id, *, lease_token, error, using="default"):
         else:
             delay = min(3600, 2 ** min(event.attempts, 10))
             event.available_at = now + timedelta(seconds=delay)
-        event.save(update_fields=["last_error", "locked_until", "lease_token", "failed_at", "available_at"])
+        event.save(using=using, update_fields=["last_error", "locked_until", "lease_token", "failed_at", "available_at"])
         return True
