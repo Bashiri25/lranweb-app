@@ -71,3 +71,22 @@ class EventParticipantSerializer(serializers.ModelSerializer):
 
     def get_display_name(self, obj):
         return obj.user.display_name or obj.user.username
+
+
+
+class MeetingDecisionInputSerializer(serializers.Serializer):
+    title = serializers.CharField(max_length=200)
+    details = serializers.CharField(max_length=3000, required=False, allow_blank=True, default="")
+
+
+class MeetingActionItemInputSerializer(serializers.Serializer):
+    title = serializers.CharField(max_length=200)
+    description = serializers.CharField(max_length=3000, required=False, allow_blank=True, default="")
+    assignee_public_id = serializers.UUIDField()
+    due_at = serializers.DateTimeField(required=False, allow_null=True)
+
+
+class MeetingMinutesInputSerializer(serializers.Serializer):
+    summary = serializers.CharField(max_length=10000, required=False, allow_blank=True, default="")
+    decisions = MeetingDecisionInputSerializer(many=True, required=False, default=list)
+    action_items = MeetingActionItemInputSerializer(many=True, required=False, default=list)
