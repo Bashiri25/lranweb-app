@@ -1,6 +1,7 @@
 from django.db import transaction
 from django.db.models import Case, When, Value, IntegerField
 from django.utils import timezone
+from datetime import timedelta
 from uuid import UUID
 from rest_framework import generics
 from rest_framework.permissions import IsAuthenticated
@@ -10,7 +11,7 @@ from rest_framework.response import Response
 from rest_framework.views import APIView
 from apps.commercial.models import PlatformManagerAccount
 from apps.notifications.models import Notification
-from .models import SupportTicket, SupportTicketMessage, ModerationAuditLog
+from .models import SupportTicket, SupportTicketMessage, ModerationAuditLog, ModerationAppeal
 from apps.messaging.models import Conversation, Participant, Message
 from .permissions import IsPlatformManager
 from .serializers import SupportTicketSerializer, SupportTicketMessageSerializer
@@ -391,6 +392,176 @@ class ModerationEvidenceView(APIView):
                 "has_more": offset + len(messages) < total,
             },
         })
+
+
+
+class ModerationAppealListCreateView(APIView):
+    permission_classes = [IsAuthenticated]
+    throttle_classes = [ScopedRateThrottle]
+    throttle_scope = "moderation_appeal"
+
+    def _serialize(self, appeal, manager=False):
+        ticket = appeal.ticket
+        result = {
+            "public_id": str(appeal.public_id),
+            "ticket_id": str(ticket.public_id),
+            "status": appeal.status,
+            "body": appeal.body,
+            "created_at": appeal.created_at,
+            "review_note": appeal.review_note if appeal.status != ModerationAppeal.Status.PENDING else "",
+            "reviewed_at": appeal.reviewed_at,
+        }
+        if manager:
+            result.update({
+                "appellant_name": appeal.appellant.display_name or appeal.appellant.username,
+                "reported_user_name": (
+                    ticket.reported_user.display_name or ticket.reported_user.username
+                    if ticket.reported_user_id else ""
+                ),
+                "original_decision": ticket.decision,
+                "original_decision_note": ticket.decision_note,
+                "report_category": ticket.report_category,
+            })
+        return result
+
+    @transaction.atomic
+    def post(self, request):
+        raw_ticket_id = request.data.get("ticket_id")
+        try:
+            ticket_uuid = UUID(str(raw_ticket_id))
+        except (ValueError, TypeError, AttributeError):
+            raise ValidationError({"ticket_id": "شناسه پرونده معتبر نیست."})
+        ticket = SupportTicket.objects.select_for_update().filter(
+            public_id=ticket_uuid, kind=SupportTicket.Kind.REPORT,
+            reported_user=request.user,
+        ).first()
+        if not ticket:
+            raise NotFound("پرونده قابل اعتراض پیدا نشد.")
+        if ticket.decision not in ("warning", "content_removed") or not ticket.decided_at:
+            raise ValidationError({"ticket_id": "این پرونده رأی قابل اعتراض ندارد."})
+        if timezone.now() > ticket.decided_at + timedelta(days=14):
+            raise ValidationError({"ticket_id": "مهلت ۱۴ روزه ثبت اعتراض به پایان رسیده است."})
+        body = request.data.get("body")
+        if not isinstance(body, str) or not 20 <= len(body.strip()) <= 3000:
+            raise ValidationError({"body": "شرح اعتراض باید بین ۲۰ تا ۳۰۰۰ نویسه باشد."})
+        if hasattr(ticket, "appeal"):
+            raise ValidationError({"ticket_id": "برای این پرونده قبلاً اعتراض ثبت شده است."})
+        appeal = ModerationAppeal.objects.create(
+            ticket=ticket, appellant=request.user, body=body.strip()
+        )
+        ModerationAuditLog.objects.create(
+            ticket=ticket, actor=request.user,
+            action=ModerationAuditLog.Action.APPEAL_SUBMITTED,
+            conversation=ticket.reported_conversation,
+            message=ticket.reported_message,
+            metadata={"appeal_public_id": str(appeal.public_id)},
+        )
+        _notify_managers(
+            request.user, "اعتراض جدید به رأی داوری", ticket.subject, ticket
+        )
+        return Response(self._serialize(appeal), status=201)
+
+    def get(self, request):
+        queryset = ModerationAppeal.objects.select_related(
+            "ticket", "appellant", "ticket__reported_user"
+        )
+        manager = _is_manager(request.user)
+        if manager:
+            status = request.query_params.get("status", ModerationAppeal.Status.PENDING)
+            if status not in ModerationAppeal.Status.values:
+                raise ValidationError({"status": "وضعیت اعتراض معتبر نیست."})
+            queryset = queryset.filter(status=status)
+        else:
+            queryset = queryset.filter(appellant=request.user)
+        return Response({
+            "results": [
+                self._serialize(row, manager=manager)
+                for row in queryset[:100]
+            ]
+        })
+
+
+class ModerationAppealReviewView(APIView):
+    permission_classes = [IsPlatformManager]
+    throttle_classes = [ScopedRateThrottle]
+    throttle_scope = "manager_sensitive"
+
+    @transaction.atomic
+    def patch(self, request, public_id):
+        appeal = ModerationAppeal.objects.select_for_update().select_related(
+            "ticket", "appellant", "ticket__reported_user"
+        ).filter(public_id=public_id).first()
+        if not appeal:
+            raise NotFound("اعتراض پیدا نشد.")
+        if appeal.status != ModerationAppeal.Status.PENDING:
+            raise ValidationError({"status": "این اعتراض قبلاً بررسی شده است."})
+        outcome = request.data.get("outcome")
+        note = request.data.get("review_note")
+        if outcome not in (
+            ModerationAppeal.Status.CONFIRMED,
+            ModerationAppeal.Status.OVERTURNED,
+        ):
+            raise ValidationError({"outcome": "نتیجه رسیدگی معتبر نیست."})
+        if not isinstance(note, str) or not 3 <= len(note.strip()) <= 3000:
+            raise ValidationError({"review_note": "توضیح رسیدگی باید بین ۳ تا ۳۰۰۰ نویسه باشد."})
+
+        ticket = SupportTicket.objects.select_for_update().get(pk=appeal.ticket_id)
+        if outcome == ModerationAppeal.Status.OVERTURNED:
+            if ticket.decision == "content_removed" and ticket.reported_message_id:
+                message = Message.objects.select_for_update().filter(
+                    pk=ticket.reported_message_id,
+                    conversation_id=ticket.reported_conversation_id,
+                ).first()
+                if message and message.deleted_at:
+                    message.body = ticket.reported_message_body_snapshot
+                    message.deleted_at = None
+                    message.save(update_fields=["body", "deleted_at"])
+            ticket.decision = "no_violation"
+            ticket.decision_note = "رأی قبلی پس از رسیدگی به اعتراض نقض شد: " + note.strip()
+            ticket.decided_by = request.user
+            ticket.decided_at = timezone.now()
+            ticket.save(update_fields=[
+                "decision", "decision_note", "decided_by", "decided_at", "updated_at"
+            ])
+
+        appeal.status = outcome
+        appeal.reviewer = request.user
+        appeal.review_note = note.strip()
+        appeal.reviewed_at = timezone.now()
+        appeal.save(update_fields=[
+            "status", "reviewer", "review_note", "reviewed_at", "updated_at"
+        ])
+        ModerationAuditLog.objects.create(
+            ticket=ticket, actor=request.user,
+            action=ModerationAuditLog.Action.APPEAL_REVIEWED,
+            conversation=ticket.reported_conversation,
+            message=ticket.reported_message,
+            metadata={
+                "appeal_public_id": str(appeal.public_id),
+                "outcome": outcome,
+                "review_note": appeal.review_note,
+            },
+        )
+        for recipient, title in (
+            (appeal.appellant, "نتیجه رسیدگی به اعتراض شما"),
+            (ticket.user, "اعتراض به گزارش ثبت‌شده بررسی شد"),
+        ):
+            if recipient.pk != request.user.pk:
+                Notification.objects.create(
+                    recipient=recipient, actor=request.user,
+                    notification_type=Notification.Type.SYSTEM,
+                    title=title, body=appeal.review_note[:500],
+                    target_type="support_ticket", target_id=str(ticket.public_id),
+                )
+        if outcome == ModerationAppeal.Status.OVERTURNED and ticket.reported_user_id:
+            Notification.objects.create(
+                recipient=ticket.reported_user, actor=request.user,
+                notification_type=Notification.Type.SYSTEM,
+                title="رأی قبلی درباره شما نقض شد",
+                body=appeal.review_note[:500],
+                target_type="support_ticket", target_id=str(ticket.public_id),
+            )
+        return Response(ModerationAppealListCreateView()._serialize(appeal, manager=True))
 
 
 class SupportTicketManageView(APIView):
