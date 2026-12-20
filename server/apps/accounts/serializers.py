@@ -1,20 +1,93 @@
+from datetime import timedelta
+from django.conf import settings
 from django.db import transaction
+from django.utils import timezone
+from django.utils.crypto import salted_hmac
 from rest_framework.exceptions import AuthenticationFailed
 from rest_framework_simplejwt.serializers import TokenObtainPairSerializer, TokenRefreshSerializer
 from rest_framework_simplejwt.tokens import RefreshToken
 from rest_framework_simplejwt.exceptions import TokenError, InvalidToken
-from .models import User, UserSession
+from .models import User, UserSession, PasswordLoginAttemptState, SecurityAuditEvent
+from .audit import record_security_event
 
 
 class SanctionAwareTokenObtainPairSerializer(TokenObtainPairSerializer):
-    """Issue a session token; SanctionAwareJWTAuthentication restricts sanctioned sessions.
+    """Issue a session token and apply persistent per-account password cooldowns."""
 
-    Keeping token issuance available lets a sanctioned user reach the appeal endpoint,
-    while the authentication class blocks every other protected API route.
-    """
     def validate(self, attrs):
-        data = super().validate(attrs)
         request = self.context.get("request")
+        raw_identifier = attrs.get(User.USERNAME_FIELD)
+        candidate = None
+        state = None
+
+        # Store only a keyed digest; never persist the submitted username or password.
+        if isinstance(raw_identifier, str) and 1 <= len(raw_identifier) <= 150:
+            candidate = User.objects.filter(
+                **{f"{User.USERNAME_FIELD}__iexact": raw_identifier}
+            ).first()
+
+        if candidate is not None:
+            identifier_digest = salted_hmac(
+                "password-login-identifier",
+                raw_identifier.casefold(),
+                secret=settings.SECRET_KEY,
+            ).hexdigest()
+            with transaction.atomic():
+                PasswordLoginAttemptState.objects.get_or_create(
+                    identifier_digest=identifier_digest
+                )
+                state = PasswordLoginAttemptState.objects.select_for_update().get(
+                    identifier_digest=identifier_digest
+                )
+                now = timezone.now()
+                if state.locked_until and state.locked_until > now:
+                    raise AuthenticationFailed(
+                        "نام کاربری یا رمز عبور معتبر نیست یا ورود موقتاً محدود شده است."
+                    )
+                if state.locked_until and state.locked_until <= now:
+                    state.failed_attempts = 0
+                    state.locked_until = None
+                    state.save(update_fields=["failed_attempts", "locked_until", "updated_at"])
+
+                try:
+                    data = super().validate(attrs)
+                except AuthenticationFailed:
+                    state.failed_attempts += 1
+                    cooldown_minutes = None
+                    if state.failed_attempts >= 5:
+                        durations = (2, 5, 15, 30)
+                        cooldown_minutes = durations[
+                            min(state.consecutive_lockouts, len(durations) - 1)
+                        ]
+                        state.failed_attempts = 0
+                        state.consecutive_lockouts += 1
+                        state.locked_until = now + timedelta(minutes=cooldown_minutes)
+                    state.save(update_fields=[
+                        "failed_attempts", "consecutive_lockouts",
+                        "locked_until", "updated_at",
+                    ])
+                    if request is not None:
+                        record_security_event(
+                            request,
+                            SecurityAuditEvent.EventType.PASSWORD_LOGIN_FAILED,
+                            user=candidate,
+                            success=False,
+                            details={
+                                "failed_attempts": state.failed_attempts,
+                                "cooldown_minutes": cooldown_minutes,
+                            },
+                        )
+                    raise
+                state.failed_attempts = 0
+                state.consecutive_lockouts = 0
+                state.locked_until = None
+                state.save(update_fields=[
+                    "failed_attempts", "consecutive_lockouts",
+                    "locked_until", "updated_at",
+                ])
+        else:
+            data = super().validate(attrs)
+
         if request is not None and getattr(self, "user", None) is not None:
             from rest_framework_simplejwt.tokens import RefreshToken
             from .device_tracking import record_login_device, register_login_session
