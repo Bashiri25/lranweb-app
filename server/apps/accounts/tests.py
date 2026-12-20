@@ -1200,25 +1200,24 @@ class PasswordAccountLockoutTests(APITestCase):
             success=False,
         ).count(), 5)
 
-    def test_correct_password_is_blocked_during_cooldown_and_works_after_expiry(self):
+    def test_correct_password_can_bypass_cooldown_to_prevent_account_lockout_dos(self):
         for _ in range(5):
             self.client.post("/api/v1/auth/token/", {
                 "username": self.user.username,
                 "password": "Definitely-Wrong-Password!",
             }, format="json")
 
-        blocked = self.client.post("/api/v1/auth/token/", {
-            "username": self.user.username,
-            "password": "Strong-Password-928!",
-        }, format="json")
-        self.assertEqual(blocked.status_code, 401)
-
         digest = __import__("django.utils.crypto", fromlist=["salted_hmac"]).salted_hmac(
             "password-login-identifier", self.user.username.casefold()
         ).hexdigest()
         state = PasswordLoginAttemptState.objects.get(identifier_digest=digest)
-        state.locked_until = timezone.now() - timedelta(seconds=1)
-        state.save(update_fields=["locked_until"])
+        self.assertGreater(state.locked_until, timezone.now())
+
+        blocked = self.client.post("/api/v1/auth/token/", {
+            "username": self.user.username,
+            "password": "Definitely-Wrong-Password-Again!",
+        }, format="json")
+        self.assertEqual(blocked.status_code, 401)
 
         accepted = self.client.post("/api/v1/auth/token/", {
             "username": self.user.username,
