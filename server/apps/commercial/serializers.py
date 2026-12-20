@@ -1,6 +1,6 @@
 from django.utils import timezone
 from rest_framework import serializers
-from .models import CommissionRule, CommissionCharge, SubscriptionPlan, DiscountCode, PlatformManagerAccount, ManagerDecision, ManagerDecisionVote, ManagerEquityTransferRequest, EquityHolder, EquityLedgerEntry
+from .models import CommissionRule, CommissionCharge, SubscriptionPlan, DiscountCode, PlatformManagerAccount, ManagerDecision, ManagerDecisionVote, ManagerEquityTransferRequest, EquityHolder, EquityLedgerEntry, FinancialAccount, FinancialTransaction, FinancialLedgerEntry
 
 
 class PlatformManagerAccountSerializer(serializers.ModelSerializer):
@@ -214,5 +214,60 @@ class EquityLedgerEntrySerializer(serializers.ModelSerializer):
             "public_id", "holder_name", "entry_type", "amount_percent",
             "balance_before", "balance_after", "source_manager_slot",
             "source_balance_before", "source_balance_after", "created_at",
+        ]
+        read_only_fields = fields
+
+
+class FinancialAccountSerializer(serializers.ModelSerializer):
+    class Meta:
+        model = FinancialAccount
+        fields = ["public_id", "code", "title", "currency", "balance", "is_active", "created_at", "updated_at"]
+        read_only_fields = ["public_id", "balance", "created_at", "updated_at"]
+
+
+class FinancialTransactionSerializer(serializers.ModelSerializer):
+    account_title = serializers.CharField(source="account.title", read_only=True)
+    currency = serializers.CharField(source="account.currency", read_only=True)
+    initiated_by_slot = serializers.CharField(source="initiated_by.get_slot_display", read_only=True)
+    reviewed_by_slot = serializers.CharField(source="reviewed_by.get_slot_display", read_only=True)
+
+    class Meta:
+        model = FinancialTransaction
+        fields = [
+            "public_id", "account", "account_title", "currency", "direction", "purpose",
+            "amount", "description", "external_reference", "initiated_by_slot",
+            "reviewed_by_slot", "status", "review_note", "created_at", "reviewed_at",
+        ]
+        read_only_fields = [
+            "public_id", "account_title", "currency", "initiated_by_slot",
+            "reviewed_by_slot", "status", "review_note", "created_at", "reviewed_at",
+        ]
+
+    def validate(self, attrs):
+        account = attrs.get("account", getattr(self.instance, "account", None))
+        if account and not account.is_active:
+            raise serializers.ValidationError({"account": "این حساب مالی غیرفعال است."})
+        if attrs.get("amount", 0) <= 0:
+            raise serializers.ValidationError({"amount": "مبلغ باید بیشتر از صفر باشد."})
+        description = attrs.get("description", "")
+        if not description.strip():
+            raise serializers.ValidationError({"description": "شرح تراکنش الزامی است."})
+        if len(attrs.get("external_reference", "")) > 160:
+            raise serializers.ValidationError({"external_reference": "شناسه مرجع بیش از حد مجاز است."})
+        return attrs
+
+
+class FinancialLedgerEntrySerializer(serializers.ModelSerializer):
+    account_code = serializers.CharField(source="account.code", read_only=True)
+    account_title = serializers.CharField(source="account.title", read_only=True)
+    currency = serializers.CharField(source="account.currency", read_only=True)
+    transaction_reference = serializers.CharField(source="transaction.public_id", read_only=True)
+
+    class Meta:
+        model = FinancialLedgerEntry
+        fields = [
+            "public_id", "transaction_reference", "account_code", "account_title",
+            "currency", "direction", "amount", "balance_before", "balance_after",
+            "created_at",
         ]
         read_only_fields = fields
