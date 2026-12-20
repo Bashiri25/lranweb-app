@@ -15,6 +15,23 @@ SAFE_DETAIL_KEYS = {
 }
 
 
+def _safe_audit_details(details):
+    """Return only allow-listed scalar values; never expose nested JSON payloads."""
+    if not isinstance(details, dict):
+        return {}
+    safe = {}
+    for key, value in details.items():
+        if key not in SAFE_DETAIL_KEYS:
+            continue
+        if isinstance(value, bool) or value is None:
+            safe[key] = value
+        elif isinstance(value, (int, float)):
+            safe[key] = value
+        elif isinstance(value, str):
+            safe[key] = value[:200]
+    return safe
+
+
 class PlatformSecurityAuditListView(APIView):
     """Read-only security audit feed for the two primary platform admins."""
 
@@ -68,7 +85,6 @@ class PlatformSecurityAuditListView(APIView):
         events = queryset.order_by("-created_at", "-pk")[offset:offset + limit]
         results = []
         for event in events:
-            details = event.details if isinstance(event.details, dict) else {}
             results.append({
                 "public_id": str(event.public_id),
                 "actor": ({
@@ -80,7 +96,7 @@ class PlatformSecurityAuditListView(APIView):
                 "success": event.success,
                 "ip_address": event.ip_address,
                 "user_agent": event.user_agent,
-                "details": {key: value for key, value in details.items() if key in SAFE_DETAIL_KEYS},
+                "details": _safe_audit_details(event.details),
                 "created_at": event.created_at,
             })
 
