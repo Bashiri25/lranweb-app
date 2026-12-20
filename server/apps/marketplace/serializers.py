@@ -18,6 +18,12 @@ class ProductSerializer(serializers.ModelSerializer):
         fields = ["public_id", "seller_id", "store_id", "target_store_id", "store_name", "title", "description", "category", "sku", "price_amount", "currency", "stock_quantity", "status", "created_at", "updated_at"]
         read_only_fields = ["public_id", "seller_id", "store_id", "store_name", "status", "created_at", "updated_at"]
 
+    def validate(self, attrs):
+        if self.instance is not None and "target_store_id" in attrs:
+            raise serializers.ValidationError({"target_store_id": "انتقال محصول بین فروشگاه‌ها از این مسیر مجاز نیست."})
+        return attrs
+
+
 class OrderItemSerializer(serializers.ModelSerializer):
     class Meta:
         model = OrderItem
