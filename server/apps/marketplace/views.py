@@ -8,7 +8,7 @@ from rest_framework.response import Response
 from rest_framework.views import APIView
 from .models import SellerProfile, Product, Order, OrderItem, StoreDiscountCode, StoreDiscountRedemption
 from .services import release_unpaid_order, resolve_commission_rule
-from .models import PlatformChangeRequest
+from .models import PlatformChangeRequest, PlatformCommissionRule, PlatformSubscriptionPlan
 from .platform_controls import submit_platform_change, decide_platform_change, cancel_platform_change
 from .serializers import SellerProfileSerializer, ProductSerializer, OrderSerializer, SellerOrderSerializer, PaymentTransactionSerializer, StoreDiscountCodeSerializer, PublicStoreSerializer
 
@@ -424,7 +424,11 @@ class PlatformChangeRequestListCreateView(APIView):
             "approved_by": item.approved_by_id,
             "requested_at": item.requested_at,
             "reviewed_at": item.reviewed_at, "applied_at": item.applied_at,
-        } for item in queryset.select_related("requested_by", "approved_by")[:200]]
+            "decisions": [{
+                "actor_id": decision.actor_id, "decision": decision.decision,
+                "note": decision.note, "created_at": decision.created_at,
+            } for decision in item.decisions.all()],
+        } for item in queryset.select_related("requested_by", "approved_by").prefetch_related("decisions")[:200]]
         return Response({"results": rows})
 
     def post(self, request):
@@ -466,3 +470,38 @@ class PlatformChangeCancelView(APIView):
             note=str(request.data.get("note", ""))[:2000],
         )
         return Response({"id": change.pk, "status": change.status})
+
+
+class PlatformCommercialOverviewView(APIView):
+    permission_classes = [permissions.IsAuthenticated]
+
+    def get(self, request):
+        now = timezone.now()
+        result = {}
+        if request.user.has_perm("marketplace.submit_commission_change") or request.user.has_perm("marketplace.approve_commission_change"):
+            result["commission_rules"] = list(
+                PlatformCommissionRule.objects.filter(is_active=True)
+                .order_by("scope", "category_key", "seller_id", "-version")
+                .values("id", "scope", "category_key", "seller_id", "rate_bps",
+                        "commission_basis", "version", "effective_from", "effective_until")
+            )
+        if request.user.has_perm("marketplace.submit_subscription_change") or request.user.has_perm("marketplace.approve_subscription_change"):
+            result["subscription_plans"] = list(
+                PlatformSubscriptionPlan.objects.filter(is_active=True)
+                .order_by("code", "-version")
+                .values("id", "code", "title", "description", "price_amount",
+                        "duration_days", "features", "limits", "version",
+                        "effective_from", "effective_until")
+            )
+        if request.user.has_perm("marketplace.submit_platform_discount_change") or request.user.has_perm("marketplace.approve_platform_discount_change"):
+            result["platform_discounts"] = list(
+                StoreDiscountCode.objects.filter(
+                    seller__isnull=True, issuer=StoreDiscountCode.Issuer.PLATFORM,
+                    deleted_at__isnull=True
+                ).order_by("-created_at")
+                .values("id", "code", "discount_type", "value",
+                        "max_discount_amount", "minimum_order_amount",
+                        "starts_at", "ends_at", "usage_count", "usage_limit",
+                        "is_active", "is_exhausted")
+            )
+        return Response({"as_of": now, **result})
