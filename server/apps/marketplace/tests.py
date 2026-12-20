@@ -699,3 +699,13 @@ class PlatformTwoPersonApprovalTests(APITestCase):
   reviewer_view=self.client.get("/api/v1/marketplace/platform-admin/change-requests/")
   self.assertEqual(reviewer_view.status_code,200)
   self.assertEqual(len(reviewer_view.data["results"]),1)
+
+
+ def test_commission_change_requires_explicit_basis(self):
+  from django.utils import timezone
+  from rest_framework.exceptions import ValidationError
+  with self.assertRaises(ValidationError):
+   submit_platform_change(
+    actor=self.first,category=PlatformChangeRequest.Category.COMMISSION,
+    action="create",payload={"scope":"global","rate_bps":250,"effective_from":timezone.now().isoformat()}
+   )
