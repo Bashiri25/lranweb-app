@@ -13,6 +13,7 @@ from .views import _phone_digest
 from .audit import record_security_event
 
 from apps.commercial.models import PlatformManagerAccount
+from apps.notifications.models import Notification
 
 User = get_user_model()
 
@@ -1064,6 +1065,13 @@ class UserRatingReportModerationTests(APITestCase):
         }, format="json")
         self.assertEqual(duplicate.status_code, 400)
         report_id = created.data["public_id"]
+        self.assertEqual(
+            Notification.objects.filter(
+                recipient=self.manager_user, target_type="rating_report",
+                target_id=report_id,
+            ).count(),
+            1,
+        )
 
         self.client.force_authenticate(self.manager_user)
         queue = self.client.get("/api/v1/accounts/ratings/reports/")
@@ -1120,3 +1128,18 @@ class UserRatingReportModerationTests(APITestCase):
         )
         self.assertEqual(response.status_code, 403)
 
+
+
+    def test_rating_moderation_audit_is_append_only(self):
+        report = UserRatingReport.objects.create(
+            rating=self.rating, reporter=self.reporter,
+            reason="این نظر حاوی ادعای توهین‌آمیز و اطلاعات نادرست است.",
+        )
+        event = UserRatingModerationAudit.objects.create(
+            report=report, actor=self.reporter,
+            action=UserRatingModerationAudit.Action.REPORTED,
+        )
+        with self.assertRaises(ValueError):
+            UserRatingModerationAudit.objects.filter(pk=event.pk).update(metadata={"changed": True})
+        with self.assertRaises(ValueError):
+            UserRatingModerationAudit.objects.filter(pk=event.pk).delete()
