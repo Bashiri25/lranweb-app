@@ -7,7 +7,7 @@ from io import StringIO
 from .models import (Order, PaymentTransaction, SellerProfile, Product, OrderItem,
     PaymentCapture, SellerPaymentAllocation, StoreDiscountCode, StoreDiscountRedemption,
     PlatformChangeRequest, PlatformCommissionRule, PlatformChangeDecision)
-from .services import record_verified_payment, expire_discount_codes
+from .services import record_verified_payment, expire_discount_codes, resolve_commission_rule
 from .platform_controls import submit_platform_change, decide_platform_change
 User = get_user_model()
 
@@ -590,3 +590,34 @@ class PlatformTwoPersonApprovalTests(APITestCase):
   self.assertEqual(decided.approved_by_id,self.second.pk)
   self.assertEqual(PlatformCommissionRule.objects.filter(scope="global",rate_bps=500).count(),1)
   self.assertEqual(PlatformChangeDecision.objects.filter(request=change,actor=self.second,decision="approved").count(),1)
+
+
+ def test_request_payload_cannot_be_modified_after_submission(self):
+  from django.utils import timezone
+  change=submit_platform_change(
+   actor=self.first,category=PlatformChangeRequest.Category.COMMISSION,
+   action="create",payload={"scope":"global","rate_bps":250,"commission_basis":"seller_gross","effective_from":timezone.now().isoformat()}
+  )
+  change.payload={"scope":"global","rate_bps":9999,"commission_basis":"seller_gross","effective_from":timezone.now().isoformat()}
+  with self.assertRaises(RuntimeError):
+   change.save()
+
+ def test_scheduled_commission_rule_does_not_disable_current_rule_early(self):
+  from datetime import timedelta
+  from django.utils import timezone
+  now=timezone.now()
+  old=PlatformCommissionRule.objects.create(
+   scope="global",rate_bps=300,commission_basis="seller_gross",
+   effective_from=now-timedelta(days=1),version=1,is_active=True
+  )
+  future=now+timedelta(days=2)
+  change=submit_platform_change(
+   actor=self.first,category=PlatformChangeRequest.Category.COMMISSION,
+   action="create",payload={"scope":"global","rate_bps":450,"commission_basis":"seller_gross","effective_from":future.isoformat()}
+  )
+  decide_platform_change(actor=self.second,request_id=change.pk,decision="approved")
+  old.refresh_from_db()
+  self.assertTrue(old.is_active)
+  self.assertEqual(old.effective_until,future)
+  self.assertEqual(resolve_commission_rule(seller_id=999,category="عمومی",at=now).pk,old.pk)
+  self.assertEqual(resolve_commission_rule(seller_id=999,category="عمومی",at=future).rate_bps,450)
