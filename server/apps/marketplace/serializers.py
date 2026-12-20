@@ -140,12 +140,16 @@ class OrderSerializer(serializers.ModelSerializer):
 
 
 class PublicStoreProductSerializer(serializers.ModelSerializer):
-    variants = ProductVariantPublicSerializer(many=True, read_only=True)
+    variants = serializers.SerializerMethodField()
     class Meta:
         model = Product
         fields = ["public_id", "title", "description", "category", "sku",
                   "price_amount", "currency", "stock_quantity", "variants", "created_at"]
         read_only_fields = fields
+
+    def get_variants(self, product):
+        variants = product.variants.filter(is_active=True, stock_quantity__gt=0)
+        return ProductVariantPublicSerializer(variants, many=True).data
 
 
 class PublicStoreSerializer(serializers.ModelSerializer):
