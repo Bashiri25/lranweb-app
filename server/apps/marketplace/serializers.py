@@ -21,6 +21,8 @@ class ProductSerializer(serializers.ModelSerializer):
     def validate(self, attrs):
         if self.instance is not None and "target_store_id" in attrs:
             raise serializers.ValidationError({"target_store_id": "انتقال محصول بین فروشگاه‌ها از این مسیر مجاز نیست."})
+        if self.instance is not None and "stock_quantity" in attrs:
+            raise serializers.ValidationError({"stock_quantity": "برای تغییر موجودی از مسیر گردش موجودی فروشگاه استفاده کن."})
         return attrs
 
 
