@@ -157,3 +157,25 @@ class StoreDiscountCodeTests(APITestCase):
   second=self.client.post("/api/v1/marketplace/orders/",payload,format="json")
   self.assertEqual(second.status_code,400)
   self.assertEqual(StoreDiscountRedemption.objects.filter(discount_code=discount,user=self.buyer).count(),1)
+
+ def test_multi_store_checkout_applies_one_discount_per_store(self):
+  other_user=User.objects.create_user(username="discount-seller-two",password="Strong-Password-928!")
+  other_seller=SellerProfile.objects.create(user=other_user,store_name="فروشگاه دوم تخفیف",is_active=True)
+  other_product=Product.objects.create(seller=other_seller,title="محصول فروشگاه دوم",description="شرح",category="عمومی",price_amount=200000,stock_quantity=3,status=Product.Status.ACTIVE)
+  now=timezone.now()
+  StoreDiscountCode.objects.create(seller=self.seller,code="FIRST10",discount_type="percent",value=10,
+   starts_at=now-timedelta(minutes=1),ends_at=now+timedelta(days=1),per_user_limit=1)
+  StoreDiscountCode.objects.create(seller=other_seller,code="SECOND20",discount_type="percent",value=20,
+   starts_at=now-timedelta(minutes=1),ends_at=now+timedelta(days=1),per_user_limit=1)
+  self.client.force_authenticate(self.buyer)
+  response=self.client.post("/api/v1/marketplace/orders/",{
+   "items":[{"product_id":str(self.product.public_id),"quantity":1},
+            {"product_id":str(other_product.public_id),"quantity":1}],
+   "shipping_name":"گیرنده","shipping_phone":"09120000000","shipping_address":"نشانی",
+   "discount_codes":["first10","second20"]
+  },format="json")
+  self.assertEqual(response.status_code,201)
+  self.assertEqual(response.data["subtotal_amount"],300000)
+  self.assertEqual(response.data["discount_amount"],50000)
+  self.assertEqual(response.data["total_amount"],250000)
+  self.assertEqual(len(response.data["applied_discount_codes"]),2)
