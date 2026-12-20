@@ -632,7 +632,8 @@ class AccountSanctionWorkflowTests(APITestCase):
         self.assertIn("پایان محدودیت", notice.body)
 
         # A sanctioned user can still read their own notification and appeal details.
-        self.client.force_authenticate(self.target)
+        target_token = str(RefreshToken.for_user(self.target).access_token)
+        self.client.credentials(HTTP_AUTHORIZATION=f"Bearer {target_token}")
         inbox = self.client.get("/api/v1/notifications/")
         self.assertEqual(inbox.status_code, 200, inbox.data)
         self.assertTrue(any(item["public_id"] == str(notice.public_id) for item in inbox.data["results"]))
