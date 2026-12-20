@@ -119,7 +119,8 @@ class StoreDiscountCodeListCreateView(generics.ListCreateAPIView):
 
     def get_queryset(self):
         return StoreDiscountCode.objects.filter(
-            seller__user=self.request.user
+            seller__user=self.request.user, issuer=StoreDiscountCode.Issuer.SELLER,
+            deleted_at__isnull=True
         ).select_related("seller").prefetch_related("products").order_by("-created_at")
 
     def create(self, request, *args, **kwargs):
@@ -141,7 +142,7 @@ class StoreDiscountCodeListCreateView(generics.ListCreateAPIView):
                 raise PermissionDenied("برای ساخت کد تخفیف، فروشگاه فعال لازم است.")
         if any(product.seller_id != seller.id for product in products):
             raise PermissionDenied("فقط محصولات همین فروشگاه را می‌توان به کد تخفیف متصل کرد.")
-        serializer.save(seller=seller)
+        serializer.save(seller=seller, issuer=StoreDiscountCode.Issuer.SELLER)
         return Response(serializer.data, status=status.HTTP_201_CREATED)
 
 
@@ -152,7 +153,8 @@ class StoreDiscountCodeDetailView(generics.RetrieveUpdateDestroyAPIView):
 
     def get_queryset(self):
         return StoreDiscountCode.objects.filter(
-            seller__user=self.request.user
+            seller__user=self.request.user, issuer=StoreDiscountCode.Issuer.SELLER,
+            deleted_at__isnull=True
         ).select_related("seller").prefetch_related("products")
 
     def perform_update(self, serializer):
@@ -165,9 +167,10 @@ class StoreDiscountCodeDetailView(generics.RetrieveUpdateDestroyAPIView):
         serializer.save()
 
     def perform_destroy(self, instance):
-        # سوابق استفاده مالی نباید حذف شوند؛ کد به‌جای حذف غیرفعال می‌شود.
+        # حذف نرم؛ سوابق مالی و استفاده‌های قبلی حفظ می‌شوند.
         instance.is_active = False
-        instance.save(update_fields=["is_active"])
+        instance.deleted_at = timezone.now()
+        instance.save(update_fields=["is_active", "deleted_at"])
 
 
 class OrderCreateView(APIView):
@@ -196,18 +199,24 @@ class OrderCreateView(APIView):
             if len(normalized_codes) != len(set(normalized_codes)):
                 raise ValidationError({"discount_codes": "یک کد را نمی‌توان چند بار وارد کرد."})
             discounts = list(StoreDiscountCode.objects.select_for_update().filter(
-                code__in=normalized_codes, is_active=True
+                code__in=normalized_codes, is_active=True, is_exhausted=False, deleted_at__isnull=True
             ).select_related("seller").order_by("pk"))
             if len(discounts) != len(normalized_codes):
                 raise ValidationError({"discount_codes": "یک یا چند کد تخفیف نامعتبر یا غیرفعال است."})
             now = timezone.now()
-            seen_sellers = set()
+            seen_discount_scopes = set()
             for discount in discounts:
-                if not discount.seller.is_active or now < discount.starts_at or now >= discount.ends_at:
+                if discount.issuer == StoreDiscountCode.Issuer.SELLER:
+                    if not discount.seller_id or not discount.seller.is_active:
+                        raise ValidationError({"discount_codes": f"فروشگاه صادرکننده کد {discount.code} فعال نیست."})
+                    scope = ("seller", discount.seller_id)
+                else:
+                    scope = ("platform", 0)
+                if now < discount.starts_at or now >= discount.ends_at:
                     raise ValidationError({"discount_codes": f"کد {discount.code} در حال حاضر قابل استفاده نیست."})
-                if discount.seller_id in seen_sellers:
-                    raise ValidationError({"discount_codes": "برای هر فروشگاه فقط یک کد در هر سفارش قابل استفاده است."})
-                seen_sellers.add(discount.seller_id)
+                if scope in seen_discount_scopes:
+                    raise ValidationError({"discount_codes": "برای هر فروشگاه فقط یک کد و برای کل سفارش فقط یک کد پلتفرم قابل استفاده است."})
+                seen_discount_scopes.add(scope)
                 if discount.usage_limit is not None and discount.usage_count >= discount.usage_limit:
                     raise ValidationError({"discount_codes": f"ظرفیت کد {discount.code} تکمیل شده است."})
                 used_by_user = StoreDiscountRedemption.objects.filter(
@@ -223,6 +232,7 @@ class OrderCreateView(APIView):
             )
             total = 0
             eligible_totals = {}
+            eligible_by_seller = {}
             for row in items:
                 if not isinstance(row, dict): raise ValidationError("قلم سبد نامعتبر است.")
                 product = products.get(str(row.get("product_id")))
@@ -237,10 +247,18 @@ class OrderCreateView(APIView):
                 product.save(update_fields=["stock_quantity", "updated_at"])
                 total += line
                 for discount in discounts:
-                    if product.seller_id == discount.seller_id and (
-                        discount.applies_to_all_products or discount.products.filter(pk=product.pk).exists()
-                    ):
+                    seller_matches = (
+                        discount.issuer == StoreDiscountCode.Issuer.PLATFORM
+                        or product.seller_id == discount.seller_id
+                    )
+                    product_matches = (
+                        discount.applies_to_all_products
+                        or discount.products.filter(pk=product.pk).exists()
+                    )
+                    if seller_matches and product_matches:
                         eligible_totals[discount.pk] = eligible_totals.get(discount.pk, 0) + line
+                        by_seller = eligible_by_seller.setdefault(discount.pk, {})
+                        by_seller[product.seller_id] = by_seller.get(product.seller_id, 0) + line
 
             total_discount = 0
             for discount in discounts:
@@ -258,11 +276,27 @@ class OrderCreateView(APIView):
                 if discount_amount <= 0:
                     raise ValidationError({"discount_codes": f"مبلغ تخفیف کد {discount.code} معتبر نیست."})
                 total_discount += discount_amount
+                seller_weights = eligible_by_seller.get(discount.pk, {})
+                seller_allocations = {}
+                allocated = 0
+                for seller_id, weight in sorted(seller_weights.items()):
+                    part = (discount_amount * weight) // eligible_total
+                    seller_allocations[str(seller_id)] = part
+                    allocated += part
+                remainder = discount_amount - allocated
+                for seller_id in sorted(seller_weights)[:remainder]:
+                    seller_allocations[str(seller_id)] += 1
+
                 discount.usage_count += 1
-                discount.save(update_fields=["usage_count"])
+                update_fields = ["usage_count"]
+                if discount.usage_limit is not None and discount.usage_count >= discount.usage_limit:
+                    discount.is_exhausted = True
+                    discount.is_active = False
+                    update_fields.extend(["is_exhausted", "is_active"])
+                discount.save(update_fields=update_fields)
                 StoreDiscountRedemption.objects.create(
                     discount_code=discount, user=request.user, order=order,
-                    discount_amount=discount_amount
+                    discount_amount=discount_amount, seller_allocations=seller_allocations
                 )
 
             order.subtotal_amount = total
