@@ -430,29 +430,39 @@ class LogoutAllView(APIView):
 
 class SessionListView(APIView):
     permission_classes = [permissions.IsAuthenticated]
+
     def get(self, request):
-        sessions = OutstandingToken.objects.filter(user=request.user).order_by("-created_at")
-        results = []
-        for item in sessions:
-            revoked = BlacklistedToken.objects.filter(token=item).exists()
-            if item.expires_at <= timezone.now() or revoked:
-                continue
-            results.append({
-                "jti": item.jti,
-                "created_at": item.created_at,
-                "expires_at": item.expires_at,
-            })
-        return Response({"sessions": results})
+        now = timezone.now()
+        sessions = OutstandingToken.objects.filter(
+            user=request.user, expires_at__gt=now
+        ).annotate(
+            is_revoked=models.Exists(
+                BlacklistedToken.objects.filter(token_id=models.OuterRef("pk"))
+            )
+        ).filter(is_revoked=False).order_by("-created_at")
+        return Response({"sessions": [{
+            "jti": item.jti,
+            "created_at": item.created_at,
+            "expires_at": item.expires_at,
+        } for item in sessions[:100]]})
+
 
 class SessionRevokeView(APIView):
     permission_classes = [permissions.IsAuthenticated]
+
+    @transaction.atomic
     def post(self, request, jti):
-        outstanding = OutstandingToken.objects.filter(user=request.user, jti=jti).first()
+        outstanding = OutstandingToken.objects.select_for_update().filter(
+            user=request.user, jti=jti, expires_at__gt=timezone.now()
+        ).first()
         if not outstanding:
-            raise serializers.ValidationError({"detail": "نشست موردنظر پیدا نشد."})
-        BlacklistedToken.objects.get_or_create(token=outstanding)
-        record_security_event(request, SecurityAuditEvent.EventType.SESSION_REVOKED, user=request.user,
-                              details={"session_jti": jti})
+            raise NotFound("نشست فعال متعلق به حساب شما پیدا نشد.")
+        _, created = BlacklistedToken.objects.get_or_create(token=outstanding)
+        if created:
+            record_security_event(
+                request, SecurityAuditEvent.EventType.SESSION_REVOKED,
+                user=request.user, details={"session_jti": jti},
+            )
         return Response({"detail": "نشست انتخاب‌شده باطل شد."})
 
 class UserConnectionsView(APIView):
