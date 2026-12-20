@@ -1,7 +1,8 @@
 import { useState, type FormEvent } from "react";
 import { ArrowLeft, CheckCircle2, Command, KeyRound, LockKeyhole, Mail, Phone, ShieldCheck, UserRound } from "lucide-react";
 import { Button, Notice, TextField } from "../components/ui";
-import { confirmLoginCode, passwordLogin, registerAccount, requestLoginCode } from "./api";
+import { confirmLoginCode, confirmPhoneVerification, passwordLogin, registerAccount, requestLoginCode, requestPhoneVerification } from "./api";
+import { useAuthStore } from "./session";
 import "./auth.css";
 
 type Mode = "login" | "register" | "otp";
@@ -91,7 +92,7 @@ export function AuthPage() {
             <TextField label="شماره موبایل" value={phone} onChange={event=>setPhone(event.target.value)} placeholder="+989121234567" required inputMode="tel" autoComplete="tel" leadingIcon={<Phone size={16}/>}/>
             <TextField label="کد شش‌رقمی" value={code} onChange={event=>setCode(event.target.value.replace(/\D/g,"").slice(0,6))} placeholder="------" required inputMode="numeric" autoComplete="one-time-code" maxLength={6}/>
           </>}
-          <Button block type="submit" loading={busy} size="lg">{mode === "register" ? "ساخت حساب و ورود" : mode === "otp" ? "تأیید و ورود" : "ورود به ایران‌وب"} <ArrowLeft size={17}/></Button>
+          <Button type="submit" loading={busy} size="lg">{mode === "register" ? "ساخت حساب و ورود" : mode === "otp" ? "تأیید و ورود" : "ورود به ایران‌وب"} <ArrowLeft size={17}/></Button>
         </form>
 
         {mode === "login" && <button className="auth-link auth-otp-link" type="button" onClick={()=>{setError("");setNotice("");setMode("otp");}}>ورود با کد پیامکی</button>}
@@ -118,4 +119,61 @@ function readableError(error: unknown) {
     return message || "در انجام درخواست مشکلی پیش آمد.";
   }
   return "در انجام درخواست مشکلی پیش آمد. دوباره تلاش کنید.";
+}
+
+
+export function PhoneVerificationPage() {
+  const user = useAuthStore(state => state.user);
+  const [phone, setPhone] = useState(user?.phone_number ?? "");
+  const [code, setCode] = useState("");
+  const [sent, setSent] = useState(false);
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState("");
+  const [notice, setNotice] = useState("");
+
+  async function sendCode() {
+    setBusy(true); setError(""); setNotice("");
+    try {
+      await requestPhoneVerification(phone.trim());
+      setSent(true);
+      setNotice("اگر درگاه پیامک فعال باشد، کد تأیید برای شماره واردشده ارسال می‌شود.");
+    } catch (cause) {
+      setError(readableError(cause));
+    } finally { setBusy(false); }
+  }
+
+  async function verify(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    setBusy(true); setError(""); setNotice("");
+    try {
+      await confirmPhoneVerification(code.trim());
+    } catch (cause) {
+      setError(readableError(cause));
+    } finally { setBusy(false); }
+  }
+
+  return <main className="auth-page" dir="rtl">
+    <section className="auth-brand-panel">
+      <div className="auth-brand"><span><Command size={23}/></span><div><strong>ایران‌وب</strong><small>فضای رشد و همکاری</small></div></div>
+      <div className="auth-brand-copy"><span className="auth-kicker"><ShieldCheck size={15}/> تکمیل امنیت حساب</span><h1>یک قدم تا<br/><em>تکمیل حساب</em></h1><p>برای محافظت از حساب و فعال‌شدن ورود پیامکی، شماره موبایل خود را تأیید کنید.</p></div>
+      <div className="auth-brand-foot"><span/> کد یک‌بارمصرف فقط برای تأیید شماره استفاده می‌شود</div>
+    </section>
+    <section className="auth-form-panel">
+      <div className="auth-mobile-brand"><span><Command size={20}/></span><strong>ایران‌وب</strong></div>
+      <div className="auth-form-wrap">
+        <div className="auth-heading"><span className="auth-heading-icon"><Phone size={20}/></span><p>تأیید هویت</p><h2>تأیید شماره موبایل</h2><small>شماره موبایل برای بازیابی حساب و ورود امن استفاده می‌شود.</small></div>
+        {error && <Notice tone="danger">{error}</Notice>}
+        {notice && <Notice tone="success">{notice}</Notice>}
+        <div className="auth-form">
+          <TextField label="شماره موبایل" value={phone} onChange={event=>{setPhone(event.target.value);setSent(false);}} placeholder="+989121234567" required inputMode="tel" autoComplete="tel" leadingIcon={<Phone size={16}/>}/>
+          <Button type="button" block={false} loading={busy} onClick={sendCode}>ارسال کد تأیید</Button>
+          {sent && <form onSubmit={verify} className="auth-form">
+            <TextField label="کد شش‌رقمی" value={code} onChange={event=>setCode(event.target.value.replace(/\\D/g,"").slice(0,6))} placeholder="------" required inputMode="numeric" autoComplete="one-time-code" maxLength={6}/>
+            <Button type="submit" loading={busy} size="lg">تأیید شماره و ادامه <ArrowLeft size={17}/></Button>
+          </form>}
+        </div>
+        <p className="auth-legal"><CheckCircle2 size={13}/> پس از تأیید، وارد فضای کاری خود می‌شوید.</p>
+      </div>
+    </section>
+  </main>;
 }
