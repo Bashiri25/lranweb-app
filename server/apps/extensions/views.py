@@ -1,3 +1,4 @@
+from django.db import transaction
 from django.utils import timezone
 from rest_framework import permissions, status
 from rest_framework.exceptions import ValidationError
@@ -8,7 +9,7 @@ from .models import Extension
 from .serializers import ExtensionAdminSerializer, ExtensionPublicSerializer
 
 
-ALLOWED_MANIFEST_KEYS = {"api_version", "capabilities", "entrypoints", "minimum_platform_version"}
+ALLOWED_MANIFEST_KEYS = {"api_version", "capabilities", "minimum_platform_version"}
 ALLOWED_CAPABILITIES = {"read_profile", "read_public_ideas", "send_notifications", "add_dashboard_widget"}
 
 
@@ -41,8 +42,8 @@ class ExtensionSubmissionListCreateView(APIView):
         if not isinstance(manifest, dict) or set(manifest) - ALLOWED_MANIFEST_KEYS:
             raise ValidationError({"manifest": "ساختار manifest یا کلیدهای آن مجاز نیست."})
         capabilities = manifest.get("capabilities", [])
-        if not isinstance(capabilities, list) or any(
-            capability not in ALLOWED_CAPABILITIES for capability in capabilities
+        if not isinstance(capabilities, list) or len(capabilities) != len(set(capabilities)) or any(
+            not isinstance(capability, str) or capability not in ALLOWED_CAPABILITIES for capability in capabilities
         ):
             raise ValidationError({"manifest": "یکی از دسترسی‌های افزونه مجاز نیست."})
         if data.get("status", Extension.Status.DRAFT) != Extension.Status.DRAFT:
@@ -58,10 +59,6 @@ class ExtensionReviewView(APIView):
         if not request.user.is_superuser:
             return Response({"detail": "این عملیات فقط برای مدیر کل مجاز است."},
                             status=status.HTTP_403_FORBIDDEN)
-        try:
-            extension = Extension.objects.get(public_id=public_id)
-        except Extension.DoesNotExist:
-            return Response({"detail": "افزونه پیدا نشد."}, status=status.HTTP_404_NOT_FOUND)
         decision = request.data.get("decision")
         transitions = {
             "submit": Extension.Status.REVIEW,
@@ -72,7 +69,6 @@ class ExtensionReviewView(APIView):
         }
         if decision not in transitions:
             raise ValidationError({"decision": "تصمیم معتبر نیست."})
-        target = transitions[decision]
         allowed = {
             Extension.Status.DRAFT: {Extension.Status.REVIEW, Extension.Status.REJECTED},
             Extension.Status.REVIEW: {Extension.Status.APPROVED, Extension.Status.REJECTED},
@@ -81,10 +77,16 @@ class ExtensionReviewView(APIView):
             Extension.Status.DISABLED: {Extension.Status.ENABLED},
             Extension.Status.REJECTED: set(),
         }
-        if target not in allowed[extension.status]:
-            raise ValidationError({"decision": "این تغییر وضعیت در چرخه فعلی مجاز نیست."})
-        extension.status = target
-        extension.reviewed_by = request.user
-        extension.reviewed_at = timezone.now()
-        extension.save(update_fields=["status", "reviewed_by", "reviewed_at", "updated_at"])
-        return Response(ExtensionAdminSerializer(extension).data)
+        with transaction.atomic():
+            try:
+                extension = Extension.objects.select_for_update().get(public_id=public_id)
+            except Extension.DoesNotExist:
+                return Response({"detail": "افزونه پیدا نشد."}, status=status.HTTP_404_NOT_FOUND)
+            target = transitions[decision]
+            if target not in allowed[extension.status]:
+                raise ValidationError({"decision": "این تغییر وضعیت در چرخه فعلی مجاز نیست."})
+            extension.status = target
+            extension.reviewed_by = request.user
+            extension.reviewed_at = timezone.now()
+            extension.save(update_fields=["status", "reviewed_by", "reviewed_at", "updated_at"])
+            return Response(ExtensionAdminSerializer(extension).data)
