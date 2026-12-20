@@ -116,7 +116,7 @@ class ManagerEquityTransferRequest(models.Model):
     review_note = models.CharField(max_length=1000, blank=True)
     created_at = models.DateTimeField(auto_now_add=True)
     reviewed_at = models.DateTimeField(null=True, blank=True)
-    recipient_holder = models.ForeignKey(EquityHolder, on_delete=models.PROTECT, null=True, blank=True, related_name="incoming_transfer_requests")
+    recipient_holder = models.ForeignKey("EquityHolder", on_delete=models.PROTECT, null=True, blank=True, related_name="incoming_transfer_requests")
 
     class Meta:
         ordering = ["-created_at"]
@@ -156,6 +156,9 @@ class EquityLedgerEntry(models.Model):
     balance_before = models.DecimalField(max_digits=5, decimal_places=2)
     balance_after = models.DecimalField(max_digits=5, decimal_places=2)
     transfer_request = models.OneToOneField("ManagerEquityTransferRequest", on_delete=models.PROTECT, null=True, blank=True, related_name="ledger_entry")
+    source_manager = models.ForeignKey(PlatformManagerAccount, on_delete=models.PROTECT, null=True, blank=True, related_name="equity_ledger_entries")
+    source_balance_before = models.DecimalField(max_digits=5, decimal_places=2, null=True, blank=True)
+    source_balance_after = models.DecimalField(max_digits=5, decimal_places=2, null=True, blank=True)
     actor = models.ForeignKey(settings.AUTH_USER_MODEL, on_delete=models.PROTECT, related_name="equity_ledger_entries")
     created_at = models.DateTimeField(auto_now_add=True)
 
