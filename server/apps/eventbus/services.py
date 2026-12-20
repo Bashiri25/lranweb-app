@@ -7,35 +7,72 @@ from django.utils import timezone
 from .models import OutboxEvent
 
 
+def _get_or_validate_idempotent_event(*, idempotency_key, event_type, payload,
+                                      aggregate_type, aggregate_id, using):
+    existing = OutboxEvent.objects.using(using).filter(
+        idempotency_key=idempotency_key
+    ).first()
+    if existing is None:
+        return None
+    if (
+        existing.event_type != event_type
+        or existing.payload != payload
+        or existing.aggregate_type != aggregate_type
+        or existing.aggregate_id != aggregate_id
+    ):
+        raise ValueError(
+            "idempotency_key is already assigned to a different event payload or aggregate"
+        )
+    return existing
+
+
 def record_event(*, event_type, payload=None, aggregate_type="", aggregate_id="",
-                 idempotency_key=None, using="default"):
+                 idempotency_key=None, max_attempts=8, using="default"):
     """Persist an event. Call inside the same atomic block as the domain write."""
-    if not isinstance(event_type, str) or not event_type.strip() or len(event_type) > 120:
+    if not isinstance(event_type, str) or not event_type.strip() or len(event_type.strip()) > 120:
         raise ValueError("event_type must be a non-empty string of at most 120 characters")
+    event_type = event_type.strip()
     if payload is not None and not isinstance(payload, dict):
         raise ValueError("payload must be a JSON object")
-    if idempotency_key is not None and (not isinstance(idempotency_key, str) or not idempotency_key or len(idempotency_key) > 160):
-        raise ValueError("idempotency_key must be a non-empty string of at most 160 characters")
+    payload = payload or {}
     if not isinstance(aggregate_type, str):
         raise ValueError("aggregate_type must be a string")
+    aggregate_type = aggregate_type.strip()
+    aggregate_id = str(aggregate_id)
+    if len(aggregate_type) > 80 or len(aggregate_id) > 80:
+        raise ValueError("aggregate identifiers must be at most 80 characters")
+    if not isinstance(max_attempts, int) or isinstance(max_attempts, bool) or not 1 <= max_attempts <= 100:
+        raise ValueError("max_attempts must be an integer between 1 and 100")
     if idempotency_key is not None:
-        existing = OutboxEvent.objects.using(using).filter(idempotency_key=idempotency_key).first()
+        if not isinstance(idempotency_key, str) or not idempotency_key.strip() or len(idempotency_key.strip()) > 160:
+            raise ValueError("idempotency_key must be a non-empty string of at most 160 characters")
+        idempotency_key = idempotency_key.strip()
+        existing = _get_or_validate_idempotent_event(
+            idempotency_key=idempotency_key, event_type=event_type,
+            payload=payload, aggregate_type=aggregate_type,
+            aggregate_id=aggregate_id, using=using,
+        )
         if existing:
             return existing, False
     try:
         with transaction.atomic(using=using):
             event = OutboxEvent.objects.using(using).create(
-                event_type=event_type.strip(),
-                payload=payload or {},
-                aggregate_type=aggregate_type[:80],
-                aggregate_id=str(aggregate_id)[:80],
+                event_type=event_type,
+                payload=payload,
+                aggregate_type=aggregate_type,
+                aggregate_id=aggregate_id,
                 idempotency_key=idempotency_key,
+                max_attempts=max_attempts,
             )
         return event, True
     except IntegrityError:
         if idempotency_key is None:
             raise
-        existing = OutboxEvent.objects.using(using).filter(idempotency_key=idempotency_key).first()
+        existing = _get_or_validate_idempotent_event(
+            idempotency_key=idempotency_key, event_type=event_type,
+            payload=payload, aggregate_type=aggregate_type,
+            aggregate_id=aggregate_id, using=using,
+        )
         if existing:
             return existing, False
         raise
