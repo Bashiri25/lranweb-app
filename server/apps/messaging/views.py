@@ -374,6 +374,23 @@ class JoinCommunityGroupView(APIView):
         }, status=200)
 
 
+class CommunityGroupMembersView(APIView):
+    """فهرست اعضای فعال فقط برای مالک گروه، جهت مدیریت نقش‌ها."""
+    permission_classes = [permissions.IsAuthenticated]
+
+    def get(self, request, public_id):
+        group = CommunityGroup.objects.filter(conversation__public_id=public_id, is_active=True).first()
+        if group is None or group.created_by_id != request.user.id:
+            raise NotFound("گروه پیدا نشد.")
+        manager_ids = set(CommunityGroupManager.objects.filter(group=group).values_list("user_id", flat=True))
+        participants = Participant.objects.filter(conversation=group.conversation, is_active=True).select_related("user").order_by("joined_at")
+        return Response([{
+            "user_public_id": str(item.user.public_id),
+            "display_name": item.user.display_name or item.user.username,
+            "is_owner": item.user_id == group.created_by_id,
+            "is_manager": item.user_id in manager_ids,
+        } for item in participants])
+
 class CommunityGroupManagersView(APIView):
     """فقط مالک گروه می‌تواند مدیران کمکی را مشاهده یا تعیین کند."""
     permission_classes = [permissions.IsAuthenticated]
