@@ -1387,3 +1387,27 @@ html,body,body{background:#fff!important;color:#26364b!important}
 .form-message[role="status"]{color:#287a55!important}
 input:focus,textarea:focus,select:focus{outline:2px solid rgba(53,105,183,.16)!important;border-color:#9bb6d7!important}
 @media(max-width:700px){.investment-hero,.learning-hero{background:#f6f9fd!important}}
+
+
+/* Conversation reports and manager moderation workspace */
+.message-report-form{display:grid;gap:8px;margin-top:10px;padding:12px;border:1px solid #dfe5ef;border-radius:12px;background:#f8faff;color:#26344d}
+.message-report-form label,.moderation-decision-form label{display:grid;gap:6px;font-size:11px;color:#5e6b80}
+.message-report-form select,.message-report-form textarea,.moderation-decision-form select,.moderation-decision-form textarea{width:100%;padding:9px;border:1px solid #dfe5ef;border-radius:9px;background:#fff;color:#26344d;font:inherit}
+.message-report-actions{display:flex;gap:8px;justify-content:flex-end}
+.message-report-actions .btn{font-size:10px;padding:7px 12px}
+.moderation-manager-panel{margin-top:22px;padding:22px}
+.moderation-case-layout{display:grid;grid-template-columns:minmax(220px,.7fr) minmax(0,1.5fr);gap:16px}
+.moderation-case-list{display:grid;align-content:start;gap:8px}
+.moderation-case-item{width:100%;padding:12px;border:1px solid #e3e8f1;border-radius:11px;background:#fff;color:#2d3a52;text-align:right;cursor:pointer}
+.moderation-case-item.active{border-color:#6b8fc1;background:#f2f6fc}
+.moderation-case-item small{display:block;color:#78869b;margin-top:5px}
+.moderation-case-detail{min-width:0;padding:16px;border:1px solid #e6ebf2;border-radius:13px;background:#fbfcfe}
+.moderation-evidence-meta{display:flex;flex-wrap:wrap;gap:8px;margin:12px 0}
+.moderation-evidence-meta span{padding:6px 9px;border-radius:8px;background:#eef3f9;color:#526985;font-size:10px}
+.moderation-evidence-messages{display:grid;gap:8px;max-height:440px;overflow:auto;padding:10px;border:1px solid #e6ebf2;border-radius:11px;background:#fff}
+.moderation-evidence-message{padding:10px;border-bottom:1px solid #edf0f5;font-size:11px;line-height:1.9}
+.moderation-evidence-message.reported{border-right:3px solid #c47b36;background:#fffaf4}
+.moderation-evidence-message small{display:block;color:#7e899a}
+.moderation-decision-form{display:grid;gap:12px;margin-top:16px;padding-top:16px;border-top:1px solid #e5eaf1}
+.moderation-decision-form h3{margin:0}
+@media(max-width:720px){.moderation-manager-panel{padding:14px}.moderation-case-layout{grid-template-columns:1fr}.moderation-case-list{max-height:240px;overflow:auto}.moderation-case-detail{padding:10px}}
