@@ -258,6 +258,25 @@ class MultiStoreOwnershipTests(APITestCase):
   self.assertEqual(response.status_code,201)
   self.assertEqual(StoreDiscountCode.objects.get(code="SECOND-STORE").seller_id,self.second.pk)
 
+
+ def test_public_store_page_only_exposes_active_store_and_public_products(self):
+  visible=Product.objects.create(seller=self.first,title="کالای عمومی",description="شرح عمومی",
+   category="عمومی",price_amount=15000,stock_quantity=3,status=Product.Status.ACTIVE)
+  Product.objects.create(seller=self.first,title="پیش‌نویس خصوصی",description="شرح",
+   category="عمومی",price_amount=15000,stock_quantity=3,status=Product.Status.DRAFT)
+  response=self.client.get("/api/v1/marketplace/store/"+self.first.slug+"/")
+  self.assertEqual(response.status_code,200)
+  self.assertEqual(response.data["store_name"],self.first.store_name)
+  self.assertEqual([x["title"] for x in response.data["products"]],["کالای عمومی"])
+  self.assertNotIn("user",response.data)
+  self.assertNotIn("seller_id",response.data["products"][0])
+
+ def test_inactive_store_public_page_is_hidden(self):
+  self.first.is_active=False
+  self.first.save(update_fields=["is_active"])
+  response=self.client.get("/api/v1/marketplace/store/"+self.first.slug+"/")
+  self.assertEqual(response.status_code,404)
+
  def test_cannot_select_another_users_store(self):
   stranger=User.objects.create_user(username="foreign-store-owner",password="Strong-Password-928!")
   foreign=SellerProfile.objects.create(user=stranger,store_name="فروشگاه بیگانه",is_active=True)
