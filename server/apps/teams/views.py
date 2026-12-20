@@ -1,3 +1,4 @@
+from django.db import transaction
 from django.db.models import Q, Count
 from django.utils import timezone
 from rest_framework import generics, permissions
@@ -6,6 +7,8 @@ from rest_framework.response import Response
 from rest_framework.views import APIView
 from apps.ideas.models import Idea
 from .models import Team, TeamInvitation, TeamMembership
+from apps.notifications.models import Notification
+from apps.notifications.services import create_user_notification
 from .serializers import TeamSerializer, InvitationSerializer, InvitationCreateSerializer
 
 class TeamListCreateView(generics.ListCreateAPIView):
@@ -50,6 +53,7 @@ class TeamInvitationListCreateView(generics.ListCreateAPIView):
         return TeamInvitation.objects.filter(team=self._team()).select_related("invited_user", "invited_by")
     def get_serializer_class(self):
         return InvitationCreateSerializer if self.request.method == "POST" else InvitationSerializer
+    @transaction.atomic
     def create(self, request, *args, **kwargs):
         team = self._team()
         serializer = self.get_serializer(data=request.data)
@@ -67,12 +71,27 @@ class TeamInvitationListCreateView(generics.ListCreateAPIView):
             existing.responded_at = None
             existing.created_at = timezone.now()
             existing.save(update_fields=["status", "invited_by", "message", "responded_at", "created_at"])
-            return Response(InvitationSerializer(existing).data, status=200)
-        invitation = serializer.save(team=team, invited_by=request.user)
-        return Response(InvitationSerializer(invitation).data, status=201)
+            invitation = existing
+            response_status = 200
+        else:
+            invitation = serializer.save(team=team, invited_by=request.user)
+            response_status = 201
+
+        create_user_notification(
+            recipient=invitation.invited_user,
+            actor=request.user,
+            notification_type=Notification.Type.TEAM,
+            title="دعوت به همکاری در یک تیم",
+            body=f"برای پیوستن به تیم «{team.title}» دعوت شده‌اید.",
+            target_type="team_invitation",
+            target_id=invitation.public_id,
+        )
+        return Response(InvitationSerializer(invitation).data, status=response_status)
 
 class InvitationRespondView(APIView):
     permission_classes = [permissions.IsAuthenticated]
+
+    @transaction.atomic
     def post(self, request, public_id):
         try: invitation = TeamInvitation.objects.get(public_id=public_id, invited_user=request.user)
         except TeamInvitation.DoesNotExist: raise NotFound("دعوت‌نامه پیدا نشد.")
@@ -90,4 +109,15 @@ class InvitationRespondView(APIView):
             invitation.save(update_fields=["status", "responded_at"])
         else:
             raise ValidationError({"decision": "مقدار accept یا decline مجاز است."})
+
+        decision_label = "پذیرفت" if decision == "accept" else "رد کرد"
+        create_user_notification(
+            recipient=invitation.invited_by,
+            actor=request.user,
+            notification_type=Notification.Type.TEAM,
+            title="پاسخ به دعوت‌نامه تیم",
+            body=f"{request.user.display_name or request.user.username} دعوت به تیم «{invitation.team.title}» را {decision_label}.",
+            target_type="team_invitation",
+            target_id=invitation.public_id,
+        )
         return Response(InvitationSerializer(invitation).data)
