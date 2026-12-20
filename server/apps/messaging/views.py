@@ -567,21 +567,30 @@ class CommunityGroupHistorySettingsView(APIView):
             # پاسخ یکسان، برای جلوگیری از افشای گروه‌های خارج از اختیار کاربر
             raise NotFound("گروه پیدا نشد.")
 
-        value = request.data.get("show_previous_messages_to_new_members")
-        if not isinstance(value, bool):
-            raise ValidationError({
-                "show_previous_messages_to_new_members": "مقدار باید درست یا نادرست باشد."
-            })
+        updates = {}
+        if "show_previous_messages_to_new_members" in request.data:
+            value = request.data.get("show_previous_messages_to_new_members")
+            if not isinstance(value, bool):
+                raise ValidationError({
+                    "show_previous_messages_to_new_members": "مقدار باید درست یا نادرست باشد."
+                })
+            updates["show_previous_messages_to_new_members"] = value
+        if "requires_approval" in request.data:
+            value = request.data.get("requires_approval")
+            if not isinstance(value, bool):
+                raise ValidationError({"requires_approval": "مقدار باید درست یا نادرست باشد."})
+            updates["requires_approval"] = value
+        if not updates:
+            raise ValidationError("حداقل یک تنظیم معتبر ارسال کنید.")
 
-        group.show_previous_messages_to_new_members = value
-        group.save(update_fields=["show_previous_messages_to_new_members"])
+        for field, value in updates.items():
+            setattr(group, field, value)
+        group.save(update_fields=list(updates))
         return Response({
             "group_id": str(group.conversation.public_id),
             "show_previous_messages_to_new_members": group.show_previous_messages_to_new_members,
-            "detail": (
-                "تاریخچه برای اعضای جدید قابل مشاهده است."
-                if value else "اعضای جدید فقط پیام‌های پس از عضویت خود را می‌بینند."
-            ),
+            "requires_approval": group.requires_approval,
+            "detail": "تنظیمات گروه ذخیره شد.",
         })
 
 
