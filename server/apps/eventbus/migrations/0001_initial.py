@@ -24,6 +24,7 @@ class Migration(migrations.Migration):
                 ("max_attempts", models.PositiveSmallIntegerField(default=8)),
                 ("available_at", models.DateTimeField(default=django.utils.timezone.now)),
                 ("locked_until", models.DateTimeField(blank=True, null=True)),
+                ("lease_token", models.UUIDField(blank=True, editable=False, null=True)),
                 ("processed_at", models.DateTimeField(blank=True, null=True)),
                 ("failed_at", models.DateTimeField(blank=True, null=True)),
                 ("last_error", models.CharField(blank=True, max_length=1000)),
