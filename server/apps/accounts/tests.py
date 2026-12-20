@@ -203,3 +203,31 @@ class PlatformAdminAuthenticationTests(APITestCase):
             )
         self.assertEqual(response.status_code, 200)
         send_code.assert_not_called()
+
+
+    def test_password_only_jwt_endpoint_rejects_platform_admin(self):
+        response = self.client.post(
+            "/api/v1/auth/token/",
+            {"username": self.admin.username, "password": "Very-Strong-Admin-Password-928!"},
+            format="json",
+        )
+        self.assertEqual(response.status_code, 401)
+
+    def test_second_factor_issues_mfa_marked_access_token(self):
+        from unittest.mock import patch
+        from rest_framework_simplejwt.tokens import AccessToken
+        with patch("apps.accounts.views.send_verification_code") as send_code:
+            self.client.post(
+                "/api/v1/accounts/platform-admin/login/",
+                {"username": self.admin.username, "password": "Very-Strong-Admin-Password-928!"},
+                format="json",
+            )
+        code = send_code.call_args.args[1]
+        response = self.client.post(
+            "/api/v1/accounts/platform-admin/login/confirm/",
+            {"username": self.admin.username, "code": code},
+            format="json",
+        )
+        self.assertEqual(response.status_code, 200)
+        access = AccessToken(response.data["access"])
+        self.assertIs(access.get("platform_admin_mfa"), True)
