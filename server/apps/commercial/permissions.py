@@ -3,7 +3,7 @@ from .models import PlatformManagerAccount
 
 
 class IsPlatformManager(BasePermission):
-    message = "فقط دو حساب ثبت‌شده مدیر کل اجازه مدیریت تنظیمات تجاری را دارند."
+    message = "فقط حساب‌های فعال و ثبت‌شده مدیر کل اجازه دسترسی مدیریتی دارند."
 
     def has_permission(self, request, view):
         return bool(
