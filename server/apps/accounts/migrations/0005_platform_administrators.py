@@ -9,6 +9,7 @@ class Migration(migrations.Migration):
     dependencies = [
         migrations.swappable_dependency(settings.AUTH_USER_MODEL),
         ("accounts", "0004_account_session"),
+        ("accounts", "0004_user_allow_personalized_recommendations"),
     ]
 
     operations = [
