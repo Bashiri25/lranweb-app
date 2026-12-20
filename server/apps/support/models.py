@@ -253,6 +253,98 @@ class ModerationStaffAuditLog(models.Model):
         raise ValueError("Moderation staff audit records cannot be deleted.")
 
 
+
+class AccountUserReport(models.Model):
+    class Category(models.TextChoices):
+        IMPERSONATION = "impersonation", "جعل هویت"
+        SCAM = "scam", "کلاهبرداری"
+        SPAM = "spam", "هرزنامه"
+        HARASSMENT = "harassment", "آزار و تهدید"
+        FAKE_PROFILE = "fake_profile", "اطلاعات هویتی جعلی"
+        OTHER = "other", "سایر موارد"
+
+    class Status(models.TextChoices):
+        PENDING = "pending", "در انتظار بررسی"
+        CONFIRMED = "confirmed", "گزارش تأیید شد"
+        DISMISSED = "dismissed", "گزارش رد شد"
+        DUPLICATE = "duplicate", "گزارش تکراری"
+
+    public_id = models.UUIDField(default=uuid.uuid4, unique=True, editable=False)
+    reporter = models.ForeignKey(
+        settings.AUTH_USER_MODEL, on_delete=models.PROTECT,
+        related_name="account_user_reports_submitted",
+    )
+    target_user = models.ForeignKey(
+        settings.AUTH_USER_MODEL, on_delete=models.PROTECT,
+        related_name="account_user_reports_received",
+    )
+    category = models.CharField(max_length=20, choices=Category.choices)
+    reason = models.TextField(max_length=3000)
+    status = models.CharField(max_length=12, choices=Status.choices, default=Status.PENDING)
+    reviewer = models.ForeignKey(
+        settings.AUTH_USER_MODEL, on_delete=models.PROTECT, null=True, blank=True,
+        related_name="account_user_reports_reviewed",
+    )
+    review_note = models.CharField(max_length=1000, blank=True, default="")
+    reviewed_at = models.DateTimeField(null=True, blank=True)
+    created_at = models.DateTimeField(auto_now_add=True)
+    updated_at = models.DateTimeField(auto_now=True)
+
+    class Meta:
+        ordering = ["created_at", "pk"]
+        constraints = [
+            models.UniqueConstraint(fields=["reporter", "target_user"], name="unique_account_user_reporter_target"),
+            models.CheckConstraint(condition=~models.Q(reporter=models.F("target_user")), name="account_report_users_differ"),
+        ]
+        indexes = [
+            models.Index(fields=["status", "created_at"], name="acct_user_report_queue_idx"),
+            models.Index(fields=["target_user", "status"], name="acct_user_report_target_idx"),
+        ]
+
+
+class AccountUserReportAuditQuerySet(models.QuerySet):
+    def update(self, **kwargs):
+        raise ValueError("Account user report audit records are append-only.")
+
+    def delete(self):
+        raise ValueError("Account user report audit records cannot be deleted.")
+
+    def bulk_update(self, objs, fields, batch_size=None):
+        raise ValueError("Account user report audit records are append-only.")
+
+    def bulk_create(self, objs, **kwargs):
+        raise ValueError("Create account user report audit records individually.")
+
+
+class AccountUserReportAuditLog(models.Model):
+    class Action(models.TextChoices):
+        SUBMITTED = "submitted", "گزارش ثبت شد"
+        REVIEWED = "reviewed", "گزارش بررسی شد"
+
+    objects = AccountUserReportAuditQuerySet.as_manager()
+    public_id = models.UUIDField(default=uuid.uuid4, unique=True, editable=False)
+    report = models.ForeignKey(AccountUserReport, on_delete=models.PROTECT, related_name="audit_logs")
+    actor = models.ForeignKey(
+        settings.AUTH_USER_MODEL, on_delete=models.PROTECT,
+        related_name="account_user_report_audit_actions",
+    )
+    action = models.CharField(max_length=16, choices=Action.choices)
+    metadata = models.JSONField(default=dict, blank=True)
+    created_at = models.DateTimeField(auto_now_add=True)
+
+    class Meta:
+        ordering = ["-created_at", "-pk"]
+        indexes = [models.Index(fields=["report", "-created_at"], name="acct_user_report_audit_idx")]
+
+    def save(self, *args, **kwargs):
+        if self.pk is not None:
+            raise ValueError("Account user report audit records are append-only.")
+        return super().save(*args, **kwargs)
+
+    def delete(self, *args, **kwargs):
+        raise ValueError("Account user report audit records cannot be deleted.")
+
+
 class AccountSanction(models.Model):
     class Kind(models.TextChoices):
         TEMPORARY = "temporary", "محدودیت موقت"
