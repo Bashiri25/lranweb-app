@@ -22,7 +22,7 @@ from rest_framework_simplejwt.exceptions import TokenError
 from rest_framework_simplejwt.token_blacklist.models import BlacklistedToken, OutstandingToken
 from .models import PhoneVerification, SecurityAuditEvent, phone_validator
 from .audit import record_security_event
-from .serializers import CurrentUserSerializer, RegistrationSerializer
+from .serializers import CurrentUserSerializer, RegistrationSerializer, StandardUserTokenObtainPairSerializer
 from .sms import send_verification_code
 from apps.marketplace.platform_controls import is_platform_admin_user as _is_platform_admin_user
 
@@ -369,6 +369,4 @@ class PlatformAdminPasswordLoginConfirmView(APIView):
 
 
 class StandardUserTokenObtainPairView(TokenObtainPairView):
-    serializer_class = __import__(
-        "apps.accounts.serializers", fromlist=["StandardUserTokenObtainPairSerializer"]
-    ).StandardUserTokenObtainPairSerializer
+    serializer_class = StandardUserTokenObtainPairSerializer
