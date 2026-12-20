@@ -1,7 +1,7 @@
 from django.contrib.auth import get_user_model
 from rest_framework.test import APITestCase
 
-from .models import SellerProfile, StoreMembership, StoreAccessAudit
+from .models import SellerProfile, StoreMembership, StoreAccessAudit, Product, Order, OrderItem
 
 
 User = get_user_model()
@@ -85,3 +85,44 @@ class StoreMembershipAPITests(APITestCase):
             format="json",
         )
         self.assertEqual(response.status_code, 403)
+
+    def test_order_manager_can_see_only_authorized_store_order_items(self):
+        buyer = User.objects.create_user(username="store-order-buyer", password="Strong-Password-123!")
+        other_owner = User.objects.create_user(username="other-store-owner", password="Strong-Password-123!")
+        other_store = SellerProfile.objects.create(user=other_owner, store_name="فروشگاه دیگر")
+        StoreMembership.objects.create(
+            seller=self.store, user=self.member, invited_by=self.owner,
+            permissions=["manage_orders"],
+        )
+        own_product = Product.objects.create(
+            seller=self.store, title="محصول فروشگاه اول", description="توضیح",
+            category="عمومی", price_amount=1000,
+        )
+        other_product = Product.objects.create(
+            seller=other_store, title="محصول فروشگاه دوم", description="توضیح",
+            category="عمومی", price_amount=2000,
+        )
+        order = Order.objects.create(
+            buyer=buyer, shipping_name="خریدار", shipping_phone="09120000000",
+            shipping_address="نشانی آزمایشی", total_amount=3000,
+        )
+        OrderItem.objects.create(
+            order=order, product=own_product, seller=self.store,
+            product_title=own_product.title, unit_price=1000, quantity=1, line_total=1000,
+        )
+        OrderItem.objects.create(
+            order=order, product=other_product, seller=other_store,
+            product_title=other_product.title, unit_price=2000, quantity=1, line_total=2000,
+        )
+
+        self.client.force_authenticate(self.member)
+        response = self.client.get("/api/v1/marketplace/orders/seller/")
+        self.assertEqual(response.status_code, 200)
+        self.assertEqual(len(response.data), 1)
+        self.assertEqual(len(response.data[0]["items"]), 1)
+        self.assertEqual(response.data[0]["items"][0]["product_title"], "محصول فروشگاه اول")
+
+        self.client.force_authenticate(self.outsider)
+        response = self.client.get("/api/v1/marketplace/orders/seller/")
+        self.assertEqual(response.status_code, 200)
+        self.assertEqual(response.data, [])
