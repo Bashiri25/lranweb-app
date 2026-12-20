@@ -904,3 +904,23 @@ class AccountUserReportWorkflowTests(APITestCase):
             AccountUserReportAuditLog.objects.filter(pk=event.pk).update(metadata={"tampered": True})
         with self.assertRaises(ValueError):
             AccountUserReportAuditLog.objects.filter(pk=event.pk).delete()
+
+
+    def test_manager_cannot_review_report_submitted_by_themselves(self):
+        report = AccountUserReport.objects.create(
+            reporter=self.manager_user, target_user=self.target,
+            category=AccountUserReport.Category.OTHER,
+            reason="این گزارش را خود مدیر ثبت کرده و باید مدیر دیگری بررسی کند.",
+        )
+        self.client.force_authenticate(self.manager_user)
+        response = self.client.patch(
+            reverse("account-user-report-review", kwargs={"public_id": report.public_id}),
+            {
+                "outcome": AccountUserReport.Status.DISMISSED,
+                "review_note": "شواهد کافی برای تأیید تخلف در این گزارش وجود ندارد.",
+            },
+            format="json",
+        )
+        self.assertEqual(response.status_code, 403)
+        report.refresh_from_db()
+        self.assertEqual(report.status, AccountUserReport.Status.PENDING)
