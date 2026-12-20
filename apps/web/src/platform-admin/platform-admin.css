@@ -405,3 +405,7 @@
  .platform-equity-preview__heading{align-items:flex-start}
  .platform-equity-admin{align-items:flex-start;flex-wrap:wrap}
 }
+
+.platform-admin-preview-banner{display:flex;align-items:center;gap:9px;padding:12px 16px;border-bottom:1px solid #dfe7ef;background:#f1f5f9;color:#52677f;font-size:10px;line-height:1.8}
+.platform-admin-preview-banner svg{flex:0 0 auto;color:#315b8b}
+@media(max-width:700px){.platform-admin-preview-banner{align-items:flex-start;padding:11px 13px}}
