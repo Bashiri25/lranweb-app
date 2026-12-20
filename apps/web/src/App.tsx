@@ -21,7 +21,7 @@ const groups: { title: string; items: { id: Section; label: string; icon: typeof
 ];
 const titles: Record<Section, string> = { overview: "نمای کلی", ideas: "ایده‌ها و فرصت‌ها", messages: "گفت‌وگوها", groups: "گروه‌ها و شبکه", projects: "پروژه‌ها و وظایف", finance: "مالی و سرمایه‌گذاری", calendar: "تقویم و جلسات", team: "تیم و کارکنان", security: "امنیت و دسترسی" };
 
-export default function App() {
+export default function App() {\n  const user = useAuthStore(state => state.user);
   const [active, setActive] = useState<Section>("overview");
   const [dark, setDark] = useState(false);
   const [sidebarOpen, setSidebarOpen] = useState(false);
