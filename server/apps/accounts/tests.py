@@ -144,3 +144,119 @@ class OTPPurposeIsolationTests(APITestCase):
         response = self.client.post("/api/v1/accounts/phone/verify/",
             {"code": "112233"}, format="json")
         self.assertEqual(response.status_code, 400)
+
+
+class SecurityEventHistoryTests(APITestCase):
+    def setUp(self):
+        from .models import SecurityAuditEvent
+        self.user = User.objects.create_user(username="audit-owner", password="Strong-Password-928!")
+        self.other_user = User.objects.create_user(username="audit-other", password="Strong-Password-928!")
+        SecurityAuditEvent.objects.create(
+            user=self.user,
+            event_type=SecurityAuditEvent.EventType.LOGOUT,
+            ip_address="192.0.2.10",
+            user_agent="Test browser",
+        )
+        SecurityAuditEvent.objects.create(
+            user=self.other_user,
+            event_type=SecurityAuditEvent.EventType.PASSWORD_RESET,
+            ip_address="192.0.2.20",
+            user_agent="Other browser",
+        )
+
+    def test_user_sees_only_own_security_events(self):
+        self.client.force_authenticate(self.user)
+        response = self.client.get("/api/v1/accounts/security/events/")
+        self.assertEqual(response.status_code, 200)
+        self.assertEqual(len(response.data["events"]), 1)
+        self.assertEqual(response.data["events"][0]["ip_address"], "192.0.2.10")
+
+    def test_anonymous_user_cannot_read_security_events(self):
+        response = self.client.get("/api/v1/accounts/security/events/")
+        self.assertEqual(response.status_code, 401)
+
+
+class PasswordLoginAuditTests(APITestCase):
+    def setUp(self):
+        from .models import SecurityAuditEvent
+        self.user = User.objects.create_user(
+            username="password-audit-user",
+            password="Correct-Strong-Password-928!",
+        )
+
+    def test_successful_password_login_is_audited(self):
+        from .models import SecurityAuditEvent
+        response = self.client.post("/api/v1/auth/token/", {
+            "username": "password-audit-user",
+            "password": "Correct-Strong-Password-928!",
+        }, format="json")
+        self.assertEqual(response.status_code, 200)
+        event = SecurityAuditEvent.objects.get(
+            user=self.user,
+            event_type=SecurityAuditEvent.EventType.PASSWORD_LOGIN,
+        )
+        self.assertTrue(event.success)
+
+    def test_failed_password_login_is_audited_without_raw_identifier(self):
+        from .models import SecurityAuditEvent
+        response = self.client.post("/api/v1/auth/token/", {
+            "username": "password-audit-user",
+            "password": "Wrong-Password-928!",
+        }, format="json")
+        self.assertEqual(response.status_code, 401)
+        event = SecurityAuditEvent.objects.get(
+            event_type=SecurityAuditEvent.EventType.LOGIN_FAILED,
+        )
+        self.assertFalse(event.success)
+        self.assertIsNone(event.user)
+        self.assertIn("identifier_fingerprint", event.details)
+        self.assertNotIn("password-audit-user", str(event.details))
+        self.assertNotIn("Wrong-Password-928!", str(event.details))
+
+
+class AccountSessionMetadataTests(APITestCase):
+    def setUp(self):
+        from .models import AccountSession
+        self.AccountSession = AccountSession
+        self.user = User.objects.create_user(
+            username="session-metadata-user",
+            password="Correct-Strong-Password-928!",
+        )
+
+    def test_password_login_records_device_metadata_without_token_storage(self):
+        response = self.client.post(
+            "/api/v1/auth/token/",
+            {"username": "session-metadata-user", "password": "Correct-Strong-Password-928!"},
+            format="json",
+            HTTP_USER_AGENT="TestBrowser/1.0",
+        )
+        self.assertEqual(response.status_code, 200)
+        session = self.AccountSession.objects.get(user=self.user)
+        self.assertEqual(session.user_agent, "TestBrowser/1.0")
+        self.assertEqual(session.ip_address, "127.0.0.1")
+        self.assertTrue(session.refresh_jti)
+        self.assertNotIn(response.data["refresh"], str(session.__dict__))
+
+    def test_refresh_rotation_updates_existing_session_metadata(self):
+        login = self.client.post(
+            "/api/v1/auth/token/",
+            {"username": "session-metadata-user", "password": "Correct-Strong-Password-928!"},
+            format="json",
+            HTTP_USER_AGENT="InitialBrowser/1.0",
+        )
+        self.assertEqual(login.status_code, 200)
+        original = self.AccountSession.objects.get(user=self.user)
+        original_jti = original.refresh_jti
+
+        refreshed = self.client.post(
+            "/api/v1/auth/token/refresh/",
+            {"refresh": login.data["refresh"]},
+            format="json",
+            HTTP_USER_AGENT="UpdatedBrowser/2.0",
+        )
+        self.assertEqual(refreshed.status_code, 200)
+        original.refresh_from_db()
+        self.assertNotEqual(original.refresh_jti, original_jti)
+        self.assertEqual(original.user_agent, "UpdatedBrowser/2.0")
+        self.assertEqual(self.AccountSession.objects.filter(user=self.user).count(), 1)
+        self.assertEqual(original.refresh_jti, self.AccountSession.objects.get(user=self.user).refresh_jti)

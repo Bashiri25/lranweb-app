@@ -4,10 +4,15 @@ from .models import SecurityAuditEvent
 
 logger = logging.getLogger(__name__)
 
+
 def record_security_event(request, event_type, *, user=None, success=True, details=None):
-    """ثبت حداقلی رویداد؛ رمز، OTP و JWT در این جدول ذخیره نمی‌شوند."""
-    forwarded = request.META.get("HTTP_X_FORWARDED_FOR", "")
-    ip = forwarded.split(",")[0].strip() if forwarded else request.META.get("REMOTE_ADDR")
+    """ثبت حداقلی رویداد؛ رمز، OTP و JWT در این جدول ذخیره نمی‌شوند.
+
+    عمداً X-Forwarded-For را مستقیم نمی‌خوانیم؛ این هدر بدون پیکربندی
+    reverse-proxy مورد اعتماد قابل جعل است. در این حالت REMOTE_ADDR
+    ممکن است IP پراکسی باشد، اما قابل جعل توسط درخواست‌کننده نیست.
+    """
+    ip = request.META.get("REMOTE_ADDR")
     try:
         SecurityAuditEvent.objects.create(
             user=user or (request.user if request.user.is_authenticated else None),

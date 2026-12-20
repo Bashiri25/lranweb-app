@@ -1,4 +1,7 @@
 import { useState } from "react";
+import { useAuthStore } from "./auth/session";
+import { logoutCurrentSession } from "./auth/api";
+import { SecuritySessions } from "./security/SecuritySessions";
 import { Activity, Bell, BriefcaseBusiness, CalendarDays, ChevronDown, CircleHelp, Command, Compass, FolderKanban, Home, LayoutDashboard, LogOut, Menu, MessageCircle, Moon, Search, Settings, ShieldCheck, Sparkles, Sun, TrendingUp, Users, Wallet, X } from "lucide-react";
 
 type Section = "overview" | "ideas" | "messages" | "groups" | "projects" | "finance" | "calendar" | "team" | "security";
@@ -20,6 +23,7 @@ const groups: { title: string; items: { id: Section; label: string; icon: typeof
 const titles: Record<Section, string> = { overview: "نمای کلی", ideas: "ایده‌ها و فرصت‌ها", messages: "گفت‌وگوها", groups: "گروه‌ها و شبکه", projects: "پروژه‌ها و وظایف", finance: "مالی و سرمایه‌گذاری", calendar: "تقویم و جلسات", team: "تیم و کارکنان", security: "امنیت و دسترسی" };
 
 export default function App() {
+  const user = useAuthStore(state => state.user);
   const [active, setActive] = useState<Section>("overview");
   const [dark, setDark] = useState(false);
   const [sidebarOpen, setSidebarOpen] = useState(false);
@@ -29,7 +33,7 @@ export default function App() {
       <div className="brand"><div className="brand-mark"><Command size={21}/></div><div><strong>ایران‌وب</strong><span>فضای رشد و همکاری</span></div><button className="icon-button mobile-close" aria-label="بستن منو" onClick={()=>setSidebarOpen(false)}><X size={19}/></button></div>
       <button className="workspace-switch"><div className="workspace-avatar">ا</div><div className="workspace-copy"><strong>فضای کاری من</strong><span>فضای شخصی</span></div><ChevronDown size={16}/></button>
       <nav className="side-nav" aria-label="ناوبری اصلی">{groups.map(group=><div className="nav-group" key={group.title}><p className="nav-heading">{group.title}</p>{group.items.map(({id,label,icon:Icon})=><button key={id} className={active===id?"nav-link active":"nav-link"} onClick={()=>{setActive(id);setSidebarOpen(false);}}><Icon size={18} strokeWidth={1.8}/><span>{label}</span>{id==="messages"&&<span className="nav-count">۳</span>}</button>)}</div>)}</nav>
-      <div className="sidebar-bottom"><button className="nav-link"><CircleHelp size={18}/><span>راهنما و پشتیبانی</span></button><button className="nav-link"><Settings size={18}/><span>تنظیمات</span></button><div className="profile-mini"><div className="profile-avatar">م</div><div className="profile-copy"><strong>حساب کاربری</strong><span>عضو پلتفرم</span></div><button className="icon-button" aria-label="خروج"><LogOut size={17}/></button></div></div>
+      <div className="sidebar-bottom"><button className="nav-link"><CircleHelp size={18}/><span>راهنما و پشتیبانی</span></button><button className="nav-link"><Settings size={18}/><span>تنظیمات</span></button><div className="profile-mini"><div className="profile-avatar">م</div><div className="profile-copy"><strong>{user?.display_name || user?.username || "حساب کاربری"}</strong><span>{user?.phone_verified ? "شماره تأییدشده" : "عضو پلتفرم"}</span></div><button className="icon-button" aria-label="خروج" title="خروج از حساب" onClick={()=>void logoutCurrentSession()}><LogOut size={17}/></button></div></div>
     </aside>
     {sidebarOpen&&<button className="sidebar-scrim" aria-label="بستن منو" onClick={()=>setSidebarOpen(false)}/>}
     <main className="main-area">
@@ -52,7 +56,7 @@ export default function App() {
             <article className="panel"><div className="panel-heading"><div><h2>نمای هوشمند</h2><p>مرکز خلاصه فعالیت‌های شما</p></div><Sparkles size={20}/></div><div className="empty-state"><div className="empty-illustration"><LayoutDashboard size={27}/></div><strong>هنوز داده‌ای برای نمایش نیست</strong><p>با اتصال حساب و شروع فعالیت‌ها، خلاصه شخصی شما اینجا نمایش داده می‌شود.</p></div></article>
           </section>
           <div className="privacy-note"><ShieldCheck size={18}/><span>اطلاعات خصوصی، گپ‌ها و منابع مالی فقط بر اساس سطح دسترسی شما نمایش داده خواهند شد.</span></div>
-        </>:<section className="panel section-placeholder"><div className="empty-illustration"><LayoutDashboard size={27}/></div><h2>{titles[active]}</h2><p>پوسته و ناوبری این بخش آماده است. مرحله بعد، اتصال امن این صفحه به API و تکمیل گردش‌کارهای واقعی آن است.</p><button className="secondary-button" onClick={()=>setActive("overview")}><Home size={16}/> بازگشت به نمای کلی</button></section>}
+        </>:active==="security"?<SecuritySessions/>:<section className="panel section-placeholder"><div className="empty-illustration"><LayoutDashboard size={27}/></div><h2>{titles[active]}</h2><p>پوسته و ناوبری این بخش آماده است. مرحله بعد، اتصال امن این صفحه به API و تکمیل گردش‌کارهای واقعی آن است.</p><button className="secondary-button" onClick={()=>setActive("overview")}><Home size={16}/> بازگشت به نمای کلی</button></section>}
         <footer className="page-footer"><span>ایران‌وب · نسخه توسعه</span><span>طراحی‌شده برای وب و موبایل</span></footer>
       </div>
     </main>

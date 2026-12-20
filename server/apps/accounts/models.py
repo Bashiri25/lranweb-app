@@ -58,6 +58,8 @@ class SecurityAuditEvent(models.Model):
         PASSWORD_RESET = "password_reset", "بازیابی رمز"
         PHONE_VERIFIED = "phone_verified", "تأیید تلفن"
         OTP_LOGIN = "otp_login", "ورود با کد یک‌بارمصرف"
+        PASSWORD_LOGIN = "password_login", "ورود با رمز عبور"
+        LOGIN_FAILED = "login_failed", "تلاش ناموفق برای ورود"
         LOGOUT = "logout", "خروج"
         LOGOUT_ALL = "logout_all", "خروج از همه نشست‌ها"
         SESSION_REVOKED = "session_revoked", "لغو نشست"
@@ -76,3 +78,23 @@ class SecurityAuditEvent(models.Model):
         ordering = ["-created_at"]
         indexes = [models.Index(fields=["user", "-created_at"]),
                    models.Index(fields=["event_type", "-created_at"])]
+
+
+class AccountSession(models.Model):
+    """Metadata محدود هر نشست؛ هیچ access/refresh token خامی اینجا ذخیره نمی‌شود."""
+    public_id = models.UUIDField(default=uuid.uuid4, unique=True, editable=False)
+    user = models.ForeignKey(User, on_delete=models.CASCADE, related_name="account_sessions")
+    refresh_jti = models.CharField(max_length=255, unique=True)
+    ip_address = models.GenericIPAddressField(null=True, blank=True)
+    user_agent = models.CharField(max_length=500, blank=True)
+    created_at = models.DateTimeField(auto_now_add=True)
+    last_refreshed_at = models.DateTimeField(auto_now=True)
+    expires_at = models.DateTimeField()
+    revoked_at = models.DateTimeField(null=True, blank=True)
+
+    class Meta:
+        ordering = ["-last_refreshed_at"]
+        indexes = [
+            models.Index(fields=["user", "-last_refreshed_at"]),
+            models.Index(fields=["expires_at"]),
+        ]

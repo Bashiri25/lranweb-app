@@ -1,5 +1,6 @@
 import hashlib
 import hmac
+import logging
 import secrets
 from datetime import timedelta
 from django.conf import settings
@@ -14,6 +15,8 @@ from rest_framework import generics, permissions, serializers
 from rest_framework.response import Response
 from rest_framework.throttling import AnonRateThrottle, UserRateThrottle
 from rest_framework.views import APIView
+from rest_framework_simplejwt.views import TokenObtainPairView, TokenRefreshView
+from .serializers import AuditedTokenObtainPairSerializer, TrackedTokenRefreshSerializer
 from rest_framework_simplejwt.tokens import RefreshToken
 from rest_framework_simplejwt.exceptions import TokenError
 from rest_framework_simplejwt.token_blacklist.models import BlacklistedToken, OutstandingToken
@@ -21,8 +24,20 @@ from .models import PhoneVerification, SecurityAuditEvent, phone_validator
 from .audit import record_security_event
 from .serializers import CurrentUserSerializer, RegistrationSerializer
 from .sms import send_verification_code
+from .session_tracking import track_refresh_token
+from .models import AccountSession
 
 User = get_user_model()
+logger = logging.getLogger(__name__)
+
+class PasswordLoginThrottle(AnonRateThrottle):
+    scope = "password_login"
+
+
+class PasswordLoginView(TokenObtainPairView):
+    serializer_class = AuditedTokenObtainPairSerializer
+    throttle_classes = [PasswordLoginThrottle]
+
 
 class RegistrationThrottle(AnonRateThrottle):
     scope = "registration"
@@ -55,9 +70,13 @@ class PasswordResetRequestView(APIView):
                 uid = urlsafe_base64_encode(force_bytes(user.pk))
                 token = default_token_generator.make_token(user)
                 reset_url = f"{settings.PASSWORD_RESET_FRONTEND_URL}?uid={uid}&token={token}"
-                send_mail("بازیابی رمز عبور ایده‌آفرین",
-                    f"برای انتخاب رمز جدید، این پیوند را باز کنید:\n{reset_url}\nاگر این درخواست از طرف شما نبوده، این پیام را نادیده بگیرید.",
-                    settings.DEFAULT_FROM_EMAIL, [user.email], fail_silently=False)
+                try:
+                    send_mail("بازیابی رمز عبور ایده‌آفرین",
+                        f"برای انتخاب رمز جدید، این پیوند را باز کنید:\n{reset_url}\nاگر این درخواست از طرف شما نبوده، این پیام را نادیده بگیرید.",
+                        settings.DEFAULT_FROM_EMAIL, [user.email], fail_silently=False)
+                except Exception:
+                    # خطای سرویس ایمیل نباید وجود یا عدم وجود حساب را افشا کند.
+                    logger.exception("Password reset email delivery failed")
         return Response({"detail": "اگر حساب فعالی با این ایمیل وجود داشته باشد، راهنمای بازیابی ارسال می‌شود."})
 
 class PasswordResetConfirmView(APIView):
@@ -82,6 +101,7 @@ class PasswordResetConfirmView(APIView):
         user.save(update_fields=["password"])
         for outstanding in OutstandingToken.objects.filter(user=user):
             BlacklistedToken.objects.get_or_create(token=outstanding)
+        AccountSession.objects.filter(user=user, revoked_at__isnull=True).update(revoked_at=timezone.now())
         record_security_event(request, SecurityAuditEvent.EventType.PASSWORD_RESET, user=user)
         return Response({"detail": "رمز عبور با موفقیت تغییر کرد."})
 
@@ -187,8 +207,13 @@ class LoginOTPConfirmView(APIView):
         challenge.save(update_fields=["consumed_at"])
         refresh = RefreshToken.for_user(user)
         record_security_event(request, SecurityAuditEvent.EventType.OTP_LOGIN, user=user)
+        track_refresh_token(request, user, str(refresh))
         return Response({"refresh": str(refresh), "access": str(refresh.access_token),
                          "user": CurrentUserSerializer(user).data})
+
+class TrackedTokenRefreshView(TokenRefreshView):
+    serializer_class = TrackedTokenRefreshSerializer
+
 
 class LogoutView(APIView):
     permission_classes = [permissions.IsAuthenticated]
@@ -201,6 +226,8 @@ class LogoutView(APIView):
             if str(token["user_id"]) != str(request.user.pk):
                 raise serializers.ValidationError({"refresh": "این توکن متعلق به حساب فعلی نیست."})
             token.blacklist()
+            AccountSession.objects.filter(user=request.user, refresh_jti=str(token["jti"]),
+                revoked_at__isnull=True).update(revoked_at=timezone.now())
             record_security_event(request, SecurityAuditEvent.EventType.LOGOUT, user=request.user)
         except (ValueError, TypeError, KeyError, TokenError):
             raise serializers.ValidationError({"refresh": "توکن معتبر نیست."})
@@ -212,6 +239,7 @@ class LogoutAllView(APIView):
         # همه توکن‌های تمدید صادرشده برای این حساب باطل می‌شوند.
         for outstanding in OutstandingToken.objects.filter(user=request.user):
             BlacklistedToken.objects.get_or_create(token=outstanding)
+        AccountSession.objects.filter(user=request.user, revoked_at__isnull=True).update(revoked_at=timezone.now())
         record_security_event(request, SecurityAuditEvent.EventType.LOGOUT_ALL, user=request.user)
         return Response({"detail": "همه نشست‌های مبتنی بر توکن تمدید باطل شدند."})
 
@@ -220,15 +248,22 @@ class SessionListView(APIView):
     permission_classes = [permissions.IsAuthenticated]
     def get(self, request):
         sessions = OutstandingToken.objects.filter(user=request.user).order_by("-created_at")
+        metadata = {item.refresh_jti: item for item in AccountSession.objects.filter(
+            user=request.user, revoked_at__isnull=True, expires_at__gt=timezone.now()
+        )}
         results = []
         for item in sessions:
             revoked = BlacklistedToken.objects.filter(token=item).exists()
             if item.expires_at <= timezone.now() or revoked:
                 continue
+            details = metadata.get(item.jti)
             results.append({
                 "jti": item.jti,
                 "created_at": item.created_at,
                 "expires_at": item.expires_at,
+                "ip_address": details.ip_address if details else None,
+                "user_agent": details.user_agent if details else "",
+                "last_refreshed_at": details.last_refreshed_at if details else None,
             })
         return Response({"sessions": results})
 
@@ -239,9 +274,27 @@ class SessionRevokeView(APIView):
         if not outstanding:
             raise serializers.ValidationError({"detail": "نشست موردنظر پیدا نشد."})
         BlacklistedToken.objects.get_or_create(token=outstanding)
+        AccountSession.objects.filter(user=request.user, refresh_jti=jti,
+            revoked_at__isnull=True).update(revoked_at=timezone.now())
         record_security_event(request, SecurityAuditEvent.EventType.SESSION_REVOKED, user=request.user,
                               details={"session_jti": jti})
         return Response({"detail": "نشست انتخاب‌شده باطل شد."})
+
+class SecurityEventListView(APIView):
+    permission_classes = [permissions.IsAuthenticated]
+
+    def get(self, request):
+        # فقط رویدادهای حساب خود کاربر؛ سقف ثابت برای جلوگیری از پاسخ‌های حجیم.
+        events = SecurityAuditEvent.objects.filter(user=request.user).order_by("-created_at")[:50]
+        return Response({"events": [{
+            "event_type": event.event_type,
+            "event_label": event.get_event_type_display(),
+            "success": event.success,
+            "ip_address": event.ip_address,
+            "user_agent": event.user_agent,
+            "created_at": event.created_at,
+        } for event in events]})
+
 
 class CurrentUserView(generics.RetrieveUpdateAPIView):
     serializer_class = CurrentUserSerializer
