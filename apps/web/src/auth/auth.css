@@ -23,3 +23,21 @@
 .auth-mobile-brand{display:none}
 @media(max-width:850px){.auth-page{grid-template-columns:1fr}.auth-brand-panel{display:none}.auth-form-panel{min-height:100vh;align-items:flex-start;padding:34px 22px}.auth-mobile-brand{display:flex;margin-bottom:46px;color:#172033}.auth-mobile-brand>span{background:#1b3470;color:#fff;border:0}.auth-mobile-brand strong{font-size:17px}.auth-form-wrap{margin:0 auto}}
 @media(max-width:480px){.auth-form-panel{padding:24px 18px}.auth-mobile-brand{margin-bottom:38px}.auth-heading h2{font-size:22px}.auth-form{gap:14px}}
+
+
+/* Refined authentication screens */
+.auth-page{min-height:100svh;grid-template-columns:minmax(300px,.88fr) minmax(440px,1.12fr);background:#f7f8fa}
+.auth-brand-panel{background:#172b49;padding:clamp(28px,4vw,60px) clamp(26px,5vw,72px)}
+.auth-brand-panel:before,.auth-brand-panel:after{display:none}
+.auth-brand>span{border-radius:11px;background:#ffffff0d;border-color:#ffffff20}
+.auth-brand-copy h1{font-size:clamp(32px,3.7vw,49px);line-height:1.55;letter-spacing:-.8px}
+.auth-brand-copy h1 em{color:#b7c9df}
+.auth-kicker{border-radius:8px;background:transparent}
+.auth-form-panel{background:#f7f8fa;padding:clamp(28px,5vw,64px)}
+.auth-form-wrap{width:min(100%,420px);padding:clamp(22px,3vw,34px);border:1px solid #e8ebf0;border-radius:16px;background:#fff;box-shadow:0 10px 35px rgba(20,35,55,.045)}
+.auth-heading-icon{border-radius:11px;background:#eef2f7;color:#315b8b}
+.auth-heading>p{color:#54708f}.auth-heading h2{font-size:23px;letter-spacing:-.3px}
+.auth-form{gap:14px}.auth-form .ui-button{min-height:46px;border-radius:9px}
+.auth-switch{border-color:#edf0f3}
+@media(max-width:850px){.auth-page{min-height:100svh;background:#f7f8fa}.auth-form-panel{min-height:100svh;align-items:center;padding:24px 18px}.auth-mobile-brand{margin:0 auto 25px;width:min(100%,420px)}.auth-form-wrap{margin:0 auto}.auth-mobile-brand>span{background:#172b49}.auth-form-wrap{padding:24px}}
+@media(max-width:480px){.auth-form-panel{padding:18px 14px}.auth-form-wrap{padding:20px 17px;border-radius:13px}.auth-heading{margin-bottom:20px}.auth-heading h2{font-size:21px}}

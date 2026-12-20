@@ -40,3 +40,24 @@
 .theme-dark .security-events{background:var(--surface,#111827);border-color:var(--border,#374151)}
 .theme-dark .security-event{border-color:var(--border,#374151)}
 @media(max-width:640px){.security-events__heading{align-items:flex-start;flex-direction:column}}
+
+
+/* Security workspace visual consistency */
+.security-sessions{gap:14px}
+.security-sessions__intro h2{font-size:20px}
+.security-sessions__toolbar,.security-session-card,.security-events{border-radius:12px;box-shadow:none}
+.security-session-card__icon{border:1px solid var(--border);background:var(--soft);color:var(--accent)}
+.security-sessions__empty{border-radius:11px;background:var(--soft)}
+.security-events{padding:17px}
+.security-event__status.success{background:#edf4ef;color:#527b61}
+.security-event__status.failed{background:#f8eeee;color:#a45a56}
+.theme-dark .security-session-card__icon{background:var(--soft);color:var(--accent)}
+.theme-dark .security-event__status.success,.theme-dark .security-event__status.failed{background:var(--soft);color:var(--muted)}
+@media(max-width:640px){.security-sessions{gap:12px}.security-events{padding:14px}}
+
+
+/* Security and active sessions */
+.security-sessions{gap:15px}.security-sessions__intro{padding-bottom:3px}
+.security-sessions__card,.security-sessions__panel,.security-sessions__event{border-radius:11px;box-shadow:none}
+.security-sessions button{transition:background-color .16s ease,border-color .16s ease,color .16s ease}
+@media(max-width:680px){.security-sessions{gap:12px}.security-sessions__intro{align-items:flex-start;flex-direction:column}.security-sessions__intro>*{max-width:100%}}

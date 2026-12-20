@@ -5,10 +5,11 @@ import { SecuritySessions } from "./security/SecuritySessions";
 import { NotificationCenter } from "./notifications/NotificationCenter";
 import { GroupsPage } from "./groups/GroupsPage";
 import { MessagingPage } from "./messaging/MessagingPage";
-import { Activity, BriefcaseBusiness, CalendarDays, ChevronDown, CircleHelp, Command, Compass, FolderKanban, Home, LayoutDashboard, LogOut, Menu, MessageCircle, Moon, Search, Settings, ShieldCheck, Sparkles, Sun, TrendingUp, Users, Wallet, X } from "lucide-react";
+import { ModuleWorkspace } from "./components/ModuleWorkspace";
+import { Activity, BriefcaseBusiness, CalendarDays, ChevronDown, CircleHelp, Command, Compass, FolderKanban, LayoutDashboard, LogOut, Menu, MessageCircle, Moon, Search, Settings, ShieldCheck, Sparkles, Sun, TrendingUp, Users, Wallet, X } from "lucide-react";
 
 type Section = "overview" | "ideas" | "messages" | "groups" | "projects" | "finance" | "calendar" | "team" | "security";
-const groups: { title: string; items: { id: Section; label: string; icon: typeof Home }[] }[] = [
+const groups: { title: string; items: { id: Section; label: string; icon: typeof LayoutDashboard }[] }[] = [
   { title: "فضای اصلی", items: [
     { id: "overview", label: "نمای کلی", icon: LayoutDashboard },
     { id: "ideas", label: "ایده‌ها و فرصت‌ها", icon: Sparkles },
@@ -31,16 +32,20 @@ export default function App() {
   const [dark, setDark] = useState(false);
   const [sidebarOpen, setSidebarOpen] = useState(false);
   const [query, setQuery] = useState("");
+  const normalizedQuery = query.trim().toLocaleLowerCase("fa");
+  const visibleGroups = normalizedQuery
+    ? groups.map(group => ({ ...group, items: group.items.filter(item => item.label.toLocaleLowerCase("fa").includes(normalizedQuery)) })).filter(group => group.items.length > 0)
+    : groups;
   return <div className={dark ? "app-shell theme-dark" : "app-shell"}>
     <aside className={sidebarOpen ? "sidebar sidebar-open" : "sidebar"}>
       <div className="brand"><div className="brand-mark"><Command size={21}/></div><div><strong>ایران‌وب</strong><span>فضای رشد و همکاری</span></div><button className="icon-button mobile-close" aria-label="بستن منو" onClick={()=>setSidebarOpen(false)}><X size={19}/></button></div>
       <button className="workspace-switch"><div className="workspace-avatar">ا</div><div className="workspace-copy"><strong>فضای کاری من</strong><span>فضای شخصی</span></div><ChevronDown size={16}/></button>
-      <nav className="side-nav" aria-label="ناوبری اصلی">{groups.map(group=><div className="nav-group" key={group.title}><p className="nav-heading">{group.title}</p>{group.items.map(({id,label,icon:Icon})=><button key={id} className={active===id?"nav-link active":"nav-link"} onClick={()=>{setActive(id);setSidebarOpen(false);}}><Icon size={18} strokeWidth={1.8}/><span>{label}</span>{id==="messages"&&<span className="nav-count">۳</span>}</button>)}</div>)}</nav>
+      <nav className="side-nav" aria-label="ناوبری اصلی">{visibleGroups.length ? visibleGroups.map(group=><div className="nav-group" key={group.title}><p className="nav-heading">{group.title}</p>{group.items.map(({id,label,icon:Icon})=><button key={id} className={active===id?"nav-link active":"nav-link"} onClick={()=>{setActive(id);setSidebarOpen(false);}}><Icon size={18} strokeWidth={1.8}/><span>{label}</span></button>)}</div>) : <p className="nav-empty">بخشی با این نام پیدا نشد.</p>}</nav>
       <div className="sidebar-bottom"><button className="nav-link"><CircleHelp size={18}/><span>راهنما و پشتیبانی</span></button><button className="nav-link"><Settings size={18}/><span>تنظیمات</span></button><div className="profile-mini"><div className="profile-avatar">م</div><div className="profile-copy"><strong>{user?.display_name || user?.username || "حساب کاربری"}</strong><span>{user?.phone_verified ? "شماره تأییدشده" : "عضو پلتفرم"}</span></div><button className="icon-button" aria-label="خروج" title="خروج از حساب" onClick={()=>void logoutCurrentSession()}><LogOut size={17}/></button></div></div>
     </aside>
     {sidebarOpen&&<button className="sidebar-scrim" aria-label="بستن منو" onClick={()=>setSidebarOpen(false)}/>}
     <main className="main-area">
-      <header className="topbar"><button className="icon-button mobile-menu" aria-label="باز کردن منو" onClick={()=>setSidebarOpen(true)}><Menu size={21}/></button><div className="breadcrumbs"><span>فضای کاری</span><span className="crumb-separator">/</span><strong>{titles[active]}</strong></div><div className="topbar-actions"><label className="global-search"><Search size={17}/><input value={query} onChange={e=>setQuery(e.target.value)} placeholder="جست‌وجو در بخش‌های مجاز..."/><kbd>⌘ K</kbd></label><button className="icon-button" aria-label="تغییر پوسته" onClick={()=>setDark(!dark)}>{dark?<Sun size={19}/>:<Moon size={19}/>}</button><NotificationCenter/><div className="top-avatar">م</div></div></header>
+      <header className="topbar app-topbar" aria-label="سربرگ برنامه"><button className="icon-button mobile-menu" aria-label="باز کردن منو" onClick={()=>setSidebarOpen(true)}><Menu size={21}/></button><div className="breadcrumbs"><span>فضای کاری</span><span className="crumb-separator">/</span><strong>{titles[active]}</strong></div><div className="topbar-actions"><label className="global-search"><Search size={17}/><input value={query} onChange={e=>setQuery(e.target.value)} placeholder="جست‌وجوی بخش‌ها..."/><kbd>⌘ K</kbd></label><button className="icon-button" aria-label="تغییر پوسته" onClick={()=>setDark(!dark)}>{dark?<Sun size={19}/>:<Moon size={19}/>}</button><NotificationCenter/><div className="top-avatar">م</div></div></header>
       <div className="page-content">
         <div className="welcome-row"><div><p className="eyebrow">فضای کاری شما</p><h1>{active==="overview"?"خوش آمدید 👋":titles[active]}</h1><p className="page-subtitle">{active==="overview"?"همه چیزهایی که برای ادامه مسیر نیاز دارید، یک‌جا جمع شده‌اند.":"این بخش به‌تدریج به API اصلی پلتفرم متصل می‌شود."}</p></div><button className="primary-button" onClick={()=>setActive("ideas")}><Sparkles size={17}/> کشف فرصت‌ها</button></div>
         {active==="overview"?<>
@@ -56,10 +61,10 @@ export default function App() {
               <Action icon={<MessageCircle size={19}/>} tone="blue" title="رفتن به گفت‌وگوها" subtitle="ادامه ارتباط با اعضا و تیم‌ها" onClick={()=>setActive("messages")}/>
               <Action icon={<FolderKanban size={19}/>} tone="green" title="مدیریت پروژه‌ها" subtitle="پیگیری کارها و مسئولیت‌ها" onClick={()=>setActive("projects")}/>
             </div></article>
-            <article className="panel"><div className="panel-heading"><div><h2>نمای هوشمند</h2><p>مرکز خلاصه فعالیت‌های شما</p></div><Sparkles size={20}/></div><div className="empty-state"><div className="empty-illustration"><LayoutDashboard size={27}/></div><strong>هنوز داده‌ای برای نمایش نیست</strong><p>با اتصال حساب و شروع فعالیت‌ها، خلاصه شخصی شما اینجا نمایش داده می‌شود.</p></div></article>
+            <article className="panel"><div className="panel-heading"><div><h2>خلاصه فعالیت‌ها</h2><p>مرور وضعیت فضای کاری شما</p></div><Sparkles size={20}/></div><div className="empty-state"><div className="empty-illustration"><LayoutDashboard size={27}/></div><strong>هنوز داده‌ای برای نمایش نیست</strong><p>با اتصال حساب و شروع فعالیت‌ها، خلاصه شخصی شما اینجا نمایش داده می‌شود.</p></div></article>
           </section>
           <div className="privacy-note"><ShieldCheck size={18}/><span>اطلاعات خصوصی، گپ‌ها و منابع مالی فقط بر اساس سطح دسترسی شما نمایش داده خواهند شد.</span></div>
-        </>:active==="security"?<SecuritySessions/>:active==="groups"?<GroupsPage/>:active==="messages"?<MessagingPage/>:<section className="panel section-placeholder"><div className="empty-illustration"><LayoutDashboard size={27}/></div><h2>{titles[active]}</h2><p>پوسته و ناوبری این بخش آماده است. مرحله بعد، اتصال امن این صفحه به API و تکمیل گردش‌کارهای واقعی آن است.</p><button className="secondary-button" onClick={()=>setActive("overview")}><Home size={16}/> بازگشت به نمای کلی</button></section>}
+        </>:active==="security"?<SecuritySessions/>:active==="groups"?<GroupsPage/>:active==="messages"?<MessagingPage/>:<ModuleWorkspace section={active} title={titles[active]} onBack={()=>setActive("overview")}/>}
         <footer className="page-footer"><span>ایران‌وب · نسخه توسعه</span><span>طراحی‌شده برای وب و موبایل</span></footer>
       </div>
     </main>

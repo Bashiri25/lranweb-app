@@ -60,3 +60,21 @@
 .group-moderation-reason span{color:var(--muted);font-size:10px}
 .group-moderation-reason textarea{width:100%;resize:vertical;min-height:54px;padding:10px 11px;border:1px solid var(--border);border-radius:9px;background:var(--surface);color:var(--text);font:inherit;font-size:11px;line-height:1.8}
 .group-moderation-reason textarea:focus-visible{outline:3px solid #93c5fd;outline-offset:2px}
+
+
+/* Unified group workspace finish */
+.group-card{border-radius:12px;box-shadow:none;padding:18px;transition:border-color .16s ease,background .16s ease}
+.group-card:hover{border-color:color-mix(in srgb,var(--accent) 28%,var(--border))}
+.group-card__icon{border:1px solid var(--border);border-radius:10px;background:var(--soft);color:var(--accent)}
+.group-history-setting{border-radius:9px}
+.group-history-toggle.is-on{background:var(--accent)}
+.group-member-note{border-style:solid;border-radius:9px;background:var(--soft)}
+.groups-page__intro h2{font-size:20px}
+@media(max-width:560px){.group-card{padding:14px}.groups-page{gap:13px}}
+
+
+/* Community groups */
+.groups-page{gap:16px}.groups-page__intro{padding-bottom:4px}.groups-page__intro h1,.groups-page__intro h2{letter-spacing:-.25px}
+.groups-page__card,.groups-page__panel,.groups-page__empty{border-radius:11px;box-shadow:none}
+.groups-page button{transition:background-color .16s ease,border-color .16s ease,color .16s ease}
+@media(max-width:720px){.groups-page{gap:13px}.groups-page__intro{align-items:flex-start;flex-direction:column}.groups-page__intro>*{max-width:100%}}

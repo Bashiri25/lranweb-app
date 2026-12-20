@@ -25,3 +25,21 @@
 
 .notification-load-more{display:flex;align-items:center;justify-content:center;gap:8px;width:100%;min-height:40px;margin:12px 0;padding:8px;border:1px solid var(--border,#e7ebf2);border-radius:9px;background:var(--surface,#fff);color:#2563eb;font-size:12px;font-weight:600}
 .notification-load-more:disabled{opacity:.55;cursor:wait}
+
+
+/* Notification drawer alignment */
+.notification-item{padding:15px 3px}
+.notification-item--unread{background:var(--accent-soft);border-radius:9px}
+.notification-item--unread .notification-item__dot{background:var(--accent);box-shadow:0 0 0 3px color-mix(in srgb,var(--accent) 15%,transparent)}
+.notification-mark-read{color:var(--accent)}
+.notification-read-all{border-color:var(--accent);background:var(--accent)}
+.notification-refresh,.notification-read-all,.notification-load-more{border-radius:8px}
+.notification-load-more{color:var(--accent)}
+
+
+/* Notification center details */
+.notification-button{border-radius:10px}.notification-count{font-variant-numeric:tabular-nums}
+.notification-item{gap:11px}.notification-item__content>strong{letter-spacing:-.1px}
+.notification-refresh,.notification-read-all,.notification-load-more{min-height:40px;border-radius:8px}
+.notification-empty{padding:22px}.notification-empty>svg{color:var(--accent)}
+@media(max-width:600px){.notification-footer{gap:8px}.notification-refresh,.notification-read-all{flex:1;padding-inline:8px}}
