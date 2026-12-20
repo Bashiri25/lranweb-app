@@ -20,9 +20,24 @@ class SanctionAwareJWTAuthentication(JWTAuthentication):
             status=AccountSanction.Status.ACTIVE,
             starts_at__lte=now,
         ).filter(Q(expires_at__isnull=True) | Q(expires_at__gt=now)).exists()
-        if blocked and request.path == "/api/v1/support/moderation/sanctions/appeals/":
-            # A sanctioned user may access only their own sanction summary and appeal endpoint.
-            return user, token
+        if blocked:
+            # Keep only the minimum self-service routes available to sanctioned users:
+            # their sanction details/appeal center and their own notification inbox.
+            if request.path == "/api/v1/support/moderation/sanctions/appeals/":
+                return user, token
+            if request.method == "GET" and request.path in (
+                "/api/v1/notifications/",
+                "/api/v1/notifications/unread-count/",
+            ):
+                return user, token
+            if request.method == "POST" and (
+                request.path == "/api/v1/notifications/read-all/"
+                or (
+                    request.path.startswith("/api/v1/notifications/")
+                    and request.path.endswith("/read/")
+                )
+            ):
+                return user, token
         if blocked:
             raise AuthenticationFailed(
                 "دسترسی این حساب به‌دلیل محدودیت تأییدشده موقتاً غیرفعال است."
