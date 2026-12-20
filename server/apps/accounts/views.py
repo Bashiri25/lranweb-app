@@ -626,6 +626,8 @@ class UserConnectionDeleteView(APIView):
             raise NotFound("ارتباط پیدا نشد.")
         if connection.status == UserConnection.Status.PENDING and connection.requester_id != request.user.id:
             raise NotFound("درخواست ارتباط پیدا نشد.")
+        if UserRating.objects.filter(connection=connection).exists():
+            raise serializers.ValidationError({"detail": "پس از ثبت تجربه امتیازدهی، سابقه ارتباط برای حفظ اعتبار نظرها قابل حذف نیست."})
         connection.delete()
         return Response(status=204)
 
