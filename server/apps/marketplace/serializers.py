@@ -1,5 +1,6 @@
 from rest_framework import serializers
-from .models import SellerProfile, Product, Order, OrderItem, PaymentTransaction
+from django.utils import timezone
+from .models import SellerProfile, Product, Order, OrderItem, PaymentTransaction, StoreDiscountCode
 
 class SellerProfileSerializer(serializers.ModelSerializer):
     class Meta:
@@ -49,4 +50,52 @@ class PaymentTransactionSerializer(serializers.ModelSerializer):
     class Meta:
         model = PaymentTransaction
         fields = ["public_id", "order", "amount", "currency", "provider", "status", "provider_reference", "failure_reason", "created_at", "updated_at"]
+        read_only_fields = fields
+
+
+class StoreDiscountCodeSerializer(serializers.ModelSerializer):
+    seller_name = serializers.CharField(source="seller.store_name", read_only=True)
+    products = serializers.PrimaryKeyRelatedField(
+        many=True, queryset=Product.objects.all(), required=False
+    )
+
+    class Meta:
+        model = StoreDiscountCode
+        fields = [
+            "id", "seller_name", "code", "discount_type", "value",
+            "max_discount_amount", "minimum_order_amount", "starts_at",
+            "ends_at", "usage_limit", "per_user_limit", "usage_count",
+            "applies_to_all_products", "products", "is_active", "created_at",
+        ]
+        read_only_fields = ["id", "seller_name", "usage_count", "created_at"]
+
+    def validate_code(self, value):
+        code = value.strip().upper()
+        if not code or len(code) > 40 or not code.replace("-", "").replace("_", "").isalnum():
+            raise serializers.ValidationError("کد باید فقط شامل حروف، اعداد، خط تیره یا زیرخط باشد.")
+        return code
+
+    def validate(self, attrs):
+        discount_type = attrs.get("discount_type", getattr(self.instance, "discount_type", None))
+        value = attrs.get("value", getattr(self.instance, "value", None))
+        starts_at = attrs.get("starts_at", getattr(self.instance, "starts_at", None))
+        ends_at = attrs.get("ends_at", getattr(self.instance, "ends_at", None))
+        per_user_limit = attrs.get("per_user_limit", getattr(self.instance, "per_user_limit", 1))
+        if discount_type == StoreDiscountCode.DiscountType.PERCENT and value is not None and value > 100:
+            raise serializers.ValidationError({"value": "درصد تخفیف نمی‌تواند بیشتر از ۱۰۰ باشد."})
+        if starts_at and ends_at and ends_at <= starts_at:
+            raise serializers.ValidationError({"ends_at": "زمان پایان باید بعد از زمان شروع باشد."})
+        if per_user_limit < 1:
+            raise serializers.ValidationError({"per_user_limit": "محدودیت هر کاربر باید حداقل یک باشد."})
+        return attrs
+
+
+class OrderSerializer(serializers.ModelSerializer):
+    items = OrderItemSerializer(many=True, read_only=True)
+    discount_code_text = serializers.CharField(source="discount_code.code", read_only=True)
+    class Meta:
+        model = Order
+        fields = ["public_id", "status", "subtotal_amount", "discount_amount", "discount_code_text",
+                  "total_amount", "currency", "shipping_name", "shipping_phone", "shipping_address",
+                  "shipping_postal_code", "items", "created_at"]
         read_only_fields = fields
