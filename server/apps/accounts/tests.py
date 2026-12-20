@@ -8,6 +8,7 @@ from rest_framework_simplejwt.tokens import RefreshToken
 from rest_framework_simplejwt.token_blacklist.models import BlacklistedToken, OutstandingToken
 from .models import PhoneVerification
 from .views import _phone_digest
+from apps.marketplace.models import PlatformAdminAccount
 
 User = get_user_model()
 
@@ -144,3 +145,61 @@ class OTPPurposeIsolationTests(APITestCase):
         response = self.client.post("/api/v1/accounts/phone/verify/",
             {"code": "112233"}, format="json")
         self.assertEqual(response.status_code, 400)
+
+
+class PlatformAdminAuthenticationTests(APITestCase):
+    def setUp(self):
+        self.admin = User.objects.create_user(
+            username="primary-platform-admin",
+            password="Very-Strong-Admin-Password-928!",
+            phone_number="+989121234567",
+            phone_verified=True,
+        )
+        PlatformAdminAccount.objects.create(
+            user=self.admin, slot=PlatformAdminAccount.Slot.FIRST,
+            display_name="مدیر اصلی اول",
+        )
+
+    def test_primary_admin_cannot_use_phone_only_otp_login(self):
+        PhoneVerification.objects.create(
+            user=self.admin, phone_number=self.admin.phone_number,
+            purpose="login", code_digest=_phone_digest("112233"),
+            expires_at=timezone.now()+timedelta(minutes=3),
+        )
+        response = self.client.post(
+            "/api/v1/accounts/login/otp/confirm/",
+            {"phone_number": self.admin.phone_number, "code": "112233"},
+            format="json",
+        )
+        self.assertEqual(response.status_code, 400)
+
+    def test_primary_admin_requires_password_then_sms_code(self):
+        from unittest.mock import patch
+        with patch("apps.accounts.views.send_verification_code") as send_code:
+            first = self.client.post(
+                "/api/v1/accounts/platform-admin/login/",
+                {"username": self.admin.username, "password": "Very-Strong-Admin-Password-928!"},
+                format="json",
+            )
+        self.assertEqual(first.status_code, 200)
+        self.assertEqual(send_code.call_count, 1)
+        code = send_code.call_args.args[1]
+        second = self.client.post(
+            "/api/v1/accounts/platform-admin/login/confirm/",
+            {"username": self.admin.username, "code": code},
+            format="json",
+        )
+        self.assertEqual(second.status_code, 200)
+        self.assertIn("access", second.data)
+        self.assertIn("refresh", second.data)
+
+    def test_wrong_password_does_not_send_sms(self):
+        from unittest.mock import patch
+        with patch("apps.accounts.views.send_verification_code") as send_code:
+            response = self.client.post(
+                "/api/v1/accounts/platform-admin/login/",
+                {"username": self.admin.username, "password": "wrong-password"},
+                format="json",
+            )
+        self.assertEqual(response.status_code, 200)
+        send_code.assert_not_called()
