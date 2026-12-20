@@ -785,7 +785,7 @@ class PasswordChangeSecurityTests(APITestCase):
             device_name="گوشی",
         )
         refresh = RefreshToken.for_user(self.user)
-        refresh["device_id"] = str(device.device_id)
+        # Deliberately omit device_id: this assertion isolates session-version revocation.
         refresh["session_version"] = self.user.auth_token_version
         access_str = str(refresh.access_token)
         outstanding = OutstandingToken.objects.get(jti=refresh["jti"])
