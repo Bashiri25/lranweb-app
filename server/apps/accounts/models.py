@@ -56,6 +56,7 @@ class SecurityAuditEvent(models.Model):
     """ثبت رویدادهای امنیتی حساب؛ اطلاعات حساس و توکن‌ها هرگز ذخیره نمی‌شوند."""
     class EventType(models.TextChoices):
         PASSWORD_RESET = "password_reset", "بازیابی رمز"
+        PASSWORD_CHANGED = "password_changed", "تغییر رمز عبور"
         PHONE_VERIFIED = "phone_verified", "تأیید تلفن"
         OTP_LOGIN = "otp_login", "ورود با کد یک‌بارمصرف"
         LOGOUT = "logout", "خروج"

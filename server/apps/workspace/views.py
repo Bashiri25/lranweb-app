@@ -61,6 +61,16 @@ class TaskDetailView(generics.RetrieveUpdateDestroyAPIView):
             raise PermissionDenied("مسئول کار باید عضو تیم پروژه باشد.")
         serializer.save()
 
+    def perform_destroy(self, instance):
+        membership = TeamMembership.objects.filter(
+            team__idea=instance.workspace.idea, user=self.request.user
+        ).first()
+        if instance.workspace.owner_id != self.request.user.id and not (
+            membership and membership.role in [TeamRole.OWNER, TeamRole.LEAD]
+        ):
+            raise PermissionDenied("فقط مالک فضای کاری یا سرپرست تیم می‌تواند کار را حذف کند.")
+        instance.delete()
+
 class MilestoneListCreateView(generics.ListCreateAPIView):
     serializer_class = MilestoneSerializer
     permission_classes = [permissions.IsAuthenticated]

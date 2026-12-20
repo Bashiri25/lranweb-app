@@ -1,10 +1,14 @@
 from django.contrib import admin
 from django.urls import path, include
 from rest_framework_simplejwt.views import TokenObtainPairView, TokenRefreshView
+from apps.core.views import GlobalSearchView
+from apps.organization.views import organization_dashboard
 
 urlpatterns = [
+    path("admin/organization-dashboard/", organization_dashboard, name="organization-dashboard"),
     path("admin/", admin.site.urls),
     path("api/v1/health/", include("apps.core.urls")),
+    path("api/v1/search/", GlobalSearchView.as_view(), name="global-search"),
     path("api/v1/accounts/", include("apps.accounts.urls")),
     path("api/v1/ideas/", include("apps.ideas.urls")),
     path("api/v1/teams/", include("apps.teams.urls")),
@@ -17,6 +21,7 @@ urlpatterns = [
     path("api/v1/ai/", include("apps.ai_gateway.urls")),
     path("api/v1/investments/", include("apps.investments.urls")),
     path("api/v1/agreements/", include("apps.legal.urls")),
+    path("api/v1/organization/", include("apps.organization.urls")),
     path("api/v1/auth/token/", TokenObtainPairView.as_view(), name="token_obtain_pair"),
     path("api/v1/auth/token/refresh/", TokenRefreshView.as_view(), name="token_refresh"),
 ]

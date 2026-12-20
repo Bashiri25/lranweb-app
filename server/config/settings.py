@@ -10,11 +10,11 @@ if not DEBUG and SECRET_KEY == "dev-only-change-this-key-before-deploy":
 ALLOWED_HOSTS = config("DJANGO_ALLOWED_HOSTS", default="127.0.0.1,localhost", cast=Csv())
 INSTALLED_APPS = [
     "django.contrib.admin", "django.contrib.auth", "django.contrib.contenttypes",
-    "django.contrib.sessions", "django.contrib.messages", "django.contrib.staticfiles",
+    "django.contrib.sessions", "django.contrib.messages", "django.contrib.staticfiles", "django.contrib.humanize",
     "corsheaders", "rest_framework", "rest_framework_simplejwt.token_blacklist",
     "apps.core", "apps.accounts", "apps.ideas", "apps.teams", "apps.experts",
     "apps.marketplace", "apps.workspace", "apps.notifications", "apps.documents",
-    "apps.messaging", "apps.ai_gateway", "apps.investments", "apps.legal",
+    "apps.messaging", "apps.ai_gateway", "apps.investments", "apps.legal", "apps.organization.apps.OrganizationConfig",
 ]
 MIDDLEWARE = [
     "django.middleware.security.SecurityMiddleware", "corsheaders.middleware.CorsMiddleware",
@@ -25,7 +25,7 @@ MIDDLEWARE = [
 ]
 ROOT_URLCONF = "config.urls"
 TEMPLATES = [{
-    "BACKEND": "django.template.backends.django.DjangoTemplates", "DIRS": [], "APP_DIRS": True,
+    "BACKEND": "django.template.backends.django.DjangoTemplates", "DIRS": [BASE_DIR / "templates"], "APP_DIRS": True,
     "OPTIONS": {"context_processors": [
         "django.template.context_processors.request", "django.contrib.auth.context_processors.auth",
         "django.contrib.messages.context_processors.messages",
@@ -69,6 +69,7 @@ REST_FRAMEWORK = {
         "ai_request": "5/minute", "registration": "3/hour", "password_reset": "5/hour",
         "phone_send": "5/hour", "phone_verify": "10/hour",
         "login_otp_request": "5/hour", "login_otp_verify": "10/hour",
+        "message_attachment_upload": "20/hour", "global_search": "30/minute",
     },
 }
 SIMPLE_JWT = {
@@ -91,6 +92,9 @@ SECURE_CONTENT_TYPE_NOSNIFF = True
 SECURE_REFERRER_POLICY = "same-origin"
 X_FRAME_OPTIONS = "DENY"
 SECURE_DOCUMENT_ROOT = config("PRIVATE_DOCUMENT_ROOT", default=str(BASE_DIR / "private_documents"))
+SECURE_MESSAGE_ATTACHMENT_ROOT = config("PRIVATE_MESSAGE_ATTACHMENT_ROOT", default=str(BASE_DIR / "private_message_attachments"))
+CLAMSCAN_BINARY = config("CLAMSCAN_BINARY", default="clamscan")
+MESSAGE_ATTACHMENT_SCAN_TIMEOUT = config("MESSAGE_ATTACHMENT_SCAN_TIMEOUT", default=15, cast=int)
 SESSION_COOKIE_HTTPONLY = True
 CSRF_COOKIE_HTTPONLY = True
 

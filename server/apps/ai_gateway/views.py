@@ -4,6 +4,7 @@ from rest_framework.views import APIView
 from .models import AIProvider, AIUsage
 from .providers import call_compatible_provider, ProviderError
 from .serializers import AIRequestSerializer
+from apps.organization.services import record_internal_service_usage
 
 class AIRequestView(APIView):
     permission_classes = [permissions.IsAuthenticated]
@@ -15,7 +16,7 @@ class AIRequestView(APIView):
         serializer.is_valid(raise_exception=True)
         data = serializer.validated_data
         # اسناد حساس/محرمانه بدون رضایت صریح هرگز به ارائه‌دهنده بیرونی ارسال نمی‌شوند.
-        if data["privacy_level"] != "normal" and not data["allow_external_processing"]:
+        if not data["allow_external_processing"]:
             usage = AIUsage.objects.create(user=request.user, provider_code="none", model_name="none",
                 feature=data["feature"], privacy_level=data["privacy_level"],
                 prompt_chars=len(data["prompt"]), status=AIUsage.Status.BLOCKED, error_code="consent_required")
@@ -37,4 +38,10 @@ class AIRequestView(APIView):
         usage.status = AIUsage.Status.SUCCEEDED
         usage.response_chars = len(answer)
         usage.save(update_fields=["status", "response_chars"])
+        record_internal_service_usage(
+            beneficiary=request.user,
+            service_code="ai." + data["feature"],
+            description="استفاده داخلی از دستیار هوشمند",
+            reference=str(usage.public_id),
+        )
         return Response({"answer": answer, "usage_id": str(usage.public_id), "provider": provider.display_name})

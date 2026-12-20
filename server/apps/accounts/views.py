@@ -248,3 +248,24 @@ class CurrentUserView(generics.RetrieveUpdateAPIView):
     permission_classes = [permissions.IsAuthenticated]
     def get_object(self):
         return self.request.user
+
+
+class PasswordChangeView(APIView):
+    permission_classes = [permissions.IsAuthenticated]
+    def post(self, request):
+        current_password = request.data.get("current_password")
+        new_password = request.data.get("new_password")
+        if not isinstance(current_password, str) or not isinstance(new_password, str):
+            raise serializers.ValidationError({"detail": "رمز فعلی و رمز جدید الزامی هستند."})
+        if not request.user.check_password(current_password):
+            raise serializers.ValidationError({"current_password": "رمز فعلی صحیح نیست."})
+        try:
+            password_validation.validate_password(new_password, user=request.user)
+        except DjangoValidationError as exc:
+            raise serializers.ValidationError({"new_password": list(exc.messages)})
+        request.user.set_password(new_password)
+        request.user.save(update_fields=["password"])
+        for outstanding in OutstandingToken.objects.filter(user=request.user):
+            BlacklistedToken.objects.get_or_create(token=outstanding)
+        record_security_event(request, SecurityAuditEvent.EventType.PASSWORD_CHANGED, user=request.user)
+        return Response({"detail": "رمز عبور تغییر کرد؛ برای ورود دوباره از رمز جدید استفاده کنید."})

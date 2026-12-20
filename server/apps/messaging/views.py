@@ -1,13 +1,16 @@
 from django.contrib.auth import get_user_model
+from django.http import FileResponse
 from django.db import transaction
 from django.db.models import Q, Max
 from django.utils import timezone
 from rest_framework import generics, permissions
+from rest_framework.throttling import ScopedRateThrottle
 from rest_framework.exceptions import NotFound, ValidationError, PermissionDenied
 from rest_framework.response import Response
 from rest_framework.views import APIView
-from .models import Conversation, Participant, Message, CommunityGroup
-from .serializers import ConversationSerializer, MessageSerializer
+from .models import Conversation, Participant, Message, CommunityGroup, MessageAttachment
+from .serializers import ConversationSerializer, MessageSerializer, MessageAttachmentUploadSerializer, MessageAttachmentSerializer
+from .scanning import scan_message_attachment
 
 User = get_user_model()
 
@@ -115,7 +118,7 @@ class SyncCityCommunityView(APIView):
 
 class CommunityGroupListView(APIView):
     """فهرست گروه‌های عمومی فعال را بدون نمایش اطلاعات اعضا ارائه می‌کند."""
-    permission_classes = [permissions.IsAuthenticated]
+    permission_classes = [permissions.AllowAny]
 
     def get(self, request):
         groups = CommunityGroup.objects.filter(
@@ -200,11 +203,19 @@ class TeamConversationView(APIView):
                 "title": "گفتگوی تیم: " + team.title[:130],
             },
         )
+        # عضویت فعلی تیم مرجع دسترسی به گفتگوی تیم است؛ اعضای حذف‌شده
+        # نباید صرفاً به‌دلیل Participant قدیمی همچنان پیام‌ها را ببینند.
+        Participant.objects.filter(
+            conversation=conversation, is_active=True
+        ).exclude(user_id__in=allowed_ids).update(is_active=False)
         for user_id in allowed_ids:
-            Participant.objects.get_or_create(
+            participant, _ = Participant.objects.get_or_create(
                 conversation=conversation, user_id=user_id,
                 defaults={"is_active": True},
             )
+            if not participant.is_active:
+                participant.is_active = True
+                participant.save(update_fields=["is_active"])
         return Response(ConversationSerializer(conversation).data, status=201 if created else 200)
 
 
@@ -224,6 +235,11 @@ class ServiceRequestConversationView(APIView):
         customer = service_request.customer
         provider = service_request.listing.provider
         if request.user.id not in [customer.id, provider.id]:
+            raise NotFound("گفتگو پیدا نشد.")
+        if service_request.status in [
+            ServiceRequest.Status.REJECTED,
+            ServiceRequest.Status.CANCELLED,
+        ]:
             raise NotFound("گفتگو پیدا نشد.")
 
         conversation, created = Conversation.objects.get_or_create(
@@ -364,3 +380,131 @@ class PersonalizedCommunitySuggestionsView(APIView):
             "groups": group_results,
             "experts": expert_results,
         })
+
+
+class MessageAttachmentListCreateView(APIView):
+    """فهرست و آپلود پیوست‌های پیام؛ دسترسی فقط برای اعضای فعال گپ."""
+
+    permission_classes = [permissions.IsAuthenticated]
+    throttle_scope = "message_attachment_upload"
+
+    def get_throttles(self):
+        # فهرست‌خوانی گپ را محدود نکن؛ فقط آپلود فایل نرخ مستقل دارد.
+        return [ScopedRateThrottle()] if self.request.method == "POST" else []
+
+    def get_message_for_member(self, request, conversation_id, message_id):
+        try:
+            message = Message.objects.select_related("conversation").get(
+                public_id=message_id,
+                conversation__public_id=conversation_id,
+                deleted_at__isnull=True,
+            )
+        except Message.DoesNotExist:
+            raise NotFound("پیام پیدا نشد.")
+        if not Participant.objects.filter(
+            conversation=message.conversation, user=request.user, is_active=True
+        ).exists():
+            raise NotFound("پیام پیدا نشد.")
+        return message
+
+    def get(self, request, conversation_id, message_id):
+        message = self.get_message_for_member(request, conversation_id, message_id)
+        attachments = message.attachments.filter(deleted_at__isnull=True).filter(
+            Q(scan_status=MessageAttachment.ScanStatus.CLEAN) |
+            Q(uploaded_by=request.user)
+        ).order_by("created_at")
+        return Response(MessageAttachmentSerializer(attachments, many=True).data)
+
+    def post(self, request, conversation_id, message_id):
+        message = self.get_message_for_member(request, conversation_id, message_id)
+        if message.sender_id != request.user.id:
+            raise NotFound("پیام پیدا نشد.")
+        serializer = MessageAttachmentUploadSerializer(data=request.data)
+        serializer.is_valid(raise_exception=True)
+        uploaded_file = serializer.validated_data["file"]
+        original_name = uploaded_file.name.replace("\\", "/").split("/")[-1][:255]
+        extension = original_name.rsplit(".", 1)[-1].lower() if "." in original_name else ""
+        safe_types = {
+            "pdf": "application/pdf",
+            "png": "image/png",
+            "jpg": "image/jpeg",
+            "jpeg": "image/jpeg",
+            "webp": "image/webp",
+            "txt": "text/plain",
+            "csv": "text/csv",
+        }
+        attachment = MessageAttachment.objects.create(
+            message=message,
+            uploaded_by=request.user,
+            file=uploaded_file,
+            original_name=original_name,
+            content_type=safe_types.get(extension, "application/octet-stream"),
+            size=uploaded_file.size,
+            scan_status=MessageAttachment.ScanStatus.PENDING,
+        )
+        scan_message_attachment(attachment)
+        attachment.refresh_from_db()
+        return Response(MessageAttachmentSerializer(attachment).data, status=201)
+
+
+class MessageAttachmentDownloadView(APIView):
+    """دانلود فقط برای عضو فعال و فقط پس از تأیید اسکن امنیتی."""
+
+    permission_classes = [permissions.IsAuthenticated]
+
+    def get(self, request, public_id):
+        try:
+            attachment = MessageAttachment.objects.select_related(
+                "message", "message__conversation"
+            ).get(
+                public_id=public_id,
+                deleted_at__isnull=True,
+                scan_status=MessageAttachment.ScanStatus.CLEAN,
+            )
+        except MessageAttachment.DoesNotExist:
+            raise NotFound("پیوست پیدا نشد.")
+        if not Participant.objects.filter(
+            conversation=attachment.message.conversation,
+            user=request.user,
+            is_active=True,
+        ).exists():
+            raise NotFound("پیوست پیدا نشد.")
+        try:
+            stream = attachment.file.open("rb")
+        except (FileNotFoundError, OSError):
+            raise NotFound("فایل پیوست در دسترس نیست.")
+        response = FileResponse(
+            stream,
+            as_attachment=True,
+            filename=attachment.original_name,
+            content_type="application/octet-stream",
+        )
+        response["Cache-Control"] = "private, no-store"
+        response["X-Content-Type-Options"] = "nosniff"
+        return response
+
+
+class MessageAttachmentDeleteView(APIView):
+    """حذف پیوست فقط توسط بارگذار آن؛ فایل از فضای خصوصی پاک می‌شود."""
+
+    permission_classes = [permissions.IsAuthenticated]
+
+    def delete(self, request, public_id):
+        try:
+            attachment = MessageAttachment.objects.select_related(
+                "message", "message__conversation"
+            ).get(public_id=public_id, deleted_at__isnull=True)
+        except MessageAttachment.DoesNotExist:
+            raise NotFound("پیوست پیدا نشد.")
+        if not Participant.objects.filter(
+            conversation=attachment.message.conversation,
+            user=request.user,
+            is_active=True,
+        ).exists():
+            raise NotFound("پیوست پیدا نشد.")
+        if attachment.uploaded_by_id != request.user.id:
+            raise NotFound("پیوست پیدا نشد.")
+        attachment.file.delete(save=False)
+        attachment.deleted_at = timezone.now()
+        attachment.save(update_fields=["deleted_at"])
+        return Response(status=204)

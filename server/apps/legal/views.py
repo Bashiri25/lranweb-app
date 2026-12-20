@@ -13,7 +13,7 @@ User = get_user_model()
 class AgreementTemplateListView(generics.ListAPIView):
     queryset = AgreementTemplate.objects.filter(is_active=True)
     serializer_class = AgreementTemplateSerializer
-    permission_classes = [permissions.IsAuthenticated]
+    permission_classes = [permissions.AllowAny]
 
 class AgreementListCreateView(generics.ListCreateAPIView):
     serializer_class = AgreementSerializer

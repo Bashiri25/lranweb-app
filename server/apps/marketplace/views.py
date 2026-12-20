@@ -1,7 +1,7 @@
 from django.db import transaction
 from django.db.models import Q
 from rest_framework import generics, permissions, status
-from rest_framework.exceptions import PermissionDenied, ValidationError
+from rest_framework.exceptions import NotFound, PermissionDenied, ValidationError
 from rest_framework.response import Response
 from rest_framework.views import APIView
 from .models import SellerProfile, Product, Order, OrderItem
@@ -37,10 +37,15 @@ class ProductListCreateView(generics.ListCreateAPIView):
 
 class ProductDetailView(generics.RetrieveUpdateDestroyAPIView):
     serializer_class = ProductSerializer
-    permission_classes = [permissions.IsAuthenticated]
+    permission_classes = [permissions.IsAuthenticatedOrReadOnly]
     lookup_field = "public_id"
     def get_queryset(self):
-        return Product.objects.select_related("seller", "seller__user")
+        qs = Product.objects.select_related("seller", "seller__user").filter(
+            status=Product.Status.ACTIVE, seller__is_active=True
+        )
+        if self.request.user.is_authenticated:
+            qs = qs | Product.objects.filter(seller__user=self.request.user).select_related("seller", "seller__user")
+        return qs.distinct()
     def get_object(self):
         obj = super().get_object()
         if obj.seller.user_id != self.request.user.id:
@@ -126,7 +131,7 @@ class OrderPaymentIntentView(APIView):
         try:
             order = Order.objects.select_for_update().get(public_id=public_id, buyer=request.user)
         except Order.DoesNotExist:
-            raise ValidationError("سفارش پیدا نشد.")
+            raise NotFound("سفارش پیدا نشد.")
         existing = PaymentTransaction.objects.filter(idempotency_key=key).first()
         if existing:
             if existing.buyer_id != request.user.id or existing.order_id != order.id:
@@ -160,7 +165,7 @@ class OrderCancelView(APIView):
                 public_id=public_id, buyer=request.user
             )
         except Order.DoesNotExist:
-            raise ValidationError("سفارش پیدا نشد.")
+            raise NotFound("سفارش پیدا نشد.")
 
         if order.status != Order.Status.PENDING:
             raise ValidationError("فقط سفارش در انتظار پرداخت قابل لغو است.")

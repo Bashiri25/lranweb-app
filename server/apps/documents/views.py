@@ -18,8 +18,10 @@ def audit(request, document, action):
 
 class DocumentListCreateView(generics.ListCreateAPIView):
     serializer_class = SecureDocumentSerializer
-    permission_classes = [permissions.IsAuthenticated]
+    permission_classes = [permissions.IsAuthenticatedOrReadOnly]
     def get_queryset(self):
+        if not self.request.user.is_authenticated:
+            return SecureDocument.objects.filter(is_active=True, classification="public")
         now = timezone.now()
         return SecureDocument.objects.filter(is_active=True).filter(
             Q(owner=self.request.user) | Q(classification="public") |
@@ -31,7 +33,7 @@ class DocumentListCreateView(generics.ListCreateAPIView):
         audit(self.request, doc, "created")
 
 class DocumentDetailView(APIView):
-    permission_classes = [permissions.IsAuthenticated]
+    permission_classes = [permissions.IsAuthenticatedOrReadOnly]
     def get_document(self, request, public_id):
         try: doc = SecureDocument.objects.get(public_id=public_id, is_active=True)
         except SecureDocument.DoesNotExist: raise NotFound("سند پیدا نشد.")
@@ -59,7 +61,7 @@ class DocumentDetailView(APIView):
         return Response(status=204)
 
 class DocumentDownloadView(APIView):
-    permission_classes = [permissions.IsAuthenticated]
+    permission_classes = [permissions.IsAuthenticatedOrReadOnly]
     def get(self, request, public_id):
         try:
             doc = SecureDocument.objects.get(public_id=public_id, is_active=True)

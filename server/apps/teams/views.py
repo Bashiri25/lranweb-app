@@ -1,20 +1,31 @@
+from django.db import transaction
 from django.db.models import Q, Count
 from django.utils import timezone
 from rest_framework import generics, permissions
 from rest_framework.exceptions import PermissionDenied, ValidationError, NotFound
 from rest_framework.response import Response
 from rest_framework.views import APIView
-from apps.ideas.models import Idea
-from .models import Team, TeamInvitation, TeamMembership
+from apps.ideas.models import Idea, IdeaStatus
+from .models import Team, TeamInvitation, TeamMembership, TeamRole
 from .serializers import TeamSerializer, InvitationSerializer, InvitationCreateSerializer
 
 class TeamListCreateView(generics.ListCreateAPIView):
     serializer_class = TeamSerializer
-    permission_classes = [permissions.IsAuthenticated]
+    permission_classes = [permissions.IsAuthenticatedOrReadOnly]
     def get_queryset(self):
-        return Team.objects.filter(
-            Q(is_open=True) | Q(owner=self.request.user) | Q(memberships__user=self.request.user)
-        ).annotate(member_count=Count("memberships", distinct=True)).distinct()
+        qs = Team.objects.all()
+        public_team = Q(
+            is_open=True,
+            idea__status=IdeaStatus.PUBLISHED,
+            idea__visibility="public",
+        )
+        if self.request.user.is_authenticated:
+            qs = qs.filter(
+                public_team | Q(owner=self.request.user) | Q(memberships__user=self.request.user)
+            )
+        else:
+            qs = qs.filter(public_team)
+        return qs.annotate(member_count=Count("memberships", distinct=True)).distinct()
     def perform_create(self, serializer):
         idea_id = self.request.data.get("idea")
         try: idea = Idea.objects.get(id=idea_id, owner=self.request.user)
@@ -25,12 +36,22 @@ class TeamListCreateView(generics.ListCreateAPIView):
 
 class TeamDetailView(generics.RetrieveUpdateAPIView):
     serializer_class = TeamSerializer
-    permission_classes = [permissions.IsAuthenticated]
+    permission_classes = [permissions.IsAuthenticatedOrReadOnly]
     lookup_field = "public_id"
     def get_queryset(self):
-        return Team.objects.filter(
-            Q(is_open=True) | Q(owner=self.request.user) | Q(memberships__user=self.request.user)
-        ).annotate(member_count=Count("memberships", distinct=True)).distinct()
+        qs = Team.objects.all()
+        public_team = Q(
+            is_open=True,
+            idea__status=IdeaStatus.PUBLISHED,
+            idea__visibility="public",
+        )
+        if self.request.user.is_authenticated:
+            qs = qs.filter(
+                public_team | Q(owner=self.request.user) | Q(memberships__user=self.request.user)
+            )
+        else:
+            qs = qs.filter(public_team)
+        return qs.annotate(member_count=Count("memberships", distinct=True)).distinct()
     def perform_update(self, serializer):
         if self.get_object().owner_id != self.request.user.id:
             raise PermissionDenied("فقط مالک تیم می‌تواند آن را ویرایش کند.")
@@ -44,7 +65,7 @@ class TeamInvitationListCreateView(generics.ListCreateAPIView):
         if team.owner_id != self.request.user.id and not TeamMembership.objects.filter(
             team=team, user=self.request.user, role__in=["owner", "lead"]
         ).exists():
-            raise PermissionDenied("اجازه مدیریت دعوت‌نامه‌های این تیم را نداری.")
+            raise NotFound("تیم پیدا نشد.")
         return team
     def get_queryset(self):
         return TeamInvitation.objects.filter(team=self._team()).select_related("invited_user", "invited_by")
@@ -91,3 +112,49 @@ class InvitationRespondView(APIView):
         else:
             raise ValidationError({"decision": "مقدار accept یا decline مجاز است."})
         return Response(InvitationSerializer(invitation).data)
+
+
+class TeamMemberRemoveView(APIView):
+    """حذف عضو تیم و لغو فوری دسترسی او به گفتگوی تیم."""
+    permission_classes = [permissions.IsAuthenticated]
+
+    @transaction.atomic
+    def delete(self, request, team_id, user_id):
+        from apps.messaging.models import Conversation, Participant
+
+        try:
+            team = Team.objects.select_for_update().get(public_id=team_id)
+        except Team.DoesNotExist:
+            raise NotFound("تیم پیدا نشد.")
+
+        manager_role = TeamMembership.objects.filter(
+            team=team, user=request.user, role__in=[TeamRole.OWNER, TeamRole.LEAD]
+        ).exists()
+        if team.owner_id != request.user.id and not manager_role:
+            raise NotFound("تیم پیدا نشد.")
+
+        try:
+            target = TeamMembership.objects.select_for_update().select_related("user").get(
+                team=team, user__public_id=user_id
+            )
+        except TeamMembership.DoesNotExist:
+            raise NotFound("عضویت پیدا نشد.")
+
+        if target.user_id == team.owner_id:
+            raise ValidationError("مالک تیم قابل حذف نیست؛ ابتدا مالکیت را منتقل کنید.")
+        if team.owner_id != request.user.id and target.role in [TeamRole.OWNER, TeamRole.LEAD]:
+            raise PermissionDenied("سرپرست نمی‌تواند مالک یا سرپرست دیگر را حذف کند.")
+
+        target_user_id = target.user_id
+        target.delete()
+
+        conversation = Conversation.objects.filter(
+            conversation_type=Conversation.ConversationType.TEAM,
+            context_public_id=team.public_id,
+        ).first()
+        if conversation:
+            Participant.objects.filter(
+                conversation=conversation, user_id=target_user_id
+            ).update(is_active=False)
+
+        return Response(status=204)

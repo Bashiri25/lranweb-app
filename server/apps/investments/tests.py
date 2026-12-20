@@ -66,7 +66,14 @@ class InvestmentProposalTransitionTests(APITestCase):
     def test_unrelated_user_cannot_change_proposal(self):
         self.client.force_authenticate(self.other)
         url = "/api/v1/investments/proposals/" + str(self.proposal.public_id) + "/transition/"
-        self.assertEqual(self.client.post(url, {"action": "reject"}, format="json").status_code, 403)
+        existing = self.client.post(url, {"action": "reject"}, format="json")
+        missing = self.client.post(
+            "/api/v1/investments/proposals/00000000-0000-0000-0000-000000000001/transition/",
+            {"action": "reject"}, format="json"
+        )
+        self.assertEqual(existing.status_code, 404)
+        self.assertEqual(missing.status_code, 404)
+        self.assertEqual(existing.data, missing.data)
 
     def test_investor_can_withdraw_own_proposal(self):
         self.client.force_authenticate(self.investor)
@@ -125,3 +132,46 @@ class InvestmentProposalEditPermissionTests(APITestCase):
         self.assertEqual(response.status_code, 400)
         self.proposal.refresh_from_db()
         self.assertEqual(self.proposal.amount, 1000)
+
+
+class GuestInvestmentAccessTests(APITestCase):
+    def test_guest_cannot_submit_an_investment_proposal(self):
+        response = self.client.post("/api/v1/investments/proposals/", {
+            "idea": 1,
+            "amount": 1000,
+            "currency": "IRR",
+            "terms": "پیشنهاد مهمان",
+        }, format="json")
+        self.assertEqual(response.status_code, 401)
+        self.assertEqual(InvestmentProposal.objects.count(), 0)
+
+
+class InvestmentCampaignPrivacyTests(APITestCase):
+    def setUp(self):
+        self.owner = User.objects.create_user(
+            username="campaign-owner", password="Strong-Password-928!"
+        )
+        self.outsider = User.objects.create_user(
+            username="campaign-outsider", password="Strong-Password-928!"
+        )
+        self.idea = Idea.objects.create(
+            owner=self.owner, title="ایده کمپین", summary="خلاصه",
+            description="شرح", status=IdeaStatus.PUBLISHED,
+            visibility=Visibility.PUBLIC, seeking_investment=True,
+        )
+        self.campaign = InvestmentCampaign.objects.create(
+            idea=self.idea, target_amount=100000,
+            minimum_contribution=1000, is_active=False,
+        )
+        self.url = f"/api/v1/investments/campaigns/{self.idea.public_id}/"
+
+    def test_inactive_campaign_is_hidden_from_non_owner(self):
+        self.client.force_authenticate(self.outsider)
+        response = self.client.get(self.url)
+        self.assertEqual(response.status_code, 404)
+
+    def test_owner_can_still_view_own_inactive_campaign(self):
+        self.client.force_authenticate(self.owner)
+        response = self.client.get(self.url)
+        self.assertEqual(response.status_code, 200)
+        self.assertFalse(response.data["is_active"])

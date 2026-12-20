@@ -3,8 +3,10 @@ from django.utils import timezone
 from .models import DocumentAccess
 
 def can_access_document(user, document):
-    if not user or not user.is_authenticated or not document.is_active:
+    if not document.is_active:
         return False
+    if not user or not user.is_authenticated:
+        return document.classification == "public"
     if document.owner_id == user.id or document.classification == "public":
         return True
     return DocumentAccess.objects.filter(

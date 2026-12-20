@@ -26,7 +26,10 @@ class PaymentIntentTests(APITestCase):
   other=User.objects.create_user(username="other-payment-buyer",password="Strong-Password-928!")
   self.client.force_authenticate(other)
   response=self.client.post("/api/v1/marketplace/orders/"+str(self.order.public_id)+"/payment-intent/",{"idempotency_key":"payment-attempt-003"},format="json")
-  self.assertEqual(response.status_code,400)
+  self.assertEqual(response.status_code,404)
+  missing=self.client.post("/api/v1/marketplace/orders/00000000-0000-0000-0000-000000000001/payment-intent/",{"idempotency_key":"payment-attempt-004"},format="json")
+  self.assertEqual(missing.status_code,404)
+  self.assertEqual(response.data,missing.data)
 
 
 class SellerOrderPrivacyTests(APITestCase):
@@ -48,6 +51,7 @@ class SellerOrderPrivacyTests(APITestCase):
   self.assertEqual(len(rows),1)
   self.assertEqual(len(rows[0]["items"]),1)
   self.assertEqual(rows[0]["items"][0]["product_title"],"محصول اول")
+  self.assertEqual(rows[0]["total_amount"],1000)
   self.assertNotContains(response,"محصول محرمانه")
 
 
@@ -80,6 +84,69 @@ class OrderCancellationTests(APITestCase):
   other=User.objects.create_user(username="not-order-owner",password="Strong-Password-928!")
   self.client.force_authenticate(other)
   response=self.client.post(self.url,{},format="json")
-  self.assertEqual(response.status_code,400)
+  self.assertEqual(response.status_code,404)
+  missing=self.client.post("/api/v1/marketplace/orders/00000000-0000-0000-0000-000000000001/cancel/",{},format="json")
+  self.assertEqual(missing.status_code,404)
+  self.assertEqual(response.data,missing.data)
   self.product.refresh_from_db()
   self.assertEqual(self.product.stock_quantity,1)
+
+
+class GuestMarketplaceAccessTests(APITestCase):
+ def setUp(self):
+  self.seller_user=User.objects.create_user(username="guest-view-seller",password="Strong-Password-928!")
+  self.seller=SellerProfile.objects.create(user=self.seller_user,store_name="فروشگاه عمومی",is_active=True)
+  self.product=Product.objects.create(seller=self.seller,title="محصول قابل مشاهده",description="شرح عمومی",category="عمومی",price_amount=12000,stock_quantity=5,status=Product.Status.ACTIVE)
+
+ def test_guest_can_browse_products_and_open_product_details(self):
+  listing=self.client.get("/api/v1/marketplace/products/")
+  detail=self.client.get("/api/v1/marketplace/products/"+str(self.product.public_id)+"/")
+  self.assertEqual(listing.status_code,200)
+  self.assertEqual(detail.status_code,200)
+  self.assertEqual(detail.data["public_id"],str(self.product.public_id))
+
+ def test_guest_cannot_create_order(self):
+  response=self.client.post("/api/v1/marketplace/orders/",{
+   "items":[{"product_id":str(self.product.public_id),"quantity":1}],
+   "shipping_name":"مهمان","shipping_phone":"09120000000","shipping_address":"نشانی آزمایشی"
+  },format="json")
+  self.assertEqual(response.status_code,401)
+  self.assertEqual(Order.objects.count(),0)
+  self.product.refresh_from_db()
+  self.assertEqual(self.product.stock_quantity,5)
+
+ def test_guest_cannot_discover_draft_or_paused_product_by_identifier(self):
+  draft=Product.objects.create(seller=self.seller,title="پیش‌نویس خصوصی",description="شرح",category="عمومی",price_amount=15000,stock_quantity=2,status=Product.Status.DRAFT)
+  paused=Product.objects.create(seller=self.seller,title="محصول متوقف",description="شرح",category="عمومی",price_amount=15000,stock_quantity=2,status=Product.Status.PAUSED)
+  draft_response=self.client.get("/api/v1/marketplace/products/"+str(draft.public_id)+"/")
+  paused_response=self.client.get("/api/v1/marketplace/products/"+str(paused.public_id)+"/")
+  self.assertEqual(draft_response.status_code,404)
+  self.assertEqual(paused_response.status_code,404)
+
+ def test_seller_can_still_view_own_draft_product(self):
+  draft=Product.objects.create(seller=self.seller,title="پیش‌نویس خودم",description="شرح",category="عمومی",price_amount=15000,stock_quantity=0,status=Product.Status.DRAFT)
+  self.client.force_authenticate(self.seller_user)
+  response=self.client.get("/api/v1/marketplace/products/"+str(draft.public_id)+"/")
+  self.assertEqual(response.status_code,200)
+
+
+class GuestProductSearchPrivacyTests(APITestCase):
+ def setUp(self):
+  self.seller_user=User.objects.create_user(username="product-search-seller",password="Strong-Password-928!")
+  self.seller=SellerProfile.objects.create(user=self.seller_user,store_name="فروشگاه جست‌وجو",is_active=True)
+  Product.objects.create(
+   seller=self.seller,title="محصول عمومی جست‌وجو",description="قابل مشاهده",
+   category="عمومی",price_amount=1000,stock_quantity=5,status=Product.Status.ACTIVE
+  )
+  self.private_product=Product.objects.create(
+   seller=self.seller,title="محصول محرمانه جست‌وجو",description="پیش‌نویس",
+   category="عمومی",price_amount=1000,stock_quantity=5,status=Product.Status.DRAFT
+  )
+
+ def test_guest_product_search_does_not_return_private_drafts(self):
+  public=self.client.get("/api/v1/marketplace/products/?q=عمومی جست‌وجو")
+  private=self.client.get("/api/v1/marketplace/products/?q=محرمانه جست‌وجو")
+  self.assertEqual(public.status_code,200)
+  self.assertEqual(len(public.data.get("results",public.data)),1)
+  self.assertEqual(private.status_code,200)
+  self.assertEqual(len(private.data.get("results",private.data)),0)

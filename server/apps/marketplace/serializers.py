@@ -30,6 +30,7 @@ class OrderSerializer(serializers.ModelSerializer):
 
 class SellerOrderSerializer(serializers.ModelSerializer):
     items = serializers.SerializerMethodField()
+    total_amount = serializers.SerializerMethodField()
 
     class Meta:
         model = Order
@@ -37,12 +38,19 @@ class SellerOrderSerializer(serializers.ModelSerializer):
                   "shipping_phone", "shipping_address", "shipping_postal_code", "items", "created_at"]
         read_only_fields = fields
 
-    def get_items(self, order):
+    def _seller_items(self, order):
         request = self.context.get("request")
         if request is None or not request.user.is_authenticated:
-            return []
-        seller_items = order.items.filter(seller__user=request.user)
-        return OrderItemSerializer(seller_items, many=True).data
+            return OrderItem.objects.none()
+        return order.items.filter(seller__user=request.user)
+
+    def get_items(self, order):
+        return OrderItemSerializer(self._seller_items(order), many=True).data
+
+    def get_total_amount(self, order):
+        # فروشنده فقط جمع اقلام متعلق به فروشگاه خودش را می‌بیند.
+        from django.db.models import Sum
+        return self._seller_items(order).aggregate(total=Sum("line_total"))["total"] or 0
 
 
 class PaymentTransactionSerializer(serializers.ModelSerializer):
