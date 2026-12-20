@@ -52,6 +52,8 @@ class CommunityGroup(models.Model):
     conversation = models.OneToOneField(Conversation, on_delete=models.CASCADE, related_name="community_group")
     created_by = models.ForeignKey(settings.AUTH_USER_MODEL, on_delete=models.PROTECT, null=True, blank=True, related_name="created_community_groups")
     description = models.TextField(blank=True, default="")
+    # مدیر گروه تعیین می‌کند اعضای جدید تاریخچه قبل از عضویت را ببینند یا نه.
+    show_previous_messages_to_new_members = models.BooleanField(default=False)
     group_type = models.CharField(max_length=24, choices=GroupType.choices, default=GroupType.CITY)
     city = models.CharField(max_length=100, blank=True, default="")
     is_active = models.BooleanField(default=True)
