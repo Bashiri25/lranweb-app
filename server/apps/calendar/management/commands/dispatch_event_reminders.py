@@ -39,10 +39,12 @@ class Command(BaseCommand):
         ).prefetch_related("participants__user").order_by("starts_at")
 
         created_count = 0
-        for event in events.iterator():
+        for event in events.iterator(chunk_size=200):
             for offset in offsets:
                 scheduled_for = event.starts_at - timedelta(minutes=offset)
-                if scheduled_for > now:
+                # A short grace window avoids sending stale 60-minute reminders
+                # when the scheduler was offline and the event is already near.
+                if scheduled_for > now or scheduled_for < now - timedelta(minutes=5):
                     continue
                 attendees = event.participants.filter(
                     response=EventParticipant.Response.ACCEPTED
