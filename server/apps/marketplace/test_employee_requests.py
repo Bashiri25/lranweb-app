@@ -2,6 +2,8 @@ from django.contrib.auth import get_user_model
 from django.test import TestCase
 from rest_framework.test import APIClient
 
+from apps.notifications.models import Notification
+
 from apps.marketplace.models import (
     PlatformAdminAccount, PlatformAdminGrant, PlatformEmployeeRequest,
     PlatformEmployeeRequestDecision,
@@ -21,8 +23,14 @@ class PlatformEmployeeRequestTests(TestCase):
         self.other = User.objects.create_user(
             username="unrelated-user", password="Strong-Password-928!"
         )
+        self.second_admin = User.objects.create_user(
+            username="second-primary-admin", password="Strong-Password-928!"
+        )
         PlatformAdminAccount.objects.create(
             user=self.admin, slot=PlatformAdminAccount.Slot.FIRST
+        )
+        PlatformAdminAccount.objects.create(
+            user=self.second_admin, slot=PlatformAdminAccount.Slot.SECOND
         )
         PlatformAdminGrant.objects.create(
             user=self.employee,
@@ -43,6 +51,17 @@ class PlatformEmployeeRequestTests(TestCase):
         self.assertEqual(response.status_code, 201)
         self.assertEqual(PlatformEmployeeRequest.objects.count(), 1)
         self.assertEqual(self.client.get(self.list_url).data[0]["subject"], "درخواست تجهیزات")
+        public_id = response.data["public_id"]
+        self.assertEqual(
+            Notification.objects.filter(
+                target_type="platform_employee_request", target_id=public_id,
+                recipient__in=[self.admin, self.second_admin],
+            ).count(),
+            2,
+        )
+
+        self.client.force_authenticate(self.admin)
+        self.assertEqual(len(self.client.get(self.list_url).data), 1)
 
         self.client.force_authenticate(self.other)
         self.assertEqual(self.client.get(self.list_url).data, [])
@@ -76,6 +95,13 @@ class PlatformEmployeeRequestTests(TestCase):
         self.assertEqual(item.status, PlatformEmployeeRequest.Status.APPROVED)
         self.assertEqual(
             PlatformEmployeeRequestDecision.objects.filter(request=item).count(), 1
+        )
+        self.assertEqual(
+            Notification.objects.filter(
+                recipient=self.employee, target_type="platform_employee_request",
+                target_id=str(item.public_id),
+            ).count(),
+            1,
         )
 
     def test_rejection_requires_reason_and_submitter_cannot_review_own_request(self):
