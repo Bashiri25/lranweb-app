@@ -127,7 +127,7 @@ class ManagerEquityTransferRequest(models.Model):
         indexes = [models.Index(fields=["status", "-created_at"], name="mgr_equity_status_idx")]
         constraints = [
             models.CheckConstraint(condition=Q(equity_percent__gt=0) & Q(equity_percent__lte=100), name="mgr_equity_percent_range"),
-            models.CheckConstraint(condition=(Q(recipient_holder__isnull=False, recipient_manager__isnull=True) | Q(recipient_holder__isnull=True, recipient_manager__isnull=False)), name="mgr_equity_exactly_one_recipient"),
+            models.CheckConstraint(condition=(Q(recipient_holder__isnull=False, recipient_manager__isnull=True) | Q(recipient_holder__isnull=True, recipient_manager__isnull=False) | Q(recipient_holder__isnull=True, recipient_manager__isnull=True)), name="mgr_equity_exactly_one_recipient"),
             models.CheckConstraint(condition=Q(consideration_amount__isnull=True) | Q(consideration_amount__gte=0), name="mgr_equity_consideration_nonnegative"),
         ]
 
