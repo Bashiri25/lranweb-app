@@ -556,6 +556,7 @@ class StoreMembership(models.Model):
         ("manage_orders", "مدیریت سفارش‌ها"),
         ("manage_members", "مدیریت اعضا"),
         ("view_reports", "مشاهده گزارش‌ها"),
+        ("view_finances", "مشاهده امور مالی فروشگاه"),
         ("manage_discounts", "مدیریت کدهای تخفیف"),
     ]
     seller = models.ForeignKey(SellerProfile, on_delete=models.PROTECT, related_name="memberships")
