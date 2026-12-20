@@ -226,9 +226,8 @@ class OrderCreateView(APIView):
         cart_item_ids = []
         with transaction.atomic():
             if use_cart:
-                cart = get_object_or_404(
-                    ShoppingCart.objects.select_for_update(), user=request.user
-                )
+                cart, _ = ShoppingCart.objects.get_or_create(user=request.user)
+                cart = ShoppingCart.objects.select_for_update().get(pk=cart.pk)
                 cart_rows = list(
                     CartItem.objects.select_for_update().filter(cart=cart)
                     .select_related("product", "variant").order_by("pk")
