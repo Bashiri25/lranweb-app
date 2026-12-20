@@ -28,6 +28,13 @@ services:
   backend:
     build: ./server
     restart: unless-stopped
+    read_only: true
+    tmpfs:
+      - /tmp:rw,noexec,nosuid,size=64m
+    cap_drop:
+      - ALL
+    security_opt:
+      - no-new-privileges:true
     env_file:
       - ./server/.env
     environment:
@@ -41,7 +48,7 @@ services:
     ports:
       - "8000:8000"
     volumes:
-      - ./server:/app
+      - ./server:/app:ro
       - media_data:/app/media
       - private_documents:/app/private_documents
     depends_on:
@@ -54,3 +61,4 @@ volumes:
   postgres_data:
   redis_data:
   media_data:
+  private_documents:
