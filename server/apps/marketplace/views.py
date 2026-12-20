@@ -32,6 +32,14 @@ class MySellerStoresView(generics.ListCreateAPIView):
     def perform_create(self, serializer):
         serializer.save(user=self.request.user)
 
+
+class MySellerStoreDetailView(generics.RetrieveUpdateAPIView):
+    serializer_class = SellerProfileSerializer
+    permission_classes = [permissions.IsAuthenticated]
+
+    def get_queryset(self):
+        return SellerProfile.objects.filter(user=self.request.user)
+
 class ProductListCreateView(generics.ListCreateAPIView):
     serializer_class = ProductSerializer
     permission_classes = [permissions.IsAuthenticatedOrReadOnly]
