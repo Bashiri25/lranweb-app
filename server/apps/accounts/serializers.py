@@ -18,7 +18,7 @@ class SanctionAwareTokenObtainPairSerializer(TokenObtainPairSerializer):
         request = self.context.get("request")
         raw_identifier = attrs.get(User.USERNAME_FIELD)
         candidate = None
-        state = None
+        failure = None
 
         # Store only a keyed digest; never persist the submitted username or password.
         if isinstance(raw_identifier, str) and 1 <= len(raw_identifier) <= 150:
@@ -51,7 +51,7 @@ class SanctionAwareTokenObtainPairSerializer(TokenObtainPairSerializer):
 
                 try:
                     data = super().validate(attrs)
-                except AuthenticationFailed:
+                except AuthenticationFailed as exc:
                     state.failed_attempts += 1
                     cooldown_minutes = None
                     if state.failed_attempts >= 5:
@@ -77,14 +77,17 @@ class SanctionAwareTokenObtainPairSerializer(TokenObtainPairSerializer):
                                 "cooldown_minutes": cooldown_minutes,
                             },
                         )
-                    raise
-                state.failed_attempts = 0
-                state.consecutive_lockouts = 0
-                state.locked_until = None
-                state.save(update_fields=[
-                    "failed_attempts", "consecutive_lockouts",
-                    "locked_until", "updated_at",
-                ])
+                    failure = exc
+                else:
+                    state.failed_attempts = 0
+                    state.consecutive_lockouts = 0
+                    state.locked_until = None
+                    state.save(update_fields=[
+                        "failed_attempts", "consecutive_lockouts",
+                        "locked_until", "updated_at",
+                    ])
+            if failure is not None:
+                raise failure
         else:
             data = super().validate(attrs)
 
