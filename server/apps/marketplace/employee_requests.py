@@ -101,6 +101,7 @@ class EmployeeRequestListCreateView(APIView):
             request, SecurityAuditEvent.EventType.EMPLOYEE_REQUEST_SUBMITTED,
             details={"target_type": "platform_employee_request", "target_id": str(item.public_id),
                      "category": item.category, "priority": item.priority},
+            raise_on_error=True,
         )
         return Response(EmployeeRequestSerializer(item).data, status=201)
 
@@ -150,6 +151,7 @@ class EmployeeRequestDecisionView(APIView):
             request, SecurityAuditEvent.EventType.EMPLOYEE_REQUEST_DECIDED,
             details={"target_type": "platform_employee_request", "target_id": str(item.public_id),
                      "decision": decision},
+            raise_on_error=True,
         )
         Notification.objects.create(
             recipient=item.submitted_by,
