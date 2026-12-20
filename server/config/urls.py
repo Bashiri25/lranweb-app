@@ -1,6 +1,14 @@
 from django.contrib import admin
+from types import MethodType
 from django.urls import path, include
 from rest_framework_simplejwt.views import TokenObtainPairView, TokenRefreshView
+
+def _superuser_admin_permission(self, request):
+    return bool(request.user and request.user.is_active and request.user.is_superuser)
+
+
+# The built-in admin is reserved for explicitly provisioned superuser accounts.
+admin.site.has_permission = MethodType(_superuser_admin_permission, admin.site)
 
 urlpatterns = [
     path("admin/", admin.site.urls),
