@@ -188,12 +188,12 @@ class TreasuryLedgerWorkflowTests(APITestCase):
         )
         self.base_url = "/api/v1/commercial/financial-transactions/"
 
-    def _create_transaction(self, direction="in", amount="100000", purpose="capital"):
+    def _create_transaction(self, direction="in", amount="100000", purpose="capital", reference="BANK-REF-001"):
         self.client.force_authenticate(self.manager_one)
         return self.client.post(self.base_url, {
             "account": self.account.pk, "direction": direction, "purpose": purpose,
             "amount": amount, "description": "ثبت آورده آزمایشی",
-            "external_reference": "BANK-REF-001",
+            "external_reference": reference,
         }, format="json")
 
     def test_incoming_funds_require_second_manager_and_post_once_to_ledger(self):
@@ -242,6 +242,38 @@ class TreasuryLedgerWorkflowTests(APITestCase):
         self.account.refresh_from_db()
         self.assertEqual(self.account.balance, Decimal("500.00"))
         self.assertFalse(FinancialLedgerEntry.objects.exists())
+
+    def test_financial_summary_uses_only_posted_ledger_entries(self):
+        incoming = self._create_transaction(reference="BANK-REF-IN")
+        self.assertEqual(incoming.status_code, 201, incoming.data)
+        self.client.force_authenticate(self.manager_two)
+        self.client.post(
+            f"{self.base_url}{incoming.data['public_id']}/review/",
+            {"decision": "approve"}, format="json"
+        )
+
+        self.account.refresh_from_db()
+        self.account.balance = Decimal("100000.00")
+        self.account.save(update_fields=["balance", "updated_at"])
+        outgoing = self._create_transaction(direction="out", amount="25000",
+                                            purpose="expense", reference="BANK-REF-OUT")
+        self.assertEqual(outgoing.status_code, 201, outgoing.data)
+        self.client.force_authenticate(self.manager_two)
+        paid = self.client.post(
+            f"{self.base_url}{outgoing.data['public_id']}/review/",
+            {"decision": "approve"}, format="json"
+        )
+        self.assertEqual(paid.status_code, 200, paid.data)
+
+        report = self.client.get("/api/v1/commercial/financial-summary/")
+        self.assertEqual(report.status_code, 200)
+        row = report.data["currencies"][0]
+        self.assertEqual(row["inflows"], "100000.00")
+        self.assertEqual(row["outflows"], "25000.00")
+        self.assertEqual(row["net_cash_flow"], "75000.00")
+        self.assertEqual(row["current_active_account_balances"], "75000.00")
+        self.assertEqual(row["by_purpose"]["capital"]["inflows"], "100000.00")
+        self.assertEqual(row["by_purpose"]["expense"]["outflows"], "25000.00")
 
     def test_regular_user_cannot_create_or_read_financial_transactions(self):
         self.client.force_authenticate(self.member)
