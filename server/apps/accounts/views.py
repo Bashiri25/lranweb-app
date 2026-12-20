@@ -22,7 +22,7 @@ from rest_framework_simplejwt.exceptions import TokenError
 from rest_framework_simplejwt.token_blacklist.models import BlacklistedToken, OutstandingToken
 from .models import PhoneVerification, SecurityAuditEvent, UserConnection, phone_validator
 from .audit import record_security_event
-from .serializers import CurrentUserSerializer, RegistrationSerializer
+from .serializers import CurrentUserSerializer, RegistrationSerializer, SanctionAwareTokenObtainPairSerializer
 from .sms import send_verification_code
 
 User = get_user_model()
