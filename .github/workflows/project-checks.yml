@@ -28,10 +28,10 @@ jobs:
           python-version: "3.12"
           cache: pip
           cache-dependency-path: server/requirements.txt
-      - name: Install dependencies
-        run: python -m pip install -r requirements.txt
       - name: Prepare diagnostic logs
         run: mkdir -p ci-logs
+      - name: Install dependencies
+        run: set -o pipefail; python -m pip install -r requirements.txt 2>&1 | tee ci-logs/dependency-install.log
       - name: Django system check
         run: set -o pipefail; python manage.py check 2>&1 | tee ci-logs/django-check.log
       - name: Run backend tests
