@@ -38,6 +38,30 @@ class CommunityGroupTests(APITestCase):
         self.assertEqual(response.status_code, 200)
         self.assertTrue(Participant.objects.filter(conversation=conversation, user=self.member, is_active=True).exists())
 
+    def test_group_directory_marks_manager_without_exposing_owner_identity(self):
+        conversation = Conversation.objects.create(
+            created_by=self.owner,
+            title="گروه فهرست",
+            conversation_type=Conversation.ConversationType.GROUP,
+        )
+        CommunityGroup.objects.create(
+            conversation=conversation,
+            created_by=self.owner,
+            description="توضیح گروه",
+            is_active=True,
+        )
+        owner_response = self.client.get("/api/v1/messaging/community/groups/")
+        self.assertEqual(owner_response.status_code, 200)
+        owner_item = next(item for item in owner_response.data if item["public_id"] == str(conversation.public_id))
+        self.assertTrue(owner_item["can_manage"])
+        self.assertEqual(owner_item["description"], "توضیح گروه")
+        self.assertNotIn("created_by", owner_item)
+
+        self.client.force_authenticate(self.member)
+        member_response = self.client.get("/api/v1/messaging/community/groups/")
+        member_item = next(item for item in member_response.data if item["public_id"] == str(conversation.public_id))
+        self.assertFalse(member_item["can_manage"])
+
     def test_inactive_group_cannot_be_joined(self):
         conversation = Conversation.objects.create(
             created_by=self.owner, title="گروه بسته",
