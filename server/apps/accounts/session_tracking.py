@@ -1,4 +1,5 @@
 from datetime import datetime, timezone as datetime_timezone
+from django.utils import timezone
 
 from .models import AccountSession
 
@@ -35,6 +36,7 @@ def track_refresh_token(request, user, refresh_token, *, previous_jti=None):
                 ip_address=ip_address,
                 user_agent=user_agent,
                 expires_at=expires_at,
+                last_refreshed_at=timezone.now(),
                 revoked_at=None,
             )
             if updated:
