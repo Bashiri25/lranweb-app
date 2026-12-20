@@ -13,6 +13,8 @@ from .models import PlatformChangeRequest, PlatformCommissionRule, PlatformSubsc
 from .platform_controls import (submit_platform_change, decide_platform_change, cancel_platform_change,
     has_platform_permission, grant_platform_admin_permission, revoke_platform_admin_permission)
 from .permissions import PlatformAdminMFA
+from .models import StoreMembership
+from .store_access import store_has_permission
 from .serializers import SellerProfileSerializer, ProductSerializer, OrderSerializer, SellerOrderSerializer, PaymentTransactionSerializer, StoreDiscountCodeSerializer, PublicStoreSerializer
 
 class MySellerProfileView(generics.RetrieveUpdateAPIView):
@@ -33,7 +35,7 @@ class MySellerStoresView(generics.ListCreateAPIView):
     permission_classes = [permissions.IsAuthenticated]
 
     def get_queryset(self):
-        return SellerProfile.objects.filter(user=self.request.user).order_by("id")
+        return SellerProfile.objects.filter(Q(user=self.request.user) | Q(memberships__user=self.request.user, memberships__is_active=True)).distinct().order_by("id")
 
     def perform_create(self, serializer):
         serializer.save(user=self.request.user)
@@ -63,26 +65,32 @@ class ProductListCreateView(generics.ListCreateAPIView):
             Q(status=Product.Status.ACTIVE, seller__is_active=True, stock_quantity__gt=0)
         )
         if self.request.user.is_authenticated:
+            member_ids = [
+                membership.seller_id for membership in StoreMembership.objects.filter(
+                    user=self.request.user, is_active=True
+                ) if {"view_products", "manage_products", "manage_inventory"} & set(membership.permissions)
+            ]
             qs = Product.objects.select_related("seller", "seller__user").filter(
                 Q(status=Product.Status.ACTIVE, seller__is_active=True, stock_quantity__gt=0)
                 | Q(seller__user=self.request.user)
+                | Q(seller_id__in=member_ids)
             )
         category, q = self.request.query_params.get("category"), self.request.query_params.get("q")
         if category: qs = qs.filter(category__iexact=category)
         if q: qs = qs.filter(Q(title__icontains=q) | Q(description__icontains=q))
         return qs.distinct()
+
     def perform_create(self, serializer):
         store_id = serializer.validated_data.pop("target_store_id", None)
-        stores = SellerProfile.objects.filter(user=self.request.user).order_by("id")
+        owned_stores = SellerProfile.objects.filter(user=self.request.user).order_by("id")
         if store_id is not None:
-            seller = stores.filter(pk=store_id).first()
-            if seller is None:
-                raise PermissionDenied("این فروشگاه متعلق به حساب شما نیست.")
+            seller = SellerProfile.objects.filter(pk=store_id).first()
+            if seller is None or not store_has_permission(self.request.user, seller, "manage_products"):
+                raise PermissionDenied("برای ثبت محصول در این فروشگاه مجوز مدیریت محصولات لازم است.")
         else:
-            count = stores.count()
-            if count > 1:
+            if owned_stores.count() > 1:
                 raise ValidationError({"target_store_id": "برای ساخت محصول، فروشگاه موردنظر را مشخص کنید."})
-            seller = stores.first()
+            seller = owned_stores.first()
             if seller is None:
                 seller = SellerProfile.objects.create(
                     user=self.request.user,
@@ -98,16 +106,28 @@ class ProductDetailView(generics.RetrieveUpdateDestroyAPIView):
         return Product.objects.select_related("seller", "seller__user")
     def get_object(self):
         obj = super().get_object()
-        if obj.seller.user_id != self.request.user.id:
-            if self.request.method not in permissions.SAFE_METHODS or obj.status != Product.Status.ACTIVE:
+        if self.request.method in permissions.SAFE_METHODS:
+            if obj.seller.user_id == self.request.user.id:
+                return obj
+            if obj.status == Product.Status.ACTIVE and obj.seller.is_active:
+                return obj
+            if not (store_has_permission(self.request.user, obj.seller, "view_products")
+                    or store_has_permission(self.request.user, obj.seller, "manage_products")
+                    or store_has_permission(self.request.user, obj.seller, "manage_inventory")):
                 raise PermissionDenied("به این محصول دسترسی نداری.")
+            return obj
+        required = "manage_inventory" if "stock_quantity" in self.request.data else "manage_products"
+        if not store_has_permission(self.request.user, obj.seller, required):
+            raise PermissionDenied("برای این عملیات مجوز فروشگاهی لازم را نداری.")
         return obj
 
 class ProductPublishView(APIView):
     permission_classes = [permissions.IsAuthenticated]
     def post(self, request, public_id):
-        try: product = Product.objects.get(public_id=public_id, seller__user=request.user)
+        try: product = Product.objects.select_related("seller").get(public_id=public_id)
         except Product.DoesNotExist: return Response({"detail": "محصول پیدا نشد."}, status=404)
+        if not store_has_permission(request.user, product.seller, "manage_products"):
+            raise PermissionDenied("برای انتشار این محصول مجوز مدیریت محصولات لازم است.")
         seller = product.seller
         if not seller.is_active:
             return Response({"detail": "فروشگاه هنوز توسط مدیریت فعال نشده است."}, status=403)
