@@ -1,6 +1,6 @@
 from django.contrib.auth import get_user_model
 from django.db import transaction
-from django.db.models import Q, Max
+from django.db.models import Q, Max, Count
 from django.utils import timezone
 from rest_framework import generics, permissions
 from rest_framework.exceptions import NotFound, ValidationError, PermissionDenied
@@ -172,20 +172,38 @@ class CommunityGroupListView(APIView):
     permission_classes = [permissions.IsAuthenticated]
 
     def get(self, request):
-        groups = CommunityGroup.objects.filter(
+        groups = list(CommunityGroup.objects.filter(
             is_active=True
-        ).select_related("conversation").order_by("group_type", "city")
+        ).select_related("conversation").annotate(
+            active_member_count=Count(
+                "conversation__participants",
+                filter=Q(conversation__participants__is_active=True),
+                distinct=True,
+            )
+        ).order_by("group_type", "city"))
+        group_ids = [group.id for group in groups]
+        conversation_ids = [group.conversation_id for group in groups]
+        memberships = {
+            item.conversation_id: item.is_active
+            for item in Participant.objects.filter(
+                conversation_id__in=conversation_ids, user=request.user
+            )
+        }
+        pending_group_ids = set(CommunityGroupJoinRequest.objects.filter(
+            group_id__in=group_ids, user=request.user,
+            status=CommunityGroupJoinRequest.Status.PENDING,
+        ).values_list("group_id", flat=True))
+        managed_group_ids = set(CommunityGroupManager.objects.filter(
+            group_id__in=group_ids,
+            user=request.user,
+            group__conversation__participants__user=request.user,
+            group__conversation__participants__is_active=True,
+        ).values_list("group_id", flat=True))
         results = []
         for group in groups:
-            membership = Participant.objects.filter(
-                conversation=group.conversation, user=request.user
-            ).first()
-            if membership and membership.is_active:
+            if memberships.get(group.conversation_id, False):
                 membership_status = "member"
-            elif CommunityGroupJoinRequest.objects.filter(
-                group=group, user=request.user,
-                status=CommunityGroupJoinRequest.Status.PENDING,
-            ).exists():
+            elif group.id in pending_group_ids:
                 membership_status = "pending"
             else:
                 membership_status = "not_member"
@@ -197,15 +215,10 @@ class CommunityGroupListView(APIView):
                 "group_type_label": group.get_group_type_display(),
                 "city": group.city or None,
                 "description": group.description,
-                "member_count": Participant.objects.filter(
-                    conversation=group.conversation, is_active=True
-                ).count(),
+                "member_count": group.active_member_count,
                 "show_previous_messages_to_new_members": group.show_previous_messages_to_new_members,
                 "requires_approval": group.requires_approval,
-                "can_manage": group.created_by_id == request.user.id or (
-                    CommunityGroupManager.objects.filter(group=group, user=request.user).exists()
-                    and Participant.objects.filter(conversation=group.conversation, user=request.user, is_active=True).exists()
-                ),
+                "can_manage": group.created_by_id == request.user.id or group.id in managed_group_ids,
                 "is_owner": group.created_by_id == request.user.id,
             })
         return Response(results)
