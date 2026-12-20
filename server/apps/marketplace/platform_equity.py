@@ -56,10 +56,25 @@ def submit_platform_equity_transfer(*, actor, target_user_id, shares, note=""):
         raise ValidationError({"shares": "تعداد سهام باید عدد صحیح باشد."})
     if shares <= 0:
         raise ValidationError({"shares": "تعداد سهام باید بیشتر از صفر باشد."})
-    if not PlatformEquityConfiguration.objects.filter(singleton_key="platform").exists():
+    try:
+        configuration = PlatformEquityConfiguration.objects.select_for_update().get(singleton_key="platform")
+    except PlatformEquityConfiguration.DoesNotExist:
         raise ValidationError("ابتدا باید جدول سهام پلتفرم مقداردهی اولیه شود.")
-    if PlatformEquityHolding.objects.filter(user=actor, shares__gte=shares).exists() is False:
-        raise ValidationError({"shares": "موجودی سهام مدیر برای این انتقال کافی نیست."})
+    source_holding = PlatformEquityHolding.objects.select_for_update().filter(user=actor).first()
+    if source_holding is None:
+        raise ValidationError({"shares": "برای حساب مدیر موجودی سهام ثبت نشده است."})
+    # Pending requests reserve shares so several unapproved transfers cannot
+    # promise the same balance more than once.
+    already_reserved = sum(
+        PlatformEquityTransferRequest.objects.filter(
+            from_holder=actor, status=PlatformEquityTransferRequest.Status.PENDING
+        ).values_list("shares", flat=True)
+    )
+    available_shares = source_holding.shares - already_reserved
+    if shares > available_shares:
+        raise ValidationError({
+            "shares": f"سهام قابل انتقال پس از کسر درخواست‌های در انتظار: {max(available_shares, 0)}"
+        })
     User = get_user_model()
     try:
         target = User.objects.get(pk=target_user_id, is_active=True)
