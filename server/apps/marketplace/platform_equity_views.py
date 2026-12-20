@@ -1,7 +1,10 @@
+from django.db import transaction
 from rest_framework import permissions, status
 from rest_framework.exceptions import PermissionDenied, ValidationError
 from rest_framework.response import Response
 from rest_framework.views import APIView
+
+from apps.notifications.models import Notification
 
 from .models import (
     PlatformAdminAccount, PlatformEquityConfiguration, PlatformEquityHolding,
@@ -96,6 +99,7 @@ class PlatformEquityTransferListCreateView(APIView):
         ).prefetch_related("decisions")[:200]]
         return Response({"results": rows})
 
+    @transaction.atomic
     def post(self, request):
         if set(request.data.keys()) - {"target_user_id", "shares", "note"} or not {"target_user_id", "shares"}.issubset(request.data.keys()):
             raise ValidationError({"detail": "فیلدهای لازم target_user_id و shares هستند؛ note اختیاری است."})
@@ -105,6 +109,23 @@ class PlatformEquityTransferListCreateView(APIView):
             shares=request.data.get("shares"),
             note=request.data.get("note", ""),
         )
+        reviewer_ids = list(
+            PlatformAdminAccount.objects.filter(is_active=True)
+            .exclude(user_id=request.user.id).values_list("user_id", flat=True)
+        )
+        if reviewer_ids:
+            Notification.objects.bulk_create([
+                Notification(
+                    recipient_id=admin_id,
+                    actor=request.user,
+                    notification_type=Notification.Type.SYSTEM,
+                    title="درخواست انتقال سهام نیازمند بررسی",
+                    body=f"درخواست انتقال {transfer.shares} سهم ثبت شده است.",
+                    target_type="platform_equity_transfer",
+                    target_id=str(transfer.pk),
+                )
+                for admin_id in reviewer_ids
+            ])
         return Response({
             "id": transfer.pk,
             "status": transfer.status,
@@ -118,6 +139,7 @@ class PlatformEquityTransferListCreateView(APIView):
 class PlatformEquityTransferDecisionView(APIView):
     permission_classes = [permissions.IsAuthenticated, PlatformAdminMFA]
 
+    @transaction.atomic
     def post(self, request, pk):
         if set(request.data.keys()) - {"decision", "note"} or "decision" not in request.data:
             raise ValidationError({"detail": "فیلد decision الزامی و note اختیاری است."})
@@ -126,6 +148,16 @@ class PlatformEquityTransferDecisionView(APIView):
             request_id=pk,
             decision=request.data.get("decision"),
             note=request.data.get("note", ""),
+        )
+        decision_label = "تأیید شد" if transfer.status == PlatformEquityTransferRequest.Status.APPROVED else "رد شد"
+        Notification.objects.create(
+            recipient_id=transfer.requested_by_id,
+            actor=request.user,
+            notification_type=Notification.Type.SYSTEM,
+            title="نتیجه درخواست انتقال سهام",
+            body=f"درخواست انتقال {transfer.shares} سهم {decision_label}.",
+            target_type="platform_equity_transfer",
+            target_id=str(transfer.pk),
         )
         return Response({
             "id": transfer.pk,
