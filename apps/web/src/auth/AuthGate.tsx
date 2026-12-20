@@ -9,7 +9,8 @@ export function AuthGate() {
   const resetParams = new URLSearchParams(window.location.search);
   const hasResetLink = resetParams.has("uid") && resetParams.has("token");
 
-  if (!accessToken && hasResetLink) return <PasswordResetPage />;
+  // A password-reset link must remain usable even if another account is signed in.
+  if (hasResetLink) return <PasswordResetPage />;
   if (!accessToken) return <AuthPage />;
   if (user && !user.phone_verified) return <PhoneVerificationPage />;
   return <App />;
