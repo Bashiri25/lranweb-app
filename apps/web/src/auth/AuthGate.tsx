@@ -1,3 +1,5 @@
+import { useEffect } from "react";
+import { api } from "./api";
 import { useAuthStore } from "./session";
 import { AuthPage, PhoneVerificationPage } from "./AuthPage";
 import { PasswordResetPage } from "./PasswordResetPage";
@@ -17,5 +19,21 @@ export function AuthGate() {
   if (isPrivateAdminPath) return <PlatformAdminGate />;
   if (!accessToken) return <AuthPage />;
   if (user && !user.phone_verified) return <PhoneVerificationPage />;
+  return <PublicAppGate adminPath={configuredAdminPath} />;
+}
+
+
+function PublicAppGate({ adminPath }: { adminPath?: string }) {
+  const accessToken = useAuthStore(state => state.accessToken);
+  useEffect(() => {
+    if (!adminPath || !accessToken) return;
+    let active = true;
+    api.get("accounts/platform-admin/me/").then(() => {
+      if (active) window.location.replace(`/${adminPath}`);
+    }).catch(() => {
+      // Ordinary accounts receive the normal public application.
+    });
+    return () => { active = false; };
+  }, [adminPath, accessToken]);
   return <App />;
 }
