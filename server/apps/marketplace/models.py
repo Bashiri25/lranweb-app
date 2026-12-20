@@ -53,6 +53,30 @@ class Product(models.Model):
     def __str__(self): return self.title
 
 
+class ProductVariant(models.Model):
+    """A sellable option (for example size/color) with its own independent stock."""
+    public_id = models.UUIDField(default=uuid.uuid4, unique=True, editable=False)
+    product = models.ForeignKey(Product, on_delete=models.PROTECT, related_name="variants")
+    title = models.CharField(max_length=120)
+    sku = models.CharField(max_length=80, blank=True)
+    attributes = models.JSONField(default=dict, blank=True)
+    price_amount = models.PositiveBigIntegerField(null=True, blank=True)
+    stock_quantity = models.PositiveIntegerField(default=0)
+    is_active = models.BooleanField(default=True)
+    created_at = models.DateTimeField(auto_now_add=True)
+    updated_at = models.DateTimeField(auto_now=True)
+
+    class Meta:
+        ordering = ["id"]
+        constraints = [
+            models.UniqueConstraint(fields=["product", "sku"], condition=~models.Q(sku=""), name="uniq_product_variant_sku"),
+            models.CheckConstraint(condition=models.Q(price_amount__isnull=True) | models.Q(price_amount__gt=0), name="variant_price_positive"),
+        ]
+
+    def __str__(self):
+        return f"{self.product.title} — {self.title}"
+
+
 class StoreDiscountCode(models.Model):
     class DiscountType(models.TextChoices):
         PERCENT = "percent", "درصدی"
@@ -545,6 +569,7 @@ class InventoryMovement(models.Model):
 
     seller = models.ForeignKey(SellerProfile, on_delete=models.PROTECT, related_name="inventory_movements")
     product = models.ForeignKey(Product, on_delete=models.PROTECT, related_name="inventory_movements")
+    variant = models.ForeignKey("ProductVariant", null=True, blank=True, on_delete=models.PROTECT, related_name="inventory_movements")
     actor = models.ForeignKey(settings.AUTH_USER_MODEL, on_delete=models.PROTECT, related_name="inventory_movements")
     quantity_delta = models.IntegerField()
     quantity_before = models.PositiveIntegerField()
