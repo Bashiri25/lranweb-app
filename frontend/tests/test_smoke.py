@@ -229,8 +229,14 @@ class FrontendSmokeTests(unittest.TestCase):
         self.assertIn("ideafarin:route-changed", events)
         self.assertIn("sessionStorage.getItem(\"ideafarin_access\")", events)
         self.assertIn("window.IDEAFARIN_DEMO_MODE !== false", events)
-        self.assertIn('data-page="events-page"', self.html)
+        notifications_page = self.html.index('data-page="notifications-page"')
+        events_page = self.html.index('data-page="events-page"')
+        monitor = self.html.index('id="eventOpsPanel"')
+        self.assertLess(notifications_page, monitor)
+        self.assertLess(monitor, events_page)
         self.assertIn("payload محرمانه", self.html)
+        self.assertIn('class="notification-ops-stats"', self.html)
+        self.assertIn("اعلان‌ها", self.html)
 
     def test_css_braces_are_balanced(self):
         self.assertEqual(self.css.count("{"), self.css.count("}"))
