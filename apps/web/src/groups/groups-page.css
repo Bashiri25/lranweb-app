@@ -55,3 +55,8 @@
 .group-moderation-log strong{color:var(--text);font-size:11px}
 .group-moderation-log span,.group-moderation-log p{margin:0;color:var(--muted);font-size:10px;line-height:1.7}
 @media(max-width:560px){.group-manager-row{align-items:flex-start;flex-direction:column}.group-manager-row__actions{justify-content:flex-start;width:100%}}
+
+.group-moderation-reason{display:flex;flex-direction:column;gap:6px;margin:0 0 14px}
+.group-moderation-reason span{color:var(--muted);font-size:10px}
+.group-moderation-reason textarea{width:100%;resize:vertical;min-height:54px;padding:10px 11px;border:1px solid var(--border);border-radius:9px;background:var(--surface);color:var(--text);font:inherit;font-size:11px;line-height:1.8}
+.group-moderation-reason textarea:focus-visible{outline:3px solid #93c5fd;outline-offset:2px}
