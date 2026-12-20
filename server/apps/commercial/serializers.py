@@ -106,7 +106,8 @@ class CommissionChargeSerializer(serializers.ModelSerializer):
         fields = [
             "public_id", "scope", "scope_label", "category", "target_type",
             "target_reference", "currency", "base_amount", "rate_percent",
-            "commission_amount", "assessed_at", "created_at",
+            "commission_amount", "allocation_status", "allocation_error",
+            "allocation_attempted_at", "assessed_at", "created_at",
         ]
         read_only_fields = fields
 
