@@ -223,7 +223,9 @@ class LoginOTPRequestView(APIView):
                     user=user, purpose="login", consumed_at__isnull=True
                 ).exclude(pk=challenge.pk).update(consumed_at=now)
 
-        return Response({"detail": "اگر حساب فعال و تأییدشده‌ای با این شماره وجود داشته باشد، کد ورود ارسال می‌شود."})
+        return Response({
+            "detail": "اگر حساب فعال و تأییدشده‌ای با این شماره وجود داشته باشد، کد ورود ارسال می‌شود. اعتبار هر کد ۳ دقیقه است."
+        })
 
 
 class LoginOTPConfirmView(APIView):
@@ -272,7 +274,10 @@ class LoginOTPConfirmView(APIView):
                 state.save(update_fields=[
                     "failed_attempts", "consecutive_lockouts", "locked_until", "updated_at"
                 ])
-                challenge.consumed_at = now
+                PhoneVerification.objects.filter(
+                    user=user, purpose="login", consumed_at__isnull=True
+                ).update(consumed_at=now)
+                challenge.attempts = max(challenge.attempts, 5)
                 challenge.save(update_fields=["attempts", "consumed_at"])
                 return Response({
                     "code": "کد ورود صحیح نیست.",
