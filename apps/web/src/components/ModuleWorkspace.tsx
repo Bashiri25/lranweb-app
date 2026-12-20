@@ -3,7 +3,7 @@ import {
   ArrowLeft, ArrowUpRight, CalendarClock, CalendarDays, CheckCircle2,
   CircleDashed, Clock3, FileText, Filter, FolderKanban, HandCoins,
   Lightbulb, LockKeyhole, Search, ShieldCheck, Users, Wallet,
-  BriefcaseBusiness, ListTodo, UserRoundPlus, ClipboardList, Plus, Store, FileSignature, UserSearch, ShieldCheck as ShieldIcon, Package, ShoppingBag, FileCheck2,
+  BriefcaseBusiness, ListTodo, UserRoundPlus, ClipboardList, Plus, Store, FileSignature, UserSearch, Package, ShoppingBag, FileCheck2,
 } from "lucide-react";
 import "./module-workspace.css";
 
@@ -114,7 +114,7 @@ const moduleDetails: Record<ModuleSection, ModuleConfig> = {
     tabs: ["همه متخصصان", "تأییدشده‌ها", "خدمات", "درخواست‌های من"],
     features: [
       { icon: UserSearch, title: "جست‌وجوی تخصصی", description: "پیداکردن افراد بر اساس مهارت و حوزه فعالیت." },
-      { icon: ShieldIcon, title: "اعتبارسنجی", description: "تفکیک پروفایل‌های تأییدشده از سایر پروفایل‌ها." },
+      { icon: ShieldCheck, title: "اعتبارسنجی", description: "تفکیک پروفایل‌های تأییدشده از سایر پروفایل‌ها." },
       { icon: BriefcaseBusiness, title: "خدمات حرفه‌ای", description: "مشاهده خدمات، شرایط و درخواست‌های همکاری." },
     ],
     stages: ["تکمیل پروفایل", "بررسی و تأیید", "انتشار خدمات", "دریافت درخواست"],
