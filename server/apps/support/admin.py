@@ -1,7 +1,7 @@
 from django.contrib import admin
 from .models import (
     SupportTicket, SupportTicketMessage, ModerationAuditLog,
-    AccountSanction, AccountSanctionAppeal, AccountSanctionAuditLog, ModerationStaffAccess, ModerationStaffAuditLog,
+    AccountSanction, AccountSanctionAppeal, AccountSanctionAuditLog, ModerationStaffAccess, ModerationStaffAuditLog, AccountUserReport, AccountUserReportAuditLog,
 )
 
 
