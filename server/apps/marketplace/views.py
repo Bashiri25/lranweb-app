@@ -7,7 +7,7 @@ from rest_framework import generics, permissions, status
 from rest_framework.exceptions import PermissionDenied, ValidationError
 from rest_framework.response import Response
 from rest_framework.views import APIView
-from .models import SellerProfile, Product, Order, OrderItem, StoreDiscountCode, StoreDiscountRedemption
+from .models import SellerProfile, Product, ProductVariant, Order, OrderItem, StoreDiscountCode, StoreDiscountRedemption
 from .services import release_unpaid_order, resolve_commission_rule
 from .models import PlatformChangeRequest, PlatformCommissionRule, PlatformSubscriptionPlan, PlatformAdminAccount, PlatformAdminGrant
 from .platform_controls import (submit_platform_change, decide_platform_change, cancel_platform_change,
@@ -218,12 +218,27 @@ class OrderCreateView(APIView):
         if any(not request.data.get(k) for k in required):
             raise ValidationError("اطلاعات گیرنده و نشانی ارسال الزامی است.")
         with transaction.atomic():
-            product_ids = [x.get("product_id") for x in items if isinstance(x, dict)]
-            products = {str(p.public_id): p for p in Product.objects.select_for_update().filter(
-                public_id__in=product_ids, status=Product.Status.ACTIVE, seller__is_active=True
-            )}
+            product_ids = [str(x.get("product_id", "")) for x in items if isinstance(x, dict)]
+            variant_ids = [str(x.get("variant_id", "")) for x in items if isinstance(x, dict) and x.get("variant_id")]
+            products = {
+                str(product.public_id): product
+                for product in Product.objects.select_for_update().filter(
+                    public_id__in=product_ids, status=Product.Status.ACTIVE,
+                    seller__is_active=True,
+                ).order_by("pk")
+            }
             if len(products) != len(set(product_ids)):
                 raise ValidationError("یک یا چند محصول موجود یا فعال نیست.")
+            variants = {
+                str(variant.public_id): variant
+                for variant in ProductVariant.objects.select_for_update().filter(
+                    public_id__in=variant_ids, is_active=True,
+                    product__status=Product.Status.ACTIVE,
+                    product__seller__is_active=True,
+                ).order_by("pk")
+            }
+            if len(variants) != len(set(variant_ids)):
+                raise ValidationError({"items": "یک یا چند تنوع نامعتبر یا غیرفعال است."})
             raw_codes = request.data.get("discount_codes")
             if raw_codes is None:
                 single_code = str(request.data.get("discount_code", "")).strip()
@@ -277,11 +292,21 @@ class OrderCreateView(APIView):
             for row in items:
                 if not isinstance(row, dict): raise ValidationError("قلم سبد نامعتبر است.")
                 product = products.get(str(row.get("product_id")))
+                variant = variants.get(str(row.get("variant_id"))) if row.get("variant_id") else None
                 try: qty = int(row.get("quantity", 0))
                 except (TypeError, ValueError): raise ValidationError("تعداد نامعتبر است.")
-                if not product or qty < 1 or qty > 100 or product.stock_quantity < qty:
-                    raise ValidationError("موجودی یا تعداد محصول کافی نیست.")
-                line = product.price_amount * qty
+                if not product or qty < 1 or qty > 100:
+                    raise ValidationError("محصول یا تعداد سفارش معتبر نیست.")
+                has_active_variants = product.variants.filter(is_active=True).exists()
+                if has_active_variants and variant is None:
+                    raise ValidationError({"items": f"برای محصول «{product.title}» باید یک تنوع انتخاب کنی."})
+                if variant is not None and variant.product_id != product.pk:
+                    raise ValidationError({"items": "تنوع انتخاب‌شده متعلق به این محصول نیست."})
+                stock_target = variant if variant is not None else product
+                if stock_target.stock_quantity < qty:
+                    raise ValidationError({"items": f"موجودی تنوع یا محصول «{product.title}» کافی نیست."})
+                unit_price = variant.price_amount if variant is not None and variant.price_amount is not None else product.price_amount
+                line = unit_price * qty
                 commission_rule = resolve_commission_rule(
                     seller_id=product.seller_id, category=product.category, at=now
                 )
@@ -291,17 +316,17 @@ class OrderCreateView(APIView):
                     else ("awaiting_basis" if commission_basis is None else "awaiting_capture")
                 )
                 order_item = OrderItem.objects.create(
-                    order=order, product=product, seller=product.seller,
-                    product_title=product.title, unit_price=product.price_amount,
-                    quantity=qty, line_total=line,
+                    order=order, product=product, variant=variant, seller=product.seller,
+                    product_title=(f"{product.title} - {variant.title}" if variant else product.title)[:180],
+                    unit_price=unit_price, quantity=qty, line_total=line,
                     commission_rate_bps=commission_rule.rate_bps if commission_rule else None,
                     commission_rule_version=commission_rule.version if commission_rule else None,
                     commission_basis=commission_basis,
                     commission_status=commission_status,
                 )
                 item_seller_ids[order_item.pk] = product.seller_id
-                product.stock_quantity -= qty
-                product.save(update_fields=["stock_quantity", "updated_at"])
+                stock_target.stock_quantity -= qty
+                stock_target.save(update_fields=["stock_quantity", "updated_at"])
                 total += line
                 for discount in discounts:
                     seller_matches = (
