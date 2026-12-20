@@ -1,5 +1,11 @@
 from rest_framework import serializers
-from .models import Idea, IdeaBookmark
+from .models import Idea, IdeaBookmark, ProjectStage
+
+
+class IdeaListQuerySerializer(serializers.Serializer):
+    q = serializers.CharField(required=False, allow_blank=True, max_length=120, trim_whitespace=True)
+    industry = serializers.CharField(required=False, allow_blank=True, max_length=100, trim_whitespace=True)
+    stage = serializers.ChoiceField(required=False, choices=ProjectStage.choices)
 
 
 class IdeaSerializer(serializers.ModelSerializer):
