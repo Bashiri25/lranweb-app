@@ -497,6 +497,14 @@ class CommunityGroupJoinRequestsView(APIView):
         join_request.reviewed_at = now
         join_request.reviewed_by = request.user
         join_request.save(update_fields=["status", "reviewed_at", "reviewed_by"])
+        CommunityGroupModerationLog.objects.create(
+            group=group, actor=request.user, target=join_request.user,
+            action=(
+                CommunityGroupModerationLog.Action.REQUEST_APPROVE
+                if action == "approve"
+                else CommunityGroupModerationLog.Action.REQUEST_REJECT
+            ),
+        )
         if action == "approve":
             participant, created = Participant.objects.get_or_create(
                 conversation=group.conversation, user=join_request.user,
