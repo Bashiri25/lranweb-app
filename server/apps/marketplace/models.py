@@ -567,10 +567,13 @@ class InventoryMovement(models.Model):
         DAMAGED = "damaged", "کالای آسیب‌دیده"
         RETURNED = "returned", "مرجوعی قابل فروش"
         OTHER = "other", "سایر"
+        ORDER_RESERVED = "order_reserved", "رزرو سفارش"
+        ORDER_RELEASED = "order_released", "آزادسازی رزرو سفارش"
 
     seller = models.ForeignKey(SellerProfile, on_delete=models.PROTECT, related_name="inventory_movements")
     product = models.ForeignKey(Product, on_delete=models.PROTECT, related_name="inventory_movements")
     variant = models.ForeignKey("ProductVariant", null=True, blank=True, on_delete=models.PROTECT, related_name="inventory_movements")
+    order_item = models.ForeignKey("OrderItem", null=True, blank=True, on_delete=models.PROTECT, related_name="inventory_movements")
     actor = models.ForeignKey(settings.AUTH_USER_MODEL, on_delete=models.PROTECT, related_name="inventory_movements")
     quantity_delta = models.IntegerField()
     quantity_before = models.PositiveIntegerField()
