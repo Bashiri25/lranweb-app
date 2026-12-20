@@ -339,10 +339,16 @@ class PlatformAdminAPIView(APIView):
             raise NotFound("صفحه پیدا نشد.")
         return profile
 
+    @staticmethod
+    def require_completed_profile(profile):
+        if not profile.profile_completed:
+            raise PermissionDenied("ابتدا مشخصات اولیه حساب مدیریتی را تکمیل کنید.")
+
 
 class PlatformAdminMeView(PlatformAdminAPIView):
     def get(self, request):
         profile = self.get_admin_profile(request)
+        self.require_completed_profile(profile)
         peer = PlatformAdministrator.objects.select_related("user").filter(
             is_active=True, user__is_active=True
         ).exclude(pk=profile.pk).first()
@@ -406,6 +412,7 @@ class PlatformAdminProfileView(PlatformAdminAPIView):
 class PlatformAdminOverviewView(PlatformAdminAPIView):
     def get(self, request):
         profile = self.get_admin_profile(request)
+        self.require_completed_profile(profile)
         unread_messages = PlatformAdminMessage.objects.filter(
             recipient=request.user, read_at__isnull=True
         ).count()
@@ -507,6 +514,7 @@ class PlatformAdminMessagesView(PlatformAdminAPIView):
 
     def post(self, request):
         profile = self.get_admin_profile(request)
+        self.require_completed_profile(profile)
         peer = PlatformAdministrator.objects.select_related("user").filter(
             is_active=True, user__is_active=True
         ).exclude(pk=profile.pk).first()
