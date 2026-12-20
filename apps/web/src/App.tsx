@@ -97,7 +97,7 @@ export default function App() {
             <article className="panel"><div className="panel-heading"><div><h2>خلاصه فعالیت‌ها</h2><p>مرور رویدادهای مرتبط با حساب شما</p></div><Activity size={20}/></div><div className="empty-state"><div className="empty-illustration"><LayoutDashboard size={27}/></div><strong>هنوز فعالیتی برای نمایش نیست</strong><p>پس از شروع فعالیت در پلتفرم، رویدادهای مجاز و مرتبط در این قسمت نمایش داده می‌شوند.</p></div></article>
           </section>
           <div className="privacy-note"><ShieldCheck size={18}/><span>گفت‌وگوها، اسناد و اطلاعات مالی فقط بر اساس سطح دسترسی شما نمایش داده خواهند شد.</span></div>
-        </>:active==="security"?<SecuritySessions/>:active==="groups"?<GroupsPage/>:active==="messages"?<MessagingPage/>:active==="settings"?<AccountSettings onSecurity={()=>navigate("security")}/>:<ModuleWorkspace section={active} title={titles[active]} onBack={()=>navigate("overview")}/>}
+        </>:active==="security"?<SecuritySessions previewMode={uiPreview}/>:active==="groups"?<GroupsPage previewMode={uiPreview}/>:active==="messages"?<MessagingPage/>:active==="settings"?<AccountSettings onSecurity={()=>navigate("security")}/>:<ModuleWorkspace section={active} title={titles[active]} onBack={()=>navigate("overview")}/>}
         <footer className="page-footer"><span>ایران‌وب · نسخه توسعه</span><span>طراحی‌شده برای وب و موبایل</span></footer>
       </div>
     </main>
