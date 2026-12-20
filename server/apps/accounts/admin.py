@@ -1,6 +1,6 @@
 from django.contrib import admin
 from django.contrib.auth.admin import UserAdmin
-from .models import User, UserConnection, SecurityAuditEvent, UserSession, UserRating
+from .models import User, UserConnection, SecurityAuditEvent, UserSession, UserRating, UserRatingReport, UserRatingReportAppeal, UserRatingModerationAudit
 
 @admin.register(User)
 class CustomUserAdmin(UserAdmin):
@@ -64,4 +64,36 @@ class UserRatingAdmin(admin.ModelAdmin):
     search_fields = ("subject__username", "author__username", "reason")
     readonly_fields = ("public_id", "connection", "author", "subject", "score", "reason", "response", "responded_at", "created_at", "updated_at")
     def has_add_permission(self, request): return False
+    def has_delete_permission(self, request, obj=None): return False
+
+
+@admin.register(UserRatingReport)
+class UserRatingReportAdmin(admin.ModelAdmin):
+    list_display = ("rating", "reporter", "status", "reviewer", "created_at", "reviewed_at")
+    list_filter = ("status", "created_at")
+    search_fields = ("reason", "review_note", "reporter__username", "rating__author__username", "rating__subject__username")
+    readonly_fields = tuple(field.name for field in UserRatingReport._meta.fields)
+    def has_add_permission(self, request): return False
+    def has_change_permission(self, request, obj=None): return False
+    def has_delete_permission(self, request, obj=None): return False
+
+
+@admin.register(UserRatingReportAppeal)
+class UserRatingReportAppealAdmin(admin.ModelAdmin):
+    list_display = ("report", "appellant", "status", "reviewer", "created_at", "reviewed_at")
+    list_filter = ("status", "created_at")
+    search_fields = ("body", "review_note", "appellant__username")
+    readonly_fields = tuple(field.name for field in UserRatingReportAppeal._meta.fields)
+    def has_add_permission(self, request): return False
+    def has_change_permission(self, request, obj=None): return False
+    def has_delete_permission(self, request, obj=None): return False
+
+
+@admin.register(UserRatingModerationAudit)
+class UserRatingModerationAuditAdmin(admin.ModelAdmin):
+    list_display = ("report", "actor", "action", "created_at")
+    list_filter = ("action", "created_at")
+    readonly_fields = tuple(field.name for field in UserRatingModerationAudit._meta.fields)
+    def has_add_permission(self, request): return False
+    def has_change_permission(self, request, obj=None): return False
     def has_delete_permission(self, request, obj=None): return False
