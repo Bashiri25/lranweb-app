@@ -77,6 +77,47 @@ class ProductVariant(models.Model):
         return f"{self.product.title} — {self.title}"
 
 
+class ShoppingCart(models.Model):
+    """One persistent, non-reserving cart per account."""
+    user = models.OneToOneField(
+        settings.AUTH_USER_MODEL, on_delete=models.PROTECT,
+        related_name="shopping_cart",
+    )
+    created_at = models.DateTimeField(auto_now_add=True)
+    updated_at = models.DateTimeField(auto_now=True)
+
+
+class CartItem(models.Model):
+    cart = models.ForeignKey(ShoppingCart, on_delete=models.CASCADE, related_name="items")
+    product = models.ForeignKey(Product, on_delete=models.PROTECT, related_name="cart_items")
+    variant = models.ForeignKey(
+        ProductVariant, null=True, blank=True,
+        on_delete=models.PROTECT, related_name="cart_items",
+    )
+    quantity = models.PositiveIntegerField(default=1)
+    created_at = models.DateTimeField(auto_now_add=True)
+    updated_at = models.DateTimeField(auto_now=True)
+
+    class Meta:
+        ordering = ["created_at", "id"]
+        constraints = [
+            models.UniqueConstraint(
+                fields=["cart", "product"],
+                condition=models.Q(variant__isnull=True),
+                name="uniq_cart_base_product",
+            ),
+            models.UniqueConstraint(
+                fields=["cart", "product", "variant"],
+                condition=models.Q(variant__isnull=False),
+                name="uniq_cart_product_variant",
+            ),
+            models.CheckConstraint(
+                condition=models.Q(quantity__gt=0),
+                name="cart_item_quantity_positive",
+            ),
+        ]
+
+
 class StoreDiscountCode(models.Model):
     class DiscountType(models.TextChoices):
         PERCENT = "percent", "درصدی"
