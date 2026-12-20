@@ -2,6 +2,7 @@ from datetime import timedelta
 
 from django.db import migrations, models
 import django.utils.timezone
+import apps.marketplace.models
 
 
 def backfill_payment_deadlines(apps, schema_editor):
@@ -28,7 +29,7 @@ class Migration(migrations.Migration):
             name="payment_expires_at",
             field=models.DateTimeField(
                 db_index=True,
-                default=__import__("apps.marketplace.models", fromlist=["default_order_payment_expiry"]).default_order_payment_expiry,
+                default=apps.marketplace.models.default_order_payment_expiry,
             ),
         ),
     ]
