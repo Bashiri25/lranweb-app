@@ -989,18 +989,21 @@ class FullOwnershipCommissionAllocationTests(APITestCase):
             Decimal("20.00"),
         )
 
-    def test_commission_is_blocked_if_registered_ownership_is_not_100_percent(self):
+    def test_commission_is_preserved_when_registered_ownership_is_not_100_percent(self):
         from apps.commercial.services import record_commission_charge
         self.holder.equity_percent = Decimal("19.00")
         self.holder.save(update_fields=["equity_percent", "updated_at"])
-        with self.assertRaises(Exception):
-            record_commission_charge(
-                scope=CommissionRule.Scope.GENERAL, category="default",
-                target_type="ownership-test", target_reference="ownership-split-invalid",
-                base_amount=100000, currency="IRR", rate_snapshot="10.00",
-                amount_snapshot=10000,
-            )
-        self.assertFalse(CommissionCharge.objects.filter(target_reference="ownership-split-invalid").exists())
+        charge = record_commission_charge(
+            scope=CommissionRule.Scope.GENERAL, category="default",
+            target_type="ownership-test", target_reference="ownership-split-invalid",
+            base_amount=100000, currency="IRR", rate_snapshot="10.00",
+            amount_snapshot=10000,
+        )
+        self.assertEqual(charge.commission_amount, 10000)
+        self.assertEqual(charge.allocation_status, CommissionCharge.AllocationStatus.BLOCKED)
+        self.assertTrue(charge.allocation_error)
+        self.assertFalse(ManagerCommissionAllocation.objects.filter(commission_charge=charge).exists())
+        self.assertFalse(EquityHolderCommissionAllocation.objects.filter(commission_charge=charge).exists())
 
 
 class AdminPanelHardeningTests(APITestCase):
