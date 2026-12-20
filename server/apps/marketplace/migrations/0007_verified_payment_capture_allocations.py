@@ -38,7 +38,7 @@ class Migration(migrations.Migration):
                 ("capture", models.ForeignKey(on_delete=django.db.models.deletion.PROTECT, related_name="seller_allocations", to="marketplace.paymentcapture")),
                 ("seller", models.ForeignKey(on_delete=django.db.models.deletion.PROTECT, related_name="payment_allocations", to="marketplace.sellerprofile")),
             ],
-            "options": {
+            options={
                 "constraints": [
                     models.UniqueConstraint(fields=("capture", "seller"), name="uniq_capture_seller_allocation"),
                     models.CheckConstraint(condition=models.Q(("net_paid_amount__gte", 0)), name="seller_allocation_net_nonnegative"),
