@@ -23,11 +23,11 @@ class PlatformEquityGovernanceTests(TestCase):
         PlatformAdminAccount.objects.create(user=self.second, slot=PlatformAdminAccount.Slot.SECOND, display_name="مدیر دوم")
 
     def initialize(self):
-        return initialize_platform_equity(actor=self.first, first_shares=6000, second_shares=4000)
+        return initialize_platform_equity(actor=self.first, total_shares=10000, first_shares=6000, second_shares=4000)
 
     def test_initialization_is_one_time_and_requires_exact_total(self):
         with self.assertRaises(ValidationError):
-            initialize_platform_equity(actor=self.first, first_shares=6000, second_shares=3000)
+            initialize_platform_equity(actor=self.first, total_shares=10000, first_shares=6000, second_shares=3000)
         self.initialize()
         self.assertEqual(PlatformEquityHolding.objects.get(user=self.first).shares, 6000)
         self.assertEqual(PlatformEquityHolding.objects.get(user=self.second).shares, 4000)
@@ -69,4 +69,4 @@ class PlatformEquityGovernanceTests(TestCase):
 
     def test_non_primary_user_cannot_initialize_or_transfer(self):
         with self.assertRaises(PermissionDenied):
-            initialize_platform_equity(actor=self.recipient, first_shares=6000, second_shares=4000)
+            initialize_platform_equity(actor=self.recipient, total_shares=10000, first_shares=6000, second_shares=4000)
