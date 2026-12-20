@@ -619,6 +619,53 @@ class ConversationParticipantVisibilityTests(APITestCase):
         self.assertEqual(payload["unread_count"], 1)
 
 
+class TeamConversationMembershipPrivacyTests(APITestCase):
+    def setUp(self):
+        from apps.ideas.models import Idea
+        from apps.teams.models import Team, TeamMembership
+        self.owner = User.objects.create_user(username="team-chat-owner", password="Strong-pass-928!")
+        self.member = User.objects.create_user(username="team-chat-member", password="Strong-pass-928!")
+        self.idea = Idea.objects.create(
+            owner=self.owner, title="ایده گفتگوی تیم", summary="خلاصه", description="شرح"
+        )
+        self.team = Team.objects.create(idea=self.idea, owner=self.owner, title="تیم گفتگوی خصوصی")
+        self.membership = TeamMembership.objects.create(team=self.team, user=self.member)
+        self.client.force_authenticate(self.member)
+        response = self.client.post(f"/api/v1/messaging/conversations/team/{self.team.public_id}/", {}, format="json")
+        self.assertEqual(response.status_code, 201)
+        self.conversation_id = response.data["public_id"]
+
+    def test_removed_team_member_cannot_discover_or_read_old_team_conversation(self):
+        self.membership.delete()
+        listed = self.client.get("/api/v1/messaging/conversations/")
+        self.assertEqual(listed.status_code, 200)
+        visible_ids = {row["public_id"] for row in listed.data["results"]}
+        self.assertNotIn(self.conversation_id, visible_ids)
+        messages = self.client.get(
+            f"/api/v1/messaging/conversations/{self.conversation_id}/messages/"
+        )
+        self.assertEqual(messages.status_code, 404)
+
+    def test_removed_team_member_cannot_send_message_even_if_participant_row_is_stale(self):
+        self.membership.delete()
+        response = self.client.post(
+            f"/api/v1/messaging/conversations/{self.conversation_id}/messages/",
+            {"body": "پیام غیرمجاز"}, format="json",
+        )
+        self.assertEqual(response.status_code, 404)
+        self.assertFalse(Message.objects.filter(conversation__public_id=self.conversation_id).exists())
+
+    def test_owner_resynchronization_deactivates_removed_member_participant(self):
+        self.membership.delete()
+        self.client.force_authenticate(self.owner)
+        response = self.client.post(
+            f"/api/v1/messaging/conversations/team/{self.team.public_id}/", {}, format="json"
+        )
+        self.assertEqual(response.status_code, 200)
+        participant = Participant.objects.get(conversation__public_id=self.conversation_id, user=self.member)
+        self.assertFalse(participant.is_active)
+
+
 class InactiveCommunityGroupVisibilityTests(APITestCase):
     def setUp(self):
         self.owner = User.objects.create_user(username="inactive-group-owner", password="Strong-pass-928!")
