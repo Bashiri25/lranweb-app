@@ -558,23 +558,25 @@ class PlatformAdminGrantRevokeView(APIView):
 class PlatformAdminSelfProfileView(APIView):
     permission_classes = [permissions.IsAuthenticated]
 
-    def _account(self, user):
-        try:
-            return PlatformAdminAccount.objects.get(user=user, is_active=True)
-        except PlatformAdminAccount.DoesNotExist:
-            raise PermissionDenied("این حساب، مدیر اصلی فعال پلتفرم نیست.")
-
     def get(self, request):
-        account = self._account(request.user)
+        account = PlatformAdminAccount.objects.filter(user=request.user, is_active=True).first()
+        grants = list(PlatformAdminGrant.objects.filter(
+            user=request.user, revoked_at__isnull=True
+        ).values_list("permission_code", flat=True))
+        if not account and not grants:
+            raise PermissionDenied("این حساب دسترسی مدیریتی پلتفرم ندارد.")
         return Response({
             "username": request.user.get_username(),
-            "slot": account.slot,
-            "display_name": account.display_name,
-            "is_active": account.is_active,
+            "slot": account.slot if account else "delegated",
+            "display_name": account.display_name if account else request.user.display_name,
+            "is_active": account.is_active if account else True,
+            "permissions": ["all"] if account else grants,
         })
 
     def patch(self, request):
-        account = self._account(request.user)
+        account = PlatformAdminAccount.objects.filter(user=request.user, is_active=True).first()
+        if not account:
+            raise PermissionDenied("مدیران واگذارشده اجازه تغییر مشخصات حساب مدیر اصلی را ندارند.")
         if set(request.data.keys()) != {"display_name"}:
             raise ValidationError({"display_name": "فقط نام نمایشی مدیر قابل تغییر است."})
         display_name = request.data.get("display_name")
