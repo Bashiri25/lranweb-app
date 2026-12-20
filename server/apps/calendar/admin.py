@@ -18,8 +18,18 @@ class CalendarEventAdmin(admin.ModelAdmin):
     list_display = ("title", "organizer", "event_type", "visibility", "status", "starts_at", "ends_at")
     list_filter = ("event_type", "visibility", "status")
     search_fields = ("title", "organizer__username", "organizer__display_name")
-    readonly_fields = ("public_id", "created_at", "updated_at")
+    readonly_fields = (
+        "public_id", "organizer", "title", "description", "event_type",
+        "visibility", "status", "starts_at", "ends_at", "timezone_name",
+        "location", "meeting_url", "capacity", "created_at", "updated_at",
+    )
     inlines = (EventParticipantInline,)
+
+    def has_add_permission(self, request):
+        return False
+
+    def has_delete_permission(self, request, obj=None):
+        return False
 
 
 @admin.register(EventParticipant)
@@ -40,11 +50,21 @@ class EventParticipantAdmin(admin.ModelAdmin):
 class MeetingDecisionInline(admin.TabularInline):
     model = MeetingDecision
     extra = 0
+    readonly_fields = ("title", "details", "created_at")
+    can_delete = False
+
+    def has_add_permission(self, request, obj=None):
+        return False
 
 
 class MeetingActionItemInline(admin.TabularInline):
     model = MeetingActionItem
     extra = 0
+    readonly_fields = ("title", "description", "assignee", "due_at", "status", "created_at", "updated_at")
+    can_delete = False
+
+    def has_add_permission(self, request, obj=None):
+        return False
 
 
 @admin.register(MeetingMinutes)
@@ -52,8 +72,20 @@ class MeetingMinutesAdmin(admin.ModelAdmin):
     list_display = ("event", "status", "created_by", "updated_at", "published_at")
     list_filter = ("status",)
     search_fields = ("event__title", "summary")
-    readonly_fields = ("event", "created_by", "updated_by", "published_at", "created_at", "updated_at")
+    readonly_fields = (
+        "event", "status", "summary", "created_by", "updated_by",
+        "published_at", "created_at", "updated_at",
+    )
     inlines = (MeetingDecisionInline, MeetingActionItemInline)
+
+    def has_add_permission(self, request):
+        return False
+
+    def has_change_permission(self, request, obj=None):
+        return True
+
+    def has_delete_permission(self, request, obj=None):
+        return False
 
 
 @admin.register(EventReminderDelivery)
