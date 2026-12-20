@@ -25,3 +25,14 @@ class SecurityHeadersMiddlewareTests(SimpleTestCase):
         ).HttpResponse("ok"))
         response = middleware(request)
         self.assertIn("upgrade-insecure-requests", response["Content-Security-Policy"])
+
+    def test_inline_scripts_receive_nonce_matching_csp(self):
+        request = RequestFactory().get("/admin/")
+        middleware = SecurityHeadersMiddleware(
+            lambda request: HttpResponse("<html><script>alert('x')</script></html>")
+        )
+        response = middleware(request)
+        nonce = request.csp_nonce
+        self.assertIn(f"nonce-{nonce}", response["Content-Security-Policy"])
+        self.assertIn(f'<script nonce="{nonce}">', response.content.decode())
+        self.assertNotIn("'unsafe-inline'", response["Content-Security-Policy"].split("script-src", 1)[1])
