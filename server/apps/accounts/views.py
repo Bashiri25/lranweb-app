@@ -21,11 +21,11 @@ from rest_framework.views import APIView
 from rest_framework_simplejwt.tokens import RefreshToken
 from rest_framework_simplejwt.exceptions import TokenError
 from rest_framework_simplejwt.token_blacklist.models import BlacklistedToken, OutstandingToken
-from .models import GoogleIdentity, LoginOTPAttemptState, PhoneVerification, SecurityAuditEvent, UserConnection, UserDevice, phone_validator
+from .models import GoogleIdentity, LoginOTPAttemptState, PhoneVerification, SecurityAuditEvent, UserConnection, UserDevice, UserSession, phone_validator
 from .audit import record_security_event
 from .serializers import CurrentUserSerializer, RegistrationSerializer, SanctionAwareTokenObtainPairSerializer
 from .sms import send_verification_code
-from .device_tracking import record_login_device
+from .device_tracking import record_login_device, register_login_session
 
 User = get_user_model()
 
@@ -93,12 +93,9 @@ def _verify_google_id_token(raw_token):
 
 def _issue_user_tokens(user, request=None):
     refresh = RefreshToken.for_user(user)
-    refresh["session_version"] = user.auth_token_version
-    if request is not None:
-        device = record_login_device(request, user)
-        if device:
-            refresh["device_id"] = str(device.device_id)
-    return {"refresh": str(refresh), "access": str(refresh.access_token)}
+    device = record_login_device(request, user) if request is not None else None
+    refresh_string = register_login_session(user, refresh, device)
+    return {"refresh": refresh_string, "access": str(RefreshToken(refresh_string).access_token)}
 
 
 class GoogleLoginView(APIView):
@@ -212,6 +209,9 @@ class PasswordResetConfirmView(APIView):
         user.set_password(new_password)
         user.auth_token_version += 1
         user.save(update_fields=["password", "auth_token_version"])
+        UserSession.objects.filter(user=user, is_active=True).update(
+            is_active=False, revoked_at=timezone.now()
+        )
         for outstanding in OutstandingToken.objects.filter(user=user):
             BlacklistedToken.objects.get_or_create(token=outstanding)
         record_security_event(request, SecurityAuditEvent.EventType.PASSWORD_RESET, user=user)
@@ -437,6 +437,9 @@ class LogoutAllView(APIView):
             BlacklistedToken.objects.get_or_create(token=outstanding)
         request.user.auth_token_version += 1
         request.user.save(update_fields=["auth_token_version"])
+        UserSession.objects.filter(user=request.user, is_active=True).update(
+            is_active=False, revoked_at=timezone.now()
+        )
         record_security_event(request, SecurityAuditEvent.EventType.LOGOUT_ALL, user=request.user)
         return Response({"detail": "همه نشست‌های مبتنی بر توکن تمدید باطل شدند."})
 
@@ -470,11 +473,35 @@ class SessionRevokeView(APIView):
         ).first()
         if not outstanding:
             raise NotFound("نشست فعال متعلق به حساب شما پیدا نشد.")
+        try:
+            refresh = RefreshToken(outstanding.token)
+            session_id = refresh.get("session_id")
+        except (TokenError, ValueError, TypeError):
+            session_id = None
+        revoked_session = None
+        if session_id:
+            revoked_session = UserSession.objects.select_for_update().filter(
+                user=request.user, session_id=session_id, is_active=True
+            ).first()
+            if revoked_session:
+                revoked_session.is_active = False
+                revoked_session.revoked_at = timezone.now()
+                revoked_session.save(update_fields=["is_active", "revoked_at"])
+                for candidate in OutstandingToken.objects.filter(
+                    user=request.user, expires_at__gt=timezone.now()
+                ):
+                    try:
+                        candidate_refresh = RefreshToken(candidate.token)
+                    except (TokenError, ValueError, TypeError):
+                        continue
+                    if str(candidate_refresh.get("session_id", "")) == str(session_id):
+                        BlacklistedToken.objects.get_or_create(token=candidate)
         _, created = BlacklistedToken.objects.get_or_create(token=outstanding)
-        if created:
+        if created or revoked_session:
             record_security_event(
                 request, SecurityAuditEvent.EventType.SESSION_REVOKED,
-                user=request.user, details={"session_jti": jti},
+                user=request.user,
+                details={"session_jti": jti, "session_id": str(session_id) if session_id else None},
             )
         return Response({"detail": "نشست انتخاب‌شده باطل شد."})
 
@@ -698,6 +725,9 @@ class PasswordChangeView(APIView):
         for outstanding in OutstandingToken.objects.filter(user=user):
             BlacklistedToken.objects.get_or_create(token=outstanding)
         UserDevice.objects.filter(user=user, is_active=True).update(is_active=False)
+        UserSession.objects.filter(user=user, is_active=True).update(
+            is_active=False, revoked_at=timezone.now()
+        )
 
         record_security_event(
             request, SecurityAuditEvent.EventType.PASSWORD_CHANGED,
