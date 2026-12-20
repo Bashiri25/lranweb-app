@@ -186,6 +186,7 @@ class CommunityGroupListView(APIView):
                 "member_count": Participant.objects.filter(
                     conversation=group.conversation, is_active=True
                 ).count(),
+                "show_previous_messages_to_new_members": group.show_previous_messages_to_new_members,
             })
         return Response(results)
 
@@ -330,6 +331,7 @@ class CreateCommunityGroupView(APIView):
             "description": group.description,
             "group_type": group.group_type,
             "city": group.city or None,
+            "show_previous_messages_to_new_members": group.show_previous_messages_to_new_members,
             "created_by": str(request.user.public_id),
             "detail": "گروه ساخته شد.",
         }, status=201)
@@ -361,6 +363,37 @@ class JoinCommunityGroupView(APIView):
             "already_member": (not created and was_active),
             "group_id": str(group.conversation.public_id),
         }, status=200)
+
+
+class CommunityGroupHistorySettingsView(APIView):
+    """فقط سازنده/مدیر ثبت‌شده گروه می‌تواند نمایش تاریخچه را تغییر دهد."""
+    permission_classes = [permissions.IsAuthenticated]
+
+    def patch(self, request, public_id):
+        group = CommunityGroup.objects.filter(
+            conversation__public_id=public_id,
+            is_active=True,
+        ).select_related("conversation").first()
+        if group is None or group.created_by_id != request.user.id:
+            # پاسخ یکسان، برای جلوگیری از افشای گروه‌های خارج از اختیار کاربر
+            raise NotFound("گروه پیدا نشد.")
+
+        value = request.data.get("show_previous_messages_to_new_members")
+        if not isinstance(value, bool):
+            raise ValidationError({
+                "show_previous_messages_to_new_members": "مقدار باید درست یا نادرست باشد."
+            })
+
+        group.show_previous_messages_to_new_members = value
+        group.save(update_fields=["show_previous_messages_to_new_members"])
+        return Response({
+            "group_id": str(group.conversation.public_id),
+            "show_previous_messages_to_new_members": group.show_previous_messages_to_new_members,
+            "detail": (
+                "تاریخچه برای اعضای جدید قابل مشاهده است."
+                if value else "اعضای جدید فقط پیام‌های پس از عضویت خود را می‌بینند."
+            ),
+        })
 
 
 class PersonalizedCommunitySuggestionsView(APIView):
