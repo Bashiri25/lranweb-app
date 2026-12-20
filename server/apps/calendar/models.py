@@ -94,3 +94,74 @@ class EventParticipant(models.Model):
 
     def __str__(self):
         return f"{self.user_id}:{self.event_id}:{self.response}"
+
+
+
+class EventReminderDelivery(models.Model):
+    """Idempotency record for one reminder delivery to one attendee."""
+    event = models.ForeignKey(CalendarEvent, on_delete=models.CASCADE, related_name="reminder_deliveries")
+    participant = models.ForeignKey(EventParticipant, on_delete=models.CASCADE, related_name="reminder_deliveries")
+    offset_minutes = models.PositiveIntegerField()
+    scheduled_for = models.DateTimeField()
+    delivered_at = models.DateTimeField(auto_now_add=True)
+
+    class Meta:
+        constraints = [
+            models.UniqueConstraint(
+                fields=["event", "participant", "offset_minutes"],
+                name="calendar_reminder_once_per_offset",
+            ),
+        ]
+        indexes = [models.Index(fields=["event", "scheduled_for"], name="cal_reminder_sched_idx")]
+
+
+class MeetingMinutes(models.Model):
+    class Status(models.TextChoices):
+        DRAFT = "draft", "پیش‌نویس"
+        PUBLISHED = "published", "منتشرشده"
+
+    event = models.OneToOneField(CalendarEvent, on_delete=models.CASCADE, related_name="minutes")
+    status = models.CharField(max_length=12, choices=Status.choices, default=Status.DRAFT)
+    summary = models.TextField(blank=True, max_length=10000)
+    created_by = models.ForeignKey(
+        settings.AUTH_USER_MODEL, on_delete=models.PROTECT, related_name="created_meeting_minutes"
+    )
+    updated_by = models.ForeignKey(
+        settings.AUTH_USER_MODEL, on_delete=models.PROTECT, related_name="updated_meeting_minutes"
+    )
+    published_at = models.DateTimeField(null=True, blank=True)
+    created_at = models.DateTimeField(auto_now_add=True)
+    updated_at = models.DateTimeField(auto_now=True)
+
+
+class MeetingDecision(models.Model):
+    minutes = models.ForeignKey(MeetingMinutes, on_delete=models.CASCADE, related_name="decisions")
+    title = models.CharField(max_length=200)
+    details = models.TextField(blank=True, max_length=3000)
+    created_at = models.DateTimeField(auto_now_add=True)
+
+    class Meta:
+        ordering = ["id"]
+
+
+class MeetingActionItem(models.Model):
+    class Status(models.TextChoices):
+        OPEN = "open", "باز"
+        IN_PROGRESS = "in_progress", "در حال انجام"
+        COMPLETED = "completed", "تکمیل‌شده"
+        CANCELLED = "cancelled", "لغوشده"
+
+    minutes = models.ForeignKey(MeetingMinutes, on_delete=models.CASCADE, related_name="action_items")
+    title = models.CharField(max_length=200)
+    description = models.TextField(blank=True, max_length=3000)
+    assignee = models.ForeignKey(
+        settings.AUTH_USER_MODEL, on_delete=models.PROTECT, related_name="meeting_action_items"
+    )
+    due_at = models.DateTimeField(null=True, blank=True)
+    status = models.CharField(max_length=16, choices=Status.choices, default=Status.OPEN)
+    created_at = models.DateTimeField(auto_now_add=True)
+    updated_at = models.DateTimeField(auto_now=True)
+
+    class Meta:
+        ordering = ["due_at", "id"]
+        indexes = [models.Index(fields=["assignee", "status", "due_at"], name="cal_action_assignee_idx")]
