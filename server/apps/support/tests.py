@@ -102,6 +102,23 @@ class ModerationReportTests(APITestCase):
             1,
         )
 
+    def test_manager_only_queue_lists_reports(self):
+        self.client.force_authenticate(self.reporter)
+        created = self.client.post(
+            reverse("conversation-report-create"), self.report_payload, format="json"
+        )
+        self.assertEqual(created.status_code, 201)
+        self.client.force_authenticate(self.manager_user)
+        response = self.client.get(reverse("moderation-case-list"))
+        self.assertEqual(response.status_code, 200, response.data)
+        self.assertEqual(response.data["pagination"]["total"], 1)
+        self.assertEqual(response.data["results"][0]["kind"], SupportTicket.Kind.REPORT)
+
+    def test_non_manager_cannot_access_moderation_queue(self):
+        self.client.force_authenticate(self.reporter)
+        response = self.client.get(reverse("moderation-case-list"))
+        self.assertEqual(response.status_code, 403)
+
     def test_non_manager_cannot_view_private_report_evidence(self):
         self.client.force_authenticate(self.reporter)
         created = self.client.post(
