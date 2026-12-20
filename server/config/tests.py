@@ -33,6 +33,11 @@ class SecurityHeadersMiddlewareTests(SimpleTestCase):
             response["Content-Security-Policy"],
         )
 
+    def test_authentication_responses_are_never_cached(self):
+        _, response = self._response("/api/v1/auth/token/")
+        self.assertEqual(response["Cache-Control"], "no-store, private")
+        self.assertEqual(response["Pragma"], "no-cache")
+
     def test_html_inline_scripts_receive_a_nonce_and_policy_has_no_unsafe_inline(self):
         request, response = self._response("/admin/")
         nonce = request.csp_nonce
