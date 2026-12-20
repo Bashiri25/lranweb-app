@@ -10,7 +10,8 @@ from rest_framework.views import APIView
 from .models import SellerProfile, Product, Order, OrderItem, StoreDiscountCode, StoreDiscountRedemption
 from .services import release_unpaid_order, resolve_commission_rule
 from .models import PlatformChangeRequest, PlatformCommissionRule, PlatformSubscriptionPlan, PlatformAdminAccount, PlatformAdminGrant
-from .platform_controls import (submit_platform_change, decide_platform_change, cancel_platform_change,\n    has_platform_permission, grant_platform_admin_permission, revoke_platform_admin_permission)
+from .platform_controls import (submit_platform_change, decide_platform_change, cancel_platform_change,
+    has_platform_permission, grant_platform_admin_permission, revoke_platform_admin_permission)
 from .serializers import SellerProfileSerializer, ProductSerializer, OrderSerializer, SellerOrderSerializer, PaymentTransactionSerializer, StoreDiscountCodeSerializer, PublicStoreSerializer
 
 class MySellerProfileView(generics.RetrieveUpdateAPIView):
