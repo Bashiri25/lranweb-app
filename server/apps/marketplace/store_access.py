@@ -37,8 +37,8 @@ class StoreMembershipSerializer(serializers.ModelSerializer):
         read_only_fields = ["id", "user_public_id", "display_name", "username", "created_at"]
 
     def validate_permissions(self, value):
-        if len(value) != len(set(value)):
-            raise serializers.ValidationError("مجوز تکراری مجاز نیست.")
+        if not isinstance(value, list) or any(not isinstance(code, str) for code in value) or len(value) != len(set(value)):
+            raise serializers.ValidationError("فهرست مجوزها معتبر نیست.")
         invalid = set(value) - STORE_PERMISSION_CODES
         if invalid:
             raise serializers.ValidationError("یک یا چند مجوز ناشناخته است.")
@@ -71,7 +71,7 @@ class StoreMembersView(APIView):
         if member_user.pk == store.user_id:
             raise ValidationError({"user_public_id": "مالک فروشگاه از قبل دسترسی کامل دارد."})
         raw_permissions = request.data.get("permissions", [])
-        if not isinstance(raw_permissions, list) or len(raw_permissions) != len(set(raw_permissions)):
+        if not isinstance(raw_permissions, list) or any(not isinstance(code, str) for code in raw_permissions) or len(raw_permissions) != len(set(raw_permissions)):
             raise ValidationError({"permissions": "فهرست مجوزها معتبر نیست."})
         if set(raw_permissions) - STORE_PERMISSION_CODES:
             raise ValidationError({"permissions": "یک یا چند مجوز ناشناخته است."})
