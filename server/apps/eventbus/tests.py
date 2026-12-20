@@ -81,6 +81,17 @@ class OutboxEventTests(TestCase):
         OutboxEvent.objects.filter(pk=event.pk).update(locked_until=timezone.now() + timedelta(minutes=5))
         self.assertEqual(claim_events(), [])
 
+    def test_stale_lease_token_cannot_acknowledge_or_retry(self):
+        event, _ = record_event(event_type="security.login.failed")
+        claimed = claim_events()[0]
+        stale_token = claimed.lease_token
+        OutboxEvent.objects.filter(pk=event.pk).update(lease_token=__import__("uuid").uuid4())
+        self.assertFalse(acknowledge_event(event.public_id, lease_token=stale_token))
+        self.assertFalse(retry_event(event.public_id, lease_token=stale_token, error="stale"))
+        event.refresh_from_db()
+        self.assertIsNone(event.processed_at)
+        self.assertIsNone(event.failed_at)
+
     def test_retry_uses_backoff_and_eventually_fails(self):
         event, _ = record_event(event_type="payment.settled")
         OutboxEvent.objects.filter(pk=event.pk).update(max_attempts=2)
