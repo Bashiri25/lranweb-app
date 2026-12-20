@@ -41,9 +41,18 @@ class SanctionAwareTokenObtainPairSerializer(TokenObtainPairSerializer):
                 )
                 now = timezone.now()
                 if state.locked_until and state.locked_until > now:
-                    raise AuthenticationFailed(
-                        "نام کاربری یا رمز عبور معتبر نیست یا ورود موقتاً محدود شده است."
-                    )
+                    # Do not let an attacker permanently deny service to a victim by
+                    # deliberately triggering the account cooldown. A correct password
+                    # may still authenticate; incorrect guesses remain blocked.
+                    raw_password = attrs.get("password")
+                    if (
+                        not isinstance(raw_password, str)
+                        or not candidate.is_active
+                        or not candidate.check_password(raw_password)
+                    ):
+                        raise AuthenticationFailed(
+                            "نام کاربری یا رمز عبور معتبر نیست یا ورود موقتاً محدود شده است."
+                        )
                 if state.locked_until and state.locked_until <= now:
                     state.failed_attempts = 0
                     state.locked_until = None
