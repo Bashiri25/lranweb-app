@@ -546,22 +546,6 @@ class ModerationAppealReviewView(APIView):
                 "decision", "decision_note", "decided_by", "decided_at", "updated_at"
             ])
 
-        if outcome == AccountSanctionAppeal.Status.UPHELD:
-            Notification.objects.create(
-                recipient=appeal.appellant, actor=request.user,
-                notification_type=Notification.Type.SYSTEM,
-                title="نتیجه رسیدگی به اعتراض محدودیت حساب",
-                body=note.strip()[:500],
-                target_type="account_sanction", target_id=str(sanction.public_id),
-            )
-        if outcome == AccountSanctionAppeal.Status.UPHELD:
-            Notification.objects.create(
-                recipient=appeal.appellant, actor=request.user,
-                notification_type=Notification.Type.SYSTEM,
-                title="نتیجه رسیدگی به اعتراض محدودیت حساب",
-                body=note.strip()[:500],
-                target_type="account_sanction", target_id=str(sanction.public_id),
-            )
         appeal.status = outcome
         appeal.reviewer = request.user
         appeal.review_note = note.strip()
@@ -1015,6 +999,14 @@ class AccountSanctionAppealReviewView(APIView):
                 recipient=appeal.appellant, actor=request.user,
                 notification_type=Notification.Type.SYSTEM,
                 title="محدودیت حساب شما لغو شد",
+                body=note.strip()[:500],
+                target_type="account_sanction", target_id=str(sanction.public_id),
+            )
+        if outcome == AccountSanctionAppeal.Status.UPHELD:
+            Notification.objects.create(
+                recipient=appeal.appellant, actor=request.user,
+                notification_type=Notification.Type.SYSTEM,
+                title="نتیجه رسیدگی به اعتراض محدودیت حساب",
                 body=note.strip()[:500],
                 target_type="account_sanction", target_id=str(sanction.public_id),
             )
