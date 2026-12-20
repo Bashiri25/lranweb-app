@@ -213,3 +213,56 @@ class StoreDiscountCodeTests(APITestCase):
   redemption=StoreDiscountRedemption.objects.get(order=order)
   self.assertEqual(discount.usage_count,0)
   self.assertTrue(redemption.is_released)
+
+
+class MultiStoreOwnershipTests(APITestCase):
+ def setUp(self):
+  self.user=User.objects.create_user(username="multi-store-owner",password="Strong-Password-928!")
+  self.client.force_authenticate(self.user)
+  self.first=SellerProfile.objects.create(user=self.user,store_name="فروشگاه اول",is_active=True)
+  self.second=SellerProfile.objects.create(user=self.user,store_name="فروشگاه دوم",is_active=True)
+
+ def test_account_can_list_and_create_multiple_stores(self):
+  response=self.client.get("/api/v1/marketplace/seller/stores/")
+  self.assertEqual(response.status_code,200)
+  self.assertEqual(len(response.data["results"]),2)
+  created=self.client.post("/api/v1/marketplace/seller/stores/",{
+   "store_name":"فروشگاه سوم","seller_type":"individual","description":"شرح فروشگاه"
+  },format="json")
+  self.assertEqual(created.status_code,201)
+  self.assertTrue(created.data["slug"])
+  self.assertEqual(SellerProfile.objects.filter(user=self.user).count(),3)
+
+ def test_owner_can_create_product_for_selected_store(self):
+  response=self.client.post("/api/v1/marketplace/products/",{
+   "target_store_id":self.second.pk,"title":"محصول فروشگاه دوم","description":"شرح",
+   "category":"عمومی","price_amount":12000,"stock_quantity":5
+  },format="json")
+  self.assertEqual(response.status_code,201)
+  self.assertEqual(Product.objects.get(public_id=response.data["public_id"]).seller_id,self.second.pk)
+
+ def test_product_creation_requires_store_when_account_has_multiple(self):
+  response=self.client.post("/api/v1/marketplace/products/",{
+   "title":"محصول بدون فروشگاه","description":"شرح","category":"عمومی",
+   "price_amount":12000,"stock_quantity":5
+  },format="json")
+  self.assertEqual(response.status_code,400)
+
+ def test_discount_code_is_bound_to_selected_store(self):
+  response=self.client.post("/api/v1/marketplace/seller/discount-codes/",{
+   "target_store_id":self.second.pk,"code":"SECOND-STORE","discount_type":"percent","value":10,
+   "starts_at":(timezone.now()-timedelta(minutes=1)).isoformat(),
+   "ends_at":(timezone.now()+timedelta(days=1)).isoformat(),
+   "applies_to_all_products":True
+  },format="json")
+  self.assertEqual(response.status_code,201)
+  self.assertEqual(StoreDiscountCode.objects.get(code="SECOND-STORE").seller_id,self.second.pk)
+
+ def test_cannot_select_another_users_store(self):
+  stranger=User.objects.create_user(username="foreign-store-owner",password="Strong-Password-928!")
+  foreign=SellerProfile.objects.create(user=stranger,store_name="فروشگاه بیگانه",is_active=True)
+  response=self.client.post("/api/v1/marketplace/products/",{
+   "target_store_id":foreign.pk,"title":"محصول غیرمجاز","description":"شرح",
+   "category":"عمومی","price_amount":12000,"stock_quantity":5
+  },format="json")
+  self.assertEqual(response.status_code,403)
