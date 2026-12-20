@@ -8,6 +8,7 @@ from .models import (PlatformManagerAccount, CommissionRule, SubscriptionPlan,
 class PlatformManagerAccountAdmin(admin.ModelAdmin):
     list_display = ("slot", "user", "is_active", "voting_weight", "equity_percent", "created_at")
     list_filter = ("slot", "is_active")
+    readonly_fields = ("equity_percent",)
 
     def has_add_permission(self, request):
         return request.user.is_superuser and super().has_add_permission(request)
