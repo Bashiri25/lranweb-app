@@ -4,7 +4,7 @@ import {
   Activity, ArrowLeft, Bell, Bookmark, BriefcaseBusiness, Building2, CalendarDays,
   ChevronLeft, CircleHelp, Compass, GraduationCap, LayoutDashboard, Lightbulb,
   MessageCircle, Search, Settings2, ShieldCheck, ShoppingBag, Sparkles, Users,
-  WalletCards, X, Filter, Grid2X2, List, ArrowUpDown, Store, PackageSearch, BadgeCheck, CircleDollarSign, FileText, Info, ChevronDown, BriefcaseBusiness as BusinessIcon
+  WalletCards, X, Filter, Grid2X2, List, ArrowUpDown, Store, PackageSearch, BadgeCheck, CircleDollarSign, FileText, Info, ChevronDown
 } from 'lucide-react';
 
 const primary = [
@@ -76,18 +76,18 @@ function MarketplacePage(){
  const categories=['همه دسته‌ها','کالای دیجیتال','خانه و زندگی','مد و پوشاک','ابزار و تجهیزات','هنر و صنایع‌دستی'];
  return <div className="market-page">
   <section className="page-intro market-heading"><div><span className="eyebrow">بازار یکپارچه</span><h1>بازار محصولات و خدمات</h1><p>محصولات، فروشگاه‌ها و خدمات را در یک فضای قابل مقایسه پیدا کن.</p></div><div className="market-trust"><ShieldCheck size={17}/><span>عرضه‌کنندگان پس از بررسی فعال می‌شوند</span></div></section>
-  <div className="market-tabs">{['محصولات','فروشگاه‌ها','خدمات'].map(item=><button key={item} className={section===item?'active':''} onClick={()=>setSection(item)}>{item==='محصولات'?<PackageSearch size={16}/>:item==='فروشگاه‌ها'?<Store size={16}/>:<BusinessIcon size={16}/>} {item}</button>)}</div>
+  <div className="market-tabs">{['محصولات','فروشگاه‌ها','خدمات'].map(item=><button key={item} className={section===item?'active':''} onClick={()=>setSection(item)}>{item==='محصولات'?<PackageSearch size={16}/>:item==='فروشگاه‌ها'?<Store size={16}/>:<BriefcaseBusiness size={16}/>} {item}</button>)}</div>
   <section className="market-search-panel"><label className="market-search"><Search size={18}/><input value={query} onChange={e=>setQuery(e.target.value)} placeholder={section==='محصولات'?'نام محصول، برند یا مدل را جست‌وجو کن':section==='فروشگاه‌ها'?'نام فروشگاه را جست‌وجو کن':'نام خدمت یا تخصص را جست‌وجو کن'}/>{query&&<button onClick={()=>setQuery('')} aria-label="پاک کردن جست‌وجو"><X size={15}/></button>}</label><button className={'secondary-button filter-trigger'+(filtersOpen?' is-open':'')} onClick={()=>setFiltersOpen(!filtersOpen)}><Filter size={15}/> فیلترها <ChevronDown size={14}/></button></section>
   <section className="market-controls"><div className="category-pills">{categories.map(item=><button key={item} onClick={()=>setCategory(item)} className={category===item?'selected':''}>{item}</button>)}</div><div className="market-view-controls"><label className="sort-control"><ArrowUpDown size={14}/><select value={sort} onChange={e=>setSort(e.target.value)}><option>مرتبط‌ترین</option><option>جدیدترین</option><option>ارزان‌ترین</option><option>گران‌ترین</option></select></label><div className="view-switch"><button aria-label="نمای شبکه‌ای" className={view==='grid'?'active':''} onClick={()=>setView('grid')}><Grid2X2 size={15}/></button><button aria-label="نمای فهرستی" className={view==='list'?'active':''} onClick={()=>setView('list')}><List size={16}/></button></div></div></section>
   {filtersOpen&&<section className="market-filter-panel"><div><b>محدوده قیمت</b><span>پس از اتصال داده‌های بازار قابل اعمال خواهد بود.</span></div><div><b>ویژگی‌های عرضه</b><span>موجود، دارای ضمانت، امکان ارسال و فروش عمده</span></div><div><b>اعتبار فروشگاه</b><span>فقط فروشگاه‌های تأییدشده یا دارای سابقه معتبر</span></div></section>}
-  <section className="market-empty"><span className="market-empty-icon">{section==='محصولات'?<PackageSearch size={25}/>:section==='فروشگاه‌ها'?<Store size={25}/>:<BusinessIcon size={25}/>}</span><h2>{query?'نتیجه‌ای برای نمایش وجود ندارد':'آماده‌سازی فهرست '+section}</h2><p>{query?'جست‌وجو و فیلترها پس از اتصال به سرویس بازار روی داده‌های واقعی اعمال می‌شوند.':'برای جلوگیری از نمایش اطلاعات ساختگی، تا اتصال API هیچ محصول، فروشگاه یا قیمت نمونه‌ای نمایش داده نمی‌شود.'}</p><div className="market-empty-note"><Info size={15}/> اطلاعات قیمت، موجودی و اعتبار فقط از داده‌های تأییدشده نمایش داده خواهند شد.</div></section>
+  <section className="market-empty"><span className="market-empty-icon">{section==='محصولات'?<PackageSearch size={25}/>:section==='فروشگاه‌ها'?<Store size={25}/>:<BriefcaseBusiness size={25}/>}</span><h2>{query?'نتیجه‌ای برای نمایش وجود ندارد':'آماده‌سازی فهرست '+section}</h2><p>{query?'جست‌وجو و فیلترها پس از اتصال به سرویس بازار روی داده‌های واقعی اعمال می‌شوند.':'برای جلوگیری از نمایش اطلاعات ساختگی، تا اتصال API هیچ محصول، فروشگاه یا قیمت نمونه‌ای نمایش داده نمی‌شود.'}</p><div className="market-empty-note"><Info size={15}/> اطلاعات قیمت، موجودی و اعتبار فقط از داده‌های تأییدشده نمایش داده خواهند شد.</div></section>
  </div>;
 }
 function InvestmentPage(){
  const [kind,setKind]=useState('همه روش‌ها');
  const methods=[
   {name:'سرمایه‌گذاری خرد',desc:'مشارکت با مبالغ پایین‌تر، در چارچوب حداقل و حداکثر مجاز هر فرصت.',icon:CircleDollarSign},
-  {name:'سرمایه‌گذاری عمده',desc:'بررسی فرصت‌های بزرگ‌تر با ارزیابی دقیق‌تر، مدارک و شرایط قراردادی.',icon:BusinessIcon},
+  {name:'سرمایه‌گذاری عمده',desc:'بررسی فرصت‌های بزرگ‌تر با ارزیابی دقیق‌تر، مدارک و شرایط قراردادی.',icon:BriefcaseBusiness},
   {name:'مشارکت در سود',desc:'دریافت سهم قراردادی از سود واقعی و قابل تقسیم؛ نه سود تضمین‌شده.',icon:Activity},
   {name:'تأمین مالی',desc:'تأمین منابع برای یک پروژه با تعهدات بازپرداخت و شرایط مشخص.',icon:WalletCards}
  ];
