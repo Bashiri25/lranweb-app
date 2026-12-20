@@ -87,6 +87,9 @@ def record_commission_charge(*, scope, category="default", target_type, target_r
     if existing:
         if existing.base_amount != base_amount or existing.currency != currency:
             raise ValidationError("این رویداد قبلاً با مبلغ دیگری ثبت شده و قابل محاسبه مجدد نیست.")
+        if existing.allocation_status != CommissionCharge.AllocationStatus.ALLOCATED:
+            _attempt_commission_allocation(existing)
+            existing.refresh_from_db()
         return existing
 
     if rate_snapshot is not None or amount_snapshot is not None or rule_snapshot is not None:
@@ -125,26 +128,44 @@ def record_commission_charge(*, scope, category="default", target_type, target_r
         if existing.base_amount != base_amount or existing.currency != currency:
             raise ValidationError("این رویداد قبلاً با مبلغ دیگری ثبت شده و قابل محاسبه مجدد نیست.")
         return existing
-    allocate_commission_to_managers(charge)
+    _attempt_commission_allocation(charge)
+    charge.refresh_from_db()
     return charge
 
 
 @transaction.atomic
 def allocate_commission_to_managers(charge):
-    """Snapshot the complete ownership table for this commission charge.
-
-    Allocation is immutable and only occurs when registered ownership sums to
-    exactly 100%. The last owner receives the rounding remainder so no money
-    is silently lost to decimal rounding.
-    """
+    """Snapshot the complete ownership table for a commission charge."""
     from .models import (
         PlatformManagerAccount, EquityHolder, ManagerCommissionAllocation,
-        EquityHolderCommissionAllocation,
+        EquityHolderCommissionAllocation, CommissionCharge,
     )
     from decimal import Decimal, ROUND_HALF_UP
 
-    if (ManagerCommissionAllocation.objects.filter(commission_charge=charge).exists()
-            or EquityHolderCommissionAllocation.objects.filter(commission_charge=charge).exists()):
+    manager_rows = ManagerCommissionAllocation.objects.filter(commission_charge=charge)
+    holder_rows = EquityHolderCommissionAllocation.objects.filter(commission_charge=charge)
+    if manager_rows.exists() or holder_rows.exists():
+        from django.db.models import Sum
+        allocated_total = (
+            manager_rows.aggregate(total=Sum("amount"))["total"] or Decimal("0.00")
+        ) + (
+            holder_rows.aggregate(total=Sum("amount"))["total"] or Decimal("0.00")
+        )
+        if allocated_total != Decimal(charge.commission_amount).quantize(Decimal("0.01")):
+            raise ValidationError("تخصیص قبلی کمیسیون ناقص است و به تطبیق دستی نیاز دارد.")
+        CommissionCharge.objects.filter(pk=charge.pk).update(
+            allocation_status=CommissionCharge.AllocationStatus.ALLOCATED,
+            allocation_error="",
+            allocation_attempted_at=timezone.now(),
+        )
+        return
+
+    if charge.commission_amount == 0:
+        CommissionCharge.objects.filter(pk=charge.pk).update(
+            allocation_status=CommissionCharge.AllocationStatus.ALLOCATED,
+            allocation_error="",
+            allocation_attempted_at=timezone.now(),
+        )
         return
 
     managers = list(PlatformManagerAccount.objects.select_for_update().filter(
@@ -155,7 +176,7 @@ def allocate_commission_to_managers(charge):
     ).order_by("pk"))
     owners = [("manager", owner) for owner in managers] + [("holder", owner) for owner in holders]
     if not owners:
-        return
+        raise ValidationError("هیچ مالک فعالی برای دریافت سهم کمیسیون ثبت نشده است.")
 
     total_percent = sum((owner.equity_percent for _, owner in owners), Decimal("0"))
     if total_percent != Decimal("100.00"):
@@ -188,6 +209,49 @@ def allocate_commission_to_managers(charge):
 
     if remaining != Decimal("0.00"):
         raise ValidationError("تخصیص کمیسیون کامل نشد؛ عملیات مالی لغو شد.")
+    CommissionCharge.objects.filter(pk=charge.pk).update(
+        allocation_status=CommissionCharge.AllocationStatus.ALLOCATED,
+        allocation_error="",
+        allocation_attempted_at=timezone.now(),
+    )
+
+
+def _attempt_commission_allocation(charge):
+    """Keep the financial charge even when ownership allocation needs repair."""
+    from .models import CommissionCharge
+    try:
+        with transaction.atomic():
+            allocate_commission_to_managers(charge)
+    except ValidationError as exc:
+        CommissionCharge.objects.filter(pk=charge.pk).update(
+            allocation_status=CommissionCharge.AllocationStatus.BLOCKED,
+            allocation_error=str(exc)[:500],
+            allocation_attempted_at=timezone.now(),
+        )
+        return False
+    return True
+
+
+@transaction.atomic
+def retry_pending_commission_allocations(*, limit=100):
+    """Retry blocked commission allocations after the ownership register is corrected."""
+    from .models import CommissionCharge
+    if not isinstance(limit, int) or isinstance(limit, bool) or not 1 <= limit <= 500:
+        raise ValueError("limit must be an integer between 1 and 500")
+    pending = list(CommissionCharge.objects.filter(
+        allocation_status__in=[
+            CommissionCharge.AllocationStatus.PENDING,
+            CommissionCharge.AllocationStatus.BLOCKED,
+        ]
+    ).order_by("created_at")[:limit])
+    allocated = 0
+    blocked = 0
+    for charge in pending:
+        if _attempt_commission_allocation(charge):
+            allocated += 1
+        else:
+            blocked += 1
+    return {"checked": len(pending), "allocated": allocated, "blocked": blocked}
 
 
 @transaction.atomic
