@@ -113,6 +113,9 @@ class EventResourceAdmin(admin.ModelAdmin):
     search_fields = ("name", "location")
     readonly_fields = ("public_id", "created_by", "created_at", "updated_at")
 
+    def has_delete_permission(self, request, obj=None):
+        return False
+
 
 @admin.register(ResourceReservation)
 class ResourceReservationAdmin(admin.ModelAdmin):
