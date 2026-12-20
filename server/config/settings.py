@@ -69,7 +69,7 @@ REST_FRAMEWORK = {
         "ai_request": "5/minute", "registration": "3/hour", "password_reset": "5/hour",
         "phone_send": "5/hour", "phone_verify": "10/hour",
         "login_otp_request": "5/hour", "login_otp_verify": "10/hour",
-        "platform_admin_login_request": "3/10minute", "platform_admin_login_verify": "5/10minute",
+        "platform_admin_login_request": "3/minute", "platform_admin_login_verify": "5/minute",
     },
 }
 SIMPLE_JWT = {
