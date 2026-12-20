@@ -848,6 +848,28 @@ class ManagerCommissionPayoutTests(APITestCase):
         payout.refresh_from_db()
         self.assertEqual(payout.provider_reference, "BANK-OK-003")
 
+    def test_same_bank_reference_cannot_pay_two_different_payouts(self):
+        from rest_framework.exceptions import ValidationError
+        from apps.commercial.services import finalize_manager_commission_payout
+        first = ManagerCommissionPayoutRequest.objects.create(
+            manager=self.first, amount=Decimal("1000.00"), currency="IRR",
+            beneficiary_name="مدیر اول", destination_iban="IR120000000000000000000000",
+        )
+        second = ManagerCommissionPayoutRequest.objects.create(
+            manager=self.second, amount=Decimal("1000.00"), currency="IRR",
+            beneficiary_name="مدیر دوم", destination_iban="IR120000000000000000000001",
+        )
+        finalize_manager_commission_payout(
+            first, succeeded=True, provider_reference="BANK-REUSED-001", verified=True,
+        )
+        with self.assertRaises(ValidationError):
+            finalize_manager_commission_payout(
+                second, succeeded=True, provider_reference="BANK-REUSED-001", verified=True,
+            )
+        second.refresh_from_db()
+        self.assertEqual(second.status, ManagerCommissionPayoutRequest.Status.PENDING)
+        self.assertEqual(second.provider_reference, "")
+
 
 class EmployeeSalaryDeductionTests(APITestCase):
     def setUp(self):
