@@ -517,6 +517,33 @@ class ManagerCommissionAllocation(models.Model):
         raise ValueError("سوابق سهم کمیسیون قابل حذف نیستند.")
 
 
+class EquityHolderCommissionAllocation(models.Model):
+    """Immutable commission ownership snapshot allocated to a non-manager equity holder."""
+    public_id = models.UUIDField(default=uuid.uuid4, unique=True, editable=False)
+    commission_charge = models.ForeignKey(CommissionCharge, on_delete=models.PROTECT, related_name="holder_allocations")
+    holder = models.ForeignKey(EquityHolder, on_delete=models.PROTECT, related_name="commission_allocations")
+    share_percent = models.DecimalField(max_digits=5, decimal_places=2)
+    amount = models.DecimalField(max_digits=20, decimal_places=2)
+    currency = models.CharField(max_length=3)
+    created_at = models.DateTimeField(auto_now_add=True)
+
+    class Meta:
+        ordering = ["-created_at"]
+        constraints = [
+            models.UniqueConstraint(fields=["commission_charge", "holder"], name="holder_commission_allocation_unique"),
+            models.CheckConstraint(condition=Q(share_percent__gte=0) & Q(share_percent__lte=100), name="holder_commission_share_range"),
+            models.CheckConstraint(condition=Q(amount__gte=0), name="holder_commission_amount_nonnegative"),
+        ]
+
+    def save(self, *args, **kwargs):
+        if self.pk:
+            raise ValueError("سهم قطعی کمیسیون سهام‌دار قابل ویرایش نیست.")
+        super().save(*args, **kwargs)
+
+    def delete(self, *args, **kwargs):
+        raise ValueError("سوابق سهم کمیسیون سهام‌دار قابل حذف نیستند.")
+
+
 class ManagerCommissionPayoutRequest(models.Model):
     class Status(models.TextChoices):
         PENDING = "pending", "در صف پرداخت"
