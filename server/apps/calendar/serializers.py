@@ -2,7 +2,7 @@ from django.contrib.auth import get_user_model
 from django.utils import timezone
 from rest_framework import serializers
 
-from .models import CalendarEvent, EventParticipant
+from .models import CalendarEvent, EventParticipant, EventResource
 
 User = get_user_model()
 
@@ -92,3 +92,25 @@ class MeetingMinutesInputSerializer(serializers.Serializer):
     summary = serializers.CharField(max_length=10000, required=False, allow_blank=True, default="")
     decisions = MeetingDecisionInputSerializer(many=True, required=False, default=list)
     action_items = MeetingActionItemInputSerializer(many=True, required=False, default=list)
+
+
+
+class EventResourceSerializer(serializers.ModelSerializer):
+    public_id = serializers.UUIDField(read_only=True)
+
+    class Meta:
+        model = EventResource
+        fields = (
+            "public_id", "name", "resource_type", "description",
+            "location", "capacity", "is_active", "created_at",
+        )
+        read_only_fields = ("public_id", "is_active", "created_at")
+
+    def validate_capacity(self, value):
+        if value is not None and value < 1:
+            raise serializers.ValidationError("ظرفیت باید حداقل یک نفر باشد.")
+        return value
+
+
+class ResourceReservationInputSerializer(serializers.Serializer):
+    resource_public_id = serializers.UUIDField()
