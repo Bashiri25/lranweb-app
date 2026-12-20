@@ -145,6 +145,28 @@ class ModerationReportTests(APITestCase):
             audit.delete()
         self.assertTrue(ModerationAuditLog.objects.filter(pk=audit.pk).exists())
 
+    def test_report_time_evidence_survives_conversation_deletion(self):
+        self.client.force_authenticate(self.reporter)
+        created = self.client.post(
+            reverse("conversation-report-create"), self.report_payload, format="json"
+        )
+        ticket_id = created.data["ticket"]["public_id"]
+        self.conversation.delete()
+        self.client.force_authenticate(self.manager_user)
+        evidence = self.client.get(
+            reverse("moderation-evidence", kwargs={"public_id": ticket_id})
+        )
+        self.assertEqual(evidence.status_code, 200, evidence.data)
+        self.assertIsNone(evidence.data["conversation"])
+        self.assertEqual(
+            evidence.data["conversation_snapshot"]["messages"][0]["body"],
+            "متن پیام مورد گزارش",
+        )
+        self.assertTrue(ModerationAuditLog.objects.filter(
+            ticket__public_id=ticket_id,
+            action=ModerationAuditLog.Action.EVIDENCE_VIEWED,
+        ).exists())
+
     def test_manager_only_queue_lists_reports(self):
         self.client.force_authenticate(self.reporter)
         created = self.client.post(
