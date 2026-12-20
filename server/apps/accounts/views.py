@@ -1,5 +1,6 @@
 import hashlib
 import hmac
+import logging
 import secrets
 from datetime import timedelta
 from django.conf import settings
@@ -24,6 +25,7 @@ from .serializers import CurrentUserSerializer, RegistrationSerializer
 from .sms import send_verification_code
 
 User = get_user_model()
+logger = logging.getLogger(__name__)
 
 class PasswordLoginThrottle(AnonRateThrottle):
     scope = "password_login"
@@ -64,9 +66,13 @@ class PasswordResetRequestView(APIView):
                 uid = urlsafe_base64_encode(force_bytes(user.pk))
                 token = default_token_generator.make_token(user)
                 reset_url = f"{settings.PASSWORD_RESET_FRONTEND_URL}?uid={uid}&token={token}"
-                send_mail("بازیابی رمز عبور ایده‌آفرین",
-                    f"برای انتخاب رمز جدید، این پیوند را باز کنید:\n{reset_url}\nاگر این درخواست از طرف شما نبوده، این پیام را نادیده بگیرید.",
-                    settings.DEFAULT_FROM_EMAIL, [user.email], fail_silently=False)
+                try:
+                    send_mail("بازیابی رمز عبور ایده‌آفرین",
+                        f"برای انتخاب رمز جدید، این پیوند را باز کنید:\n{reset_url}\nاگر این درخواست از طرف شما نبوده، این پیام را نادیده بگیرید.",
+                        settings.DEFAULT_FROM_EMAIL, [user.email], fail_silently=False)
+                except Exception:
+                    # خطای سرویس ایمیل نباید وجود یا عدم وجود حساب را افشا کند.
+                    logger.exception("Password reset email delivery failed")
         return Response({"detail": "اگر حساب فعالی با این ایمیل وجود داشته باشد، راهنمای بازیابی ارسال می‌شود."})
 
 class PasswordResetConfirmView(APIView):
