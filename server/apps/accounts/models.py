@@ -61,6 +61,20 @@ class PhoneVerification(models.Model):
         indexes = [models.Index(fields=["user", "created_at"])]
 
 
+class LoginOTPAttemptState(models.Model):
+    """Persistent per-account cooldown state for login OTP abuse prevention."""
+    user = models.OneToOneField(
+        User, on_delete=models.CASCADE, related_name="login_otp_attempt_state"
+    )
+    consecutive_lockouts = models.PositiveSmallIntegerField(default=0)
+    locked_until = models.DateTimeField(null=True, blank=True)
+    updated_at = models.DateTimeField(auto_now=True)
+
+    class Meta:
+        verbose_name = "وضعیت محدودیت کد ورود یک‌بارمصرف"
+        verbose_name_plural = "وضعیت محدودیت کد ورود یک‌بارمصرف"
+
+
 class SecurityAuditEvent(models.Model):
     """ثبت رویدادهای امنیتی حساب؛ اطلاعات حساس و توکن‌ها هرگز ذخیره نمی‌شوند."""
     class EventType(models.TextChoices):
