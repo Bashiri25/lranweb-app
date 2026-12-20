@@ -452,11 +452,22 @@ class MyOrdersView(generics.ListAPIView):
         return Order.objects.filter(buyer=self.request.user).prefetch_related("items").order_by("-created_at")
 
 class SellerOrdersView(generics.ListAPIView):
-    # هر فروشنده فقط اقلام متعلق به فروشگاه خودش را در سفارش مشترک می‌بیند.
+    # مالک فروشگاه و همکار دارای مجوز manage_orders فقط سفارش‌های همان فروشگاه را می‌بینند.
     serializer_class = SellerOrderSerializer
     permission_classes = [permissions.IsAuthenticated]
+
     def get_queryset(self):
-        return Order.objects.filter(items__seller__user=self.request.user).distinct().prefetch_related("items").order_by("-created_at")
+        managed_store_ids = [
+            membership.seller_id
+            for membership in StoreMembership.objects.filter(
+                user=self.request.user, is_active=True
+            )
+            if "manage_orders" in membership.permissions
+        ]
+        return Order.objects.filter(
+            Q(items__seller__user=self.request.user)
+            | Q(items__seller_id__in=managed_store_ids)
+        ).distinct().prefetch_related("items").order_by("-created_at")
 
 class OrderPaymentIntentView(APIView):
     permission_classes = [permissions.IsAuthenticated]
