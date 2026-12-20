@@ -81,7 +81,7 @@ REST_FRAMEWORK = {
         "ai_request": "5/minute", "registration": "3/hour", "password_reset": "5/hour",
         "phone_send": "5/hour", "phone_verify": "10/hour",
         "login_otp_request": "5/hour", "login_otp_verify": "10/hour",
-        "password_login": "5/minute", "token_refresh": "30/minute",
+        "password_login": "5/minute", "google_login": "10/minute", "token_refresh": "30/minute",
         "manager_sensitive": "10/minute",
         "user_search": "30/minute",
         "support_report": "10/hour",
@@ -104,6 +104,7 @@ EMAIL_HOST_PASSWORD = config("EMAIL_HOST_PASSWORD", default="")
 EMAIL_USE_TLS = config("EMAIL_USE_TLS", default=True, cast=bool)
 DEFAULT_FROM_EMAIL = config("DEFAULT_FROM_EMAIL", default="no-reply@ideafarin.local")
 PASSWORD_RESET_FRONTEND_URL = config("PASSWORD_RESET_FRONTEND_URL", default="http://localhost:3000/reset-password")
+GOOGLE_OAUTH_CLIENT_ID = config("GOOGLE_OAUTH_CLIENT_ID", default="")
 PAYOUT_ENCRYPTION_KEY = config("PAYOUT_ENCRYPTION_KEY", default="")
 if not DEBUG and not IS_CI and not PAYOUT_ENCRYPTION_KEY:
     raise RuntimeError("Production requires a dedicated stable PAYOUT_ENCRYPTION_KEY.")
