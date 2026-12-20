@@ -11,6 +11,7 @@ def _superuser_admin_permission(self, request):
 admin.site.has_permission = MethodType(_superuser_admin_permission, admin.site)
 
 urlpatterns = [
+    path("api/v1/extensions/", include("apps.extensions.urls")),
     path("admin/", admin.site.urls),
     path("api/v1/health/", include("apps.core.urls")),
     path("api/v1/accounts/", include("apps.accounts.urls")),
