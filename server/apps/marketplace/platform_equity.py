@@ -68,8 +68,6 @@ def submit_platform_equity_transfer(*, actor, target_user_id, shares, note=""):
         raise ValidationError({"target_user_id": "حساب مقصد فعال پیدا نشد."})
     if target.pk == actor.pk:
         raise ValidationError({"target_user_id": "انتقال سهام به خود مدیر مجاز نیست."})
-    if PlatformAdminAccount.objects.filter(user=target, is_active=True).exists():
-        raise ValidationError({"target_user_id": "برای انتقال سهام به مدیر دیگر، سازوکار جداگانه لازم است."})
     return PlatformEquityTransferRequest.objects.create(
         from_holder=actor, to_holder=target, shares=shares,
         requested_by=actor, note=str(note).strip()[:500],
