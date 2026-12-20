@@ -1,4 +1,4 @@
-from django.db import transaction
+from django.db import transaction, models
 from django.db.models import F
 from django.utils import timezone
 
@@ -6,6 +6,8 @@ from .models import (
     Order,
     OrderItem,
     PaymentTransaction,
+    PaymentCapture,
+    SellerPaymentAllocation,
     Product,
     StoreDiscountCode,
 )
@@ -102,3 +104,105 @@ def expire_overdue_orders(*, batch_size=100, now=None):
         if release_unpaid_order(order_id, now=now):
             expired += 1
     return expired
+
+
+@transaction.atomic
+def record_verified_payment(
+    transaction_id, *, provider, provider_reference, captured_amount,
+    currency="IRR", verified_at=None,
+):
+    """
+    Persist a payment only after a trusted provider adapter has verified it
+    server-to-server. Never call this with untrusted browser callback fields.
+    The capture amount is the customer's actual net payment after discounts.
+    """
+    verified_at = verified_at or timezone.now()
+    payment = PaymentTransaction.objects.select_for_update().select_related("order").get(
+        pk=transaction_id
+    )
+    order = Order.objects.select_for_update().get(pk=payment.order_id)
+
+    if not provider or provider == "unconfigured" or provider != payment.provider:
+        raise ValueError("Payment provider does not match the initialized transaction.")
+    if not provider_reference or len(provider_reference) > 160:
+        raise ValueError("A valid provider reference is required.")
+    if currency != payment.currency or currency != order.currency:
+        raise ValueError("Payment currency mismatch.")
+    if captured_amount != payment.amount or captured_amount != order.total_amount:
+        raise ValueError("Captured amount does not match the discounted order total.")
+
+    existing = PaymentCapture.objects.filter(transaction=payment).first()
+    if existing:
+        if (
+            existing.provider == provider
+            and existing.provider_reference == provider_reference
+            and existing.amount == captured_amount
+        ):
+            return existing
+        raise ValueError("This payment transaction already has a different capture.")
+
+    if order.status != Order.Status.PENDING:
+        raise ValueError("Order is not awaiting payment.")
+    if payment.status != PaymentTransaction.Status.PENDING:
+        raise ValueError("Only a pending provider transaction can be captured.")
+    if PaymentCapture.objects.filter(order=order).exists():
+        raise ValueError("This order already has a verified payment capture.")
+
+    seller_subtotals = {}
+    for seller_id, subtotal in (
+        OrderItem.objects.filter(order=order)
+        .values_list("seller_id")
+        .annotate(total=models.Sum("line_total"))
+    ):
+        seller_subtotals[seller_id] = subtotal
+
+    seller_discounts = {}
+    redemptions = order.discount_redemptions.filter(is_released=False).select_related(
+        "discount_code"
+    )
+    for redemption in redemptions:
+        seller_id = redemption.discount_code.seller_id
+        seller_discounts[seller_id] = (
+            seller_discounts.get(seller_id, 0) + redemption.discount_amount
+        )
+
+    allocations = []
+    allocated_total = 0
+    for seller_id, subtotal in sorted(seller_subtotals.items()):
+        discount = seller_discounts.get(seller_id, 0)
+        if discount > subtotal:
+            raise ValueError("Store discount exceeds that store's order subtotal.")
+        net_paid = subtotal - discount
+        allocations.append((seller_id, subtotal, discount, net_paid))
+        allocated_total += net_paid
+
+    if allocated_total != captured_amount:
+        raise ValueError("Per-store net allocations do not equal the verified capture amount.")
+
+    capture = PaymentCapture.objects.create(
+        transaction=payment,
+        order=order,
+        provider=provider,
+        provider_reference=provider_reference,
+        amount=captured_amount,
+        currency=currency,
+        verified_at=verified_at,
+    )
+    SellerPaymentAllocation.objects.bulk_create([
+        SellerPaymentAllocation(
+            capture=capture,
+            seller_id=seller_id,
+            subtotal_amount=subtotal,
+            discount_amount=discount,
+            net_paid_amount=net_paid,
+        )
+        for seller_id, subtotal, discount, net_paid in allocations
+    ])
+
+    payment.status = PaymentTransaction.Status.SUCCEEDED
+    payment.provider_reference = provider_reference
+    payment.failure_reason = ""
+    payment.save(update_fields=["status", "provider_reference", "failure_reason", "updated_at"])
+    order.status = Order.Status.PAID
+    order.save(update_fields=["status", "updated_at"])
+    return capture
