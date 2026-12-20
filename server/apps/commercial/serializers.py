@@ -205,13 +205,14 @@ class EquityHolderSerializer(serializers.ModelSerializer):
 
 
 class EquityLedgerEntrySerializer(serializers.ModelSerializer):
-    holder_name = serializers.CharField(source="holder.name", read_only=True)
+    holder_name = serializers.CharField(source="holder.name", read_only=True, allow_null=True)
+    manager_slot = serializers.CharField(source="manager.get_slot_display", read_only=True, allow_null=True)
     source_manager_slot = serializers.CharField(source="source_manager.get_slot_display", read_only=True)
 
     class Meta:
         model = EquityLedgerEntry
         fields = [
-            "public_id", "holder_name", "entry_type", "amount_percent",
+            "public_id", "holder_name", "manager_slot", "entry_type", "amount_percent",
             "balance_before", "balance_after", "source_manager_slot",
             "source_balance_before", "source_balance_after", "created_at",
         ]
