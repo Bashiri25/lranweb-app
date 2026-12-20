@@ -1,3 +1,4 @@
+from django.contrib.auth import get_user_model
 from django.db import transaction
 from django.db.models import F
 from django.db.models import Q
@@ -8,8 +9,8 @@ from rest_framework.response import Response
 from rest_framework.views import APIView
 from .models import SellerProfile, Product, Order, OrderItem, StoreDiscountCode, StoreDiscountRedemption
 from .services import release_unpaid_order, resolve_commission_rule
-from .models import PlatformChangeRequest, PlatformCommissionRule, PlatformSubscriptionPlan
-from .platform_controls import submit_platform_change, decide_platform_change, cancel_platform_change
+from .models import PlatformChangeRequest, PlatformCommissionRule, PlatformSubscriptionPlan, PlatformAdminAccount, PlatformAdminGrant
+from .platform_controls import (submit_platform_change, decide_platform_change, cancel_platform_change,\n    has_platform_permission, grant_platform_admin_permission, revoke_platform_admin_permission)
 from .serializers import SellerProfileSerializer, ProductSerializer, OrderSerializer, SellerOrderSerializer, PaymentTransactionSerializer, StoreDiscountCodeSerializer, PublicStoreSerializer
 
 class MySellerProfileView(generics.RetrieveUpdateAPIView):
@@ -414,7 +415,7 @@ class PlatformChangeRequestListCreateView(APIView):
         }
         visible = [
             category for category, perms in category_permissions.items()
-            if any(request.user.has_perm(permission) for permission in perms)
+            if any(has_platform_permission(request.user, permission) for permission in perms)
         ]
         queryset = PlatformChangeRequest.objects.filter(category__in=visible) if visible else PlatformChangeRequest.objects.none()
         rows = [{
@@ -478,14 +479,14 @@ class PlatformCommercialOverviewView(APIView):
     def get(self, request):
         now = timezone.now()
         result = {}
-        if request.user.has_perm("marketplace.submit_commission_change") or request.user.has_perm("marketplace.approve_commission_change"):
+        if has_platform_permission(request.user, "marketplace.submit_commission_change") or has_platform_permission(request.user, "marketplace.approve_commission_change"):
             result["commission_rules"] = list(
                 PlatformCommissionRule.objects.filter(is_active=True)
                 .order_by("scope", "category_key", "seller_id", "-version")
                 .values("id", "scope", "category_key", "seller_id", "rate_bps",
                         "commission_basis", "version", "effective_from", "effective_until")
             )
-        if request.user.has_perm("marketplace.submit_subscription_change") or request.user.has_perm("marketplace.approve_subscription_change"):
+        if has_platform_permission(request.user, "marketplace.submit_subscription_change") or has_platform_permission(request.user, "marketplace.approve_subscription_change"):
             result["subscription_plans"] = list(
                 PlatformSubscriptionPlan.objects.filter(is_active=True)
                 .order_by("code", "-version")
@@ -493,7 +494,7 @@ class PlatformCommercialOverviewView(APIView):
                         "duration_days", "features", "limits", "version",
                         "effective_from", "effective_until")
             )
-        if request.user.has_perm("marketplace.submit_platform_discount_change") or request.user.has_perm("marketplace.approve_platform_discount_change"):
+        if has_platform_permission(request.user, "marketplace.submit_platform_discount_change") or has_platform_permission(request.user, "marketplace.approve_platform_discount_change"):
             result["platform_discounts"] = list(
                 StoreDiscountCode.objects.filter(
                     seller__isnull=True, issuer=StoreDiscountCode.Issuer.PLATFORM,
@@ -505,3 +506,49 @@ class PlatformCommercialOverviewView(APIView):
                         "is_active", "is_exhausted")
             )
         return Response({"as_of": now, **result})
+
+
+class PlatformAdminGrantListCreateView(APIView):
+    permission_classes = [permissions.IsAuthenticated]
+
+    def _require_primary(self, user):
+        if not PlatformAdminAccount.objects.filter(user=user, is_active=True).exists():
+            raise PermissionDenied("فقط مدیران اصلی به مدیریت دسترسی‌ها دسترسی دارند.")
+
+    def get(self, request):
+        self._require_primary(request.user)
+        rows = list(
+            PlatformAdminGrant.objects.select_related("user", "granted_by", "revoked_by")
+            .order_by("-granted_at")[:500]
+            .values("id", "user_id", "user__username", "permission_code",
+                    "granted_by_id", "granted_at", "revoked_by_id",
+                    "revoked_at", "note")
+        )
+        return Response({"results": rows})
+
+    def post(self, request):
+        self._require_primary(request.user)
+        try:
+            target = get_user_model().objects.get(pk=request.data.get("user_id"), is_active=True)
+        except (get_user_model().DoesNotExist, TypeError, ValueError):
+            raise ValidationError({"user_id": "حساب فعال موردنظر پیدا نشد."})
+        grant = grant_platform_admin_permission(
+            actor=request.user, target=target,
+            permission_code=request.data.get("permission_code"),
+            note=str(request.data.get("note", ""))[:500],
+        )
+        return Response({"id": grant.pk, "user_id": grant.user_id,
+                         "permission_code": grant.permission_code,
+                         "granted_at": grant.granted_at}, status=status.HTTP_201_CREATED)
+
+
+class PlatformAdminGrantRevokeView(APIView):
+    permission_classes = [permissions.IsAuthenticated]
+
+    def post(self, request, pk):
+        grant = revoke_platform_admin_permission(
+            actor=request.user, grant_id=pk,
+            note=str(request.data.get("note", ""))[:350],
+        )
+        return Response({"id": grant.pk, "revoked_at": grant.revoked_at,
+                         "revoked_by": grant.revoked_by_id})
