@@ -16,8 +16,6 @@ from rest_framework.response import Response
 from rest_framework.exceptions import NotFound, ValidationError
 from rest_framework.throttling import AnonRateThrottle, UserRateThrottle
 from rest_framework_simplejwt.views import TokenObtainPairView, TokenRefreshView
-from rest_framework_simplejwt.serializers import TokenObtainPairSerializer
-from rest_framework.exceptions import AuthenticationFailed
 from rest_framework.views import APIView
 from rest_framework_simplejwt.tokens import RefreshToken
 from rest_framework_simplejwt.exceptions import TokenError
@@ -37,24 +35,6 @@ class PasswordLoginThrottle(AnonRateThrottle):
 class TokenRefreshThrottle(AnonRateThrottle):
     """Prevent abusive refresh-token endpoint traffic."""
     scope = "token_refresh"
-
-
-class SanctionAwareTokenObtainPairSerializer(TokenObtainPairSerializer):
-    def validate(self, attrs):
-        data = super().validate(attrs)
-        from django.db.models import Q
-        from apps.support.models import AccountSanction
-        now = timezone.now()
-        blocked = AccountSanction.objects.filter(
-            target_user=self.user,
-            status=AccountSanction.Status.ACTIVE,
-            starts_at__lte=now,
-        ).filter(Q(expires_at__isnull=True) | Q(expires_at__gt=now)).exists()
-        if blocked:
-            raise AuthenticationFailed(
-                "این حساب به‌دلیل محدودیت تأییدشده امکان ورود ندارد."
-            )
-        return data
 
 
 class ThrottledTokenObtainPairView(TokenObtainPairView):
