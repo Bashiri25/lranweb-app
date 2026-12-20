@@ -32,8 +32,8 @@ def _notify_other_managers(actor, title, body, entity_id):
 
 def _require_two_active_managers():
     managers = list(PlatformManagerAccount.objects.filter(is_active=True).select_related("user").order_by("slot"))
-    if len(managers) != 2:
-        raise ValidationError("برای تصمیم‌گیری و انتقال سهام، هر دو حساب مدیر کل باید فعال باشند.")
+    if len(managers) < 2:
+        raise ValidationError("برای عملیات مدیریتی حساس، دست‌کم دو حساب مدیر کل فعال لازم است.")
     return managers
 
 
@@ -229,7 +229,7 @@ class ManagerDecisionFinalizeView(APIView):
             quorum = (cast_weight * Decimal("100") / total_weight) if total_weight else Decimal("0")
             quorum_met = quorum >= decision.quorum_percent
             if decision.approval_mode == ManagerDecision.ApprovalMode.BOTH:
-                approved = quorum_met and len(active) == 2 and all(
+                approved = quorum_met and all(
                     any(v.manager_id == manager.pk and v.choice == ManagerDecisionVote.Choice.YES for v in votes)
                     for manager in active
                 )
@@ -369,6 +369,8 @@ class ManagerEquityOpeningProposalListCreateView(generics.ListCreateAPIView):
 
     def perform_create(self, serializer):
         managers = _require_two_active_managers()
+        if len(managers) != 2:
+            raise ValidationError("پیشنهاد سهام اولیه فقط برای دو مدیر مؤسس است؛ مدیران بعدی از مسیر انتصاب جداگانه اضافه می‌شوند.")
         manager = PlatformManagerAccount.objects.get(user=self.request.user, is_active=True)
         if ManagerEquityOpeningProposal.objects.filter(
             status=ManagerEquityOpeningProposal.Status.APPROVED
@@ -397,6 +399,8 @@ class ManagerEquityOpeningReviewView(APIView):
 
     def post(self, request, public_id):
         managers = _require_two_active_managers()
+        if len(managers) != 2:
+            raise ValidationError("بررسی سهام اولیه فقط برای دو مدیر مؤسس معتبر است.")
         reviewer = PlatformManagerAccount.objects.get(user=request.user, is_active=True)
         decision = str(request.data.get("decision", "")).strip().lower()
         note = str(request.data.get("review_note", "")).strip()
