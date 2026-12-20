@@ -278,7 +278,22 @@ class AccountSanctionAppeal(models.Model):
         ]
 
 
+class AccountSanctionAuditQuerySet(models.QuerySet):
+    def update(self, **kwargs):
+        raise ValueError("Account sanction audit records are append-only.")
+
+    def delete(self):
+        raise ValueError("Account sanction audit records cannot be deleted.")
+
+    def bulk_update(self, objs, fields, batch_size=None):
+        raise ValueError("Account sanction audit records are append-only.")
+
+    def bulk_create(self, objs, **kwargs):
+        raise ValueError("Create account sanction audit records individually for actor attribution.")
+
+
 class AccountSanctionAuditLog(models.Model):
+    objects = AccountSanctionAuditQuerySet.as_manager()
     public_id = models.UUIDField(default=uuid.uuid4, unique=True, editable=False)
     sanction = models.ForeignKey(
         AccountSanction, on_delete=models.PROTECT, related_name="audit_logs"
