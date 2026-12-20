@@ -134,6 +134,40 @@ class SellerSettlementWorkflowTests(APITestCase):
   self.order.refresh_from_db()
   self.assertEqual(self.order.status,Order.Status.PENDING)
 
+ def test_payment_settlement_survives_invalid_owner_split_and_can_be_reconciled(self):
+  from apps.commercial.models import PlatformManagerAccount, CommissionCharge, ManagerCommissionAllocation
+  from apps.commercial.services import retry_pending_commission_allocations
+  from .settlement_services import confirm_payment_success
+  first_manager=PlatformManagerAccount.objects.get(user=self.manager)
+  first_manager.equity_percent="60.00"
+  first_manager.save(update_fields=["equity_percent","updated_at"])
+  second_user=User.objects.create_user(username="settlement-manager-two",password="Strong-Password-928!")
+  second_manager=PlatformManagerAccount.objects.create(
+   user=second_user,slot=PlatformManagerAccount.Slot.SECOND,equity_percent="30.00"
+  )
+  confirm_payment_success(self.payment,"gateway-owner-gap-001",verified=True)
+  self.order.refresh_from_db()
+  self.assertEqual(self.order.status,Order.Status.PAID)
+  self.assertEqual(self.SellerSettlement.objects.filter(order=self.order).count(),1)
+  charge=CommissionCharge.objects.get(
+   scope="marketplace",target_type="marketplace_order_item",target_reference=str(self.item.pk)
+  )
+  self.assertEqual(charge.allocation_status,CommissionCharge.AllocationStatus.BLOCKED)
+  self.assertFalse(ManagerCommissionAllocation.objects.filter(commission_charge=charge).exists())
+
+  second_manager.equity_percent="40.00"
+  second_manager.save(update_fields=["equity_percent","updated_at"])
+  result=retry_pending_commission_allocations()
+  charge.refresh_from_db()
+  self.assertEqual(result["allocated"],1)
+  self.assertEqual(charge.allocation_status,CommissionCharge.AllocationStatus.ALLOCATED)
+  self.assertEqual(
+   sum(ManagerCommissionAllocation.objects.filter(
+    commission_charge=charge
+   ).values_list("amount",flat=True)),
+   Decimal("540.00"),
+  )
+
  def test_verified_payment_creates_reconciled_ledgers_idempotently(self):
   from .settlement_services import confirm_payment_success
   confirm_payment_success(self.payment,"gateway-ref-002",verified=True)
