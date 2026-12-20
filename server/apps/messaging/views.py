@@ -6,7 +6,7 @@ from rest_framework import generics, permissions
 from rest_framework.exceptions import NotFound, ValidationError, PermissionDenied
 from rest_framework.response import Response
 from rest_framework.views import APIView
-from .models import Conversation, Participant, Message, CommunityGroup, CommunityGroupManager, CommunityGroupJoinRequest
+from .models import Conversation, Participant, Message, CommunityGroup, CommunityGroupManager, CommunityGroupJoinRequest, CommunityGroupBan, CommunityGroupModerationLog
 from .serializers import ConversationSerializer, MessageSerializer
 from apps.notifications.models import Notification
 from apps.notifications.services import create_user_notification
@@ -380,6 +380,10 @@ class JoinCommunityGroupView(APIView):
         ).select_related("conversation").first()
         if not group:
             raise NotFound("گروه پیدا نشد.")
+        if CommunityGroupBan.objects.filter(
+            group=group, user=request.user, revoked_at__isnull=True
+        ).exists():
+            raise NotFound("گروه پیدا نشد.")
         participant = Participant.objects.filter(
             conversation=group.conversation, user=request.user
         ).first()
@@ -481,6 +485,14 @@ class CommunityGroupJoinRequestsView(APIView):
         ).select_related("user").first()
         if join_request is None:
             raise NotFound("درخواست در انتظار بررسی پیدا نشد.")
+        if CommunityGroupBan.objects.filter(
+            group=group, user=join_request.user, revoked_at__isnull=True
+        ).exists():
+            join_request.status = CommunityGroupJoinRequest.Status.REJECTED
+            join_request.reviewed_at = timezone.now()
+            join_request.reviewed_by = request.user
+            join_request.save(update_fields=["status", "reviewed_at", "reviewed_by"])
+            raise ValidationError("این کاربر اجازه عضویت در گروه را ندارد.")
         now = timezone.now()
         join_request.status = (
             CommunityGroupJoinRequest.Status.APPROVED if action == "approve"
