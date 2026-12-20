@@ -3,7 +3,7 @@ from django.urls import reverse
 from rest_framework.test import APITestCase
 from django.utils import timezone
 from apps.commercial.models import PlatformManagerAccount
-from .models import SupportTicket, SupportTicketMessage, ModerationAuditLog
+from .models import (\n    SupportTicket, SupportTicketMessage, ModerationAuditLog,\n    AccountSanction, AccountSanctionAppeal, AccountSanctionAuditLog,\n)
 from apps.messaging.models import Conversation, Participant, Message
 from apps.notifications.models import Notification
 
@@ -505,3 +505,125 @@ class ModerationAppealTests(APITestCase):
             "body": "درخواست دارم این رأی با بررسی دقیق‌تر دوباره ارزیابی شود.",
         }, format="json")
         self.assertEqual(response.status_code, 400)
+
+
+class AccountSanctionWorkflowTests(APITestCase):
+    def setUp(self):
+        self.manager_one_user = User.objects.create_user(username="sanction_manager_one", password="test-pass-123")
+        self.manager_two_user = User.objects.create_user(username="sanction_manager_two", password="test-pass-123")
+        self.manager_one = PlatformManagerAccount.objects.create(
+            user=self.manager_one_user, slot=PlatformManagerAccount.Slot.FIRST
+        )
+        self.manager_two = PlatformManagerAccount.objects.create(
+            user=self.manager_two_user, slot=PlatformManagerAccount.Slot.SECOND
+        )
+        self.target = User.objects.create_user(username="sanction_target", password="test-pass-123")
+
+    def test_temporary_sanction_requires_two_managers_and_blocks_jwt_access(self):
+        from datetime import timedelta
+        from rest_framework.test import APIRequestFactory
+        from rest_framework_simplejwt.tokens import RefreshToken
+        from rest_framework.exceptions import AuthenticationFailed
+        from apps.accounts.authentication import SanctionAwareJWTAuthentication
+
+        self.client.force_authenticate(self.manager_one_user)
+        created = self.client.post(reverse("account-sanction-list-create"), {
+            "target_user_id": str(self.target.public_id),
+            "kind": AccountSanction.Kind.TEMPORARY,
+            "duration_days": 7,
+            "reason": "تکرار تخلف پس از اخطار قبلی و نقض مقررات استفاده.",
+        }, format="json")
+        self.assertEqual(created.status_code, 201, created.data)
+        sanction = AccountSanction.objects.get(public_id=created.data["public_id"])
+        self.assertEqual(sanction.status, AccountSanction.Status.PENDING)
+        self.assertIsNone(sanction.approved_at)
+
+        same_manager = self.client.post(
+            reverse("account-sanction-review", kwargs={"public_id": sanction.public_id}),
+            {"decision": "approve"}, format="json",
+        )
+        self.assertEqual(same_manager.status_code, 403)
+
+        self.client.force_authenticate(self.manager_two_user)
+        approved = self.client.post(
+            reverse("account-sanction-review", kwargs={"public_id": sanction.public_id}),
+            {"decision": "approve"}, format="json",
+        )
+        self.assertEqual(approved.status_code, 200, approved.data)
+        sanction.refresh_from_db()
+        self.assertEqual(sanction.status, AccountSanction.Status.ACTIVE)
+        self.assertEqual(sanction.approved_by, self.manager_two_user)
+        self.assertAlmostEqual(
+            (sanction.expires_at - sanction.starts_at).total_seconds(),
+            timedelta(days=7).total_seconds(),
+            delta=2,
+        )
+
+        token = str(RefreshToken.for_user(self.target).access_token)
+        request = APIRequestFactory().get(
+            "/api/v1/accounts/me/", HTTP_AUTHORIZATION=f"Bearer {token}"
+        )
+        with self.assertRaises(AuthenticationFailed):
+            SanctionAwareJWTAuthentication().authenticate(request)
+
+        # The only authenticated route still available is the user's own appeal center.
+        request = APIRequestFactory().get(
+            "/api/v1/support/moderation/sanctions/appeals/",
+            HTTP_AUTHORIZATION=f"Bearer {token}",
+        )
+        self.assertIsNotNone(SanctionAwareJWTAuthentication().authenticate(request))
+
+        self.client.credentials(HTTP_AUTHORIZATION=f"Bearer {token}")
+        appeal = self.client.post(
+            reverse("account-sanction-appeal-list-create"),
+            {"sanction_id": str(sanction.public_id), "body": "با این محدودیت موافق نیستم و درخواست بررسی دوباره دارم."},
+            format="json",
+        )
+        self.assertEqual(appeal.status_code, 201, appeal.data)
+        self.assertTrue(AccountSanctionAppeal.objects.filter(sanction=sanction, appellant=self.target).exists())
+
+        self.client.force_authenticate(self.manager_one_user)
+        reviewed = self.client.patch(
+            reverse("account-sanction-appeal-review", kwargs={"public_id": appeal.data["public_id"]}),
+            {"outcome": AccountSanctionAppeal.Status.OVERTURNED, "review_note": "پس از بررسی مستقل، محدودیت لغو شد."},
+            format="json",
+        )
+        self.assertEqual(reviewed.status_code, 200, reviewed.data)
+        sanction.refresh_from_db()
+        self.assertEqual(sanction.status, AccountSanction.Status.REVOKED)
+        self.assertTrue(AccountSanctionAuditLog.objects.filter(
+            sanction=sanction, action="appeal_reviewed"
+        ).exists())
+        request = APIRequestFactory().get(
+            "/api/v1/accounts/me/", HTTP_AUTHORIZATION=f"Bearer {token}"
+        )
+        self.assertIsNotNone(SanctionAwareJWTAuthentication().authenticate(request))
+
+    def test_permanent_sanction_has_no_expiry_and_requires_reason(self):
+        self.client.force_authenticate(self.manager_one_user)
+        missing_reason = self.client.post(reverse("account-sanction-list-create"), {
+            "target_user_id": str(self.target.public_id),
+            "kind": AccountSanction.Kind.PERMANENT,
+            "reason": " ",
+        }, format="json")
+        self.assertEqual(missing_reason.status_code, 400)
+
+        created = self.client.post(reverse("account-sanction-list-create"), {
+            "target_user_id": str(self.target.public_id),
+            "kind": AccountSanction.Kind.PERMANENT,
+            "reason": "تخلف جدی و مستند که نیازمند بررسی دو مدیر است.",
+        }, format="json")
+        self.assertEqual(created.status_code, 201, created.data)
+        sanction = AccountSanction.objects.get(public_id=created.data["public_id"])
+        self.assertIsNone(sanction.expires_at)
+
+    def test_active_platform_manager_cannot_be_sanctioned_through_user_flow(self):
+        self.client.force_authenticate(self.manager_one_user)
+        response = self.client.post(reverse("account-sanction-list-create"), {
+            "target_user_id": str(self.manager_two_user.public_id),
+            "kind": AccountSanction.Kind.TEMPORARY,
+            "duration_days": 1,
+            "reason": "درخواست آزمایشی محدودسازی مدیر دوم.",
+        }, format="json")
+        self.assertEqual(response.status_code, 400)
+        self.assertEqual(AccountSanction.objects.count(), 0)
