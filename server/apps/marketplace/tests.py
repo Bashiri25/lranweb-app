@@ -651,7 +651,8 @@ class PlatformTwoPersonApprovalTests(APITestCase):
    note="مسئول بررسی اشتراک‌ها"
   )
   self.assertTrue(has_platform_permission(delegated,"marketplace.approve_subscription_change"))
-  with self.assertRaises(Exception):
+  from rest_framework.exceptions import PermissionDenied
+  with self.assertRaises(PermissionDenied):
    grant_platform_admin_permission(
     actor=delegated,target=User.objects.create_user(username="third-user",password="Strong-Password-928!"),
     permission_code=PlatformAdminGrant.Permission.SUBMIT_COMMISSION
@@ -659,3 +660,20 @@ class PlatformTwoPersonApprovalTests(APITestCase):
   revoked=revoke_platform_admin_permission(actor=self.second,grant_id=grant.pk,note="پایان مسئولیت")
   self.assertIsNotNone(revoked.revoked_at)
   self.assertFalse(has_platform_permission(delegated,"marketplace.approve_subscription_change"))
+
+
+ def test_submitter_cannot_approve_without_separate_approval_grant(self):
+  from django.utils import timezone
+  from rest_framework.exceptions import PermissionDenied
+  submitter=User.objects.create_user(username="commission-submitter",password="Strong-Password-928!")
+  reviewer=User.objects.create_user(username="commission-reviewer",password="Strong-Password-928!")
+  grant_platform_admin_permission(actor=self.first,target=submitter,permission_code=PlatformAdminGrant.Permission.SUBMIT_COMMISSION)
+  grant_platform_admin_permission(actor=self.second,target=reviewer,permission_code=PlatformAdminGrant.Permission.APPROVE_COMMISSION)
+  change=submit_platform_change(
+   actor=submitter,category=PlatformChangeRequest.Category.COMMISSION,
+   action="create",payload={"scope":"global","rate_bps":200,"commission_basis":"seller_gross","effective_from":timezone.now().isoformat()}
+  )
+  with self.assertRaises(PermissionDenied):
+   decide_platform_change(actor=submitter,request_id=change.pk,decision="approved")
+  decided=decide_platform_change(actor=reviewer,request_id=change.pk,decision="approved")
+  self.assertEqual(decided.status,PlatformChangeRequest.Status.APPLIED)
