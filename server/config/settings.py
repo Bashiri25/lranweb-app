@@ -13,7 +13,7 @@ if not SECRET_KEY:
 if not DEBUG and SECRET_KEY == "unsafe-local-and-test-only-key-do-not-deploy":
     raise RuntimeError("Production requires a unique DJANGO_SECRET_KEY.")
 IS_CI = config("CI", default=False, cast=bool)
-_default_hosts = "127.0.0.1,localhost,testserver" if IS_CI else "127.0.0.1,localhost"
+_default_hosts = "127.0.0.1,localhost,testserver" if IS_CI else ("127.0.0.1,localhost" if DEBUG else "")
 ALLOWED_HOSTS = config("DJANGO_ALLOWED_HOSTS", default=_default_hosts, cast=Csv())
 INSTALLED_APPS = [
     "django.contrib.admin", "django.contrib.auth", "django.contrib.contenttypes",
@@ -118,6 +118,8 @@ SECURE_HSTS_SECONDS = config("DJANGO_SECURE_HSTS_SECONDS", default=31536000 if (
 SECURE_HSTS_INCLUDE_SUBDOMAINS = config("DJANGO_SECURE_HSTS_INCLUDE_SUBDOMAINS", default=(not DEBUG and not IS_CI), cast=bool)
 SECURE_HSTS_PRELOAD = config("DJANGO_SECURE_HSTS_PRELOAD", default=(not DEBUG and not IS_CI), cast=bool)
 SECURE_CROSS_ORIGIN_OPENER_POLICY = "same-origin"
+if config("DJANGO_TRUST_X_FORWARDED_PROTO", default=False, cast=bool):
+    SECURE_PROXY_SSL_HEADER = ("HTTP_X_FORWARDED_PROTO", "https")
 SECURE_REFERRER_POLICY = "strict-origin-when-cross-origin"
 if not DEBUG and SECRET_KEY == "unsafe-local-and-test-only-key-do-not-deploy":
     raise RuntimeError("Production requires a unique DJANGO_SECRET_KEY.")
