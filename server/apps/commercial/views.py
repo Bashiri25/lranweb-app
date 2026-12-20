@@ -4,9 +4,9 @@ from rest_framework import generics, permissions
 from rest_framework.exceptions import PermissionDenied, ValidationError
 from rest_framework.response import Response
 from rest_framework.views import APIView
-from .models import PlatformManagerAccount, CommissionRule, CommissionCharge, SubscriptionPlan, DiscountCode, CommercialAuditLog, ManagerDecision, ManagerDecisionVote, ManagerEquityTransferRequest, EquityHolder, EquityLedgerEntry, FinancialAccount, FinancialTransaction, FinancialLedgerEntry
+from .models import PlatformManagerAccount, CommissionRule, CommissionCharge, SubscriptionPlan, DiscountCode, CommercialAuditLog, ManagerDecision, ManagerDecisionVote, ManagerEquityTransferRequest, ManagerEquityOpeningProposal, EquityHolder, EquityLedgerEntry, FinancialAccount, FinancialTransaction, FinancialLedgerEntry
 from .permissions import IsPlatformManager
-from .serializers import PlatformManagerAccountSerializer, CommissionRuleSerializer, CommissionChargeSerializer, SubscriptionPlanSerializer, DiscountCodeSerializer, ManagerDecisionSerializer, ManagerEquityTransferRequestSerializer, EquityHolderSerializer, EquityLedgerEntrySerializer, FinancialAccountSerializer, FinancialTransactionSerializer, FinancialLedgerEntrySerializer
+from .serializers import PlatformManagerAccountSerializer, CommissionRuleSerializer, CommissionChargeSerializer, SubscriptionPlanSerializer, DiscountCodeSerializer, ManagerDecisionSerializer, ManagerEquityTransferRequestSerializer, ManagerEquityOpeningProposalSerializer, EquityHolderSerializer, EquityLedgerEntrySerializer, FinancialAccountSerializer, FinancialTransactionSerializer, FinancialLedgerEntrySerializer
 
 
 def _audit(actor, action, entity_type, entity_id, after_data, before_data=None):
@@ -355,13 +355,124 @@ class ManagerEquityTransferReviewView(APIView):
 
 
 
+
+
+class ManagerEquityOpeningProposalListCreateView(generics.ListCreateAPIView):
+    serializer_class = ManagerEquityOpeningProposalSerializer
+    permission_classes = [IsPlatformManager]
+
+    def get_queryset(self):
+        return ManagerEquityOpeningProposal.objects.select_related(
+            "proposed_by", "reviewed_by"
+        ).all()
+
+    def perform_create(self, serializer):
+        managers = _require_two_active_managers()
+        manager = PlatformManagerAccount.objects.get(user=self.request.user, is_active=True)
+        if ManagerEquityOpeningProposal.objects.filter(
+            status=ManagerEquityOpeningProposal.Status.APPROVED
+        ).exists():
+            raise ValidationError("سهام اولیه قبلاً ثبت شده است؛ تغییرات بعدی باید از مسیر انتقال سهام انجام شود.")
+        if ManagerEquityOpeningProposal.objects.filter(
+            status=ManagerEquityOpeningProposal.Status.PENDING
+        ).exists():
+            raise ValidationError("یک پیشنهاد تعیین سهام اولیه در انتظار بررسی است.")
+        if any(account.equity_percent != 0 for account in managers) or EquityLedgerEntry.objects.filter(
+            entry_type=EquityLedgerEntry.EntryType.OPENING_BALANCE
+        ).exists():
+            raise ValidationError("به دلیل وجود سابقه سهام، ثبت مجدد سهام اولیه مجاز نیست.")
+        proposal = serializer.save(proposed_by=manager)
+        _audit(self.request.user, "manager_equity_opening.proposed", "manager_equity_opening",
+               proposal.public_id, ManagerEquityOpeningProposalSerializer(proposal).data)
+        _notify_other_managers(
+            self.request.user, "پیشنهاد تعیین سهام اولیه مدیران",
+            f"مدیر اول: {proposal.manager_one_percent}%، مدیر دوم: {proposal.manager_two_percent}%",
+            proposal.public_id,
+        )
+
+
+class ManagerEquityOpeningReviewView(APIView):
+    permission_classes = [IsPlatformManager]
+
+    def post(self, request, public_id):
+        managers = _require_two_active_managers()
+        reviewer = PlatformManagerAccount.objects.get(user=request.user, is_active=True)
+        decision = str(request.data.get("decision", "")).strip().lower()
+        note = str(request.data.get("review_note", "")).strip()
+        if decision not in ("approve", "reject"):
+            raise ValidationError({"decision": "تصمیم باید approve یا reject باشد."})
+        if len(note) > 1000:
+            raise ValidationError({"review_note": "توضیح حداکثر ۱۰۰۰ نویسه است."})
+
+        from django.db import transaction
+        with transaction.atomic():
+            proposal = ManagerEquityOpeningProposal.objects.select_for_update().select_related(
+                "proposed_by", "proposed_by__user"
+            ).filter(public_id=public_id).first()
+            if not proposal:
+                raise ValidationError("پیشنهاد سهام اولیه پیدا نشد.")
+            if proposal.proposed_by_id == reviewer.pk:
+                raise PermissionDenied("مدیر پیشنهاددهنده نمی‌تواند پیشنهاد خودش را تأیید یا رد کند.")
+            if proposal.status != ManagerEquityOpeningProposal.Status.PENDING:
+                raise ValidationError("این پیشنهاد قبلاً بررسی شده است.")
+            if ManagerEquityOpeningProposal.objects.filter(
+                status=ManagerEquityOpeningProposal.Status.APPROVED
+            ).exists():
+                raise ValidationError("سهام اولیه قبلاً ثبت شده است.")
+            locked_managers = {
+                item.pk: item for item in PlatformManagerAccount.objects.select_for_update().filter(
+                    pk__in=[manager.pk for manager in managers]
+                )
+            }
+            first = locked_managers.get(next(x.pk for x in managers if x.slot == PlatformManagerAccount.Slot.FIRST))
+            second = locked_managers.get(next(x.pk for x in managers if x.slot == PlatformManagerAccount.Slot.SECOND))
+            if first is None or second is None:
+                raise ValidationError("هر دو حساب مدیر باید فعال باشند.")
+            if first.equity_percent != 0 or second.equity_percent != 0 or EquityLedgerEntry.objects.filter(
+                entry_type=EquityLedgerEntry.EntryType.OPENING_BALANCE
+            ).exists():
+                raise ValidationError("سهام اولیه قبلاً ثبت شده یا سابقه مالکیت وجود دارد.")
+            if decision == "approve":
+                for account, amount in (
+                    (first, proposal.manager_one_percent),
+                    (second, proposal.manager_two_percent),
+                ):
+                    account.equity_percent = amount
+                    account.save(update_fields=["equity_percent", "updated_at"])
+                    if amount > 0:
+                        EquityLedgerEntry.objects.create(
+                            holder=None, manager=account,
+                            entry_type=EquityLedgerEntry.EntryType.OPENING_BALANCE,
+                            amount_percent=amount, balance_before=Decimal("0.00"),
+                            balance_after=amount, actor=request.user,
+                        )
+                proposal.status = ManagerEquityOpeningProposal.Status.APPROVED
+            else:
+                proposal.status = ManagerEquityOpeningProposal.Status.REJECTED
+            proposal.reviewed_by = reviewer
+            proposal.review_note = note
+            proposal.reviewed_at = timezone.now()
+            proposal.save(update_fields=["status", "reviewed_by", "review_note", "reviewed_at"])
+            _audit(request.user, "manager_equity_opening.reviewed", "manager_equity_opening",
+                   proposal.public_id, ManagerEquityOpeningProposalSerializer(proposal).data)
+        from apps.notifications.models import Notification
+        Notification.objects.create(
+            recipient=proposal.proposed_by.user, actor=request.user,
+            notification_type=Notification.Type.SYSTEM,
+            title="نتیجه بررسی سهام اولیه",
+            body=proposal.get_status_display(),
+            target_type="manager_equity_opening", target_id=str(proposal.public_id),
+        )
+        return Response(ManagerEquityOpeningProposalSerializer(proposal).data)
+
+
 class EquityRegisterView(APIView):
     permission_classes = [IsPlatformManager]
 
     def get(self, request):
         managers = PlatformManagerAccount.objects.all().select_related("user").order_by("slot")
         holders = EquityHolder.objects.all()
-        entries = EquityLedgerEntry.objects.select_related("holder", "source_manager").all()[:200]
+        entries = EquityLedgerEntry.objects.select_related("holder", "source_manager", "manager").all()[:200]
         manager_rows = [{
             "holder_type": "platform_manager",
             "slot": item.get_slot_display(),
