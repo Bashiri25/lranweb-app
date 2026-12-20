@@ -28,6 +28,8 @@ class Command(BaseCommand):
 
         if not first.has_usable_password() or not second.has_usable_password():
             raise CommandError("Set a strong, unique password for both accounts before assigning administrator access.")
+        if not all(user.phone_verified and user.phone_number for user in (first, second)):
+            raise CommandError("Verify a unique phone number for both administrators before enabling two-factor login.")
 
         assignments = (
             (first, PlatformAdminAccount.Slot.FIRST, "مدیر اصلی اول"),
