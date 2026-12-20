@@ -4,7 +4,8 @@ import {
   Activity, ArrowLeft, Bell, Bookmark, BriefcaseBusiness, Building2, CalendarDays,
   ChevronLeft, CircleHelp, Compass, GraduationCap, LayoutDashboard, Lightbulb,
   MessageCircle, Search, Settings2, ShieldCheck, ShoppingBag, Sparkles, Users,
-  WalletCards, X, Filter, Grid2X2, List, ArrowUpDown, Store, PackageSearch, BadgeCheck, CircleDollarSign, FileText, Info, ChevronDown, Plus, UsersRound, KeyRound, Boxes, ClipboardList, UserPlus, LockKeyhole, ArrowLeftRight, Building
+  WalletCards, X, Filter, Grid2X2, List, ArrowUpDown, Store, PackageSearch, BadgeCheck, CircleDollarSign, FileText, Info, ChevronDown, Plus, UsersRound, KeyRound, Boxes, ClipboardList, UserPlus, LockKeyhole, ArrowLeftRight, Building,
+  Send, Paperclip, Smile, Mic, MoreVertical, Phone, Video, CheckCheck, Check, Pin, MessageSquarePlus, Image as ImageIcon, SearchX, PanelRightClose, PanelRightOpen, Users2
 } from 'lucide-react';
 
 const primary = [
@@ -174,6 +175,91 @@ function InvestmentPage(){
  </div>;
 }
 
+
+const demoConversations = [
+ {id:'c1',name:'تیم توسعه محصول',type:'گروه',avatar:'ت',color:'blue',online:true,unread:2,pinned:true,time:'۱۴:۳۲',preview:'نسخه جدید رابط کاربری آماده بررسی است',members:'۸ عضو',messages:[
+  {id:1,from:'سارا احمدی',mine:false,text:'سلام به همه. نسخه جدید رابط کاربری آماده بررسی است.',time:'۱۴:۲۵'},
+  {id:2,from:'من',mine:true,text:'عالیه، من بخش پیام‌رسان رو بررسی می‌کنم.',time:'۱۴:۲۷',read:true},
+  {id:3,from:'علی رضایی',mine:false,text:'فقط لطفاً نمایش موبایل رو هم بررسی کنیم.',time:'۱۴:۳۰'},
+  {id:4,from:'من',mine:true,text:'حتماً. نسخه موبایل هم در همین بازبینی بررسی می‌شه.',time:'۱۴:۳۲',read:true}
+ ]},
+ {id:'c2',name:'سارا احمدی',type:'خصوصی',avatar:'س',color:'rose',online:true,unread:0,pinned:true,time:'دیروز',preview:'ممنون، منتظر نتیجه بررسی هستم',members:'فعال در حال حاضر',messages:[
+  {id:1,from:'سارا احمدی',mine:false,text:'سلام، فرصت کردی فایل‌ها رو ببینی؟',time:'۱۱:۰۸'},
+  {id:2,from:'من',mine:true,text:'بله، دارم نکته‌ها رو جمع‌بندی می‌کنم.',time:'۱۱:۱۲',read:true},
+  {id:3,from:'سارا احمدی',mine:false,text:'ممنون، منتظر نتیجه بررسی هستم.',time:'۱۱:۱۴'}
+ ]},
+ {id:'c3',name:'گروه کارآفرینان',type:'گروه',avatar:'ک',color:'amber',online:false,unread:0,pinned:false,time:'سه‌شنبه',preview:'برای جلسه هفته آینده هماهنگ کنیم',members:'۱۲۴ عضو',messages:[
+  {id:1,from:'مهدی',mine:false,text:'برای جلسه هفته آینده هماهنگ کنیم.',time:'۱۷:۴۰'}
+ ]},
+ {id:'c4',name:'علی رضایی',type:'خصوصی',avatar:'ع',color:'green',online:false,unread:0,pinned:false,time:'شنبه',preview:'باشه، بررسی می‌کنم',members:'آخرین بازدید اخیراً',messages:[
+  {id:1,from:'من',mine:true,text:'ممنون از پیگیریت.',time:'۰۹:۲۰',read:true},
+  {id:2,from:'علی رضایی',mine:false,text:'باشه، بررسی می‌کنم.',time:'۰۹:۲۲'}
+ ]}
+];
+
+function MessengerPage(){
+ const [chats,setChats]=useState(demoConversations);
+ const [activeId,setActiveId]=useState('c1');
+ const [query,setQuery]=useState('');
+ const [filter,setFilter]=useState('همه');
+ const [draft,setDraft]=useState('');
+ const [mobileChat,setMobileChat]=useState(false);
+ const [details,setDetails]=useState(false);
+ const [newChat,setNewChat]=useState(false);
+ const [attachment,setAttachment]=useState(false);
+ const [emojiOpen,setEmojiOpen]=useState(false);
+ const active=chats.find(x=>x.id===activeId);
+ const visible=chats.filter(x=>(filter==='همه'||(filter==='خوانده‌نشده'&&x.unread>0)||(filter==='گروه‌ها'&&x.type==='گروه'))&&x.name.includes(query.trim()));
+ const send=()=>{
+  const text=draft.trim(); if(!text||!active)return;
+  setChats(prev=>prev.map(chat=>chat.id===activeId?{...chat,preview:text,time:'اکنون',messages:[...chat.messages,{id:Date.now(),from:'من',mine:true,text,time:'اکنون',read:false}]}:chat));
+  setDraft('');
+ };
+ const chooseChat=(id)=>{setActiveId(id);setMobileChat(true);setChats(prev=>prev.map(x=>x.id===id?{...x,unread:0}:x));};
+ return <div className={'messenger-shell'+(mobileChat?' mobile-chat-open':'')}>
+  <aside className="messenger-list-pane">
+   <div className="messenger-list-head"><div><span className="eyebrow">ارتباطات شما</span><h1>گپ‌ها</h1></div><button className="messenger-new-btn" onClick={()=>setNewChat(true)} title="گفت‌وگوی جدید"><MessageSquarePlus size={18}/></button></div>
+   <label className="messenger-search"><Search size={16}/><input value={query} onChange={e=>setQuery(e.target.value)} placeholder="جست‌وجو در گفتگوها..."/><kbd>⌘ K</kbd></label>
+   <div className="messenger-filters">{['همه','خوانده‌نشده','گروه‌ها'].map(x=><button key={x} className={filter===x?'active':''} onClick={()=>setFilter(x)}>{x}</button>)}</div>
+   <div className="messenger-chat-list">
+    {visible.map(chat=><button key={chat.id} className={'messenger-chat-row'+(chat.id===activeId?' selected':'')} onClick={()=>chooseChat(chat.id)}>
+     <span className={'messenger-avatar '+chat.color}>{chat.avatar}{chat.online&&<i/>}</span>
+     <span className="messenger-chat-main"><span className="messenger-chat-title"><b>{chat.name}</b>{chat.pinned&&<Pin size={12}/>}</span><span className="messenger-chat-preview">{chat.type==='گروه'&&<small>{chat.messages[chat.messages.length-1]?.from==='من'?'شما':chat.messages[chat.messages.length-1]?.from+':'}</small>}{chat.preview}</span></span>
+     <span className="messenger-chat-meta"><time>{chat.time}</time>{chat.unread>0&&<i>{chat.unread}</i>}</span>
+    </button>)}
+    {visible.length===0&&<div className="messenger-list-empty"><SearchX size={22}/><b>گفتگویی پیدا نشد</b><span>عبارت جست‌وجو یا فیلتر را تغییر بده.</span></div>}
+   </div>
+   <div className="messenger-list-foot"><span className="secure-dot"/> گفتگوهای خصوصی فقط برای اعضای مجاز قابل مشاهده‌اند.</div>
+  </aside>
+  <section className="messenger-chat-pane">
+   {active?<><header className="messenger-chat-header">
+    <button className="messenger-back" onClick={()=>setMobileChat(false)}><ArrowLeft size={18}/></button>
+    <span className={'messenger-avatar '+active.color}>{active.avatar}{active.online&&<i/>}</span>
+    <div className="messenger-chat-heading"><b>{active.name}</b><small>{active.type==='گروه'?active.members:active.online?'آنلاین':'آخرین بازدید اخیراً'}</small></div>
+    <div className="messenger-header-actions"><button title="تماس صوتی"><Phone size={17}/></button><button title="تماس تصویری"><Video size={18}/></button><button title="جست‌وجو در گفتگو"><Search size={18}/></button><button title="اطلاعات گفتگو" onClick={()=>setDetails(!details)}><MoreVertical size={19}/></button></div>
+   </header>
+   <div className="messenger-context-strip"><LockKeyhole size={13}/> پیام‌ها و اطلاعات این گفتگو فقط برای اعضای مجاز نمایش داده می‌شود.</div>
+   <div className="messenger-messages">
+    <div className="messenger-day-divider"><span>امروز</span></div>
+    {active.messages.map(msg=><div key={msg.id} className={'messenger-message-line'+(msg.mine?' mine':'')}>
+     {!msg.mine&&active.type==='گروه'&&<span className="messenger-message-sender">{msg.from}</span>}
+     <div className="messenger-bubble"><p>{msg.text}</p><span className="messenger-message-time">{msg.time}{msg.mine&&(msg.read?<CheckCheck size={14}/>:<Check size={14}/>)}</span></div>
+    </div>)}
+   </div>
+   {attachment&&<div className="messenger-attachment-menu"><button onClick={()=>setAttachment(false)}><ImageIcon size={17}/> تصویر یا ویدئو</button><button onClick={()=>setAttachment(false)}><Paperclip size={17}/> سند و فایل</button><button onClick={()=>setAttachment(false)}><Mic size={17}/> پیام صوتی</button></div>}
+   <form className="messenger-composer" onSubmit={e=>{e.preventDefault();send();}}>
+    <button type="button" title="پیوست" onClick={()=>setAttachment(!attachment)}><Paperclip size={19}/></button>
+    <input value={draft} onChange={e=>setDraft(e.target.value)} placeholder="پیامت را بنویس..."/>
+    <button type="button" title="ایموجی" onClick={()=>setEmojiOpen(!emojiOpen)}><Smile size={19}/></button>
+    {emojiOpen&&<div className="messenger-emoji-menu">{['😊','👍','❤️','🎉','🙏','🔥'].map(e=><button type="button" key={e} onClick={()=>{setDraft(x=>x+e);setEmojiOpen(false);}}>{e}</button>)}</div>}
+    <button type="submit" className="messenger-send" disabled={!draft.trim()} title="ارسال پیام"><Send size={17}/></button>
+   </form></>:<div className="messenger-no-chat"><MessageCircle size={34}/><b>یک گفتگو را انتخاب کن</b><span>برای شروع، یکی از گفتگوهای فهرست را باز کن.</span></div>}
+  </section>
+  {details&&active&&<aside className="messenger-details"><div className="messenger-details-head"><b>اطلاعات گفتگو</b><button onClick={()=>setDetails(false)}><X size={17}/></button></div><span className={'messenger-avatar large '+active.color}>{active.avatar}</span><b>{active.name}</b><small>{active.type==='گروه'?'گفتگوی گروهی':'گفتگوی خصوصی'}</small><div className="messenger-detail-stat"><Users2 size={16}/><span>{active.members}</span></div><div className="messenger-detail-option"><Pin size={15}/> پیام‌های سنجاق‌شده</div><div className="messenger-detail-option"><Search size={15}/> رسانه‌ها و فایل‌ها</div><div className="messenger-detail-option"><Bell size={15}/> تنظیم اعلان‌ها</div></aside>}
+  {newChat&&<div className="messenger-modal-backdrop" onClick={()=>setNewChat(false)}><div className="messenger-new-modal" onClick={e=>e.stopPropagation()}><div><b>گفت‌وگوی جدید</b><button onClick={()=>setNewChat(false)}><X size={18}/></button></div><p>برای شروع گفت‌وگو، نام یا شناسه عضو را جست‌وجو کن.</p><label><Search size={16}/><input placeholder="جست‌وجوی اعضا..."/></label><span>فقط اعضایی نمایش داده می‌شوند که امکان شروع گفتگو با آن‌ها را داری.</span><button className="primary-button" onClick={()=>setNewChat(false)}>بستن</button></div></div>}
+ </div>;
+}
+
 function GenericPage({page}){
  const [filter,setFilter]=useState('همه');
  return <><section className="page-intro"><span className="eyebrow">فضای یکپارچه اعضا</span><h1>{page[0]}</h1><p>{page[1]}</p></section><section className="content-toolbar"><div className="filter-pills">{['همه','جدیدترین','دنبال‌شده‌ها'].map(x=><button key={x} onClick={()=>setFilter(x)} className={filter===x?'selected':''}>{x}</button>)}</div><button className="secondary-button"><Settings2 size={15}/> تنظیم نمایش</button></section><section className="empty-state"><span className="empty-icon"><Sparkles size={22}/></span><h2>این بخش در حال آماده‌سازی است</h2><p>ساختار رابط این بخش آماده شده است. امکانات عملیاتی و اتصال امن به بک‌اند در مرحله انتقال همین بخش تکمیل می‌شود.</p></section></>;
@@ -182,6 +268,6 @@ function App(){
  const location=useLocation();
  const key=location.pathname.replace('/','')||'home';
  const page=pageInfo[key]||pageInfo.home;
- return <div className="app-shell"><Sidebar/><main className="main"><Header title={page[0]}/><div className="page-content"><Routes><Route path="/" element={<Navigate to="/home" replace/>}/><Route path="/home" element={<Home/>}/><Route path="/market" element={<MarketplacePage/>}/><Route path="/stores" element={<StoreDirectoryPage/>}/><Route path="/product" element={<ProductComparisonPage/>}/><Route path="/investment" element={<InvestmentPage/>}/><Route path="/my-stores" element={<MyStoresPage/>}/>{Object.entries(pageInfo).filter(([id])=>!["home","market","investment","stores","product","my-stores"].includes(id)).map(([id,info])=><Route key={id} path={"/"+id} element={<GenericPage page={info}/>}/>) }<Route path="*" element={<Navigate to="/home" replace/>}/></Routes></div><footer><span>© ایده‌آفرین</span><span>ساخته‌شده برای خلق فرصت‌های بهتر</span></footer></main></div>;
+ return <div className="app-shell"><Sidebar/><main className="main"><Header title={page[0]}/><div className="page-content"><Routes><Route path="/" element={<Navigate to="/home" replace/>}/><Route path="/home" element={<Home/>}/><Route path="/market" element={<MarketplacePage/>}/><Route path="/stores" element={<StoreDirectoryPage/>}/><Route path="/product" element={<ProductComparisonPage/>}/><Route path="/investment" element={<InvestmentPage/>}/><Route path="/my-stores" element={<MyStoresPage/>}/><Route path="/messages" element={<MessengerPage/>}/>{Object.entries(pageInfo).filter(([id])=>!["home","market","investment","stores","product","my-stores"].includes(id)).map(([id,info])=><Route key={id} path={"/"+id} element={<GenericPage page={info}/>}/>) }<Route path="*" element={<Navigate to="/home" replace/>}/></Routes></div><footer><span>© ایده‌آفرین</span><span>ساخته‌شده برای خلق فرصت‌های بهتر</span></footer></main></div>;
 }
 export default App;
