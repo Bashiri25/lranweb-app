@@ -12,7 +12,7 @@ from rest_framework.response import Response
 from rest_framework.throttling import ScopedRateThrottle
 from rest_framework.views import APIView
 from .models import SellerProfile, Product, ProductVariant, InventoryMovement, ShoppingCart, CartItem, Order, OrderItem, StoreDiscountCode, StoreDiscountRedemption
-from .services import release_unpaid_order, resolve_commission_rule, record_verified_payment
+from .services import release_unpaid_order, resolve_commission_rule, record_verified_payment, fail_unpaid_payment_and_release
 from .gateway import ZarinpalGateway, GatewayError
 from .models import PlatformChangeRequest, PlatformCommissionRule, PlatformSubscriptionPlan, PlatformAdminAccount, PlatformAdminGrant
 from .platform_controls import (submit_platform_change, decide_platform_change, cancel_platform_change,
@@ -618,13 +618,10 @@ class ZarinpalCallbackView(APIView):
             )
 
         if not verification["verified"]:
-            PaymentTransaction.objects.filter(
-                pk=payment.pk, status=PaymentTransaction.Status.PENDING
-            ).update(
-                status=PaymentTransaction.Status.FAILED,
-                failure_reason=f"Zarinpal verification rejected (code {verification['code']}).",
+            fail_unpaid_payment_and_release(
+                payment.pk,
+                reason=f"Zarinpal verification rejected (code {verification['code']}).",
             )
-            release_unpaid_order(payment.order_id, allow_before_deadline=True)
             return Response({
                 "status": "failed",
                 "detail": "درگاه پرداخت را تأیید نکرد؛ سفارش لغو و موجودی آزاد شد، اگر پرداخت دیگری در انتظار نباشد.",
