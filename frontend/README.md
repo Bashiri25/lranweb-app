@@ -1,21 +1,24 @@
 # فرانت‌اند پلتفرم نوآوری
 
-رابط کاربری فارسی، راست‌چین و واکنش‌گرا با HTML، CSS و JavaScript ساده.
+رابط کاربری فارسی و راست‌چین؛ مهاجرت معماری فرانت‌اند به React و Vite در حال انجام است.
 
 ## وضعیت فعلی
-این شاخه فعلاً در **حالت پیش‌نمایش مستقل (Demo Mode)** اجرا می‌شود و هیچ درخواست شبکه‌ای به بک‌اند ارسال نمی‌کند. داده‌های نمونه صرفاً برای بررسی طراحی و تعاملات رابط هستند و داده واقعی کاربران محسوب نمی‌شوند.
+نسخه فعلی قدیمی هنوز برای جلوگیری از قطع قابلیت‌های موجود نگه داشته شده است. نسخه جدید React در مسیر `react-preview.html` به‌صورت مرحله‌ای ساخته می‌شود. تا تکمیل مهاجرت صفحات و آزمون تعاملات، نسخه React جایگزین ورودی اصلی انتشار نشده است. نسخه نمایشی React نیز فعلاً به بک‌اند متصل نیست و داده واقعی کاربران را نمایش نمی‌دهد.
 
 ## صفحات
 ۱۷ صفحه شامل خانه، ایده‌ها، جزئیات ایده، متخصصان، هم‌تیمی، بازار، سرمایه‌گذاری، فضای پروژه‌ها، جامعه، گپ‌ها، پروفایل، آموزش، رویدادها، ذخیره‌شده‌ها، عضویت، انتخاب نقش و اعلان‌ها.
 
-## اجرا
-از ریشه مخزن:
+## اجرای نسخه React
+از پوشه `frontend`:
 ```bash
-cd frontend
-python -m http.server 5500
+npm install
+npm run dev
 ```
-سپس در مرورگر باز کن:
-`http://localhost:5500`
+سپس مسیر `/react-preview.html` را باز کن. برای ساخت خروجی React:
+```bash
+npm run build
+```
+خروجی در پوشه `dist` قرار می‌گیرد.
 
 ## حالت نمایشی
 - ناوبری، جست‌وجوی سراسری و صفحه‌ای، فیلترها و ذخیره‌سازی محلی در مرورگر قابل آزمایش‌اند.
@@ -50,3 +53,10 @@ Images are used as decorative section backgrounds; the interface remains usable 
 - Kept only functional control symbols (for example close, save, menu, and notification affordances) where a photograph would make the control less clear.
 - Image delivery uses remote Unsplash image URLs; images are not bundled locally and require internet access.
 - Unsplash photo pages: [headphones](https://unsplash.com/photos/black-sony-headphones-resting-on-a-surface-LIoUyojwBjs), [laptop and headphones](https://unsplash.com/photos/black-wireless-headphones-beside-macbook-pro-FnR2U1lXsBQ), [headphone photography](https://unsplash.com/s/photos/headphone).
+
+
+## برنامه مهاجرت React
+- ساخت پوسته مشترک، ناوبری واکنش‌گرا و مسیرهای اصلی با React Router.
+- انتقال تدریجی هر صفحه و قابلیت‌های تعاملی از نسخه قبلی به کامپوننت‌های React.
+- اتصال APIها پس از تطبیق قراردادهای بک‌اند و افزودن آزمون‌های دسترسی و امنیت.
+- حذف نسخه قبلی فقط پس از تکمیل برابری قابلیت‌ها و تأیید build و smoke tests.
