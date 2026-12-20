@@ -51,6 +51,8 @@ class TeamWorkloadView(APIView):
             scheduled = [task for task in assigned if task.planned_start_at and task.estimated_minutes]
             scheduled.sort(key=lambda task: task.planned_start_at)
             for index, first in enumerate(scheduled):
+                if len(conflicts) >= 200:
+                    break
                 first_end = first.planned_start_at + timedelta(minutes=first.estimated_minutes)
                 for second in scheduled[index + 1:]:
                     if second.planned_start_at >= first_end:
