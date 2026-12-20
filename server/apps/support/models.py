@@ -217,7 +217,22 @@ class ModerationStaffAccess(models.Model):
         ]
 
 
+class ModerationStaffAuditQuerySet(models.QuerySet):
+    def update(self, **kwargs):
+        raise ValueError("Moderation staff audit records are append-only.")
+
+    def delete(self):
+        raise ValueError("Moderation staff audit records cannot be deleted.")
+
+    def bulk_update(self, objs, fields, batch_size=None):
+        raise ValueError("Moderation staff audit records are append-only.")
+
+    def bulk_create(self, objs, **kwargs):
+        raise ValueError("Create moderation staff audit records individually for actor attribution.")
+
+
 class ModerationStaffAuditLog(models.Model):
+    objects = ModerationStaffAuditQuerySet.as_manager()
     public_id = models.UUIDField(default=uuid.uuid4, unique=True, editable=False)
     staff_user = models.ForeignKey(settings.AUTH_USER_MODEL, on_delete=models.PROTECT, related_name="moderation_staff_audit_events")
     actor = models.ForeignKey(settings.AUTH_USER_MODEL, on_delete=models.PROTECT, related_name="moderation_staff_audit_actions")
