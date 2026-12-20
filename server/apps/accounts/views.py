@@ -13,6 +13,7 @@ from django.utils.encoding import force_bytes, force_str
 from django.utils.http import urlsafe_base64_encode, urlsafe_base64_decode
 from rest_framework import generics, permissions, serializers
 from rest_framework.response import Response
+from rest_framework.exceptions import NotFound
 from rest_framework.throttling import AnonRateThrottle, UserRateThrottle
 from rest_framework.views import APIView
 from rest_framework_simplejwt.views import TokenObtainPairView, TokenRefreshView
@@ -25,7 +26,7 @@ from .audit import record_security_event
 from .serializers import CurrentUserSerializer, RegistrationSerializer
 from .sms import send_verification_code
 from .session_tracking import track_refresh_token
-from .models import AccountSession
+from .models import AccountSession, PlatformAdministrator, PlatformAdminMessage
 
 User = get_user_model()
 logger = logging.getLogger(__name__)
@@ -301,3 +302,169 @@ class CurrentUserView(generics.RetrieveUpdateAPIView):
     permission_classes = [permissions.IsAuthenticated]
     def get_object(self):
         return self.request.user
+
+
+def _platform_admin_payload(profile):
+    user = profile.user
+    return {
+        "public_id": str(user.public_id),
+        "seat": profile.seat,
+        "seat_label": profile.get_seat_display(),
+        "username": user.username,
+        "display_name": user.display_name or user.username,
+        "first_name": user.first_name,
+        "last_name": user.last_name,
+        "email": user.email,
+        "position": profile.position,
+        "bio": profile.bio,
+        "avatar_url": profile.avatar_url,
+        "profile_completed": profile.profile_completed,
+    }
+
+
+class PlatformAdminAPIView(APIView):
+    permission_classes = [permissions.IsAuthenticated]
+
+    def get_admin_profile(self, request):
+        profile = PlatformAdministrator.objects.select_related("user").filter(
+            user=request.user, is_active=True, user__is_active=True
+        ).first()
+        if profile is None:
+            # Do not reveal whether the private control panel exists to ordinary accounts.
+            raise NotFound("صفحه پیدا نشد.")
+        return profile
+
+
+class PlatformAdminMeView(PlatformAdminAPIView):
+    def get(self, request):
+        profile = self.get_admin_profile(request)
+        peer = PlatformAdministrator.objects.select_related("user").filter(
+            is_active=True, user__is_active=True
+        ).exclude(pk=profile.pk).first()
+        return Response({
+            "admin": _platform_admin_payload(profile),
+            "peer": _platform_admin_payload(peer) if peer else None,
+            "profile_required": not profile.profile_completed,
+            "equity_module_enabled": False,
+        })
+
+
+class PlatformAdminProfileView(PlatformAdminAPIView):
+    def patch(self, request):
+        profile = self.get_admin_profile(request)
+        user = profile.user
+        display_name = str(request.data.get("display_name", user.display_name)).strip()
+        position = str(request.data.get("position", profile.position)).strip()
+        first_name = str(request.data.get("first_name", user.first_name)).strip()
+        last_name = str(request.data.get("last_name", user.last_name)).strip()
+        email = str(request.data.get("email", user.email)).strip().lower()
+        bio = str(request.data.get("bio", profile.bio)).strip()
+        avatar_url = str(request.data.get("avatar_url", profile.avatar_url)).strip()
+
+        if not display_name or len(display_name) > 120:
+            raise serializers.ValidationError({"display_name": "نام نمایشی الزامی و حداکثر ۱۲۰ نویسه است."})
+        if not position or len(position) > 120:
+            raise serializers.ValidationError({"position": "عنوان یا سمت کاری الزامی و حداکثر ۱۲۰ نویسه است."})
+        if len(first_name) > 150 or len(last_name) > 150 or len(email) > 254 or len(bio) > 1000:
+            raise serializers.ValidationError({"detail": "یکی از فیلدها بیش از حد مجاز طولانی است."})
+        if avatar_url and (not avatar_url.startswith("https://") or len(avatar_url) > 500):
+            raise serializers.ValidationError({"avatar_url": "نشانی تصویر باید با https:// شروع شود."})
+
+        user.display_name = display_name
+        user.first_name = first_name
+        user.last_name = last_name
+        user.email = email
+        user.save(update_fields=["display_name", "first_name", "last_name", "email", "updated_at"])
+        profile.position = position
+        profile.bio = bio
+        profile.avatar_url = avatar_url
+        profile.profile_completed = True
+        profile.save(update_fields=["position", "bio", "avatar_url", "profile_completed", "updated_at"])
+        return Response({
+            "admin": _platform_admin_payload(profile),
+            "profile_required": False,
+            "equity_module_enabled": False,
+        })
+
+
+class PlatformAdminOverviewView(PlatformAdminAPIView):
+    def get(self, request):
+        profile = self.get_admin_profile(request)
+        unread_messages = PlatformAdminMessage.objects.filter(
+            recipient=request.user, read_at__isnull=True
+        ).count()
+        return Response({
+            "admin": _platform_admin_payload(profile),
+            "total_users": User.objects.count(),
+            "active_users": User.objects.filter(is_active=True).count(),
+            "unread_admin_messages": unread_messages,
+            "equity_module_enabled": False,
+            "equity_data": None,
+        })
+
+
+class PlatformAdminMessagesView(PlatformAdminAPIView):
+    def get(self, request):
+        profile = self.get_admin_profile(request)
+        peer = PlatformAdministrator.objects.select_related("user").filter(
+            is_active=True, user__is_active=True
+        ).exclude(pk=profile.pk).first()
+        if peer is None:
+            return Response({"peer": None, "messages": []})
+        queryset = PlatformAdminMessage.objects.filter(
+            sender__in=[request.user, peer.user],
+            recipient__in=[request.user, peer.user],
+        ).select_related("sender", "recipient").order_by("-created_at")[:200]
+        messages = list(queryset)
+        unread_ids = [
+            item.id for item in messages
+            if item.recipient_id == request.user.id and item.read_at is None
+        ]
+        if unread_ids:
+            PlatformAdminMessage.objects.filter(id__in=unread_ids).update(read_at=timezone.now())
+        messages.reverse()
+
+        def serialize_message(item):
+            sender_profile = PlatformAdministrator.objects.filter(
+                user=item.sender, is_active=True
+            ).select_related("user").first()
+            recipient_profile = PlatformAdministrator.objects.filter(
+                user=item.recipient, is_active=True
+            ).select_related("user").first()
+            return {
+                "id": item.id,
+                "body": item.body,
+                "created_at": item.created_at,
+                "read_at": item.read_at,
+                "sender": _platform_admin_payload(sender_profile) if sender_profile else None,
+                "recipient": _platform_admin_payload(recipient_profile) if recipient_profile else None,
+                "is_mine": item.sender_id == request.user.id,
+            }
+
+        return Response({
+            "peer": _platform_admin_payload(peer),
+            "messages": [serialize_message(item) for item in messages],
+        })
+
+    def post(self, request):
+        profile = self.get_admin_profile(request)
+        peer = PlatformAdministrator.objects.select_related("user").filter(
+            is_active=True, user__is_active=True
+        ).exclude(pk=profile.pk).first()
+        body = request.data.get("body")
+        if peer is None:
+            raise NotFound("مدیر دیگر در دسترس نیست.")
+        if not isinstance(body, str) or not body.strip() or len(body.strip()) > 5000:
+            raise serializers.ValidationError({"body": "متن پیام باید بین ۱ تا ۵۰۰۰ نویسه باشد."})
+        item = PlatformAdminMessage.objects.create(
+            sender=request.user, recipient=peer.user, body=body.strip()
+        )
+        return Response({
+            "id": item.id,
+            "body": item.body,
+            "created_at": item.created_at,
+            "read_at": None,
+            "sender": _platform_admin_payload(profile),
+            "recipient": _platform_admin_payload(peer),
+            "is_mine": True,
+        }, status=201)
