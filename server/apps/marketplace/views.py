@@ -71,7 +71,7 @@ class ProductListCreateView(generics.ListCreateAPIView):
     permission_classes = [permissions.IsAuthenticatedOrReadOnly]
     def get_queryset(self):
         qs = Product.objects.select_related("seller", "seller__user").filter(
-            Q(status=Product.Status.ACTIVE, seller__is_active=True, stock_quantity__gt=0)
+            (Q(status=Product.Status.ACTIVE, seller__is_active=True, stock_quantity__gt=0) | Q(status=Product.Status.ACTIVE, seller__is_active=True, variants__is_active=True, variants__stock_quantity__gt=0))
         )
         if self.request.user.is_authenticated:
             member_ids = [
