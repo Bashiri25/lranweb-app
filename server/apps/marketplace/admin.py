@@ -4,7 +4,7 @@ from .models import (
     SellerProfile, Product, Order, OrderItem, PaymentTransaction,
     StoreDiscountCode, StoreDiscountRedemption, PaymentCapture,
     SellerPaymentAllocation, PlatformCommissionRule, PlatformSubscriptionPlan,
-    PlatformChangeRequest, PlatformChangeDecision,
+    PlatformChangeRequest, PlatformChangeDecision, PlatformAdminAccount, PlatformAdminGrant,
 )
 
 admin.site.register(SellerProfile)
@@ -142,6 +142,30 @@ class PaymentTransactionAuditAdmin(admin.ModelAdmin):
 class StoreDiscountRedemptionAuditAdmin(admin.ModelAdmin):
     list_display = ("discount_code", "user", "order", "discount_amount", "is_released", "created_at")
     readonly_fields = tuple(field.name for field in StoreDiscountRedemption._meta.fields)
+    def has_add_permission(self, request):
+        return False
+    def has_change_permission(self, request, obj=None):
+        return False
+    def has_delete_permission(self, request, obj=None):
+        return False
+
+
+@admin.register(PlatformAdminAccount)
+class PlatformAdminAccountAdmin(admin.ModelAdmin):
+    list_display = ("slot", "user", "display_name", "is_active", "created_at")
+    readonly_fields = tuple(field.name for field in PlatformAdminAccount._meta.fields)
+    def has_add_permission(self, request):
+        return False
+    def has_change_permission(self, request, obj=None):
+        return False
+    def has_delete_permission(self, request, obj=None):
+        return False
+
+
+@admin.register(PlatformAdminGrant)
+class PlatformAdminGrantAdmin(admin.ModelAdmin):
+    list_display = ("user", "permission_code", "granted_by", "granted_at", "revoked_by", "revoked_at")
+    readonly_fields = tuple(field.name for field in PlatformAdminGrant._meta.fields)
     def has_add_permission(self, request):
         return False
     def has_change_permission(self, request, obj=None):
