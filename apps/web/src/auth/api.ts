@@ -2,10 +2,42 @@ import { createApiClient } from "@lran/api-client";
 import { useAuthStore, type AuthUser } from "./session";
 
 const apiBaseUrl = new URL("/api/v1/", window.location.origin).toString();
+let refreshInFlight: Promise<string | null> | null = null;
+
+async function getValidAccessToken(): Promise<string | null> {
+  const state = useAuthStore.getState();
+  if (!state.accessToken) return null;
+  if (!state.accessExpiresAt || state.accessExpiresAt > Date.now() + 45_000) return state.accessToken;
+  if (!state.refreshToken) return state.accessToken;
+  if (refreshInFlight) return refreshInFlight;
+
+  refreshInFlight = (async () => {
+    try {
+      const response = await fetch(new URL("auth/token/refresh/", apiBaseUrl), {
+        method: "POST",
+        headers: { "Content-Type": "application/json", Accept: "application/json" },
+        credentials: "same-origin",
+        body: JSON.stringify({ refresh: state.refreshToken }),
+      });
+      if (!response.ok) throw new Error("نشست منقضی شده است.");
+      const tokens = await response.json() as { access: string; refresh?: string };
+      const current = useAuthStore.getState();
+      if (!current.user) throw new Error("اطلاعات حساب در دسترس نیست.");
+      useAuthStore.getState().setSession(tokens.access, tokens.refresh ?? state.refreshToken!, current.user);
+      return tokens.access;
+    } catch {
+      useAuthStore.getState().clearSession();
+      return null;
+    } finally {
+      refreshInFlight = null;
+    }
+  })();
+  return refreshInFlight;
+}
 
 export const api = createApiClient({
   baseUrl: apiBaseUrl,
-  getAccessToken: async () => useAuthStore.getState().accessToken,
+  getAccessToken: getValidAccessToken,
 });
 
 interface TokenPair { access: string; refresh: string; }
