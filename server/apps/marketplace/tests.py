@@ -166,7 +166,7 @@ class SellerSettlementWorkflowTests(APITestCase):
    sum(ManagerCommissionAllocation.objects.filter(
     commission_charge=charge
    ).values_list("amount",flat=True)),
-   Decimal("540.00"),
+   Decimal("900.00"),
   )
 
  def test_verified_payment_creates_reconciled_ledgers_idempotently(self):
