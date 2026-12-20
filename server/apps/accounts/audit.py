@@ -8,8 +8,9 @@ logger = logging.getLogger(__name__)
 
 def record_security_event(request, event_type, *, user=None, success=True, details=None):
     """ثبت حداقلی رویداد؛ رمز، OTP و JWT در این جدول ذخیره نمی‌شوند."""
-    forwarded = request.META.get("HTTP_X_FORWARDED_FOR", "")
-    ip = forwarded.split(",")[0].strip() if forwarded else request.META.get("REMOTE_ADDR")
+    # X-Forwarded-For is client-controlled unless a trusted proxy sanitizes it.
+    # Keep the socket peer address here; trusted-proxy parsing belongs in deployment config.
+    ip = request.META.get("REMOTE_ADDR")
     try:
         # A savepoint prevents a failed audit insert from poisoning an outer
         # business transaction when the caller intentionally treats audit as best-effort.
