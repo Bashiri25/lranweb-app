@@ -713,6 +713,9 @@ class EmployeeSalaryDeductionTests(APITestCase):
         expense.status = EmployeeSalaryExpense.Status.APPROVED
         expense.reviewed_by = self.second
         expense.save(update_fields=["status", "reviewed_by"])
+        # Later ownership changes must not rewrite this already-approved payroll snapshot.
+        self.first.equity_percent = Decimal("10.00")
+        self.first.save(update_fields=["equity_percent", "updated_at"])
         self.client.force_authenticate(self.manager_one)
         response = self.client.get("/api/v1/commercial/manager-commission-balance/")
         self.assertEqual(response.status_code, 200)
