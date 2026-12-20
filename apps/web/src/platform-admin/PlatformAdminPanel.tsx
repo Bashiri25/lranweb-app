@@ -1,7 +1,7 @@
 import { useEffect, useState, type FormEvent } from "react";
 import { api, logoutCurrentSession } from "../auth/api";
 import {
-  Activity, Building2, ChevronRight, CircleUserRound,
+  Activity, Building2, ChevronRight, CircleUserRound, Coins, LockKeyhole,
   LayoutDashboard, LogOut, MessageCircle, RefreshCw, Send, ShieldCheck,
 } from "lucide-react";
 
@@ -104,6 +104,7 @@ export function PlatformAdminPanel({ admin, peer }: { admin: PlatformAdminProfil
         <button className={section === "overview" ? "is-active" : ""} onClick={() => setSection("overview")}><LayoutDashboard size={18}/> نمای کلی</button>
         <button className={section === "messages" ? "is-active" : ""} onClick={() => setSection("messages")}><MessageCircle size={18}/> گفتگوی مدیران</button>
         <button className={section === "profile" ? "is-active" : ""} onClick={() => setSection("profile")}><CircleUserRound size={18}/> مشخصات من</button>
+        <button type="button" className="is-locked" disabled title="تا زمان ثبت پیشنهاد اولیه و تأیید مدیر دیگر غیرفعال است"><Coins size={18}/> سهام <span className="platform-admin-lock-label"><LockKeyhole size={12}/> قفل</span></button>
       </nav>
       <div className="platform-admin-sidebar-bottom">
         <div><ShieldCheck size={16}/> پنل خارج از فضای عمومی</div>
@@ -133,7 +134,7 @@ export function PlatformAdminPanel({ admin, peer }: { admin: PlatformAdminProfil
             {chatPeer ? <div className="platform-admin-peer"><AdminAvatar profile={chatPeer}/><div><strong>{chatPeer.display_name}</strong><small>{chatPeer.position} · {chatPeer.seat_label}</small></div><span className="platform-admin-online">حساب فعال</span></div> : <p className="platform-admin-muted">حساب مدیر دوم هنوز فعال نشده است.</p>}
             <button className="platform-admin-link" onClick={() => setSection("messages")}>رفتن به گفتگوی مدیران <ChevronRight size={16}/></button>
             </article>
-            <article className="platform-admin-card"><div className="platform-admin-card-title"><ShieldCheck size={18}/><h2>مرزبندی دسترسی‌ها</h2></div><p>این پنل فقط برای حساب‌های ثبت‌شده به‌عنوان مدیر کل قابل استفاده است. دسترسی هر درخواست در سمت سرور بررسی می‌شود.</p><div className="platform-admin-security-note">بخش سهام‌داری در این نسخه فعال نیست و هیچ اطلاعات سهامی از مدیران دریافت نمی‌شود.</div></article>
+            <article className="platform-admin-card"><div className="platform-admin-card-title"><ShieldCheck size={18}/><h2>مرزبندی دسترسی‌ها</h2></div><p>این پنل فقط برای حساب‌های ثبت‌شده به‌عنوان مدیر کل قابل استفاده است. دسترسی هر درخواست در سمت سرور بررسی می‌شود.</p><div className="platform-admin-security-note">بخش سهام شرکت فعلاً قفل است. پس از ثبت پیشنهاد اولیه تقسیم سهام توسط یک مدیر و تأیید مدیر دیگر، با مجموع دقیق ۱۰۰٪ فعال می‌شود. هیچ سهمی در حال حاضر ثبت یا تخصیص داده نمی‌شود.</div></article>
           </div>
         </section>}
 
