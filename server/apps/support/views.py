@@ -241,6 +241,14 @@ class ModerationEvidenceView(APIView):
                 "conversation_type": ticket.reported_conversation.conversation_type,
                 "created_at": ticket.reported_conversation.created_at,
             },
+            "participants": [{
+                "user_id": str(row.user.public_id),
+                "display_name": row.user.display_name or row.user.username,
+                "joined_at": row.joined_at,
+                "is_active": row.is_active,
+            } for row in Participant.objects.filter(
+                conversation_id=ticket.reported_conversation_id
+            ).select_related("user").order_by("joined_at", "pk")],
             "reported_message_id": (
                 str(ticket.reported_message.public_id) if ticket.reported_message_id else None
             ),
@@ -325,6 +333,16 @@ class SupportTicketManageView(APIView):
             "decision", "decision_note", "decided_by", "decided_at", "updated_at",
         ])
         if decision is not None:
+            if ticket.user_id != request.user.id:
+                Notification.objects.create(
+                    recipient=ticket.user,
+                    actor=request.user,
+                    notification_type=Notification.Type.SYSTEM,
+                    title="نتیجه بررسی گزارش شما",
+                    body=ticket.decision_note[:500],
+                    target_type="support_ticket",
+                    target_id=str(ticket.public_id),
+                )
             ModerationAuditLog.objects.create(
                 ticket=ticket, actor=request.user,
                 action=ModerationAuditLog.Action.DECISION_RECORDED,
