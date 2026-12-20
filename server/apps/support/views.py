@@ -471,13 +471,28 @@ class ModerationAppealListCreateView(APIView):
             if status not in ModerationAppeal.Status.values:
                 raise ValidationError({"status": "وضعیت اعتراض معتبر نیست."})
             queryset = queryset.filter(status=status)
-        else:
-            queryset = queryset.filter(appellant=request.user)
+            return Response({
+                "results": [
+                    self._serialize(row, manager=True)
+                    for row in queryset[:100]
+                ]
+            })
+
+        queryset = queryset.filter(appellant=request.user)
+        eligible = SupportTicket.objects.filter(
+            kind=SupportTicket.Kind.REPORT,
+            reported_user=request.user,
+            decision__in=("warning", "content_removed"),
+            decided_at__gte=timezone.now() - timedelta(days=14),
+        ).exclude(appeal__isnull=False).order_by("-decided_at")[:100]
         return Response({
-            "results": [
-                self._serialize(row, manager=manager)
-                for row in queryset[:100]
-            ]
+            "results": [self._serialize(row) for row in queryset[:100]],
+            "eligible_tickets": [{
+                "ticket_id": str(ticket.public_id),
+                "decision": ticket.decision,
+                "decision_note": ticket.decision_note,
+                "decided_at": ticket.decided_at,
+            } for ticket in eligible],
         })
 
 
@@ -513,9 +528,10 @@ class ModerationAppealReviewView(APIView):
                     conversation_id=ticket.reported_conversation_id,
                 ).first()
                 if message and message.deleted_at:
-                    message.body = ticket.reported_message_body_snapshot
+                    # Soft deletion preserves the current body; do not overwrite
+                    # edits made after the original report when restoring visibility.
                     message.deleted_at = None
-                    message.save(update_fields=["body", "deleted_at"])
+                    message.save(update_fields=["deleted_at"])
             ticket.decision = "no_violation"
             ticket.decision_note = "رأی قبلی پس از رسیدگی به اعتراض نقض شد: " + note.strip()
             ticket.decided_by = request.user
