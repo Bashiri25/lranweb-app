@@ -83,6 +83,10 @@ REST_FRAMEWORK = {
         "login_otp_request": "5/hour", "login_otp_verify": "10/hour",
         "password_login": "5/minute", "token_refresh": "30/minute",
         "manager_sensitive": "10/minute",
+        "user_search": "30/minute",
+        "community_group_create": "5/hour",
+        "community_group_invite": "30/hour",
+        "community_group_join_request": "10/hour",
     },
 }
 SIMPLE_JWT = {
