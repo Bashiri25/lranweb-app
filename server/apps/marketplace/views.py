@@ -1,11 +1,12 @@
 from django.db import transaction
 from django.db.models import Q
+from django.utils import timezone
 from rest_framework import generics, permissions, status
 from rest_framework.exceptions import PermissionDenied, ValidationError
 from rest_framework.response import Response
 from rest_framework.views import APIView
-from .models import SellerProfile, Product, Order, OrderItem
-from .serializers import SellerProfileSerializer, ProductSerializer, OrderSerializer, SellerOrderSerializer, PaymentTransactionSerializer
+from .models import SellerProfile, Product, Order, OrderItem, StoreDiscountCode, StoreDiscountRedemption
+from .serializers import SellerProfileSerializer, ProductSerializer, OrderSerializer, SellerOrderSerializer, PaymentTransactionSerializer, StoreDiscountCodeSerializer
 
 class MySellerProfileView(generics.RetrieveUpdateAPIView):
     serializer_class = SellerProfileSerializer
@@ -62,6 +63,57 @@ class ProductPublishView(APIView):
         product.save(update_fields=["status", "updated_at"])
         return Response(ProductSerializer(product).data)
 
+
+class StoreDiscountCodeListCreateView(generics.ListCreateAPIView):
+    serializer_class = StoreDiscountCodeSerializer
+    permission_classes = [permissions.IsAuthenticated]
+
+    def get_queryset(self):
+        return StoreDiscountCode.objects.filter(
+            seller__user=self.request.user
+        ).prefetch_related("products").order_by("-created_at")
+
+    def perform_create(self, serializer):
+        seller = SellerProfile.objects.filter(user=self.request.user, is_active=True).first()
+        if seller is None:
+            raise PermissionDenied("برای ساخت کد تخفیف، فروشگاه باید فعال باشد.")
+        serializer.save(seller=seller)
+
+    def create(self, request, *args, **kwargs):
+        serializer = self.get_serializer(data=request.data)
+        serializer.is_valid(raise_exception=True)
+        products = serializer.validated_data.get("products", [])
+        seller = SellerProfile.objects.filter(user=request.user, is_active=True).first()
+        if seller is None:
+            raise PermissionDenied("فروشگاه فعال پیدا نشد.")
+        if any(product.seller_id != seller.id for product in products):
+            raise PermissionDenied("فقط محصولات همین فروشگاه را می‌توان به کد تخفیف متصل کرد.")
+        serializer.save(seller=seller)
+        return Response(serializer.data, status=status.HTTP_201_CREATED)
+
+
+class StoreDiscountCodeDetailView(generics.RetrieveUpdateDestroyAPIView):
+    serializer_class = StoreDiscountCodeSerializer
+    permission_classes = [permissions.IsAuthenticated]
+    lookup_field = "pk"
+
+    def get_queryset(self):
+        return StoreDiscountCode.objects.filter(
+            seller__user=self.request.user
+        ).prefetch_related("products")
+
+    def perform_update(self, serializer):
+        products = serializer.validated_data.get("products")
+        if products is not None and any(product.seller.user_id != self.request.user.id for product in products):
+            raise PermissionDenied("فقط محصولات همین فروشگاه را می‌توان به کد تخفیف متصل کرد.")
+        serializer.save()
+
+    def perform_destroy(self, instance):
+        # سوابق استفاده مالی نباید حذف شوند؛ کد به‌جای حذف غیرفعال می‌شود.
+        instance.is_active = False
+        instance.save(update_fields=["is_active"])
+
+
 class OrderCreateView(APIView):
     permission_classes = [permissions.IsAuthenticated]
     def post(self, request):
@@ -78,12 +130,32 @@ class OrderCreateView(APIView):
             )}
             if len(products) != len(set(product_ids)):
                 raise ValidationError("یک یا چند محصول موجود یا فعال نیست.")
+            discount_code_text = str(request.data.get("discount_code", "")).strip().upper()
+            discount = None
+            if discount_code_text:
+                discount = StoreDiscountCode.objects.select_for_update().filter(
+                    code=discount_code_text, is_active=True
+                ).first()
+                now = timezone.now()
+                if discount is None or not discount.seller.is_active:
+                    raise ValidationError({"discount_code": "کد تخفیف معتبر نیست."})
+                if now < discount.starts_at or now >= discount.ends_at:
+                    raise ValidationError({"discount_code": "مهلت استفاده از این کد تمام شده یا هنوز شروع نشده است."})
+                if discount.usage_limit is not None and discount.usage_count >= discount.usage_limit:
+                    raise ValidationError({"discount_code": "ظرفیت استفاده از کد تکمیل شده است."})
+                used_by_user = StoreDiscountRedemption.objects.filter(
+                    discount_code=discount, user=request.user
+                ).count()
+                if used_by_user >= discount.per_user_limit:
+                    raise ValidationError({"discount_code": "سهمیه استفاده شما از این کد تمام شده است."})
+
             order = Order.objects.create(
                 buyer=request.user, shipping_name=request.data["shipping_name"],
                 shipping_phone=request.data["shipping_phone"], shipping_address=request.data["shipping_address"],
                 shipping_postal_code=request.data.get("shipping_postal_code", "")
             )
             total = 0
+            eligible_total = 0
             for row in items:
                 if not isinstance(row, dict): raise ValidationError("قلم سبد نامعتبر است.")
                 product = products.get(str(row.get("product_id")))
@@ -97,8 +169,33 @@ class OrderCreateView(APIView):
                 product.stock_quantity -= qty
                 product.save(update_fields=["stock_quantity", "updated_at"])
                 total += line
-            order.total_amount = total
-            order.save(update_fields=["total_amount", "updated_at"])
+                if discount is not None and product.seller_id == discount.seller_id:
+                    if discount.applies_to_all_products or discount.products.filter(pk=product.pk).exists():
+                        eligible_total += line
+            if discount is not None:
+                if eligible_total == 0:
+                    raise ValidationError({"discount_code": "این کد برای محصولات این سفارش قابل استفاده نیست."})
+                if eligible_total < discount.minimum_order_amount:
+                    raise ValidationError({"discount_code": "مبلغ محصولات مشمول تخفیف به حداقل خرید نمی‌رسد."})
+                if discount.discount_type == StoreDiscountCode.DiscountType.PERCENT:
+                    discount_amount = (eligible_total * discount.value) // 100
+                else:
+                    discount_amount = min(eligible_total, discount.value)
+                if discount.max_discount_amount is not None:
+                    discount_amount = min(discount_amount, discount.max_discount_amount)
+                if discount_amount <= 0:
+                    raise ValidationError({"discount_code": "مبلغ تخفیف معتبر نیست."})
+                order.discount_code = discount
+                order.discount_amount = discount_amount
+                discount.usage_count += 1
+                discount.save(update_fields=["usage_count"])
+                StoreDiscountRedemption.objects.create(
+                    discount_code=discount, user=request.user, order=order,
+                    discount_amount=discount_amount
+                )
+            order.subtotal_amount = total
+            order.total_amount = total - (order.discount_amount or 0)
+            order.save(update_fields=["subtotal_amount", "discount_amount", "discount_code", "total_amount", "updated_at"])
         return Response(OrderSerializer(order).data, status=status.HTTP_201_CREATED)
 
 class MyOrdersView(generics.ListAPIView):
