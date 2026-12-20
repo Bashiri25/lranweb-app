@@ -110,6 +110,15 @@ class StoreDiscountCodeTests(APITestCase):
   self.assertEqual(response.status_code,201)
   self.assertEqual(response.data["code"],"SPRING-10")
 
+ def test_percentage_discount_over_100_is_rejected(self):
+  response=self.client.post("/api/v1/marketplace/seller/discount-codes/",{
+   "code":"TOO-MUCH","discount_type":"percent","value":101,
+   "starts_at":(timezone.now()-timedelta(minutes=1)).isoformat(),
+   "ends_at":(timezone.now()+timedelta(days=1)).isoformat(),
+   "applies_to_all_products":True
+  },format="json")
+  self.assertEqual(response.status_code,400)
+
  def test_seller_cannot_attach_another_sellers_product(self):
   other_user=User.objects.create_user(username="discount-other",password="Strong-Password-928!")
   other_seller=SellerProfile.objects.create(user=other_user,store_name="فروشگاه دیگر",is_active=True)
