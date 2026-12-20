@@ -293,7 +293,7 @@ class AccountUserReport(models.Model):
     class Meta:
         ordering = ["created_at", "pk"]
         constraints = [
-            models.UniqueConstraint(fields=["reporter", "target_user"], name="unique_account_user_reporter_target"),
+            models.UniqueConstraint(fields=["reporter", "target_user"], name="unique_acct_report_pair"),
             models.CheckConstraint(condition=~models.Q(reporter=models.F("target_user")), name="account_report_users_differ"),
         ]
         indexes = [
