@@ -5,6 +5,7 @@ from rest_framework.test import APIClient
 
 from apps.notifications.models import Notification
 from apps.accounts.models import SecurityAuditEvent
+from apps.accounts.models import SecurityAuditEvent
 
 from .models import (
     PlatformAdminAccount, PlatformEquityConfiguration,
@@ -65,6 +66,31 @@ class PlatformEquityGovernanceTests(TestCase):
         decide_platform_equity_transfer(actor=self.second, request_id=transfer.pk, decision="rejected")
         self.assertEqual(PlatformEquityHolding.objects.get(user=self.first).shares, 6000)
         self.assertFalse(PlatformEquityHolding.objects.filter(user=self.recipient).exists())
+
+    def test_equity_initialization_audit_is_written_only_for_initialization(self):
+        self.client.force_authenticate(self.first, token={"platform_admin_mfa": True})
+        initialized = self.client.post(
+            "/api/v1/marketplace/platform-admin/equity/initialize/",
+            {"total_shares": 10000, "first_shares": 6000, "second_shares": 4000},
+            format="json",
+        )
+        self.assertEqual(initialized.status_code, 201)
+        self.assertEqual(
+            SecurityAuditEvent.objects.filter(
+                user=self.first,
+                event_type=SecurityAuditEvent.EventType.EQUITY_INITIALIZED,
+            ).count(),
+            1,
+        )
+        overview = self.client.get("/api/v1/marketplace/platform-admin/equity/")
+        self.assertEqual(overview.status_code, 200)
+        self.assertEqual(
+            SecurityAuditEvent.objects.filter(
+                user=self.first,
+                event_type=SecurityAuditEvent.EventType.EQUITY_INITIALIZED,
+            ).count(),
+            1,
+        )
 
     def test_transfer_api_notifies_other_admin_and_requester(self):
         self.initialize()
