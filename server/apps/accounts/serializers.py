@@ -37,3 +37,47 @@ class CurrentUserSerializer(serializers.ModelSerializer):
 
     def validate_phone_number(self, value):
         return value or None
+
+
+import hashlib
+import hmac
+import logging
+from django.conf import settings
+from rest_framework_simplejwt.serializers import TokenObtainPairSerializer
+from rest_framework.exceptions import AuthenticationFailed
+from .audit import record_security_event
+from .models import SecurityAuditEvent
+
+logger = logging.getLogger(__name__)
+
+
+class AuditedTokenObtainPairSerializer(TokenObtainPairSerializer):
+    """ثبت نتیجه ورود بدون ذخیره نام کاربری خام یا رمز عبور."""
+
+    def validate(self, attrs):
+        request = self.context.get("request")
+        try:
+            data = super().validate(attrs)
+        except AuthenticationFailed:
+            if request is not None:
+                supplied = str(attrs.get(self.username_field, "")).strip().lower()
+                fingerprint = hmac.new(
+                    settings.SECRET_KEY.encode(),
+                    supplied.encode("utf-8", errors="ignore"),
+                    hashlib.sha256,
+                ).hexdigest()[:24]
+                record_security_event(
+                    request,
+                    SecurityAuditEvent.EventType.LOGIN_FAILED,
+                    success=False,
+                    details={"identifier_fingerprint": fingerprint},
+                )
+            raise
+
+        if request is not None:
+            record_security_event(
+                request,
+                SecurityAuditEvent.EventType.PASSWORD_LOGIN,
+                user=self.user,
+            )
+        return data
