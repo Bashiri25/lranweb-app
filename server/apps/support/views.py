@@ -14,10 +14,10 @@ from apps.commercial.models import PlatformManagerAccount
 from apps.notifications.models import Notification
 from .models import (
     SupportTicket, SupportTicketMessage, ModerationAuditLog, ModerationAppeal,
-    AccountSanction, AccountSanctionAppeal, AccountSanctionAuditLog,
+    AccountSanction, AccountSanctionAppeal, AccountSanctionAuditLog, ModerationStaffAccess,
 )
 from apps.messaging.models import Conversation, Participant, Message
-from .permissions import IsPlatformManager
+from .permissions import IsPlatformManager, IsModerationStaffOrPlatformManager
 from .serializers import SupportTicketSerializer, SupportTicketMessageSerializer
 
 UserModel = get_user_model()
@@ -25,6 +25,12 @@ UserModel = get_user_model()
 
 def _is_manager(user):
     return PlatformManagerAccount.objects.filter(user=user, is_active=True).exists()
+
+
+def _is_moderation_staff(user):
+    return ModerationStaffAccess.objects.filter(
+        user=user, is_active=True, can_request_sanctions=True
+    ).exists()
 
 
 def _notify_managers(actor, title, body, ticket):
@@ -731,9 +737,85 @@ def _notify_sanction_managers(actor, title, body, sanction):
     ])
 
 
-class AccountSanctionListCreateView(APIView):
-    """دو مرحله‌ای کردن محدودیت حساب: درخواست یک مدیر و تأیید مدیر دیگر."""
+class ModerationStaffAccessView(APIView):
+    """Only platform managers can grant or revoke moderation-staff permissions."""
     permission_classes = [IsPlatformManager]
+    throttle_classes = [ScopedRateThrottle]
+    throttle_scope = "manager_sensitive"
+
+    def get(self, request):
+        rows = ModerationStaffAccess.objects.select_related("user", "assigned_by").all()[:200]
+        return Response({"results": [{
+            "public_id": str(row.public_id),
+            "user_id": str(row.user.public_id),
+            "username": row.user.username,
+            "display_name": row.user.display_name or row.user.username,
+            "is_active": row.is_active,
+            "can_request_sanctions": row.can_request_sanctions,
+            "max_duration_minutes": row.max_duration_minutes,
+            "assigned_by": row.assigned_by.username,
+            "created_at": row.created_at,
+        } for row in rows]})
+
+    @transaction.atomic
+    def post(self, request):
+        raw_user_id = request.data.get("user_id")
+        try:
+            user_uuid = UUID(str(raw_user_id))
+        except (ValueError, TypeError, AttributeError):
+            raise ValidationError({"user_id": "شناسه عمومی کاربر معتبر نیست."})
+        user = UserModel.objects.select_for_update().filter(public_id=user_uuid, is_active=True).first()
+        if not user:
+            raise NotFound("کاربر فعال پیدا نشد.")
+        if user.is_superuser or PlatformManagerAccount.objects.filter(user=user, is_active=True).exists():
+            raise ValidationError({"user_id": "مدیران و حساب‌های سیستمی از مسیر کارکنان رسیدگی مدیریت نمی‌شوند."})
+        enabled = request.data.get("can_request_sanctions", True)
+        if not isinstance(enabled, bool):
+            raise ValidationError({"can_request_sanctions": "مقدار باید true یا false باشد."})
+        limit = request.data.get("max_duration_minutes", 1440)
+        if isinstance(limit, bool) or not isinstance(limit, int) or not 1 <= limit <= 43200:
+            raise ValidationError({"max_duration_minutes": "حداکثر مدت باید بین ۱ تا ۴۳۲۰۰ دقیقه باشد."})
+        access, created = ModerationStaffAccess.objects.update_or_create(
+            user=user,
+            defaults={
+                "is_active": True, "can_request_sanctions": enabled,
+                "max_duration_minutes": limit, "assigned_by": request.user,
+            },
+        )
+        AccountSanctionAuditLog.objects.create(
+            sanction=AccountSanction.objects.filter(requested_by=user).order_by("-created_at").first()
+            if AccountSanction.objects.filter(requested_by=user).exists() else
+            AccountSanction.objects.filter(requested_by=request.user).order_by("-created_at").first(),
+            actor=request.user, action="staff_access_granted",
+            metadata={"staff_user_id": str(user.public_id), "can_request_sanctions": enabled,
+                      "max_duration_minutes": limit},
+        ) if AccountSanction.objects.filter(requested_by=request.user).exists() else None
+        return Response({
+            "user_id": str(user.public_id), "is_active": access.is_active,
+            "can_request_sanctions": access.can_request_sanctions,
+            "max_duration_minutes": access.max_duration_minutes, "created": created,
+        }, status=201 if created else 200)
+
+
+class ModerationStaffAccessDetailView(APIView):
+    permission_classes = [IsPlatformManager]
+    throttle_classes = [ScopedRateThrottle]
+    throttle_scope = "manager_sensitive"
+
+    @transaction.atomic
+    def delete(self, request, public_id):
+        access = ModerationStaffAccess.objects.select_for_update().filter(public_id=public_id).first()
+        if not access:
+            raise NotFound("دسترسی کارمند رسیدگی پیدا نشد.")
+        access.is_active = False
+        access.can_request_sanctions = False
+        access.save(update_fields=["is_active", "can_request_sanctions", "updated_at"])
+        return Response({"public_id": str(access.public_id), "is_active": False})
+
+
+class AccountSanctionListCreateView(APIView):
+    """Staff may request bounded temporary restrictions; managers review every request."""
+    permission_classes = [IsModerationStaffOrPlatformManager]
     throttle_classes = [ScopedRateThrottle]
     throttle_scope = "manager_sensitive"
 
@@ -759,13 +841,21 @@ class AccountSanctionListCreateView(APIView):
         status = request.query_params.get("status", AccountSanction.Status.PENDING)
         if status not in AccountSanction.Status.values:
             raise ValidationError({"status": "وضعیت محدودیت معتبر نیست."})
-        rows = AccountSanction.objects.filter(status=status).select_related(
-            "target_user", "requested_by", "approved_by"
-        )[:100]
+        rows = AccountSanction.objects.filter(status=status)
+        if not _is_manager(request.user):
+            rows = rows.filter(requested_by=request.user)
+        rows = rows.select_related("target_user", "requested_by", "approved_by")[:100]
         return Response({"results": [self._serialize(row) for row in rows]})
 
     @transaction.atomic
     def post(self, request):
+        is_manager = _is_manager(request.user)
+        staff_access = None if is_manager else ModerationStaffAccess.objects.select_for_update().filter(
+            user=request.user, is_active=True, can_request_sanctions=True
+        ).first()
+        if not is_manager and staff_access is None:
+            raise PermissionDenied("مجوز ثبت درخواست محدودسازی را ندارید.")
+
         target_id = request.data.get("target_user_id")
         try:
             target_uuid = UUID(str(target_id))
@@ -781,29 +871,47 @@ class AccountSanctionListCreateView(APIView):
             raise ValidationError({"target_user_id": "این حساب برای این فرایند قابل محدودسازی نیست."})
         if PlatformManagerAccount.objects.filter(user=target_user, is_active=True).exists():
             raise ValidationError({"target_user_id": "محدودسازی حساب مدیران باید از فرایند مستقل حاکمیت مدیران انجام شود."})
+        if ModerationStaffAccess.objects.filter(user=target_user, is_active=True).exists():
+            raise ValidationError({"target_user_id": "محدودسازی کارکنان رسیدگی باید از فرایند مستقل منابع انسانی انجام شود."})
 
         kind = request.data.get("kind")
         if kind not in AccountSanction.Kind.values:
             raise ValidationError({"kind": "نوع محدودیت معتبر نیست."})
+        if not is_manager and kind != AccountSanction.Kind.TEMPORARY:
+            raise PermissionDenied("کارکنان رسیدگی فقط می‌توانند درخواست محدودیت موقت ثبت کنند.")
         reason = request.data.get("reason")
         if not isinstance(reason, str) or not 10 <= len(reason.strip()) <= 3000:
             raise ValidationError({"reason": "دلیل محدودیت باید بین ۱۰ تا ۳۰۰۰ نویسه باشد."})
+
+        duration_fields = ("duration_minutes", "duration_hours", "duration_days")
+        supplied = [field for field in duration_fields if field in request.data and request.data.get(field) not in (None, "")]
         now = timezone.now()
         expires_at = None
+        duration_minutes = None
         if kind == AccountSanction.Kind.TEMPORARY:
-            days = request.data.get("duration_days")
-            if isinstance(days, bool) or not isinstance(days, int) or not 1 <= days <= 30:
-                raise ValidationError({"duration_days": "محدودیت موقت باید بین ۱ تا ۳۰ روز باشد."})
-            expires_at = now + timedelta(days=days)
-        elif request.data.get("duration_days") not in (None, ""):
-            raise ValidationError({"duration_days": "برای مسدودسازی دائمی مدت تعیین نمی‌شود."})
+            if len(supplied) != 1:
+                raise ValidationError({"duration": "برای محدودیت موقت دقیقاً یکی از duration_minutes، duration_hours یا duration_days را وارد کنید."})
+            field = supplied[0]
+            value = request.data.get(field)
+            if isinstance(value, bool) or not isinstance(value, int) or value < 1:
+                raise ValidationError({field: "مدت باید عدد صحیح مثبت باشد."})
+            multiplier = {"duration_minutes": 1, "duration_hours": 60, "duration_days": 1440}[field]
+            duration_minutes = value * multiplier
+            if duration_minutes > 43200:
+                raise ValidationError({"duration": "مدت محدودیت موقت حداکثر ۳۰ روز است."})
+            if staff_access and duration_minutes > staff_access.max_duration_minutes:
+                raise PermissionDenied(
+                    f"حداکثر مدت مجاز برای درخواست محدودیت توسط شما {staff_access.max_duration_minutes} دقیقه است."
+                )
+            expires_at = now + timedelta(minutes=duration_minutes)
+        elif supplied:
+            raise ValidationError({"duration": "برای مسدودسازی دائمی مدت تعیین نمی‌شود."})
 
         existing = AccountSanction.objects.filter(
             target_user=target_user,
             status__in=[AccountSanction.Status.PENDING, AccountSanction.Status.ACTIVE],
         ).filter(
-            Q(status=AccountSanction.Status.PENDING)
-            | Q(starts_at__lte=now)
+            Q(status=AccountSanction.Status.PENDING) | Q(starts_at__lte=now)
         ).filter(
             Q(expires_at__isnull=True) | Q(expires_at__gt=now)
         ).exists()
@@ -811,16 +919,15 @@ class AccountSanctionListCreateView(APIView):
             raise ValidationError({"target_user_id": "برای این حساب محدودیت در انتظار یا مؤثری وجود دارد."})
 
         sanction = AccountSanction.objects.create(
-            target_user=target_user,
-            kind=kind,
-            reason=reason.strip(),
-            starts_at=now,
-            expires_at=expires_at,
-            requested_by=request.user,
+            target_user=target_user, kind=kind, reason=reason.strip(),
+            starts_at=now, expires_at=expires_at, requested_by=request.user,
         )
         AccountSanctionAuditLog.objects.create(
             sanction=sanction, actor=request.user, action="requested",
-            metadata={"kind": kind, "duration_days": request.data.get("duration_days")},
+            metadata={
+                "kind": kind, "duration_minutes": duration_minutes,
+                "requested_by_role": "platform_manager" if is_manager else "moderation_staff",
+            },
         )
         _notify_sanction_managers(
             request.user, "درخواست محدودسازی حساب برای تأیید",
