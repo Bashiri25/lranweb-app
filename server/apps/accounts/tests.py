@@ -309,6 +309,10 @@ class PlatformAdminPanelTests(APITestCase):
         self.assertEqual(self.first_admin.avatar_url, "https://cdn.example.test/founder-one.png")
 
     def test_founders_can_message_each_other_with_profile_metadata(self):
+        self.first_admin.position = "مدیر مؤسس"
+        self.first_admin.avatar_url = "https://cdn.example.test/founder-one.png"
+        self.first_admin.profile_completed = True
+        self.first_admin.save(update_fields=["position", "avatar_url", "profile_completed"])
         self.client.force_authenticate(self.first)
         sent = self.client.post("/api/v1/accounts/platform-admin/messages/", {
             "body": "سلام، درباره برنامه امروز صحبت کنیم.",
