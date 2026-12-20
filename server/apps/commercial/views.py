@@ -265,9 +265,20 @@ class ManagerEquityTransferRequestListCreateView(generics.ListCreateAPIView):
     ).all()
 
     def perform_create(self, serializer):
+        from django.db import transaction
+        from decimal import Decimal
         _require_two_active_managers()
-        manager = PlatformManagerAccount.objects.get(user=self.request.user, is_active=True)
-        request_obj = serializer.save(from_manager=manager)
+        with transaction.atomic():
+            manager = PlatformManagerAccount.objects.select_for_update().get(user=self.request.user, is_active=True)
+            if manager.equity_percent < serializer.validated_data["equity_percent"]:
+                raise ValidationError({"equity_percent": "موجودی سهام مدیر برای این انتقال کافی نیست."})
+            holder, _ = EquityHolder.objects.get_or_create(
+                identifier=serializer.validated_data["recipient_identifier"],
+                defaults={"name": serializer.validated_data["recipient_name"]},
+            )
+            if holder.name != serializer.validated_data["recipient_name"]:
+                raise ValidationError({"recipient_identifier": "این شناسه قبلاً با نام سهام‌دار دیگری ثبت شده است."})
+            request_obj = serializer.save(from_manager=manager, recipient_holder=holder)
         _audit(self.request.user, "manager_equity_transfer.requested", "manager_equity_transfer",
                request_obj.public_id, ManagerEquityTransferRequestSerializer(request_obj).data)
         _notify_other_managers(self.request.user, "درخواست انتقال سهام مدیر",
@@ -287,7 +298,7 @@ class ManagerEquityTransferReviewView(APIView):
             raise ValidationError({"review_note": "توضیح حداکثر ۱۰۰۰ نویسه است."})
         from django.db import transaction
         with transaction.atomic():
-            transfer = ManagerEquityTransferRequest.objects.select_for_update().filter(public_id=public_id).first()
+            transfer = ManagerEquityTransferRequest.objects.select_for_update().select_related("from_manager", "recipient_holder").filter(public_id=public_id).first()
             if not transfer:
                 raise ValidationError("درخواست انتقال سهام پیدا نشد.")
             if transfer.from_manager_id == manager.pk:
