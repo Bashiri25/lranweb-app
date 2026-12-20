@@ -53,7 +53,7 @@ class Migration(migrations.Migration):
                 "constraints": [
                     models.UniqueConstraint(fields=("code", "version"), name="uniq_subscription_plan_version"),
                     models.CheckConstraint(condition=models.Q(("duration_days__gt", 0)), name="subscription_duration_positive"),
-                    models.CheckConstraint(condition=models.Q(("effective_until__isnull", True), ("effective_until__gt", models.F("effective_from")), _connector="OR"), name="subscription_plan_valid_period"),
+                    models.CheckConstraint(condition=(models.Q(effective_until__isnull=True) | models.Q(effective_until__gt=models.F("effective_from"))), name="subscription_plan_valid_period"),
                 ],
             },
         ),
