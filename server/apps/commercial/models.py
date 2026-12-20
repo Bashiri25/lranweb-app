@@ -409,6 +409,7 @@ class FinancialTransaction(models.Model):
         indexes = [models.Index(fields=["status", "-created_at"], name="comm_fin_tx_status_idx")]
         constraints = [
             models.CheckConstraint(condition=Q(amount__gt=0), name="commercial_fin_tx_amount_positive"),
+            models.UniqueConstraint(fields=["account", "external_reference"], condition=~Q(external_reference=""), name="commercial_fin_tx_external_ref_uniq"),
         ]
 
 
