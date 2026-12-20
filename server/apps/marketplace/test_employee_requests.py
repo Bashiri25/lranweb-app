@@ -3,6 +3,7 @@ from django.test import TestCase
 from rest_framework.test import APIClient
 
 from apps.notifications.models import Notification
+from apps.accounts.models import SecurityAuditEvent
 
 from apps.marketplace.models import (
     PlatformAdminAccount, PlatformAdminGrant, PlatformEmployeeRequest,
@@ -59,6 +60,11 @@ class PlatformEmployeeRequestTests(TestCase):
             ).count(),
             2,
         )
+        self.assertTrue(SecurityAuditEvent.objects.filter(
+            user=self.employee,
+            event_type=SecurityAuditEvent.EventType.EMPLOYEE_REQUEST_SUBMITTED,
+            details__target_id=public_id,
+        ).exists())
 
         self.client.force_authenticate(self.admin)
         self.assertEqual(self.client.get(self.list_url).status_code, 403)
@@ -111,6 +117,11 @@ class PlatformEmployeeRequestTests(TestCase):
             ).count(),
             1,
         )
+        self.assertTrue(SecurityAuditEvent.objects.filter(
+            user=self.admin,
+            event_type=SecurityAuditEvent.EventType.EMPLOYEE_REQUEST_DECIDED,
+            details__target_id=str(item.public_id), details__decision="approved",
+        ).exists())
 
     def test_rejection_requires_reason_and_submitter_cannot_review_own_request(self):
         item = PlatformEmployeeRequest.objects.create(
