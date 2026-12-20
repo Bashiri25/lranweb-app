@@ -447,13 +447,15 @@ class PlatformAdminUsersView(PlatformAdminAPIView):
 
         total = queryset.count()
         page_size = 25
+        total_pages = max(1, (total + page_size - 1) // page_size)
+        page = min(page, total_pages)
         start = (page - 1) * page_size
         users = queryset[start:start + page_size]
         return Response({
             "count": total,
             "page": page,
             "page_size": page_size,
-            "total_pages": (total + page_size - 1) // page_size,
+            "total_pages": total_pages,
             "users": [{
                 "public_id": str(user.public_id),
                 "username": user.username,
