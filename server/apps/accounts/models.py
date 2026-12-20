@@ -182,6 +182,92 @@ class UserRating(models.Model):
 
 
 
+
+class UserRatingReport(models.Model):
+    class Status(models.TextChoices):
+        PENDING = "pending", "در انتظار بررسی"
+        UPHELD = "upheld", "گزارش تأیید شد و نظر مخفی شد"
+        DISMISSED = "dismissed", "گزارش رد شد"
+
+    public_id = models.UUIDField(default=uuid.uuid4, unique=True, editable=False)
+    rating = models.ForeignKey(UserRating, on_delete=models.PROTECT, related_name="reports")
+    reporter = models.ForeignKey(User, on_delete=models.PROTECT, related_name="rating_reports_submitted")
+    reason = models.CharField(max_length=1000)
+    status = models.CharField(max_length=16, choices=Status.choices, default=Status.PENDING)
+    reviewer = models.ForeignKey(
+        User, on_delete=models.PROTECT, null=True, blank=True,
+        related_name="rating_reports_reviewed",
+    )
+    review_note = models.CharField(max_length=1000, blank=True, default="")
+    reviewed_at = models.DateTimeField(null=True, blank=True)
+    created_at = models.DateTimeField(auto_now_add=True)
+    updated_at = models.DateTimeField(auto_now=True)
+
+    class Meta:
+        ordering = ["created_at", "pk"]
+        constraints = [
+            models.UniqueConstraint(fields=["rating", "reporter"], name="unique_rating_reporter"),
+        ]
+        indexes = [
+            models.Index(fields=["status", "created_at"], name="rating_report_queue_idx"),
+        ]
+
+
+class UserRatingReportAppeal(models.Model):
+    class Status(models.TextChoices):
+        PENDING = "pending", "در انتظار رسیدگی"
+        CONFIRMED = "confirmed", "مخفی‌سازی تأیید شد"
+        OVERTURNED = "overturned", "مخفی‌سازی لغو شد"
+
+    public_id = models.UUIDField(default=uuid.uuid4, unique=True, editable=False)
+    report = models.OneToOneField(UserRatingReport, on_delete=models.PROTECT, related_name="appeal")
+    appellant = models.ForeignKey(User, on_delete=models.PROTECT, related_name="rating_report_appeals")
+    body = models.CharField(max_length=2000)
+    status = models.CharField(max_length=16, choices=Status.choices, default=Status.PENDING)
+    reviewer = models.ForeignKey(
+        User, on_delete=models.PROTECT, null=True, blank=True,
+        related_name="rating_report_appeals_reviewed",
+    )
+    review_note = models.CharField(max_length=1000, blank=True, default="")
+    reviewed_at = models.DateTimeField(null=True, blank=True)
+    created_at = models.DateTimeField(auto_now_add=True)
+
+    class Meta:
+        ordering = ["created_at", "pk"]
+        indexes = [
+            models.Index(fields=["status", "created_at"], name="rating_appeal_queue_idx"),
+        ]
+
+
+class UserRatingModerationAudit(models.Model):
+    class Action(models.TextChoices):
+        REPORTED = "reported", "گزارش ثبت شد"
+        REPORT_REVIEWED = "report_reviewed", "گزارش بررسی شد"
+        APPEALED = "appealed", "اعتراض ثبت شد"
+        APPEAL_REVIEWED = "appeal_reviewed", "اعتراض بررسی شد"
+
+    public_id = models.UUIDField(default=uuid.uuid4, unique=True, editable=False)
+    report = models.ForeignKey(UserRatingReport, on_delete=models.PROTECT, related_name="audit_events")
+    actor = models.ForeignKey(User, on_delete=models.PROTECT, related_name="rating_moderation_actions")
+    action = models.CharField(max_length=24, choices=Action.choices)
+    metadata = models.JSONField(default=dict, blank=True)
+    created_at = models.DateTimeField(auto_now_add=True)
+
+    class Meta:
+        ordering = ["-created_at", "-pk"]
+        indexes = [
+            models.Index(fields=["report", "-created_at"], name="rating_moderation_audit_idx"),
+        ]
+
+    def save(self, *args, **kwargs):
+        if self.pk is not None:
+            raise ValueError("Rating moderation audit records are immutable.")
+        return super().save(*args, **kwargs)
+
+    def delete(self, *args, **kwargs):
+        raise ValueError("Rating moderation audit records cannot be deleted.")
+
+
 class GoogleIdentity(models.Model):
     """A verified Google subject linked to exactly one local account."""
     user = models.OneToOneField(
