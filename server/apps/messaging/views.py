@@ -1,3 +1,4 @@
+from uuid import UUID
 from django.contrib.auth import get_user_model
 from django.db import transaction
 from django.db.models import Q, Max
@@ -47,10 +48,21 @@ class ConversationListCreateView(generics.ListCreateAPIView):
         ids = request.data.get("participant_ids", [])
         if not isinstance(ids, list) or not ids or len(ids) > 20:
             raise ValidationError({"participant_ids": "حداقل یک و حداکثر ۲۰ عضو دیگر مشخص کن."})
-        users = list(User.objects.filter(public_id__in=ids, is_active=True))
-        if len(users) != len(set(ids)) or request.user in users:
-            raise ValidationError({"participant_ids": "شناسه اعضا نامعتبر یا تکراری است."})
-        conversation = Conversation.objects.create(created_by=request.user, title=request.data.get("title", "")[:160])
+        if any(not isinstance(item, str) for item in ids):
+            raise ValidationError({"participant_ids": "شناسه همه اعضا باید UUID متنی معتبر باشد."})
+        if len(ids) != len(set(ids)):
+            raise ValidationError({"participant_ids": "شناسه اعضا نباید تکراری باشد."})
+        try:
+            normalized_ids = [UUID(item) for item in ids]
+        except (ValueError, TypeError, AttributeError):
+            raise ValidationError({"participant_ids": "یکی از شناسه‌های اعضا معتبر نیست."})
+        title = request.data.get("title", "")
+        if not isinstance(title, str) or len(title) > 160:
+            raise ValidationError({"title": "عنوان گفتگو باید متن و حداکثر ۱۶۰ نویسه باشد."})
+        users = list(User.objects.filter(public_id__in=normalized_ids, is_active=True))
+        if len(users) != len(normalized_ids) or request.user in users:
+            raise ValidationError({"participant_ids": "شناسه اعضا نامعتبر، غیرفعال یا متعلق به خودت است."})
+        conversation = Conversation.objects.create(created_by=request.user, title=title.strip())
         Participant.objects.create(conversation=conversation, user=request.user)
         Participant.objects.bulk_create([Participant(conversation=conversation, user=user) for user in users])
         return Response(ConversationSerializer(conversation, context={"request": request}).data, status=201)
