@@ -76,7 +76,23 @@ class LoginOTPAttemptState(models.Model):
         verbose_name_plural = "وضعیت محدودیت کد ورود یک‌بارمصرف"
 
 
+class SecurityAuditEventQuerySet(models.QuerySet):
+    def update(self, **kwargs):
+        raise ValueError("Security audit events are append-only.")
+
+    def delete(self):
+        raise ValueError("Security audit events cannot be deleted.")
+
+    def bulk_update(self, objs, fields, batch_size=None):
+        raise ValueError("Security audit events are append-only.")
+
+    def bulk_create(self, objs, **kwargs):
+        raise ValueError("Create security audit events individually with request attribution.")
+
+
 class SecurityAuditEvent(models.Model):
+    objects = SecurityAuditEventQuerySet.as_manager()
+
     """ثبت رویدادهای امنیتی حساب؛ اطلاعات حساس و توکن‌ها هرگز ذخیره نمی‌شوند."""
     class EventType(models.TextChoices):
         PASSWORD_RESET = "password_reset", "بازیابی رمز"
@@ -103,6 +119,14 @@ class SecurityAuditEvent(models.Model):
         ordering = ["-created_at"]
         indexes = [models.Index(fields=["user", "-created_at"]),
                    models.Index(fields=["event_type", "-created_at"])]
+
+    def save(self, *args, **kwargs):
+        if self.pk is not None:
+            raise ValueError("Security audit events are immutable.")
+        return super().save(*args, **kwargs)
+
+    def delete(self, *args, **kwargs):
+        raise ValueError("Security audit events cannot be deleted.")
 
 
 class UserConnection(models.Model):
