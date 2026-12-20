@@ -53,7 +53,7 @@ services:
     depends_on:
       db:
         condition: service_healthy
-    command: python manage.py expire_pending_orders --loop --interval 60 --batch-size 100
+    command: sh -c "until python manage.py migrate --check; do sleep 5; done; exec python manage.py expire_pending_orders --loop --interval 60 --batch-size 100"
 volumes:
   postgres_data:
   media_data:
