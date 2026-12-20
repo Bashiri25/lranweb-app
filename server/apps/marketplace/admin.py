@@ -3,7 +3,8 @@ from django.contrib import admin
 from .models import (
     SellerProfile, Product, Order, OrderItem, PaymentTransaction,
     StoreDiscountCode, StoreDiscountRedemption, PaymentCapture,
-    SellerPaymentAllocation,
+    SellerPaymentAllocation, PlatformCommissionRule, PlatformSubscriptionPlan,
+    PlatformChangeRequest,
 )
 
 admin.site.register(SellerProfile)
@@ -35,6 +36,42 @@ class PaymentCaptureAdmin(admin.ModelAdmin):
 class SellerPaymentAllocationAdmin(admin.ModelAdmin):
     list_display = ("id", "capture", "seller", "subtotal_amount", "discount_amount", "platform_discount_amount", "seller_payable_amount", "net_paid_amount")
     readonly_fields = ("capture", "seller", "subtotal_amount", "discount_amount", "platform_discount_amount", "seller_payable_amount", "net_paid_amount")
+    def has_add_permission(self, request):
+        return False
+    def has_change_permission(self, request, obj=None):
+        return False
+    def has_delete_permission(self, request, obj=None):
+        return False
+
+
+@admin.register(PlatformCommissionRule)
+class PlatformCommissionRuleAdmin(admin.ModelAdmin):
+    list_display = ("scope", "category_key", "seller", "rate_bps", "version", "is_active", "effective_from", "effective_until")
+    readonly_fields = tuple(field.name for field in PlatformCommissionRule._meta.fields)
+    def has_add_permission(self, request):
+        return False
+    def has_change_permission(self, request, obj=None):
+        return False
+    def has_delete_permission(self, request, obj=None):
+        return False
+
+
+@admin.register(PlatformSubscriptionPlan)
+class PlatformSubscriptionPlanAdmin(admin.ModelAdmin):
+    list_display = ("code", "title", "price_amount", "duration_days", "version", "is_active")
+    readonly_fields = tuple(field.name for field in PlatformSubscriptionPlan._meta.fields)
+    def has_add_permission(self, request):
+        return False
+    def has_change_permission(self, request, obj=None):
+        return False
+    def has_delete_permission(self, request, obj=None):
+        return False
+
+
+@admin.register(PlatformChangeRequest)
+class PlatformChangeRequestAdmin(admin.ModelAdmin):
+    list_display = ("id", "category", "action", "status", "requested_by", "approved_by", "requested_at", "reviewed_at")
+    readonly_fields = tuple(field.name for field in PlatformChangeRequest._meta.fields)
     def has_add_permission(self, request):
         return False
     def has_change_permission(self, request, obj=None):
