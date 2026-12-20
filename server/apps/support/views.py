@@ -1,4 +1,5 @@
 from django.db import transaction
+from django.db.models import Case, When, Value, IntegerField
 from django.utils import timezone
 from uuid import UUID
 from rest_framework import generics
@@ -219,7 +220,15 @@ class ModerationCaseListView(APIView):
         ).select_related(
             "user", "assigned_manager", "assigned_manager__user",
             "reported_conversation", "reported_message", "reported_user", "decided_by",
-        ).prefetch_related("messages", "messages__sender").order_by("-last_message_at", "-pk")
+        ).prefetch_related("messages", "messages__sender").annotate(
+            moderation_priority_order=Case(
+                When(priority=SupportTicket.Priority.URGENT, then=Value(0)),
+                When(priority=SupportTicket.Priority.HIGH, then=Value(1)),
+                When(priority=SupportTicket.Priority.NORMAL, then=Value(2)),
+                default=Value(3),
+                output_field=IntegerField(),
+            )
+        ).order_by("moderation_priority_order", "-last_message_at", "-pk")
         status = request.query_params.get("status")
         if status:
             if status not in SupportTicket.Status.values:
