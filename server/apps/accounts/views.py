@@ -816,6 +816,37 @@ class UserRatingReportQueueView(APIView):
         } for row in rows]})
 
 
+
+class UserRatingReportMineView(APIView):
+    permission_classes = [permissions.IsAuthenticated]
+
+    def get(self, request):
+        rows = UserRatingReport.objects.filter(
+            models.Q(reporter=request.user)
+            | models.Q(rating__author=request.user)
+            | models.Q(rating__subject=request.user)
+        ).select_related("rating", "appeal").order_by("-created_at")[:100]
+        results = []
+        for row in rows:
+            is_reporter = row.reporter_id == request.user.pk
+            appeal = getattr(row, "appeal", None)
+            results.append({
+                "public_id": str(row.public_id),
+                "rating_public_id": str(row.rating.public_id),
+                "status": row.status,
+                "review_note": row.review_note if is_reporter else "",
+                "report_reason": row.reason if is_reporter else "",
+                "created_at": row.created_at,
+                "reviewed_at": row.reviewed_at,
+                "my_appeal": ({
+                    "public_id": str(appeal.public_id),
+                    "status": appeal.status,
+                    "review_note": appeal.review_note,
+                } if appeal and appeal.appellant_id == request.user.pk else None),
+            })
+        return Response({"results": results})
+
+
 class UserRatingReportReviewView(APIView):
     permission_classes = [IsPlatformManager]
 
