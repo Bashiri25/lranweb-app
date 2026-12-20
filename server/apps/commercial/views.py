@@ -270,8 +270,12 @@ class ManagerEquityTransferRequestListCreateView(generics.ListCreateAPIView):
         _require_two_active_managers()
         with transaction.atomic():
             manager = PlatformManagerAccount.objects.select_for_update().get(user=self.request.user, is_active=True)
-            if manager.equity_percent < serializer.validated_data["equity_percent"]:
-                raise ValidationError({"equity_percent": "موجودی سهام مدیر برای این انتقال کافی نیست."})
+            from django.db.models import Sum
+            reserved = ManagerEquityTransferRequest.objects.filter(
+                from_manager=manager, status=ManagerEquityTransferRequest.Status.PENDING
+            ).aggregate(total=Sum("equity_percent"))["total"] or 0
+            if manager.equity_percent - reserved < serializer.validated_data["equity_percent"]:
+                raise ValidationError({"equity_percent": "با احتساب درخواست‌های در انتظار، موجودی سهام مدیر برای این انتقال کافی نیست."})
             holder, _ = EquityHolder.objects.get_or_create(
                 identifier=serializer.validated_data["recipient_identifier"],
                 defaults={"name": serializer.validated_data["recipient_name"]},
