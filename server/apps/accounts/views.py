@@ -216,8 +216,12 @@ class LoginOTPConfirmView(APIView):
         user = User.objects.filter(phone_number=phone, phone_verified=True, is_active=True).first()
         challenge = PhoneVerification.objects.select_for_update().filter(user=user, phone_number=phone, purpose="login",
             consumed_at__isnull=True, expires_at__gt=timezone.now()).first() if user else None
-        if not challenge or challenge.attempts >= 5:
-            raise serializers.ValidationError({"detail": "کد ورود معتبر یا فعال نیست."})
+        if not challenge:
+            raise serializers.ValidationError({"detail": "کد ورود معتبر یا فعال نیست؛ دوباره درخواست کد کنید."})
+        if challenge.attempts >= 5:
+            raise serializers.ValidationError({
+                "detail": "این کد پس از ۵ تلاش ناموفق منقضیِ امنیتی شده است. حساب شما قفل نشده؛ به صفحه ورود برگردید و کد تازه درخواست کنید."
+            })
         challenge.attempts += 1
         challenge.save(update_fields=["attempts"])
         if not hmac.compare_digest(challenge.code_digest, _phone_digest(code)):
