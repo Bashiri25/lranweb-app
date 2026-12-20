@@ -124,6 +124,7 @@ class GoogleLoginView(APIView):
             GoogleIdentity.objects.create(
                 user=user, subject=claims["sub"], email=claims["email"].lower()
             )
+        record_security_event(request, SecurityAuditEvent.EventType.GOOGLE_LOGIN, user=user)
         return Response(_issue_user_tokens(user))
 
 
@@ -145,6 +146,7 @@ class GoogleIdentityLinkView(APIView):
         )
         if not created and identity.subject != claims["sub"]:
             raise ValidationError({"id_token": "برای این حساب، یک حساب گوگل دیگر متصل است."})
+        record_security_event(request, SecurityAuditEvent.EventType.GOOGLE_LINKED, user=request.user)
         return Response({"connected": True, "created": created})
 
 
