@@ -358,7 +358,7 @@ class EquityRegisterView(APIView):
     permission_classes = [IsPlatformManager]
 
     def get(self, request):
-        managers = PlatformManagerAccount.objects.filter(is_active=True).select_related("user").order_by("slot")
+        managers = PlatformManagerAccount.objects.all().select_related("user").order_by("slot")
         holders = EquityHolder.objects.all()
         entries = EquityLedgerEntry.objects.select_related("holder", "source_manager").all()[:200]
         manager_rows = [{
