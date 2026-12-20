@@ -115,6 +115,7 @@ REST_FRAMEWORK = {
         "manager_sensitive": "10/minute",
         "user_search": "30/minute",
         "support_report": "10/hour",
+        "peer_rating": "10/day",
         "moderation_evidence": "120/hour",
         "moderation_appeal": "5/day",
         "community_group_create": "5/hour",
