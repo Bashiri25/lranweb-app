@@ -500,3 +500,68 @@ class FinancialLedgerView(generics.ListAPIView):
         if currency:
             queryset = queryset.filter(account__currency=currency.upper())
         return queryset.order_by("-created_at", "-pk")
+
+
+
+class FinancialSummaryView(APIView):
+    permission_classes = [IsPlatformManager]
+
+    def get(self, request):
+        from collections import defaultdict
+        from decimal import Decimal
+        from django.db.models import Sum
+        from django.utils.dateparse import parse_date
+
+        start_raw = request.query_params.get("from")
+        end_raw = request.query_params.get("to")
+        start = parse_date(start_raw) if start_raw else None
+        end = parse_date(end_raw) if end_raw else None
+        if start_raw and not start:
+            raise ValidationError({"from": "تاریخ شروع باید به قالب YYYY-MM-DD باشد."})
+        if end_raw and not end:
+            raise ValidationError({"to": "تاریخ پایان باید به قالب YYYY-MM-DD باشد."})
+        if start and end and end < start:
+            raise ValidationError({"to": "تاریخ پایان نمی‌تواند قبل از تاریخ شروع باشد."})
+
+        entries = FinancialLedgerEntry.objects.select_related("account", "transaction")
+        if start:
+            entries = entries.filter(created_at__date__gte=start)
+        if end:
+            entries = entries.filter(created_at__date__lte=end)
+        grouped = entries.values(
+            "account__currency", "direction", "transaction__purpose"
+        ).annotate(total=Sum("amount")).order_by("account__currency", "direction", "transaction__purpose")
+
+        summary = defaultdict(lambda: {
+            "inflows": Decimal("0"), "outflows": Decimal("0"), "by_purpose": {}
+        })
+        for row in grouped:
+            currency = row["account__currency"]
+            direction = row["direction"]
+            purpose = row["transaction__purpose"]
+            amount = row["total"] or Decimal("0")
+            key = "inflows" if direction == FinancialTransaction.Direction.IN else "outflows"
+            summary[currency][key] += amount
+            summary[currency]["by_purpose"][purpose] = {
+                "inflows": str(amount if direction == FinancialTransaction.Direction.IN else Decimal("0")),
+                "outflows": str(amount if direction == FinancialTransaction.Direction.OUT else Decimal("0")),
+            }
+
+        balances = FinancialAccount.objects.filter(is_active=True).values("currency").annotate(total=Sum("balance"))
+        balance_map = {row["currency"]: row["total"] or Decimal("0") for row in balances}
+        currencies = sorted(set(summary.keys()) | set(balance_map.keys()))
+        results = []
+        for currency in currencies:
+            item = summary[currency]
+            results.append({
+                "currency": currency,
+                "inflows": str(item["inflows"]),
+                "outflows": str(item["outflows"]),
+                "net_cash_flow": str(item["inflows"] - item["outflows"]),
+                "current_active_account_balances": str(balance_map.get(currency, Decimal("0"))),
+                "by_purpose": item["by_purpose"],
+            })
+        return Response({"from": start.isoformat() if start else None,
+                         "to": end.isoformat() if end else None,
+                         "basis": "approved_financial_ledger_entries",
+                         "currencies": results})
