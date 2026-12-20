@@ -352,7 +352,8 @@ class PlatformAdminPasswordLoginConfirmView(APIView):
             record_security_event(
                 request, SecurityAuditEvent.EventType.PLATFORM_ADMIN_LOGIN_FAILED, user=user, success=False
             )
-            raise AuthenticationFailed("کد تأیید صحیح نیست.")
+            # Return instead of raising inside atomic: the failed-attempt counter must commit.
+            return Response({"detail": "کد تأیید صحیح نیست."}, status=status.HTTP_401_UNAUTHORIZED)
 
         challenge.consumed_at = timezone.now()
         challenge.save(update_fields=["consumed_at"])
