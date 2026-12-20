@@ -83,6 +83,8 @@ class StoreDiscountCodeSerializer(serializers.ModelSerializer):
         per_user_limit = attrs.get("per_user_limit", getattr(self.instance, "per_user_limit", 1))
         if discount_type == StoreDiscountCode.DiscountType.PERCENT and value is not None and value > 100:
             raise serializers.ValidationError({"value": "درصد تخفیف نمی‌تواند بیشتر از ۱۰۰ باشد."})
+        if value is not None and value <= 0:
+            raise serializers.ValidationError({"value": "مقدار تخفیف باید بیشتر از صفر باشد."})
         if starts_at and ends_at and ends_at <= starts_at:
             raise serializers.ValidationError({"ends_at": "زمان پایان باید بعد از زمان شروع باشد."})
         if per_user_limit < 1:
