@@ -1,0 +1,135 @@
+from django.db.models import Sum
+from rest_framework import permissions, status
+from rest_framework.exceptions import PermissionDenied, ValidationError
+from rest_framework.response import Response
+from rest_framework.views import APIView
+
+from .models import (
+    PlatformAdminAccount, PlatformEquityConfiguration, PlatformEquityHolding,
+    PlatformEquityTransferRequest,
+)
+from .permissions import PlatformAdminMFA
+from .platform_equity import (
+    TOTAL_PLATFORM_SHARES, initialize_platform_equity,
+    submit_platform_equity_transfer, decide_platform_equity_transfer,
+)
+
+
+class PlatformEquityOverviewView(APIView):
+    permission_classes = [permissions.IsAuthenticated, PlatformAdminMFA]
+
+    def _require_primary(self, user):
+        if not PlatformAdminAccount.objects.filter(user=user, is_active=True).exists():
+            raise PermissionDenied("فقط دو مدیر اصلی می‌توانند اطلاعات سهام پلتفرم را مشاهده کنند.")
+
+    def get(self, request):
+        self._require_primary(request.user)
+        configuration = PlatformEquityConfiguration.objects.filter(singleton_key="platform").first()
+        if configuration is None:
+            return Response({
+                "initialized": False,
+                "total_shares": TOTAL_PLATFORM_SHARES,
+                "holdings": [],
+                "pending_transfers": 0,
+            })
+        holdings = list(
+            PlatformEquityHolding.objects.select_related("user").order_by("-shares", "user_id")
+            .values("user_id", "user__username", "user__display_name", "shares", "updated_at")
+        )
+        return Response({
+            "initialized": True,
+            "total_shares": configuration.total_shares,
+            "initialized_at": configuration.initialized_at,
+            "holdings": holdings,
+            "pending_transfers": PlatformEquityTransferRequest.objects.filter(
+                status=PlatformEquityTransferRequest.Status.PENDING
+            ).count(),
+        })
+
+
+class PlatformEquityInitializeView(APIView):
+    permission_classes = [permissions.IsAuthenticated, PlatformAdminMFA]
+
+    def post(self, request):
+        if set(request.data.keys()) != {"first_shares", "second_shares"}:
+            raise ValidationError({"shares": "فقط first_shares و second_shares باید ارسال شوند."})
+        configuration = initialize_platform_equity(
+            actor=request.user,
+            first_shares=request.data.get("first_shares"),
+            second_shares=request.data.get("second_shares"),
+        )
+        return Response({
+            "initialized": True,
+            "total_shares": configuration.total_shares,
+            "initialized_at": configuration.initialized_at,
+        }, status=status.HTTP_201_CREATED)
+
+
+class PlatformEquityTransferListCreateView(APIView):
+    permission_classes = [permissions.IsAuthenticated, PlatformAdminMFA]
+
+    def get(self, request):
+        if not PlatformAdminAccount.objects.filter(user=request.user, is_active=True).exists():
+            raise PermissionDenied("فقط دو مدیر اصلی می‌توانند درخواست‌های انتقال سهام را مشاهده کنند.")
+        rows = [{
+            "id": item.pk,
+            "from_holder_id": item.from_holder_id,
+            "from_holder_username": item.from_holder.username,
+            "to_holder_id": item.to_holder_id,
+            "to_holder_username": item.to_holder.username,
+            "shares": item.shares,
+            "status": item.status,
+            "requested_by_id": item.requested_by_id,
+            "approved_by_id": item.approved_by_id,
+            "note": item.note,
+            "decision_note": item.decision_note,
+            "created_at": item.created_at,
+            "reviewed_at": item.reviewed_at,
+            "decisions": [{
+                "actor_id": decision.actor_id,
+                "decision": decision.decision,
+                "note": decision.note,
+                "created_at": decision.created_at,
+            } for decision in item.decisions.all()],
+        } for item in PlatformEquityTransferRequest.objects.select_related(
+            "from_holder", "to_holder", "requested_by", "approved_by"
+        ).prefetch_related("decisions")[:200]]
+        return Response({"results": rows})
+
+    def post(self, request):
+        if set(request.data.keys()) - {"target_user_id", "shares", "note"} or not {"target_user_id", "shares"}.issubset(request.data.keys()):
+            raise ValidationError({"detail": "فیلدهای لازم target_user_id و shares هستند؛ note اختیاری است."})
+        transfer = submit_platform_equity_transfer(
+            actor=request.user,
+            target_user_id=request.data.get("target_user_id"),
+            shares=request.data.get("shares"),
+            note=request.data.get("note", ""),
+        )
+        return Response({
+            "id": transfer.pk,
+            "status": transfer.status,
+            "from_holder_id": transfer.from_holder_id,
+            "to_holder_id": transfer.to_holder_id,
+            "shares": transfer.shares,
+            "created_at": transfer.created_at,
+        }, status=status.HTTP_201_CREATED)
+
+
+class PlatformEquityTransferDecisionView(APIView):
+    permission_classes = [permissions.IsAuthenticated, PlatformAdminMFA]
+
+    def post(self, request, pk):
+        if set(request.data.keys()) - {"decision", "note"} or "decision" not in request.data:
+            raise ValidationError({"detail": "فیلد decision الزامی و note اختیاری است."})
+        transfer = decide_platform_equity_transfer(
+            actor=request.user,
+            request_id=pk,
+            decision=request.data.get("decision"),
+            note=request.data.get("note", ""),
+        )
+        return Response({
+            "id": transfer.pk,
+            "status": transfer.status,
+            "approved_by_id": transfer.approved_by_id,
+            "reviewed_at": transfer.reviewed_at,
+        })
