@@ -1,0 +1,121 @@
+import { useState, type FormEvent } from "react";
+import { ArrowLeft, CheckCircle2, Command, KeyRound, LockKeyhole, Mail, Phone, ShieldCheck, UserRound } from "lucide-react";
+import { Button, Notice, TextField } from "../components/ui";
+import { confirmLoginCode, passwordLogin, registerAccount, requestLoginCode } from "./api";
+import "./auth.css";
+
+type Mode = "login" | "register" | "otp";
+export function AuthPage() {
+  const [mode, setMode] = useState<Mode>("login");
+  const [username, setUsername] = useState("");
+  const [password, setPassword] = useState("");
+  const [displayName, setDisplayName] = useState("");
+  const [phone, setPhone] = useState("");
+  const [email, setEmail] = useState("");
+  const [code, setCode] = useState("");
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState("");
+  const [notice, setNotice] = useState("");
+
+  async function submit(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    setError("");
+    setNotice("");
+    setBusy(true);
+    try {
+      if (mode === "register") {
+        await registerAccount({ username: username.trim(), password, display_name: displayName.trim(), phone_number: phone.trim(), email: email.trim() || undefined });
+        await passwordLogin(username.trim(), password);
+        setNotice("حساب ساخته شد و وارد شدید. برای فعال‌سازی کامل، شماره موبایل خود را تأیید کنید.");
+      } else if (mode === "login") {
+        await passwordLogin(username.trim(), password);
+      } else {
+        await confirmLoginCode(phone.trim(), code.trim());
+      }
+    } catch (cause) {
+      setError(readableError(cause));
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  async function sendCode() {
+    setError("");
+    setNotice("");
+    setBusy(true);
+    try {
+      await requestLoginCode(phone.trim());
+      setNotice("اگر این شماره متعلق به حساب فعال و تأییدشده باشد، کد ورود ارسال می‌شود.");
+      setMode("otp");
+    } catch (cause) {
+      setError(readableError(cause));
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  return <main className="auth-page" dir="rtl">
+    <section className="auth-brand-panel">
+      <div className="auth-brand"><span><Command size={23}/></span><div><strong>ایران‌وب</strong><small>فضای رشد و همکاری</small></div></div>
+      <div className="auth-brand-copy">
+        <span className="auth-kicker"><ShieldCheck size={15}/> فضای امن همکاری و نوآوری</span>
+        <h1>ایده‌ها را به<br/><em>اتفاق‌های بزرگ</em> تبدیل کن.</h1>
+        <p>برای ارتباط، ساخت تیم، مدیریت پروژه و پیش‌برد ایده‌ها وارد فضای کاری خودت شو.</p>
+      </div>
+      <div className="auth-brand-foot"><span/> دسترسی امن و یکپارچه به فضای کاری شما</div>
+    </section>
+    <section className="auth-form-panel">
+      <div className="auth-mobile-brand"><span><Command size={20}/></span><strong>ایران‌وب</strong></div>
+      <div className="auth-form-wrap">
+        <div className="auth-heading">
+          <span className="auth-heading-icon">{mode === "register" ? <UserRound size={20}/> : mode === "otp" ? <Phone size={20}/> : <LockKeyhole size={20}/>}</span>
+          <p>{mode === "register" ? "شروع مسیر جدید" : mode === "otp" ? "ورود با کد یک‌بارمصرف" : "خوش برگشتی"}</p>
+          <h2>{mode === "register" ? "ساخت حساب کاربری" : mode === "otp" ? "تأیید شماره موبایل" : "ورود به حساب"}</h2>
+          <small>{mode === "register" ? "اطلاعات اولیه را وارد کن تا حساب خودت را بسازی." : mode === "otp" ? "شماره موبایل تأییدشده و کد دریافتی را وارد کن." : "برای ادامه به فضای کاری خود وارد شو."}</small>
+        </div>
+
+        {error && <Notice tone="danger">{error}</Notice>}
+        {notice && <Notice tone="success">{notice}</Notice>}
+
+        <form className="auth-form" onSubmit={submit}>
+          {mode === "register" ? <>
+            <TextField label="نام نمایشی" value={displayName} onChange={event=>setDisplayName(event.target.value)} placeholder="نامی که دیگران می‌بینند" required autoComplete="name"/>
+            <TextField label="نام کاربری" value={username} onChange={event=>setUsername(event.target.value)} placeholder="یک نام کاربری انتخاب کن" required autoComplete="username"/>
+            <TextField label="شماره موبایل" value={phone} onChange={event=>setPhone(event.target.value)} placeholder="+989121234567" required inputMode="tel" autoComplete="tel" leadingIcon={<Phone size={16}/>}/>
+            <TextField label="ایمیل (اختیاری)" value={email} onChange={event=>setEmail(event.target.value)} placeholder="name@example.com" type="email" autoComplete="email" leadingIcon={<Mail size={16}/>}/>
+            <TextField label="رمز عبور" value={password} onChange={event=>setPassword(event.target.value)} placeholder="حداقل ۸ نویسه" type="password" required minLength={8} autoComplete="new-password" leadingIcon={<KeyRound size={16}/>}/>
+          </> : mode === "login" ? <>
+            <TextField label="نام کاربری" value={username} onChange={event=>setUsername(event.target.value)} placeholder="نام کاربری حساب" required autoComplete="username"/>
+            <TextField label="رمز عبور" value={password} onChange={event=>setPassword(event.target.value)} placeholder="رمز عبور" type="password" required autoComplete="current-password" leadingIcon={<KeyRound size={16}/>}/>
+          </> : <>
+            <TextField label="شماره موبایل" value={phone} onChange={event=>setPhone(event.target.value)} placeholder="+989121234567" required inputMode="tel" autoComplete="tel" leadingIcon={<Phone size={16}/>}/>
+            <TextField label="کد شش‌رقمی" value={code} onChange={event=>setCode(event.target.value.replace(/\D/g,"").slice(0,6))} placeholder="------" required inputMode="numeric" autoComplete="one-time-code" maxLength={6}/>
+          </>}
+          <Button block type="submit" loading={busy} size="lg">{mode === "register" ? "ساخت حساب و ورود" : mode === "otp" ? "تأیید و ورود" : "ورود به ایران‌وب"} <ArrowLeft size={17}/></Button>
+        </form>
+
+        {mode === "login" && <button className="auth-link auth-otp-link" type="button" onClick={()=>{setError("");setNotice("");setMode("otp");}}>ورود با کد پیامکی</button>}
+        {mode === "otp" && <button className="auth-link" type="button" disabled={busy || !phone.trim()} onClick={sendCode}>ارسال دوباره کد</button>}
+        <div className="auth-switch">
+          {mode === "register" ? <>قبلاً حساب ساخته‌ای؟ <button type="button" onClick={()=>{setMode("login");setError("");setNotice("");}}>وارد شو</button></> :
+            <>حساب کاربری نداری؟ <button type="button" onClick={()=>{setMode("register");setError("");setNotice("");}}>ثبت‌نام کن</button></>}
+        </div>
+        <p className="auth-legal"><CheckCircle2 size={13}/> اطلاعات ورود فقط برای احراز هویت استفاده می‌شود.</p>
+      </div>
+    </section>
+  </main>;
+}
+
+function readableError(error: unknown) {
+  if (error instanceof Error) {
+    const message = error.message;
+    if (message.includes("Failed to fetch")) return "ارتباط با سرور برقرار نشد. نشانی API و وضعیت سرور را بررسی کنید.";
+    try {
+      const parsed = JSON.parse(message) as Record<string, unknown>;
+      const first = Object.values(parsed).flatMap(value => Array.isArray(value) ? value : [value]).find(value => typeof value === "string");
+      if (typeof first === "string") return first;
+    } catch { /* پیام خطای عادی است */ }
+    return message || "در انجام درخواست مشکلی پیش آمد.";
+  }
+  return "در انجام درخواست مشکلی پیش آمد. دوباره تلاش کنید.";
+}
