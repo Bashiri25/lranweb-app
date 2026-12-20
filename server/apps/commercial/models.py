@@ -101,7 +101,7 @@ class ManagerDecisionVote(models.Model):
 class ManagerEquityTransferRequest(models.Model):
     class Status(models.TextChoices):
         PENDING = "pending", "در انتظار تأیید مدیر دیگر"
-        APPROVED = "approved", "تأییدشده برای اقدام رسمی"
+        APPROVED = "approved", "انتقال ثبت‌شده در دفتر سهام"
         REJECTED = "rejected", "ردشده"
         CANCELLED = "cancelled", "لغوشده"
 
