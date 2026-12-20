@@ -348,7 +348,6 @@ class PlatformAdminAPIView(APIView):
 class PlatformAdminMeView(PlatformAdminAPIView):
     def get(self, request):
         profile = self.get_admin_profile(request)
-        self.require_completed_profile(profile)
         peer = PlatformAdministrator.objects.select_related("user").filter(
             is_active=True, user__is_active=True
         ).exclude(pk=profile.pk).first()
@@ -466,6 +465,7 @@ class PlatformAdminMessagesView(PlatformAdminAPIView):
 
     def get(self, request):
         profile = self.get_admin_profile(request)
+        self.require_completed_profile(profile)
         peer = PlatformAdministrator.objects.select_related("user").filter(
             is_active=True, user__is_active=True
         ).exclude(pk=profile.pk).first()
