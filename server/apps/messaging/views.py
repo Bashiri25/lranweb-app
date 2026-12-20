@@ -53,11 +53,7 @@ class MessageListCreateView(generics.ListCreateAPIView):
             conversation=participant.conversation,
             deleted_at__isnull=True,
         )
-        group = CommunityGroup.objects.filter(
-            conversation=participant.conversation,
-            show_previous_messages_to_new_members=True,
-        ).first()
-        if group is None:
+        if not participant.can_view_history:
             messages = messages.filter(created_at__gte=participant.joined_at)
         return messages.select_related("sender")
     @transaction.atomic
@@ -153,13 +149,17 @@ class SyncCityCommunityView(APIView):
         for group in groups:
             participant, created = Participant.objects.get_or_create(
                 conversation=group.conversation, user=user,
-                defaults={"is_active": True}
+                defaults={
+                    "is_active": True,
+                    "can_view_history": group.show_previous_messages_to_new_members,
+                }
             )
             if not participant.is_active:
                 participant.is_active = True
                 participant.joined_at = timezone.now()
                 participant.last_read_at = None
-                participant.save(update_fields=["is_active", "joined_at", "last_read_at"])
+                participant.can_view_history = group.show_previous_messages_to_new_members
+                participant.save(update_fields=["is_active", "joined_at", "last_read_at", "can_view_history"])
                 created = True
             if created:
                 joined += 1
@@ -350,14 +350,20 @@ class JoinCommunityGroupView(APIView):
         participant, created = Participant.objects.get_or_create(
             conversation=group.conversation,
             user=request.user,
-            defaults={"is_active": True},
+            defaults={
+                "is_active": True,
+                "can_view_history": group.show_previous_messages_to_new_members,
+            },
         )
         was_active = participant.is_active
         if not was_active:
             participant.is_active = True
             participant.joined_at = timezone.now()
             participant.last_read_at = None
-            participant.save(update_fields=["is_active", "joined_at", "last_read_at"])
+            participant.can_view_history = group.show_previous_messages_to_new_members
+            participant.save(update_fields=[
+                "is_active", "joined_at", "last_read_at", "can_view_history"
+            ])
         return Response({
             "joined": True,
             "already_member": (not created and was_active),
