@@ -122,7 +122,7 @@ class EquityHolderAdmin(admin.ModelAdmin):
 
 @admin.register(EquityLedgerEntry)
 class EquityLedgerEntryAdmin(admin.ModelAdmin):
-    list_display = ("holder", "entry_type", "amount_percent", "balance_before", "balance_after", "source_manager", "created_at")
+    list_display = ("holder", "manager", "entry_type", "amount_percent", "balance_before", "balance_after", "source_manager", "created_at")
     list_filter = ("entry_type", "created_at")
     search_fields = ("holder__name", "holder__identifier")
     readonly_fields = tuple(field.name for field in EquityLedgerEntry._meta.fields)
