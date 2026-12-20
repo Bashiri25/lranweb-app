@@ -233,6 +233,9 @@ class SellerPaymentAllocation(models.Model):
     discount_amount = models.PositiveBigIntegerField(default=0)
     platform_discount_amount = models.PositiveBigIntegerField(default=0)
     seller_payable_amount = models.PositiveBigIntegerField()
+    commission_amount = models.PositiveBigIntegerField(default=0)
+    seller_receivable_amount = models.PositiveBigIntegerField(default=0)
+    commission_status = models.CharField(max_length=16, default="pending", choices=[("pending", "در انتظار محاسبه"), ("calculated", "محاسبه‌شده")])
     net_paid_amount = models.PositiveBigIntegerField()
 
     def save(self, *args, **kwargs):
