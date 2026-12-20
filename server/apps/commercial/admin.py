@@ -101,7 +101,7 @@ class ManagerDecisionVoteAdmin(admin.ModelAdmin):
 
 @admin.register(ManagerEquityTransferRequest)
 class ManagerEquityTransferRequestAdmin(admin.ModelAdmin):
-    list_display = ("recipient_name", "from_manager", "equity_percent", "status", "reviewed_by", "created_at")
+    list_display = ("recipient_name", "from_manager", "recipient_manager", "equity_percent", "transfer_kind", "consideration_amount", "status", "reviewed_by", "created_at")
     list_filter = ("status", "created_at")
     search_fields = ("recipient_name", "recipient_identifier")
     readonly_fields = tuple(field.name for field in ManagerEquityTransferRequest._meta.fields)
