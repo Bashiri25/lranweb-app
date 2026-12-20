@@ -7,7 +7,7 @@ import { PlatformAdminGate } from "../platform-admin/PlatformAdminGate";
 export function AuthGate() {
   const accessToken = useAuthStore(state => state.accessToken);
   const user = useAuthStore(state => state.user);
-  const configuredAdminPath = import.meta.env.VITE_PLATFORM_ADMIN_PATH?.replace(/^\\/+|\\/+$/g, "");
+  const configuredAdminPath = import.meta.env.VITE_PLATFORM_ADMIN_PATH?.replace(/^\/+|\/+$/g, "");
   const isPrivateAdminPath = Boolean(configuredAdminPath) && window.location.pathname === `/${configuredAdminPath}`;
   const resetParams = new URLSearchParams(window.location.search);
   const hasResetLink = resetParams.has("uid") && resetParams.has("token");
