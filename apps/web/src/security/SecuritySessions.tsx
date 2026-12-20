@@ -1,0 +1,126 @@
+import { useCallback, useEffect, useMemo, useState } from "react";
+import { AlertTriangle, Clock3, Laptop, LogOut, RefreshCw, ShieldCheck, Smartphone, XCircle } from "lucide-react";
+import { api, logoutAllSessions, logoutCurrentSession } from "../auth/api";
+import { useAuthStore } from "../auth/session";
+import { Badge, Button, Notice, Skeleton } from "../components/ui";
+import "./security-sessions.css";
+
+interface SessionRecord {
+  jti: string;
+  created_at: string;
+  expires_at: string;
+}
+interface SessionResponse { sessions: SessionRecord[]; }
+
+function readJti(token: string | null): string | null {
+  if (!token) return null;
+  try {
+    const payload = token.split(".")[1];
+    if (!payload) return null;
+    const normalized = payload.replace(/-/g, "+").replace(/_/g, "/");
+    const claims = JSON.parse(atob(normalized)) as { jti?: string };
+    return typeof claims.jti === "string" ? claims.jti : null;
+  } catch {
+    return null;
+  }
+}
+
+function formatDate(value: string) {
+  const date = new Date(value);
+  if (Number.isNaN(date.getTime())) return "نامشخص";
+  return new Intl.DateTimeFormat("fa-IR", { dateStyle: "medium", timeStyle: "short" }).format(date);
+}
+
+export function SecuritySessions() {
+  const refreshToken = useAuthStore(state => state.refreshToken);
+  const currentJti = useMemo(() => readJti(refreshToken), [refreshToken]);
+  const [sessions, setSessions] = useState<SessionRecord[]>([]);
+  const [loading, setLoading] = useState(true);
+  const [busyJti, setBusyJti] = useState<string | null>(null);
+  const [allBusy, setAllBusy] = useState(false);
+  const [error, setError] = useState("");
+  const [notice, setNotice] = useState("");
+
+  const loadSessions = useCallback(async () => {
+    setLoading(true);
+    setError("");
+    try {
+      const response = await api.get<SessionResponse>("accounts/sessions/");
+      setSessions(response.sessions);
+    } catch (cause) {
+      setError(cause instanceof Error ? cause.message : "دریافت نشست‌ها انجام نشد.");
+    } finally {
+      setLoading(false);
+    }
+  }, []);
+
+  useEffect(() => { void loadSessions(); }, [loadSessions]);
+
+  async function revoke(jti: string) {
+    if (jti === currentJti) {
+      await logoutCurrentSession();
+      return;
+    }
+    setBusyJti(jti);
+    setError("");
+    setNotice("");
+    try {
+      await api.post("accounts/sessions/" + encodeURIComponent(jti) + "/revoke/", {});
+      setSessions(current => current.filter(session => session.jti !== jti));
+      setNotice("نشست انتخاب‌شده باطل شد.");
+    } catch (cause) {
+      setError(cause instanceof Error ? cause.message : "ابطال نشست انجام نشد.");
+    } finally {
+      setBusyJti(null);
+    }
+  }
+
+  async function revokeAll() {
+    setAllBusy(true);
+    setError("");
+    try {
+      await logoutAllSessions();
+    } catch (cause) {
+      setError(cause instanceof Error ? cause.message : "خروج از همه نشست‌ها انجام نشد.");
+      setAllBusy(false);
+    }
+  }
+
+  return <section className="security-sessions" dir="rtl">
+    <div className="security-sessions__intro">
+      <div>
+        <span className="security-sessions__eyebrow"><ShieldCheck size={15}/> کنترل دسترسی حساب</span>
+        <h2>نشست‌های فعال</h2>
+        <p>نشست‌هایی را که با حساب شما توکن ورود دریافت کرده‌اند بررسی و در صورت نیاز باطل کنید.</p>
+      </div>
+      <Button variant="secondary" onClick={()=>void loadSessions()} disabled={loading}><RefreshCw size={16}/> تازه‌سازی</Button>
+    </div>
+
+    <Notice tone="info">این فهرست نشست‌های مبتنی بر توکن تمدید را نشان می‌دهد؛ در نسخه فعلی، اطلاعات دستگاه و نشانی IP ثبت یا نمایش داده نمی‌شود.</Notice>
+    {error && <Notice tone="danger">{error}</Notice>}
+    {notice && <Notice tone="success">{notice}</Notice>}
+
+    <div className="security-sessions__toolbar">
+      <div><strong>{loading ? "…" : sessions.length.toLocaleString("fa-IR")}</strong><span>نشست معتبر</span></div>
+      <Button variant="danger" size="sm" loading={allBusy} disabled={loading || sessions.length === 0} onClick={()=>void revokeAll()}><LogOut size={15}/> خروج از همه نشست‌ها</Button>
+    </div>
+
+    <div className="security-sessions__list">
+      {loading ? <>{[1,2].map(item=><div className="security-session-card" key={item}><Skeleton width="44px" height="44px" radius="lg"/><div className="security-session-card__body"><Skeleton width="150px"/><Skeleton width="220px"/></div></div>)}</> :
+        sessions.length === 0 ? <div className="security-sessions__empty"><ShieldCheck size={27}/><strong>نشست فعالی پیدا نشد</strong><span>پس از ورود مجدد، نشست فعلی اینجا نمایش داده می‌شود.</span></div> :
+        sessions.map(session => {
+          const isCurrent = session.jti === currentJti;
+          return <article className="security-session-card" key={session.jti}>
+            <span className="security-session-card__icon">{isCurrent ? <Laptop size={21}/> : <Smartphone size={21}/>}</span>
+            <div className="security-session-card__body">
+              <div className="security-session-card__title"><strong>{isCurrent ? "نشست فعلی شما" : "نشست حساب کاربری"}</strong>{isCurrent && <Badge tone="success" dot>این دستگاه</Badge>}</div>
+              <span><Clock3 size={14}/> ایجاد: {formatDate(session.created_at)}</span>
+              <span><Clock3 size={14}/> انقضا: {formatDate(session.expires_at)}</span>
+            </div>
+            <Button size="sm" variant={isCurrent ? "secondary" : "danger"} loading={busyJti === session.jti} disabled={allBusy} onClick={()=>void revoke(session.jti)}>{isCurrent ? <><LogOut size={15}/> خروج</> : <><XCircle size={15}/> لغو نشست</>}</Button>
+          </article>;
+        })}
+    </div>
+    <p className="security-sessions__footnote"><AlertTriangle size={14}/> باطل‌کردن نشست، توکن تمدید آن را از کار می‌اندازد. توکن‌های دسترسی کوتاه‌مدت ممکن است تا زمان انقضا معتبر بمانند.</p>
+  </section>;
+}
