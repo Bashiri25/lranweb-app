@@ -64,6 +64,11 @@ class SecurityAuditEvent(models.Model):
         LOGOUT = "logout", "خروج"
         LOGOUT_ALL = "logout_all", "خروج از همه نشست‌ها"
         SESSION_REVOKED = "session_revoked", "لغو نشست"
+        EQUITY_INITIALIZED = "equity_initialized", "مقداردهی اولیه سهام پلتفرم"
+        EQUITY_TRANSFER_CREATED = "equity_transfer_created", "ثبت درخواست انتقال سهام"
+        EQUITY_TRANSFER_DECIDED = "equity_transfer_decided", "تعیین تکلیف انتقال سهام"
+        EMPLOYEE_REQUEST_SUBMITTED = "employee_request_submitted", "ثبت درخواست کارکنان"
+        EMPLOYEE_REQUEST_DECIDED = "employee_request_decided", "تعیین تکلیف درخواست کارکنان"
 
     public_id = models.UUIDField(default=uuid.uuid4, unique=True, editable=False)
     user = models.ForeignKey(User, on_delete=models.SET_NULL, null=True, blank=True,
