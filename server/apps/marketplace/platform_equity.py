@@ -9,9 +9,6 @@ from .models import (
 )
 
 
-TOTAL_PLATFORM_SHARES = 10000
-
-
 def _require_primary_admin(user):
     account = PlatformAdminAccount.objects.filter(user=user, is_active=True).first()
     if account is None:
@@ -20,16 +17,18 @@ def _require_primary_admin(user):
 
 
 @transaction.atomic
-def initialize_platform_equity(*, actor, first_shares, second_shares):
+def initialize_platform_equity(*, actor, total_shares, first_shares, second_shares):
     _require_primary_admin(actor)
     try:
-        first_shares, second_shares = int(first_shares), int(second_shares)
+        total_shares, first_shares, second_shares = int(total_shares), int(first_shares), int(second_shares)
     except (TypeError, ValueError):
         raise ValidationError({"shares": "تعداد سهام باید عدد صحیح باشد."})
+    if total_shares <= 0:
+        raise ValidationError({"total_shares": "تعداد کل سهام باید بیشتر از صفر باشد."})
     if first_shares < 0 or second_shares < 0:
         raise ValidationError({"shares": "تعداد سهام نمی‌تواند منفی باشد."})
-    if first_shares + second_shares != TOTAL_PLATFORM_SHARES:
-        raise ValidationError({"shares": f"مجموع سهام اولیه باید دقیقاً {TOTAL_PLATFORM_SHARES} واحد باشد."})
+    if first_shares + second_shares != total_shares:
+        raise ValidationError({"shares": "مجموع سهام دو مدیر باید دقیقاً با تعداد کل سهام برابر باشد."})
 
     admins = {
         item.slot: item for item in PlatformAdminAccount.objects.select_for_update()
@@ -41,7 +40,7 @@ def initialize_platform_equity(*, actor, first_shares, second_shares):
         raise ValidationError("جدول سهام پلتفرم قبلاً مقداردهی اولیه شده و قابل بازنویسی نیست.")
 
     configuration = PlatformEquityConfiguration.objects.create(
-        singleton_key="platform", total_shares=TOTAL_PLATFORM_SHARES, initialized_by=actor
+        singleton_key="platform", total_shares=total_shares, initialized_by=actor
     )
     PlatformEquityHolding.objects.create(user=admins[PlatformAdminAccount.Slot.FIRST].user, shares=first_shares)
     PlatformEquityHolding.objects.create(user=admins[PlatformAdminAccount.Slot.SECOND].user, shares=second_shares)
