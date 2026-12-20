@@ -4,7 +4,7 @@ from rest_framework import generics, permissions
 from rest_framework.exceptions import PermissionDenied, ValidationError
 from rest_framework.response import Response
 from rest_framework.views import APIView
-from .models import PlatformManagerAccount, CommissionRule, CommissionCharge, SubscriptionPlan, DiscountCode, CommercialAuditLog, ManagerDecision, ManagerDecisionVote, ManagerEquityTransferRequest
+from .models import PlatformManagerAccount, CommissionRule, CommissionCharge, SubscriptionPlan, DiscountCode, CommercialAuditLog, ManagerDecision, ManagerDecisionVote, ManagerEquityTransferRequest, EquityHolder, EquityLedgerEntry
 from .permissions import IsPlatformManager
 from .serializers import PlatformManagerAccountSerializer, CommissionRuleSerializer, CommissionChargeSerializer, SubscriptionPlanSerializer, DiscountCodeSerializer, ManagerDecisionSerializer, ManagerEquityTransferRequestSerializer
 
@@ -305,6 +305,27 @@ class ManagerEquityTransferReviewView(APIView):
                 raise PermissionDenied("مدیر درخواست‌دهنده نمی‌تواند درخواست خودش را تأیید یا رد کند.")
             if transfer.status != ManagerEquityTransferRequest.Status.PENDING:
                 raise ValidationError("این درخواست قبلاً بررسی شده است.")
+            if decision == "approve":
+                source = PlatformManagerAccount.objects.select_for_update().get(pk=transfer.from_manager_id)
+                holder = EquityHolder.objects.select_for_update().get(pk=transfer.recipient_holder_id)
+                amount = transfer.equity_percent
+                if source.equity_percent < amount:
+                    raise ValidationError("موجودی سهام مدیر برای تکمیل انتقال کافی نیست.")
+                if holder.equity_percent + amount > 100:
+                    raise ValidationError("مجموع سهام ثبت‌شده برای دریافت‌کننده نمی‌تواند از ۱۰۰ درصد بیشتر شود.")
+                source_before = source.equity_percent
+                holder_before = holder.equity_percent
+                source.equity_percent = source_before - amount
+                holder.equity_percent = holder_before + amount
+                source.save(update_fields=["equity_percent", "updated_at"])
+                holder.save(update_fields=["equity_percent", "updated_at"])
+                EquityLedgerEntry.objects.create(
+                    holder=holder, entry_type=EquityLedgerEntry.EntryType.TRANSFER_IN,
+                    amount_percent=amount, balance_before=holder_before, balance_after=holder.equity_percent,
+                    transfer_request=transfer, source_manager=source,
+                    source_balance_before=source_before, source_balance_after=source.equity_percent,
+                    actor=request.user,
+                )
             transfer.status = (
                 ManagerEquityTransferRequest.Status.APPROVED if decision == "approve"
                 else ManagerEquityTransferRequest.Status.REJECTED
