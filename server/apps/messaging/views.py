@@ -373,8 +373,8 @@ class JoinCommunityGroupView(APIView):
                     CommunityGroupManager.objects.filter(
                         group=group,
                         user__is_active=True,
-                        user__participants__conversation=group.conversation,
-                        user__participants__is_active=True,
+                        user__private_conversations__conversation=group.conversation,
+                        user__private_conversations__is_active=True,
                     ).values_list("user_id", flat=True)
                 )
                 recipients = User.objects.filter(
