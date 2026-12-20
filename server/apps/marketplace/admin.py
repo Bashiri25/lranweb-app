@@ -8,3 +8,4 @@ admin.site.register(PaymentTransaction)
 
 admin.site.register(StoreDiscountCode)
 admin.site.register(StoreDiscountRedemption)
+\nadmin.site.register(PaymentCapture)\nadmin.site.register(SellerPaymentAllocation)\n
