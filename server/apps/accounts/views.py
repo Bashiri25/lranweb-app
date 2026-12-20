@@ -25,6 +25,14 @@ from .sms import send_verification_code
 
 User = get_user_model()
 
+class PasswordLoginThrottle(AnonRateThrottle):
+    scope = "password_login"
+
+
+class PasswordLoginView(TokenObtainPairView):
+    throttle_classes = [PasswordLoginThrottle]
+
+
 class RegistrationThrottle(AnonRateThrottle):
     scope = "registration"
 class PasswordResetRequestThrottle(AnonRateThrottle):
