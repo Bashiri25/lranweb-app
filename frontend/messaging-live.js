@@ -137,6 +137,7 @@
   async function openConversation(id){
     activeId=id;activeConversation=conversations.find(c=>c.public_id===id);if(!activeConversation)return;$(".chat-layout")?.classList.add("conversation-open");
     $("#liveChatEmpty").hidden=true;$("#liveChatActive").hidden=false;
+    $("#conversationReportFormMount")?.replaceChildren();
     $("#liveChatTitle").textContent=displayTitle(activeConversation);$("#liveChatAvatar").textContent=(displayTitle(activeConversation).trim()[0]||"گ");
     $("#liveChatSubtitle").textContent=(isGroup(activeConversation)?"گپ گروهی":"گفتگوی خصوصی")+" · "+(activeConversation.participants||[]).length+" عضو";
     $("#liveGroupManage").hidden=!isGroup(activeConversation);if(isGroup(activeConversation))$("#liveGroupManage").textContent=activeConversation.group?.is_owner?"مدیریت گروه":"اعضای گروه";renderList();
@@ -269,6 +270,13 @@
     if(event.target.closest("#refreshCommunityGroups")){event.preventDefault();event.stopImmediatePropagation();await loadCommunityGroups();return;}
     if(event.target.closest("#liveChatClose")||event.target.closest("#liveChatBack")){activeId=null;showEmpty();return;}
     if(event.target.closest("#liveGroupManage")){$("#liveGroupPanel").hidden=!$("#liveGroupPanel").hidden;return;}
+    if(event.target.closest("#liveReportConversation")){
+      const mount=$("#conversationReportFormMount");
+      if(!activeId||!mount)return;
+      if(mount.firstElementChild){mount.replaceChildren();return;}
+      mount.replaceChildren(createReportForm(activeId));
+      return;
+    }
     if(event.target.closest("#leaveLiveGroup")&&activeId){if(!confirm("از این گروه خارج شوی؟"))return;try{await api("/api/v1/messaging/community/groups/"+activeId+"/members/leave/",{method:"POST",body:"{}"});activeId=null;showEmpty();await loadAll();}catch(e){status(e.message);}}
   },true);
   window.addEventListener("ideafarin:authenticated",loadAll);
