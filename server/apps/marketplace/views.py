@@ -1,4 +1,5 @@
 from django.db import transaction
+from django.db.models import F
 from django.db.models import Q
 from django.utils import timezone
 from rest_framework import generics, permissions, status
@@ -155,7 +156,7 @@ class OrderCreateView(APIView):
                 if discount.usage_limit is not None and discount.usage_count >= discount.usage_limit:
                     raise ValidationError({"discount_codes": f"ظرفیت کد {discount.code} تکمیل شده است."})
                 used_by_user = StoreDiscountRedemption.objects.filter(
-                    discount_code=discount, user=request.user
+                    discount_code=discount, user=request.user, is_released=False
                 ).count()
                 if used_by_user >= discount.per_user_limit:
                     raise ValidationError({"discount_codes": f"سهمیه استفاده از کد {discount.code} تمام شده است."})
@@ -304,6 +305,18 @@ class OrderCancelView(APIView):
         payments.filter(status=PaymentTransaction.Status.CREATED).update(
             status=PaymentTransaction.Status.EXPIRED
         )
+
+        # کدهای رزروشده سفارش لغوشده آزاد می‌شوند؛ سابقه برای حسابرسی باقی می‌ماند.
+        redemptions = list(order.discount_redemptions.select_for_update().filter(
+            is_released=False
+        ).select_related("discount_code"))
+        for redemption in redemptions:
+            StoreDiscountCode.objects.filter(
+                pk=redemption.discount_code_id, usage_count__gt=0
+            ).update(usage_count=F("usage_count") - 1)
+            redemption.is_released = True
+            redemption.save(update_fields=["is_released"])
+
         order.status = Order.Status.CANCELLED
         order.save(update_fields=["status", "updated_at"])
         return Response({
