@@ -8,11 +8,15 @@ from django.contrib.auth import get_user_model, password_validation
 from django.contrib.auth.tokens import default_token_generator
 from django.core.exceptions import ValidationError as DjangoValidationError
 from django.core.mail import send_mail
+from django.core.validators import URLValidator, validate_email
+from django.db import transaction
+from django.db.models import Q
 from django.utils import timezone
 from django.utils.encoding import force_bytes, force_str
 from django.utils.http import urlsafe_base64_encode, urlsafe_base64_decode
 from rest_framework import generics, permissions, serializers
 from rest_framework.response import Response
+from rest_framework.exceptions import NotFound, PermissionDenied
 from rest_framework.throttling import AnonRateThrottle, UserRateThrottle
 from rest_framework.views import APIView
 from rest_framework_simplejwt.views import TokenObtainPairView, TokenRefreshView
@@ -25,7 +29,7 @@ from .audit import record_security_event
 from .serializers import CurrentUserSerializer, RegistrationSerializer
 from .sms import send_verification_code
 from .session_tracking import track_refresh_token
-from .models import AccountSession
+from .models import AccountSession, PlatformAdministrator, PlatformAdminMessage
 
 User = get_user_model()
 logger = logging.getLogger(__name__)
@@ -51,6 +55,9 @@ class LoginOTPRequestThrottle(AnonRateThrottle):
     scope = "login_otp_request"
 class LoginOTPVerifyThrottle(AnonRateThrottle):
     scope = "login_otp_verify"
+
+class PlatformAdminMessageThrottle(UserRateThrottle):
+    scope = "platform_admin_message"
 
 def _phone_digest(code):
     return hmac.new(settings.SECRET_KEY.encode(), code.encode(), hashlib.sha256).hexdigest()
@@ -301,3 +308,296 @@ class CurrentUserView(generics.RetrieveUpdateAPIView):
     permission_classes = [permissions.IsAuthenticated]
     def get_object(self):
         return self.request.user
+
+
+def _platform_admin_payload(profile):
+    user = profile.user
+    return {
+        "public_id": str(user.public_id),
+        "seat": profile.seat,
+        "seat_label": profile.get_seat_display(),
+        "username": user.username,
+        "display_name": user.display_name or user.username,
+        "first_name": user.first_name,
+        "last_name": user.last_name,
+        "email": user.email,
+        "position": profile.position,
+        "bio": profile.bio,
+        "avatar_url": profile.avatar_url,
+        "profile_completed": profile.profile_completed,
+    }
+
+
+class PlatformAdminAPIView(APIView):
+    permission_classes = [permissions.IsAuthenticated]
+
+    def get_admin_profile(self, request):
+        profile = PlatformAdministrator.objects.select_related("user").filter(
+            user=request.user, is_active=True, user__is_active=True
+        ).first()
+        if profile is None:
+            # Do not reveal whether the private control panel exists to ordinary accounts.
+            raise NotFound("صفحه پیدا نشد.")
+        return profile
+
+    @staticmethod
+    def require_completed_profile(profile):
+        if not profile.profile_completed:
+            raise PermissionDenied("ابتدا مشخصات اولیه حساب مدیریتی را تکمیل کنید.")
+
+
+class PlatformAdminMeView(PlatformAdminAPIView):
+    def get(self, request):
+        profile = self.get_admin_profile(request)
+        peer = PlatformAdministrator.objects.select_related("user").filter(
+            is_active=True, user__is_active=True
+        ).exclude(pk=profile.pk).first()
+        return Response({
+            "admin": _platform_admin_payload(profile),
+            "peer": _platform_admin_payload(peer) if peer else None,
+            "profile_required": not profile.profile_completed,
+            "equity_module_enabled": False,
+        })
+
+
+class PlatformAdminProfileView(PlatformAdminAPIView):
+    @transaction.atomic
+    def patch(self, request):
+        profile = self.get_admin_profile(request)
+        user = profile.user
+        display_name = str(request.data.get("display_name", user.display_name)).strip()
+        position = str(request.data.get("position", profile.position)).strip()
+        first_name = str(request.data.get("first_name", user.first_name)).strip()
+        last_name = str(request.data.get("last_name", user.last_name)).strip()
+        email = str(request.data.get("email", user.email)).strip().lower()
+        bio = str(request.data.get("bio", profile.bio)).strip()
+        avatar_url = str(request.data.get("avatar_url", profile.avatar_url)).strip()
+
+        if not display_name or len(display_name) > 120:
+            raise serializers.ValidationError({"display_name": "نام نمایشی الزامی و حداکثر ۱۲۰ نویسه است."})
+        if not position or len(position) > 120:
+            raise serializers.ValidationError({"position": "عنوان یا سمت کاری الزامی و حداکثر ۱۲۰ نویسه است."})
+        if len(first_name) > 150 or len(last_name) > 150 or len(email) > 254 or len(bio) > 1000:
+            raise serializers.ValidationError({"detail": "یکی از فیلدها بیش از حد مجاز طولانی است."})
+        if email:
+            try:
+                validate_email(email)
+            except DjangoValidationError:
+                raise serializers.ValidationError({"email": "نشانی ایمیل معتبر نیست."})
+        if avatar_url:
+            try:
+                URLValidator(schemes=["https"])(avatar_url)
+            except DjangoValidationError:
+                raise serializers.ValidationError({"avatar_url": "نشانی تصویر باید یک URL معتبر HTTPS باشد."})
+            if len(avatar_url) > 500:
+                raise serializers.ValidationError({"avatar_url": "نشانی تصویر بیش از حد طولانی است."})
+
+        user.display_name = display_name
+        user.first_name = first_name
+        user.last_name = last_name
+        user.email = email
+        user.save(update_fields=["display_name", "first_name", "last_name", "email", "updated_at"])
+        profile.position = position
+        profile.bio = bio
+        profile.avatar_url = avatar_url
+        profile.profile_completed = True
+        profile.save(update_fields=["position", "bio", "avatar_url", "profile_completed", "updated_at"])
+        return Response({
+            "admin": _platform_admin_payload(profile),
+            "profile_required": False,
+            "equity_module_enabled": False,
+        })
+
+
+class PlatformAdminUsersView(PlatformAdminAPIView):
+    """Read-only, paginated account directory for the two platform founders."""
+
+    def get(self, request):
+        profile = self.get_admin_profile(request)
+        self.require_completed_profile(profile)
+
+        query = str(request.query_params.get("q", "")).strip()[:100]
+        status = str(request.query_params.get("status", "all")).strip().lower()
+        try:
+            page = max(1, int(request.query_params.get("page", "1")))
+        except (TypeError, ValueError):
+            page = 1
+
+        # Founder accounts are deliberately excluded from the general user directory.
+        queryset = User.objects.exclude(
+            pk__in=PlatformAdministrator.objects.values_list("user_id", flat=True)
+        ).order_by("-created_at", "-pk")
+
+        if status == "active":
+            queryset = queryset.filter(is_active=True)
+        elif status == "inactive":
+            queryset = queryset.filter(is_active=False)
+        elif status != "all":
+            raise serializers.ValidationError({"status": "وضعیت انتخاب‌شده معتبر نیست."})
+
+        if query:
+            queryset = queryset.filter(
+                Q(username__icontains=query)
+                | Q(display_name__icontains=query)
+                | Q(first_name__icontains=query)
+                | Q(last_name__icontains=query)
+                | Q(email__icontains=query)
+                | Q(phone_number__icontains=query)
+            )
+
+        total = queryset.count()
+        page_size = 25
+        total_pages = max(1, (total + page_size - 1) // page_size)
+        page = min(page, total_pages)
+        start = (page - 1) * page_size
+        users = queryset[start:start + page_size]
+        return Response({
+            "count": total,
+            "page": page,
+            "page_size": page_size,
+            "total_pages": total_pages,
+            "users": [{
+                "public_id": str(user.public_id),
+                "username": user.username,
+                "display_name": user.display_name or user.get_full_name() or user.username,
+                "first_name": user.first_name,
+                "last_name": user.last_name,
+                "email": user.email,
+                "phone_number": user.phone_number or "",
+                "phone_verified": user.phone_verified,
+                "city": user.city,
+                "roles": user.roles if isinstance(user.roles, list) else [],
+                "profile_complete": user.is_profile_complete,
+                "is_active": user.is_active,
+                "joined_at": user.created_at,
+            } for user in users],
+        })
+
+
+class PlatformAdminOverviewView(PlatformAdminAPIView):
+    def get(self, request):
+        profile = self.get_admin_profile(request)
+        self.require_completed_profile(profile)
+        unread_messages = PlatformAdminMessage.objects.filter(
+            recipient=request.user, read_at__isnull=True
+        ).count()
+
+        # Read-only aggregate counters across the platform's existing modules.
+        from apps.ideas.models import Idea, IdeaStatus
+        from apps.teams.models import Team
+        from apps.experts.models import ExpertProfile, ServiceListing
+        from apps.marketplace.models import Product, Order
+        from apps.workspace.models import Workspace, Task
+        from apps.messaging.models import Conversation, CommunityGroup
+        from apps.notifications.models import Notification
+        from apps.documents.models import SecureDocument
+        from apps.investments.models import InvestmentProposal
+        from apps.legal.models import Agreement
+        from apps.ai_gateway.models import AIUsage
+
+        platform_stats = {
+            "ideas_total": Idea.objects.count(),
+            "ideas_published": Idea.objects.filter(status=IdeaStatus.PUBLISHED).count(),
+            "teams_total": Team.objects.count(),
+            "verified_experts": ExpertProfile.objects.filter(verified=True).count(),
+            "active_services": ServiceListing.objects.filter(status=ServiceListing.Status.ACTIVE).count(),
+            "active_products": Product.objects.filter(status=Product.Status.ACTIVE).count(),
+            "orders_total": Order.objects.count(),
+            "workspaces_total": Workspace.objects.count(),
+            "open_tasks": Task.objects.exclude(status=Task.Status.DONE).count(),
+            "conversations_total": Conversation.objects.count(),
+            "community_groups_total": CommunityGroup.objects.count(),
+            "pending_investment_proposals": InvestmentProposal.objects.filter(
+                status__in=[InvestmentProposal.Status.SUBMITTED, InvestmentProposal.Status.UNDER_REVIEW]
+            ).count(),
+            "pending_agreements": Agreement.objects.filter(status=Agreement.Status.PENDING).count(),
+            "active_documents": SecureDocument.objects.filter(is_active=True).count(),
+            "ai_requests_total": AIUsage.objects.count(),
+            "notifications_total": Notification.objects.count(),
+        }
+        return Response({
+            "admin": _platform_admin_payload(profile),
+            "total_users": User.objects.count(),
+            "active_users": User.objects.filter(is_active=True).count(),
+            "unread_admin_messages": unread_messages,
+            "platform_stats": platform_stats,
+            "equity_module_enabled": False,
+            "equity_data": None,
+        })
+
+
+class PlatformAdminMessagesView(PlatformAdminAPIView):
+    throttle_classes = [PlatformAdminMessageThrottle]
+
+    def get(self, request):
+        profile = self.get_admin_profile(request)
+        self.require_completed_profile(profile)
+        peer = PlatformAdministrator.objects.select_related("user").filter(
+            is_active=True, user__is_active=True
+        ).exclude(pk=profile.pk).first()
+        if peer is None:
+            return Response({"peer": None, "messages": []})
+        queryset = PlatformAdminMessage.objects.filter(
+            sender__in=[request.user, peer.user],
+            recipient__in=[request.user, peer.user],
+        ).select_related("sender", "recipient").order_by("-created_at")[:200]
+        messages = list(queryset)
+        unread_ids = [
+            item.id for item in messages
+            if item.recipient_id == request.user.id and item.read_at is None
+        ]
+        read_time = timezone.now()
+        if unread_ids:
+            PlatformAdminMessage.objects.filter(id__in=unread_ids).update(read_at=read_time)
+            for item in messages:
+                if item.id in unread_ids:
+                    item.read_at = read_time
+        messages.reverse()
+        profile_by_user_id = {
+            item.user_id: item
+            for item in PlatformAdministrator.objects.filter(
+                user__in=[request.user, peer.user], is_active=True
+            ).select_related("user")
+        }
+
+        def serialize_message(item):
+            sender_profile = profile_by_user_id.get(item.sender_id)
+            recipient_profile = profile_by_user_id.get(item.recipient_id)
+            return {
+                "id": item.id,
+                "body": item.body,
+                "created_at": item.created_at,
+                "read_at": item.read_at,
+                "sender": _platform_admin_payload(sender_profile) if sender_profile else None,
+                "recipient": _platform_admin_payload(recipient_profile) if recipient_profile else None,
+                "is_mine": item.sender_id == request.user.id,
+            }
+
+        return Response({
+            "peer": _platform_admin_payload(peer),
+            "messages": [serialize_message(item) for item in messages],
+        })
+
+    def post(self, request):
+        profile = self.get_admin_profile(request)
+        self.require_completed_profile(profile)
+        peer = PlatformAdministrator.objects.select_related("user").filter(
+            is_active=True, user__is_active=True
+        ).exclude(pk=profile.pk).first()
+        body = request.data.get("body")
+        if peer is None:
+            raise NotFound("مدیر دیگر در دسترس نیست.")
+        if not isinstance(body, str) or not body.strip() or len(body.strip()) > 5000:
+            raise serializers.ValidationError({"body": "متن پیام باید بین ۱ تا ۵۰۰۰ نویسه باشد."})
+        item = PlatformAdminMessage.objects.create(
+            sender=request.user, recipient=peer.user, body=body.strip()
+        )
+        return Response({
+            "id": item.id,
+            "body": item.body,
+            "created_at": item.created_at,
+            "read_at": None,
+            "sender": _platform_admin_payload(profile),
+            "recipient": _platform_admin_payload(peer),
+            "is_mine": True,
+        }, status=201)

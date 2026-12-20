@@ -260,3 +260,158 @@ class AccountSessionMetadataTests(APITestCase):
         self.assertEqual(original.user_agent, "UpdatedBrowser/2.0")
         self.assertEqual(self.AccountSession.objects.filter(user=self.user).count(), 1)
         self.assertEqual(original.refresh_jti, self.AccountSession.objects.get(user=self.user).refresh_jti)
+
+
+from .models import PlatformAdministrator, PlatformAdminMessage
+
+
+class PlatformAdminPanelTests(APITestCase):
+    def setUp(self):
+        self.first = User.objects.create_user(username="founder-one-test", password="Strong-Password-928!")
+        self.second = User.objects.create_user(username="founder-two-test", password="Strong-Password-928!")
+        self.outsider = User.objects.create_user(username="ordinary-user-test", password="Strong-Password-928!")
+        self.first_admin = PlatformAdministrator.objects.create(
+            user=self.first, seat=PlatformAdministrator.Seat.FOUNDER_ONE,
+        )
+        self.second_admin = PlatformAdministrator.objects.create(
+            user=self.second, seat=PlatformAdministrator.Seat.FOUNDER_TWO,
+            profile_completed=True, position="مدیر مؤسس دوم",
+            avatar_url="https://cdn.example.test/founder-two.png",
+        )
+
+    def test_non_admin_cannot_discover_or_use_private_panel_api(self):
+        self.client.force_authenticate(self.outsider)
+        response = self.client.get("/api/v1/accounts/platform-admin/me/")
+        self.assertEqual(response.status_code, 404)
+        response = self.client.post("/api/v1/accounts/platform-admin/messages/", {
+            "body": "پیام غیرمجاز",
+        }, format="json")
+        self.assertEqual(response.status_code, 404)
+
+    def test_first_login_requires_profile_and_does_not_collect_equity(self):
+        self.client.force_authenticate(self.first)
+        response = self.client.get("/api/v1/accounts/platform-admin/me/")
+        self.assertEqual(response.status_code, 200)
+        self.assertTrue(response.data["profile_required"])
+        self.assertFalse(response.data["equity_module_enabled"])
+        self.assertNotIn("shares", response.data)
+        completed = self.client.patch("/api/v1/accounts/platform-admin/profile/", {
+            "display_name": "مدیر اول",
+            "position": "مدیر مؤسس",
+            "first_name": "مدیر",
+            "last_name": "اول",
+            "avatar_url": "https://cdn.example.test/founder-one.png",
+        }, format="json")
+        self.assertEqual(completed.status_code, 200)
+        self.assertFalse(completed.data["profile_required"])
+        self.first_admin.refresh_from_db()
+        self.assertTrue(self.first_admin.profile_completed)
+        self.assertEqual(self.first_admin.avatar_url, "https://cdn.example.test/founder-one.png")
+
+    def test_admin_operations_require_first_login_profile_completion(self):
+        self.client.force_authenticate(self.first)
+        overview = self.client.get("/api/v1/accounts/platform-admin/overview/")
+        self.assertEqual(overview.status_code, 403)
+        inbox = self.client.get("/api/v1/accounts/platform-admin/messages/")
+        self.assertEqual(inbox.status_code, 403)
+        send = self.client.post("/api/v1/accounts/platform-admin/messages/", {
+            "body": "نباید قبل از تکمیل پروفایل ارسال شود",
+        }, format="json")
+        self.assertEqual(send.status_code, 403)
+
+    def test_founders_can_message_each_other_with_profile_metadata(self):
+        self.first_admin.position = "مدیر مؤسس"
+        self.first_admin.avatar_url = "https://cdn.example.test/founder-one.png"
+        self.first_admin.profile_completed = True
+        self.first_admin.save(update_fields=["position", "avatar_url", "profile_completed"])
+        self.client.force_authenticate(self.first)
+        sent = self.client.post("/api/v1/accounts/platform-admin/messages/", {
+            "body": "سلام، درباره برنامه امروز صحبت کنیم.",
+        }, format="json")
+        self.assertEqual(sent.status_code, 201)
+        self.assertEqual(sent.data["sender"]["seat"], PlatformAdministrator.Seat.FOUNDER_ONE)
+        self.assertEqual(sent.data["recipient"]["avatar_url"], "https://cdn.example.test/founder-two.png")
+
+        self.client.force_authenticate(self.second)
+        inbox = self.client.get("/api/v1/accounts/platform-admin/messages/")
+        self.assertEqual(inbox.status_code, 200)
+        self.assertEqual(len(inbox.data["messages"]), 1)
+        message = inbox.data["messages"][0]
+        self.assertEqual(message["sender"]["display_name"], "founder-one-test")
+        self.assertEqual(message["sender"]["position"], "مدیر مؤسس")
+        self.assertEqual(message["sender"]["avatar_url"], "https://cdn.example.test/founder-one.png")
+        stored = PlatformAdminMessage.objects.get(pk=sent.data["id"])
+        self.assertIsNotNone(stored.read_at)
+
+    def test_founders_can_search_and_filter_user_directory(self):
+        User.objects.create_user(
+            username="active-search-user", display_name="کاربر آزمایشی",
+            email="active@example.test", password="Strong-Password-928!",
+            phone_number="+989121234567", phone_verified=True,
+        )
+        inactive = User.objects.create_user(
+            username="inactive-search-user", display_name="کاربر غیرفعال",
+            password="Strong-Password-928!",
+        )
+        inactive.is_active = False
+        inactive.save(update_fields=["is_active"])
+
+        self.first_admin.profile_completed = True
+        self.first_admin.position = "مدیر مؤسس"
+        self.first_admin.save(update_fields=["profile_completed", "position"])
+        self.client.force_authenticate(self.first)
+
+        response = self.client.get("/api/v1/accounts/platform-admin/users/?q=active-search&status=active")
+        self.assertEqual(response.status_code, 200)
+        self.assertEqual(response.data["count"], 1)
+        self.assertEqual(response.data["users"][0]["username"], "active-search-user")
+        self.assertTrue(response.data["users"][0]["phone_verified"])
+        self.assertNotIn("founder-one-test", [item["username"] for item in response.data["users"]])
+
+        inactive_response = self.client.get("/api/v1/accounts/platform-admin/users/?status=inactive")
+        self.assertEqual(inactive_response.status_code, 200)
+        self.assertEqual(inactive_response.data["count"], 1)
+        self.assertEqual(inactive_response.data["users"][0]["username"], "inactive-search-user")
+
+    def test_ordinary_user_cannot_access_user_directory_and_uncompleted_admin_is_blocked(self):
+        self.client.force_authenticate(self.outsider)
+        denied = self.client.get("/api/v1/accounts/platform-admin/users/")
+        self.assertEqual(denied.status_code, 404)
+
+        self.client.force_authenticate(self.first)
+        denied = self.client.get("/api/v1/accounts/platform-admin/users/")
+        self.assertEqual(denied.status_code, 403)
+
+    def test_user_directory_rejects_invalid_status(self):
+        self.first_admin.profile_completed = True
+        self.first_admin.position = "مدیر مؤسس"
+        self.first_admin.save(update_fields=["profile_completed", "position"])
+        self.client.force_authenticate(self.first)
+        response = self.client.get("/api/v1/accounts/platform-admin/users/?status=deleted")
+        self.assertEqual(response.status_code, 400)
+
+
+    def test_overview_exposes_read_only_counts_for_existing_modules(self):
+        self.client.force_authenticate(self.first)
+        response = self.client.get("/api/v1/accounts/platform-admin/overview/")
+        self.assertEqual(response.status_code, 200)
+        self.assertEqual(response.data["total_users"], 3)
+        expected = {
+            "ideas_total", "ideas_published", "teams_total", "verified_experts",
+            "active_services", "active_products", "orders_total", "workspaces_total",
+            "open_tasks", "conversations_total", "community_groups_total",
+            "pending_investment_proposals", "pending_agreements", "active_documents",
+            "ai_requests_total", "notifications_total",
+        }
+        self.assertEqual(set(response.data["platform_stats"]), expected)
+        self.assertFalse(response.data["equity_module_enabled"])
+        self.assertIsNone(response.data["equity_data"])
+
+    def test_admin_profile_rejects_non_https_avatar(self):
+        self.client.force_authenticate(self.first)
+        response = self.client.patch("/api/v1/accounts/platform-admin/profile/", {
+            "display_name": "مدیر اول",
+            "position": "مدیر مؤسس",
+            "avatar_url": "http://unsafe.example.test/avatar.png",
+        }, format="json")
+        self.assertEqual(response.status_code, 400)
