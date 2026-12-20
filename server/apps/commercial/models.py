@@ -361,6 +361,11 @@ class CommercialAuditLog(models.Model):
 
 class CommissionCharge(models.Model):
     """Immutable commission snapshot for a real non-marketplace financial event."""
+    class AllocationStatus(models.TextChoices):
+        PENDING = "pending", "در انتظار تخصیص"
+        ALLOCATED = "allocated", "تخصیص‌شده"
+        BLOCKED = "blocked", "متوقف‌شده برای بررسی"
+
     public_id = models.UUIDField(default=uuid.uuid4, unique=True, editable=False)
     rule = models.ForeignKey(CommissionRule, on_delete=models.PROTECT, null=True, blank=True, related_name="charges")
     scope = models.CharField(max_length=20, choices=CommissionRule.Scope.choices)
@@ -372,6 +377,11 @@ class CommissionCharge(models.Model):
     rate_percent = models.DecimalField(max_digits=5, decimal_places=2, default=0)
     commission_amount = models.PositiveBigIntegerField(default=0)
     assessed_at = models.DateTimeField()
+    allocation_status = models.CharField(
+        max_length=12, choices=AllocationStatus.choices, default=AllocationStatus.PENDING
+    )
+    allocation_error = models.CharField(max_length=500, blank=True)
+    allocation_attempted_at = models.DateTimeField(null=True, blank=True)
     created_at = models.DateTimeField(auto_now_add=True)
 
     class Meta:
