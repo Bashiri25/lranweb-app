@@ -70,6 +70,13 @@ class SupportTicketSerializer(serializers.ModelSerializer):
             rows = rows.filter(is_internal=False)
         return SupportTicketMessageSerializer(rows, many=True).data
 
+    def validate_kind(self, value):
+        if value == SupportTicket.Kind.REPORT:
+            raise serializers.ValidationError(
+                "برای گزارش تخلف از مسیر اختصاصی گزارش گفتگو استفاده کن تا مستندات به پرونده متصل شوند."
+            )
+        return value
+
     def validate_subject(self, value):
         value = value.strip()
         if not value:
