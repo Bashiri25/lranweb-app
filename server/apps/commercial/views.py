@@ -104,6 +104,29 @@ class CommissionChargeLedgerView(generics.ListAPIView):
         return queryset
 
 
+class CommissionAllocationReconcileView(APIView):
+    """Retry commission allocations after the ownership register has been corrected."""
+    throttle_classes = [ScopedRateThrottle]
+    throttle_scope = "manager_sensitive"
+    permission_classes = [IsPlatformManager]
+
+    def post(self, request):
+        from .services import retry_pending_commission_allocations
+        raw_limit = request.data.get("limit", 100)
+        try:
+            limit = int(raw_limit)
+        except (TypeError, ValueError):
+            raise ValidationError({"limit": "تعداد باید عدد صحیح باشد."})
+        if isinstance(raw_limit, bool) or not 1 <= limit <= 500:
+            raise ValidationError({"limit": "تعداد باید بین ۱ تا ۵۰۰ باشد."})
+        result = retry_pending_commission_allocations(limit=limit)
+        _audit(
+            request.user, "commission.allocation_reconciled", "commission_allocation",
+            "batch", result,
+        )
+        return Response(result)
+
+
 class SubscriptionPlanListCreateView(generics.ListCreateAPIView):
     serializer_class = SubscriptionPlanSerializer
 
