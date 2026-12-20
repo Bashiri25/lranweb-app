@@ -29,8 +29,12 @@ class TeamWorkloadView(APIView):
 
         now = timezone.now()
         active_statuses = [TeamTask.Status.TODO, TeamTask.Status.IN_PROGRESS, TeamTask.Status.BLOCKED]
-        tasks = list(TeamTask.objects.filter(team=team, status__in=active_statuses)
-                     .select_related("assignee").order_by("assignee_id", "planned_start_at", "due_at"))
+        task_queryset = TeamTask.objects.filter(team=team, status__in=active_statuses)
+        total_active_tasks = task_queryset.count()
+        task_limit = 1000
+        tasks = list(task_queryset.select_related("assignee").order_by(
+            "assignee_id", "planned_start_at", "due_at"
+        )[:task_limit])
         by_member = defaultdict(list)
         for task in tasks:
             if task.assignee_id:
@@ -54,6 +58,8 @@ class TeamWorkloadView(APIView):
                     second_end = second.planned_start_at + timedelta(minutes=second.estimated_minutes)
                     if first.planned_start_at < second_end and second.planned_start_at < first_end:
                         overlap = min(first_end, second_end) - max(first.planned_start_at, second.planned_start_at)
+                        if len(conflicts) >= 200:
+                            break
                         conflicts.append({
                             "user_id": str(member.public_id),
                             "user_name": member.display_name,
@@ -82,8 +88,10 @@ class TeamWorkloadView(APIView):
             "method": "estimated_minutes_from_planned_start",
             "members": members,
             "conflicts": conflicts,
+            "truncated": total_active_tasks > task_limit or len(conflicts) >= 200,
             "summary": {
-                "active_tasks": len(tasks),
+                "active_tasks": total_active_tasks,
+                "tasks_analyzed": len(tasks),
                 "unassigned_tasks": sum(1 for task in tasks if not task.assignee_id),
                 "schedule_conflicts": len(conflicts),
             },
