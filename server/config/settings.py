@@ -24,7 +24,7 @@ INSTALLED_APPS = [
     "corsheaders", "rest_framework", "rest_framework_simplejwt.token_blacklist",
     "apps.core", "apps.accounts", "apps.ideas", "apps.teams", "apps.experts",
     "apps.marketplace", "apps.commercial", "apps.workspace", "apps.notifications", "apps.documents",
-    "apps.messaging", "apps.support", "apps.ai_gateway", "apps.investments", "apps.legal", "apps.extensions", "apps.eventbus",
+    "apps.messaging", "apps.support", "apps.ai_gateway", "apps.investments", "apps.legal", "apps.extensions", "apps.eventbus", "apps.calendar",
 ]
 MIDDLEWARE = [
     "django.middleware.security.SecurityMiddleware", "config.security_middleware.SecurityHeadersMiddleware", "corsheaders.middleware.CorsMiddleware",
