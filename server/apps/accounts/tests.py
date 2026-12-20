@@ -8,9 +8,11 @@ from django.utils import timezone
 from rest_framework.test import APITestCase
 from rest_framework_simplejwt.tokens import RefreshToken
 from rest_framework_simplejwt.token_blacklist.models import BlacklistedToken, OutstandingToken
-from .models import GoogleIdentity, LoginOTPAttemptState, PhoneVerification, UserConnection, SecurityAuditEvent, UserDevice, UserSession, UserRating
+from .models import GoogleIdentity, LoginOTPAttemptState, PhoneVerification, UserConnection, SecurityAuditEvent, UserDevice, UserSession, UserRating, UserRatingReport, UserRatingReportAppeal, UserRatingModerationAudit
 from .views import _phone_digest
 from .audit import record_security_event
+
+from apps.commercial.models import PlatformManagerAccount
 
 User = get_user_model()
 
@@ -1032,4 +1034,89 @@ class PeerRatingTests(APITestCase):
         self.assertEqual(response.status_code, 200)
         duplicate = self.client.post(endpoint, {"response": "پاسخ دوم"}, format="json")
         self.assertEqual(duplicate.status_code, 400)
+
+
+
+class UserRatingReportModerationTests(APITestCase):
+    def setUp(self):
+        self.author = User.objects.create_user(username="rating-report-author", password="Strong-Password-928!")
+        self.subject = User.objects.create_user(username="rating-report-subject", password="Strong-Password-928!")
+        self.reporter = User.objects.create_user(username="rating-report-reporter", password="Strong-Password-928!")
+        self.manager_user = User.objects.create_user(username="rating-report-manager", password="Strong-Password-928!")
+        PlatformManagerAccount.objects.create(user=self.manager_user, slot=PlatformManagerAccount.Slot.FIRST)
+        connection = UserConnection.objects.create(
+            requester=self.author, recipient=self.subject, status=UserConnection.Status.ACCEPTED
+        )
+        self.rating = UserRating.objects.create(
+            connection=connection, author=self.author, subject=self.subject,
+            score=1, reason="رفتار نامناسب و عدم پایبندی به تعهدات کاری."
+        )
+
+    def test_rating_report_is_reviewed_and_hidden_with_audit(self):
+        self.client.force_authenticate(self.reporter)
+        endpoint = f"/api/v1/accounts/ratings/{self.rating.public_id}/reports/"
+        created = self.client.post(endpoint, {
+            "reason": "این نظر حاوی ادعای توهین‌آمیز و اطلاعات نادرست است."
+        }, format="json")
+        self.assertEqual(created.status_code, 201, created.data)
+        duplicate = self.client.post(endpoint, {
+            "reason": "این نظر حاوی ادعای توهین‌آمیز و اطلاعات نادرست است."
+        }, format="json")
+        self.assertEqual(duplicate.status_code, 400)
+        report_id = created.data["public_id"]
+
+        self.client.force_authenticate(self.manager_user)
+        queue = self.client.get("/api/v1/accounts/ratings/reports/")
+        self.assertEqual(queue.status_code, 200)
+        self.assertEqual(len(queue.data["results"]), 1)
+        reviewed = self.client.patch(
+            f"/api/v1/accounts/ratings/reports/{report_id}/review/",
+            {"outcome": "upheld", "review_note": "بررسی شواهد نشان داد نظر شامل محتوای ناقض قوانین است."},
+            format="json",
+        )
+        self.assertEqual(reviewed.status_code, 200, reviewed.data)
+        self.rating.refresh_from_db()
+        self.assertTrue(self.rating.is_hidden)
+        self.assertEqual(UserRatingModerationAudit.objects.filter(report__public_id=report_id).count(), 2)
+
+    def test_rating_subject_can_appeal_and_successful_appeal_restores_rating(self):
+        report = UserRatingReport.objects.create(
+            rating=self.rating, reporter=self.reporter,
+            reason="این نظر حاوی ادعای توهین‌آمیز و اطلاعات نادرست است.",
+            status=UserRatingReport.Status.UPHELD,
+            reviewer=self.manager_user, review_note="تصمیم اولیه", reviewed_at=timezone.now(),
+        )
+        self.rating.is_hidden = True
+        self.rating.save(update_fields=["is_hidden"])
+        self.client.force_authenticate(self.subject)
+        appeal = self.client.post(
+            f"/api/v1/accounts/ratings/reports/{report.public_id}/appeal/",
+            {"body": "این نظر تجربه واقعی همکاری را بیان می‌کند و درخواست بازبینی دارم."},
+            format="json",
+        )
+        self.assertEqual(appeal.status_code, 201, appeal.data)
+        self.client.force_authenticate(self.manager_user)
+        reviewed = self.client.patch(
+            f"/api/v1/accounts/ratings/report-appeals/{appeal.data['public_id']}/review/",
+            {"outcome": "overturned", "review_note": "بررسی دوباره شواهد نشان داد مخفی‌سازی اشتباه بوده است."},
+            format="json",
+        )
+        self.assertEqual(reviewed.status_code, 200, reviewed.data)
+        self.rating.refresh_from_db()
+        report.refresh_from_db()
+        self.assertFalse(self.rating.is_hidden)
+        self.assertEqual(report.status, UserRatingReport.Status.DISMISSED)
+
+    def test_non_manager_cannot_review_rating_report(self):
+        report = UserRatingReport.objects.create(
+            rating=self.rating, reporter=self.reporter,
+            reason="این نظر حاوی ادعای توهین‌آمیز و اطلاعات نادرست است.",
+        )
+        self.client.force_authenticate(self.reporter)
+        response = self.client.patch(
+            f"/api/v1/accounts/ratings/reports/{report.public_id}/review/",
+            {"outcome": "dismissed", "review_note": "بررسی انجام شد و تخلفی مشاهده نشد."},
+            format="json",
+        )
+        self.assertEqual(response.status_code, 403)
 
