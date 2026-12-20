@@ -1,6 +1,13 @@
 __pycache__
-*.pyc
+*.py[cod]
 .venv
 .env
+.env.*
+!.env.example
 db.sqlite3
 media
+private_documents
+staticfiles
+*.log
+.pytest_cache
+.git
