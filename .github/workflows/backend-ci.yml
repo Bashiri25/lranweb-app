@@ -2,7 +2,7 @@ name: Backend checks
 
 on:
   push:
-    branches: [main]
+    branches: [main, feat/platform-equity-transfer-governance]
   pull_request:
     branches: [main]
 
