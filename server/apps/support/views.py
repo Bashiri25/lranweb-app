@@ -277,6 +277,7 @@ class SupportTicketManageView(APIView):
             raise NotFound("درخواست پشتیبانی پیدا نشد.")
         old_status = ticket.status
         old_decision = ticket.decision
+        old_decision_note = ticket.decision_note
         decision = request.data.get("decision")
         decision_note = request.data.get("decision_note")
         if decision is not None:
@@ -326,7 +327,7 @@ class SupportTicketManageView(APIView):
                 message=ticket.reported_message,
                 metadata={
                     "previous_decision": old_decision,
-                    "previous_decision_note": ticket.decision_note if old_decision else "",
+                    "previous_decision_note": old_decision_note,
                     "decision": decision,
                     "decision_note": ticket.decision_note,
                 },
