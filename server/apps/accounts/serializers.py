@@ -7,7 +7,13 @@ class SanctionAwareTokenObtainPairSerializer(TokenObtainPairSerializer):
     Keeping token issuance available lets a sanctioned user reach the appeal endpoint,
     while the authentication class blocks every other protected API route.
     """
-    pass
+    def validate(self, attrs):
+        data = super().validate(attrs)
+        request = self.context.get("request")
+        if request is not None and getattr(self, "user", None) is not None:
+            from .device_tracking import record_login_device
+            record_login_device(request, self.user)
+        return data
 
 
 from django.contrib.auth import password_validation
