@@ -13,13 +13,13 @@ import {
   CheckCircle2, CircleUserRound, Smartphone, MapPin, Mail,
 } from "lucide-react";
 
-type Section = "overview" | "ideas" | "messages" | "groups" | "projects" | "finance" | "calendar" | "team" | "security" | "settings" | "experts" | "marketplace" | "documents" | "agreements";
+type Section = "overview" | "ideas" | "messages" | "groups" | "projects" | "finance" | "calendar" | "team" | "security" | "settings" | "experts" | "marketplace" | "documents" | "agreements" | "network";
 const groups: { title: string; items: { id: Section; label: string; icon: typeof LayoutDashboard }[] }[] = [
   { title: "فضای اصلی", items: [
     { id: "overview", label: "نمای کلی", icon: LayoutDashboard },
     { id: "ideas", label: "ایده‌ها و فرصت‌ها", icon: Sparkles },
     { id: "messages", label: "گفت‌وگوها", icon: MessageCircle },
-    { id: "groups", label: "گروه‌ها و شبکه", icon: Users },
+    { id: "groups", label: "گروه‌ها", icon: Users },\n    { id: "network", label: "شبکه اجتماعی", icon: Activity },
     { id: "experts", label: "متخصصان و خدمات", icon: UserSearch },
     { id: "marketplace", label: "بازار و فروشگاه‌ها", icon: Store },
   ]},
@@ -37,7 +37,7 @@ const titles: Record<Section, string> = {
   overview: "نمای کلی", ideas: "ایده‌ها و فرصت‌ها", messages: "گفت‌وگوها",
   groups: "گروه‌ها و شبکه", projects: "پروژه‌ها و وظایف", finance: "مالی و سرمایه‌گذاری",
   calendar: "تقویم و جلسات", team: "تیم و کارکنان", security: "امنیت و دسترسی", settings: "تنظیمات حساب",
-  experts: "متخصصان و خدمات", marketplace: "بازار و فروشگاه‌ها", documents: "اسناد و فایل‌ها", agreements: "توافق‌نامه‌ها",
+  experts: "متخصصان و خدمات", marketplace: "بازار و فروشگاه‌ها", documents: "اسناد و فایل‌ها", agreements: "توافق‌نامه‌ها", network: "شبکه اجتماعی",
 };
 
 export default function App() {
