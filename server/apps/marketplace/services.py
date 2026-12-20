@@ -88,9 +88,25 @@ def release_unpaid_order(order_id, *, now=None, allow_before_deadline=False):
 
 
 @transaction.atomic
+def expire_discount_codes(*, now=None, batch_size=500):
+    """Deactivate expired codes while preserving their immutable redemption history."""
+    now = now or timezone.now()
+    ids = list(
+        StoreDiscountCode.objects.filter(
+            is_active=True, is_exhausted=False, deleted_at__isnull=True,
+            ends_at__lte=now,
+        ).order_by("pk").values_list("pk", flat=True)[:batch_size]
+    )
+    if ids:
+        StoreDiscountCode.objects.filter(pk__in=ids).update(is_active=False)
+    return len(ids)
+
+
+@transaction.atomic
 def expire_overdue_orders(*, batch_size=100, now=None):
     """Expire a bounded batch; safe to run repeatedly from multiple workers."""
     now = now or timezone.now()
+    expire_discount_codes(now=now)
     order_ids = list(
         Order.objects.filter(
             status=Order.Status.PENDING,
