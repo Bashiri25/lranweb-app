@@ -67,7 +67,7 @@ class ModerationAuditLogAdmin(admin.ModelAdmin):
 
 @admin.register(AccountSanction)
 class AccountSanctionAdmin(admin.ModelAdmin):
-    list_display = ("target_user", "kind", "status", "requested_by", "approved_by", "starts_at", "expires_at")
+    list_display = ("target_user", "kind", "status", "source_report", "requested_by", "approved_by", "starts_at", "expires_at")
     list_filter = ("kind", "status", "created_at")
     search_fields = ("target_user__username", "target_user__display_name", "reason")
     readonly_fields = tuple(field.name for field in AccountSanction._meta.fields)
