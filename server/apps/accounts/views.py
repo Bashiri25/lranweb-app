@@ -21,7 +21,7 @@ from rest_framework.views import APIView
 from rest_framework_simplejwt.tokens import RefreshToken
 from rest_framework_simplejwt.exceptions import TokenError
 from rest_framework_simplejwt.token_blacklist.models import BlacklistedToken, OutstandingToken
-from .models import GoogleIdentity, LoginOTPAttemptState, PhoneVerification, SecurityAuditEvent, UserConnection, UserDevice, UserSession, UserRating, phone_validator
+from .models import GoogleIdentity, LoginOTPAttemptState, PhoneVerification, SecurityAuditEvent, UserConnection, UserDevice, UserSession, UserRating, UserRatingReport, UserRatingReportAppeal, UserRatingModerationAudit, phone_validator
 from .audit import record_security_event
 from .serializers import (
     CurrentUserSerializer, RegistrationSerializer, SanctionAwareTokenObtainPairSerializer,
@@ -29,6 +29,7 @@ from .serializers import (
 )
 from .sms import send_verification_code
 from .device_tracking import record_login_device, register_login_session
+from apps.commercial.permissions import IsPlatformManager
 
 User = get_user_model()
 
@@ -741,6 +742,196 @@ class UserRatingReplyView(APIView):
         rating.responded_at = timezone.now()
         rating.save(update_fields=["response", "responded_at", "updated_at"])
         return Response({"detail": "پاسخ شما ثبت شد."})
+
+
+
+class UserRatingReportCreateView(APIView):
+    permission_classes = [permissions.IsAuthenticated]
+    throttle_classes = [UserRateThrottle]
+
+    @transaction.atomic
+    def post(self, request, public_id):
+        rating = UserRating.objects.select_for_update().filter(public_id=public_id).first()
+        if rating is None:
+            raise NotFound("نظر پیدا نشد.")
+        if request.user.pk == rating.author_id:
+            raise ValidationError({"detail": "نویسنده نمی‌تواند نظر خودش را گزارش کند."})
+        reason = request.data.get("reason")
+        if not isinstance(reason, str) or not 20 <= len(reason.strip()) <= 1000:
+            raise ValidationError({"reason": "دلیل گزارش باید بین ۲۰ تا ۱۰۰۰ نویسه باشد."})
+        if UserRatingReport.objects.filter(rating=rating, reporter=request.user).exists():
+            raise ValidationError({"detail": "برای این نظر قبلاً گزارش ثبت کرده‌اید."})
+        report = UserRatingReport.objects.create(
+            rating=rating, reporter=request.user, reason=reason.strip()
+        )
+        UserRatingModerationAudit.objects.create(
+            report=report, actor=request.user,
+            action=UserRatingModerationAudit.Action.REPORTED,
+            metadata={"rating_public_id": str(rating.public_id)},
+        )
+        return Response({
+            "public_id": str(report.public_id),
+            "status": report.status,
+            "detail": "گزارش شما برای بررسی مدیران ثبت شد.",
+        }, status=201)
+
+
+class UserRatingReportQueueView(APIView):
+    permission_classes = [IsPlatformManager]
+
+    def get(self, request):
+        status = request.query_params.get("status", UserRatingReport.Status.PENDING)
+        if status not in UserRatingReport.Status.values:
+            raise ValidationError({"status": "وضعیت گزارش معتبر نیست."})
+        rows = UserRatingReport.objects.filter(status=status).select_related(
+            "rating", "rating__author", "rating__subject", "reporter", "reviewer"
+        ).order_by("created_at")[:100]
+        return Response({"results": [{
+            "public_id": str(row.public_id),
+            "rating_public_id": str(row.rating.public_id),
+            "score": row.rating.score,
+            "rating_reason": row.rating.reason,
+            "rating_response": row.rating.response,
+            "author": row.rating.author.display_name or row.rating.author.username,
+            "subject": row.rating.subject.display_name or row.rating.subject.username,
+            "reporter": row.reporter.display_name or row.reporter.username,
+            "report_reason": row.reason,
+            "status": row.status,
+            "review_note": row.review_note,
+            "created_at": row.created_at,
+        } for row in rows]})
+
+
+class UserRatingReportReviewView(APIView):
+    permission_classes = [IsPlatformManager]
+
+    @transaction.atomic
+    def patch(self, request, public_id):
+        report = UserRatingReport.objects.select_for_update().select_related("rating").filter(
+            public_id=public_id
+        ).first()
+        if report is None:
+            raise NotFound("گزارش پیدا نشد.")
+        if report.status != UserRatingReport.Status.PENDING:
+            raise ValidationError({"detail": "این گزارش قبلاً بررسی شده است."})
+        outcome = request.data.get("outcome")
+        if outcome not in ("upheld", "dismissed"):
+            raise ValidationError({"outcome": "نتیجه باید upheld یا dismissed باشد."})
+        note = request.data.get("review_note")
+        if not isinstance(note, str) or not 10 <= len(note.strip()) <= 1000:
+            raise ValidationError({"review_note": "دلیل تصمیم باید بین ۱۰ تا ۱۰۰۰ نویسه باشد."})
+        rating = UserRating.objects.select_for_update().get(pk=report.rating_id)
+        report.status = outcome
+        report.reviewer = request.user
+        report.review_note = note.strip()
+        report.reviewed_at = timezone.now()
+        report.save(update_fields=["status", "reviewer", "review_note", "reviewed_at", "updated_at"])
+        if outcome == UserRatingReport.Status.UPHELD:
+            rating.is_hidden = True
+            rating.save(update_fields=["is_hidden", "updated_at"])
+        UserRatingModerationAudit.objects.create(
+            report=report, actor=request.user,
+            action=UserRatingModerationAudit.Action.REPORT_REVIEWED,
+            metadata={"outcome": outcome, "review_note": note.strip()},
+        )
+        return Response({"public_id": str(report.public_id), "status": report.status})
+
+
+class UserRatingReportAppealCreateView(APIView):
+    permission_classes = [permissions.IsAuthenticated]
+
+    @transaction.atomic
+    def post(self, request, public_id):
+        report = UserRatingReport.objects.select_for_update().select_related("rating").filter(
+            public_id=public_id, status=UserRatingReport.Status.UPHELD
+        ).first()
+        if report is None:
+            raise NotFound("گزارش قابل اعتراض پیدا نشد.")
+        rating = report.rating
+        if request.user.pk not in (rating.author_id, rating.subject_id):
+            raise NotFound("گزارش قابل اعتراض پیدا نشد.")
+        if report.reviewed_at and timezone.now() > report.reviewed_at + timedelta(days=14):
+            raise ValidationError({"detail": "مهلت ۱۴ روزه اعتراض به پایان رسیده است."})
+        body = request.data.get("body")
+        if not isinstance(body, str) or not 20 <= len(body.strip()) <= 2000:
+            raise ValidationError({"body": "شرح اعتراض باید بین ۲۰ تا ۲۰۰۰ نویسه باشد."})
+        if hasattr(report, "appeal"):
+            raise ValidationError({"detail": "برای این تصمیم قبلاً اعتراض ثبت شده است."})
+        appeal = UserRatingReportAppeal.objects.create(
+            report=report, appellant=request.user, body=body.strip()
+        )
+        UserRatingModerationAudit.objects.create(
+            report=report, actor=request.user,
+            action=UserRatingModerationAudit.Action.APPEALED,
+            metadata={"appeal_public_id": str(appeal.public_id)},
+        )
+        return Response({"public_id": str(appeal.public_id), "status": appeal.status}, status=201)
+
+
+class UserRatingReportAppealQueueView(APIView):
+    permission_classes = [IsPlatformManager]
+
+    def get(self, request):
+        rows = UserRatingReportAppeal.objects.filter(
+            status=UserRatingReportAppeal.Status.PENDING
+        ).select_related(
+            "report", "report__rating", "report__rating__author",
+            "report__rating__subject", "appellant",
+        ).order_by("created_at")[:100]
+        return Response({"results": [{
+            "public_id": str(row.public_id),
+            "report_public_id": str(row.report.public_id),
+            "rating_public_id": str(row.report.rating.public_id),
+            "appellant": row.appellant.display_name or row.appellant.username,
+            "body": row.body,
+            "rating_reason": row.report.rating.reason,
+            "status": row.status,
+            "created_at": row.created_at,
+        } for row in rows]})
+
+
+class UserRatingReportAppealReviewView(APIView):
+    permission_classes = [IsPlatformManager]
+
+    @transaction.atomic
+    def patch(self, request, public_id):
+        appeal = UserRatingReportAppeal.objects.select_for_update().select_related(
+            "report", "report__rating"
+        ).filter(public_id=public_id).first()
+        if appeal is None:
+            raise NotFound("اعتراض پیدا نشد.")
+        if appeal.status != UserRatingReportAppeal.Status.PENDING:
+            raise ValidationError({"detail": "این اعتراض قبلاً بررسی شده است."})
+        outcome = request.data.get("outcome")
+        if outcome not in ("confirmed", "overturned"):
+            raise ValidationError({"outcome": "نتیجه باید confirmed یا overturned باشد."})
+        note = request.data.get("review_note")
+        if not isinstance(note, str) or not 10 <= len(note.strip()) <= 1000:
+            raise ValidationError({"review_note": "دلیل تصمیم باید بین ۱۰ تا ۱۰۰۰ نویسه باشد."})
+        report = UserRatingReport.objects.select_for_update().get(pk=appeal.report_id)
+        rating = UserRating.objects.select_for_update().get(pk=report.rating_id)
+        appeal.status = outcome
+        appeal.reviewer = request.user
+        appeal.review_note = note.strip()
+        appeal.reviewed_at = timezone.now()
+        appeal.save(update_fields=["status", "reviewer", "review_note", "reviewed_at"])
+        if outcome == UserRatingReportAppeal.Status.OVERTURNED:
+            report.status = UserRatingReport.Status.DISMISSED
+            report.save(update_fields=["status", "updated_at"])
+            other_upheld = UserRatingReport.objects.filter(
+                rating=rating, status=UserRatingReport.Status.UPHELD
+            ).exclude(pk=report.pk).exists()
+            if not other_upheld:
+                rating.is_hidden = False
+                rating.save(update_fields=["is_hidden", "updated_at"])
+        UserRatingModerationAudit.objects.create(
+            report=report, actor=request.user,
+            action=UserRatingModerationAudit.Action.APPEAL_REVIEWED,
+            metadata={"appeal_public_id": str(appeal.public_id), "outcome": outcome, "review_note": note.strip()},
+        )
+        return Response({"public_id": str(appeal.public_id), "status": appeal.status})
+
+
 
 
 class PublicProfileView(APIView):
