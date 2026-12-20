@@ -752,9 +752,10 @@ class ManagerCommissionBalanceView(APIView):
         reserved_statuses = [ManagerCommissionPayoutRequest.Status.PENDING, ManagerCommissionPayoutRequest.Status.PROCESSING]
         for currency in sorted(currencies):
             gross_share = ManagerCommissionAllocation.objects.filter(manager=manager, currency=currency).aggregate(total=Sum("amount"))["total"] or Decimal("0.00")
-            from .models import EmployeeSalaryExpense
-            payroll_total = EmployeeSalaryExpense.objects.filter(currency=currency, status=EmployeeSalaryExpense.Status.APPROVED).aggregate(total=Sum("amount"))["total"] or Decimal("0.00")
-            payroll_share = (payroll_total * manager.equity_percent / Decimal("100")).quantize(Decimal("0.01"))
+            from .models import EmployeeSalaryExpenseAllocation
+            payroll_share = EmployeeSalaryExpenseAllocation.objects.filter(
+                manager=manager, currency=currency
+            ).aggregate(total=Sum("amount"))["total"] or Decimal("0.00")
             accrued = max(Decimal("0.00"), gross_share - payroll_share)
             paid = ManagerCommissionPayoutRequest.objects.filter(manager=manager, currency=currency, status=ManagerCommissionPayoutRequest.Status.PAID).aggregate(total=Sum("amount"))["total"] or Decimal("0.00")
             reserved = ManagerCommissionPayoutRequest.objects.filter(manager=manager, currency=currency, status__in=reserved_statuses).aggregate(total=Sum("amount"))["total"] or Decimal("0.00")
@@ -786,9 +787,10 @@ class ManagerCommissionPayoutListCreateView(generics.ListCreateAPIView):
             amount = serializer.validated_data["amount"]
             currency = serializer.validated_data["currency"]
             gross_share = ManagerCommissionAllocation.objects.filter(manager=manager, currency=currency).aggregate(total=Sum("amount"))["total"] or Decimal("0.00")
-            from .models import EmployeeSalaryExpense
-            payroll_total = EmployeeSalaryExpense.objects.filter(currency=currency, status=EmployeeSalaryExpense.Status.APPROVED).aggregate(total=Sum("amount"))["total"] or Decimal("0.00")
-            payroll_share = (payroll_total * manager.equity_percent / Decimal("100")).quantize(Decimal("0.01"))
+            from .models import EmployeeSalaryExpenseAllocation
+            payroll_share = EmployeeSalaryExpenseAllocation.objects.filter(
+                manager=manager, currency=currency
+            ).aggregate(total=Sum("amount"))["total"] or Decimal("0.00")
             accrued = max(Decimal("0.00"), gross_share - payroll_share)
             reserved_statuses = [ManagerCommissionPayoutRequest.Status.PENDING, ManagerCommissionPayoutRequest.Status.PROCESSING]
             paid = ManagerCommissionPayoutRequest.objects.filter(manager=manager, currency=currency, status=ManagerCommissionPayoutRequest.Status.PAID).aggregate(total=Sum("amount"))["total"] or Decimal("0.00")
@@ -863,7 +865,12 @@ class EmployeeSalaryExpenseReviewView(APIView):
             action = request.data.get("action")
             if action not in ("approve", "reject"):
                 raise ValidationError({"action": "مقدار action باید approve یا reject باشد."})
-            expense.status = EmployeeSalaryExpense.Status.APPROVED if action == "approve" else EmployeeSalaryExpense.Status.REJECTED
+            if action == "approve":
+                from .services import allocate_salary_expense_to_owners
+                allocate_salary_expense_to_owners(expense)
+                expense.status = EmployeeSalaryExpense.Status.APPROVED
+            else:
+                expense.status = EmployeeSalaryExpense.Status.REJECTED
             expense.reviewed_by = reviewer
             expense.review_note = str(request.data.get("review_note", "")).strip()[:1000]
             expense.reviewed_at = timezone.now()
