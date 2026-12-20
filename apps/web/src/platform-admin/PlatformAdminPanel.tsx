@@ -89,7 +89,7 @@ function AdminAvatar({ profile, size = "normal" }: { profile: PlatformAdminProfi
   </span>;
 }
 
-export function PlatformAdminPanel({ admin, peer }: { admin: PlatformAdminProfile; peer: PlatformAdminProfile | null }) {
+export function PlatformAdminPanel({ admin, peer, previewMode = false }: { admin: PlatformAdminProfile; peer: PlatformAdminProfile | null; previewMode?: boolean }) {
   const [section, setSection] = useState<Section>("overview");
   const [overview, setOverview] = useState<Overview | null>(null);
   const [messages, setMessages] = useState<AdminMessage[]>([]);
@@ -136,13 +136,13 @@ export function PlatformAdminPanel({ admin, peer }: { admin: PlatformAdminProfil
     }
   }
 
-  useEffect(() => { void loadOverview(); }, []);
-  useEffect(() => { if (section === "messages") void loadMessages(); }, [section]);
-  useEffect(() => { if (section === "users") void loadUsers(userQuery, userStatus, 1); }, [section]);
+  useEffect(() => { if (!previewMode) void loadOverview(); }, [previewMode]);
+  useEffect(() => { if (!previewMode && section === "messages") void loadMessages(); }, [section, previewMode]);
+  useEffect(() => { if (!previewMode && section === "users") void loadUsers(userQuery, userStatus, 1); }, [section, previewMode]);
 
   async function sendMessage(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
-    if (!draft.trim() || busy || !chatPeer) return;
+    if (!draft.trim() || busy || !chatPeer || previewMode) return;
     setBusy(true);
     setNotice("");
     try {
@@ -157,6 +157,7 @@ export function PlatformAdminPanel({ admin, peer }: { admin: PlatformAdminProfil
   }
 
   return <main className="platform-admin-shell" dir="rtl">
+    {previewMode && <div className="platform-admin-preview-banner"><ShieldCheck size={16}/> حالت پیش‌نمایش مدیران — اطلاعات زیر نمونه نمایشی است؛ هیچ API یا عملیات مدیریتی اجرا نمی‌شود.</div>}
     <aside className="platform-admin-sidebar">
       <div className="platform-admin-brand"><span><ShieldCheck size={20}/></span><div><strong>مرکز مدیریت</strong><small>دسترسی مؤسسان</small></div></div>
       <div className="platform-admin-identity"><AdminAvatar profile={admin} size="large"/><div><strong>{admin.display_name}</strong><small>{admin.seat_label}</small></div></div>
@@ -182,7 +183,7 @@ export function PlatformAdminPanel({ admin, peer }: { admin: PlatformAdminProfil
       <div className="platform-admin-content">
         {notice && <div className="platform-admin-notice">{notice}<button onClick={() => setNotice("")}>×</button></div>}
         {section === "overview" && <section>
-          <div className="platform-admin-heading"><div><span className="platform-admin-eyebrow">داشبورد مؤسسان</span><h1>سلام، {admin.display_name}</h1><p>وضعیت کلی پلتفرم و دسترسی‌های مدیریتی شما.</p></div><button className="platform-admin-refresh" onClick={() => void loadOverview()}><RefreshCw size={16}/> به‌روزرسانی</button></div>
+          <div className="platform-admin-heading"><div><span className="platform-admin-eyebrow">داشبورد مؤسسان</span><h1>سلام، {admin.display_name}</h1><p>وضعیت کلی پلتفرم و دسترسی‌های مدیریتی شما.</p></div><button className="platform-admin-refresh" onClick={() => void loadOverview()} disabled={previewMode}><RefreshCw size={16}/> به‌روزرسانی</button></div>
           <div className="platform-admin-stats">
             <article><span className="platform-admin-stat-icon blue"><CircleUserRound size={19}/></span><small>کل حساب‌های کاربری</small><strong>{overview?.total_users ?? "—"}</strong><span>تعداد حساب‌های ثبت‌شده</span></article>
             <article><span className="platform-admin-stat-icon green"><Activity size={19}/></span><small>حساب‌های فعال</small><strong>{overview?.active_users ?? "—"}</strong><span>حساب‌های فعال در سامانه</span></article>
@@ -206,7 +207,7 @@ export function PlatformAdminPanel({ admin, peer }: { admin: PlatformAdminProfil
         </section>}
 
         {section === "users" && <section>
-          <div className="platform-admin-heading"><div><span className="platform-admin-eyebrow">مدیریت حساب‌ها</span><h1>کاربران پلتفرم</h1><p>جست‌وجو و مشاهده حساب‌ها؛ این نسخه فقط‌خواندنی است و هیچ حسابی را تغییر نمی‌دهد.</p></div><button className="platform-admin-refresh" onClick={() => void loadUsers()} disabled={usersBusy}><RefreshCw size={16}/> تازه‌سازی</button></div>
+          <div className="platform-admin-heading"><div><span className="platform-admin-eyebrow">مدیریت حساب‌ها</span><h1>کاربران پلتفرم</h1><p>جست‌وجو و مشاهده حساب‌ها؛ این نسخه فقط‌خواندنی است و هیچ حسابی را تغییر نمی‌دهد.</p></div><button className="platform-admin-refresh" onClick={() => void loadUsers()} disabled={usersBusy || previewMode}><RefreshCw size={16}/> تازه‌سازی</button></div>
           <form className="platform-admin-user-filters" onSubmit={event => { event.preventDefault(); void loadUsers(userQuery, userStatus, 1); }}>
             <label><Search size={17}/><input value={userQuery} onChange={event => setUserQuery(event.target.value)} maxLength={100} placeholder="جست‌وجو با نام کاربری، نام، ایمیل یا تلفن"/></label>
             <select value={userStatus} onChange={event => { const next = event.target.value as "all" | "active" | "inactive"; setUserStatus(next); void loadUsers(userQuery, next, 1); }}>
@@ -219,6 +220,7 @@ export function PlatformAdminPanel({ admin, peer }: { admin: PlatformAdminProfil
             <table className="platform-admin-user-table">
               <thead><tr><th>کاربر</th><th>راه ارتباطی</th><th>نقش‌ها</th><th>شهر</th><th>وضعیت</th><th>تاریخ عضویت</th></tr></thead>
               <tbody>
+                {previewMode && <tr><td colSpan={6} className="platform-admin-table-empty">در حالت پیش‌نمایش، اطلاعات واقعی کاربران بارگذاری نمی‌شود.</td></tr>}
                 {usersBusy && <tr><td colSpan={6} className="platform-admin-table-empty">در حال دریافت اطلاعات...</td></tr>}
                 {!usersBusy && directory?.users.length === 0 && <tr><td colSpan={6} className="platform-admin-table-empty">کاربری با این مشخصات پیدا نشد.</td></tr>}
                 {!usersBusy && directory?.users.map(user => <tr key={user.public_id}>
@@ -236,7 +238,7 @@ export function PlatformAdminPanel({ admin, peer }: { admin: PlatformAdminProfil
         </section>}
 
         {section === "messages" && <section>
-          <div className="platform-admin-heading"><div><span className="platform-admin-eyebrow">ارتباط خصوصی مؤسسان</span><h1>گفتگوی مدیران</h1><p>این گفتگو فقط بین دو حساب مدیر کل در دسترس است.</p></div><button className="platform-admin-refresh" onClick={() => void loadMessages()}><RefreshCw size={16}/> تازه‌سازی</button></div>
+          <div className="platform-admin-heading"><div><span className="platform-admin-eyebrow">ارتباط خصوصی مؤسسان</span><h1>گفتگوی مدیران</h1><p>این گفتگو فقط بین دو حساب مدیر کل در دسترس است.</p></div><button className="platform-admin-refresh" onClick={() => void loadMessages()} disabled={previewMode}><RefreshCw size={16}/> تازه‌سازی</button></div>
           <div className="platform-admin-chat">
             <div className="platform-admin-chat-header">
               {chatPeer ? <><AdminAvatar profile={chatPeer} size="large"/><div><strong>{chatPeer.display_name}</strong><small>{chatPeer.position} · {chatPeer.seat_label}</small><span>@{chatPeer.username}</span></div></> : <p>مدیر دیگر هنوز فعال نشده است.</p>}
@@ -247,7 +249,7 @@ export function PlatformAdminPanel({ admin, peer }: { admin: PlatformAdminProfil
                 <div className="platform-admin-message-body"><div className="platform-admin-message-meta"><strong>{message.sender.display_name}</strong><span>{message.sender.position}</span></div><p>{message.body}</p><time>{new Date(message.created_at).toLocaleString("fa-IR")}</time></div>
               </article>)}
             </div>
-            <form className="platform-admin-chat-compose" onSubmit={sendMessage}><textarea rows={2} maxLength={5000} value={draft} onChange={event => setDraft(event.target.value)} placeholder="پیام خود را برای مدیر دیگر بنویسید..." disabled={!chatPeer}/><button type="submit" disabled={!draft.trim() || busy || !chatPeer}><Send size={17}/>{busy ? "در حال ارسال" : "ارسال پیام"}</button></form>
+            <form className="platform-admin-chat-compose" onSubmit={sendMessage}><textarea rows={2} maxLength={5000} value={draft} onChange={event => setDraft(event.target.value)} placeholder={previewMode ? "ارسال پیام در حالت پیش‌نمایش غیرفعال است" : "پیام خود را برای مدیر دیگر بنویسید..."} disabled={!chatPeer || previewMode}/><button type="submit" disabled={!draft.trim() || busy || !chatPeer || previewMode}><Send size={17}/>{busy ? "در حال ارسال" : "ارسال پیام"}</button></form>
           </div>
         </section>}
 
