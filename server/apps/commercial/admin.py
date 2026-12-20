@@ -1,7 +1,7 @@
 from django.contrib import admin
 from .models import (PlatformManagerAccount, CommissionRule, SubscriptionPlan,
                      DiscountCode, DiscountRedemption, CommercialAuditLog, CommissionCharge,
-                     ManagerDecision, ManagerDecisionVote, ManagerEquityTransferRequest)
+                     ManagerDecision, ManagerDecisionVote, ManagerEquityTransferRequest, EquityHolder, EquityLedgerEntry)
 
 
 @admin.register(PlatformManagerAccount)
@@ -104,6 +104,24 @@ class ManagerEquityTransferRequestAdmin(admin.ModelAdmin):
     list_filter = ("status", "created_at")
     search_fields = ("recipient_name", "recipient_identifier")
     readonly_fields = tuple(field.name for field in ManagerEquityTransferRequest._meta.fields)
+    def has_add_permission(self, request): return False
+    def has_change_permission(self, request, obj=None): return False
+    def has_delete_permission(self, request, obj=None): return False
+
+
+@admin.register(EquityHolder)
+class EquityHolderAdmin(admin.ModelAdmin):
+    list_display = ("name", "identifier", "equity_percent", "updated_at")
+    search_fields = ("name", "identifier")
+    readonly_fields = ("public_id", "created_at", "updated_at")
+
+
+@admin.register(EquityLedgerEntry)
+class EquityLedgerEntryAdmin(admin.ModelAdmin):
+    list_display = ("holder", "entry_type", "amount_percent", "balance_before", "balance_after", "source_manager", "created_at")
+    list_filter = ("entry_type", "created_at")
+    search_fields = ("holder__name", "holder__identifier")
+    readonly_fields = tuple(field.name for field in EquityLedgerEntry._meta.fields)
     def has_add_permission(self, request): return False
     def has_change_permission(self, request, obj=None): return False
     def has_delete_permission(self, request, obj=None): return False
