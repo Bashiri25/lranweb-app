@@ -531,6 +531,7 @@ class OrderPaymentIntentView(APIView):
                 status=PaymentTransaction.Status.FAILED,
                 failure_reason=str(exc)[:300],
             )
+            release_unpaid_order(order.pk, allow_before_deadline=True)
             return Response(
                 {"detail": str(exc), "payment": PaymentTransactionSerializer(
                     PaymentTransaction.objects.get(pk=payment.pk)
@@ -600,15 +601,8 @@ class ZarinpalCallbackView(APIView):
         if payment.status != PaymentTransaction.Status.PENDING:
             return Response({"status": payment.status, "detail": "این تلاش پرداخت دیگر فعال نیست."},
                             status=status.HTTP_409_CONFLICT)
-        if provider_status != "OK":
-            # Callback query parameters are controlled by the browser. A NOK value
-            # is not proof of failure and must never release stock or discount reservations.
-            return Response({
-                "status": "pending",
-                "detail": "وضعیت پرداخت هنوز از سمت درگاه تأیید نشده است.",
-                "order_public_id": str(payment.order.public_id),
-            }, status=status.HTTP_202_ACCEPTED)
-
+        # Never trust the browser's Status parameter. Verify the authority with
+        # the provider for both OK and NOK callbacks before changing order state.
         gateway = ZarinpalGateway()
         try:
             verification = gateway.verify_payment(
