@@ -3,6 +3,7 @@ from django.contrib import admin
 from .models import (
     CalendarEvent, EventParticipant, EventReminderDelivery,
     MeetingMinutes, MeetingDecision, MeetingActionItem,
+    EventResource, ResourceReservation,
 )
 
 
@@ -93,6 +94,35 @@ class EventReminderDeliveryAdmin(admin.ModelAdmin):
     list_display = ("event", "participant", "offset_minutes", "scheduled_for", "delivered_at")
     list_filter = ("offset_minutes",)
     readonly_fields = ("event", "participant", "offset_minutes", "scheduled_for", "delivered_at")
+
+    def has_add_permission(self, request):
+        return False
+
+    def has_change_permission(self, request, obj=None):
+        return False
+
+    def has_delete_permission(self, request, obj=None):
+        return False
+
+
+
+@admin.register(EventResource)
+class EventResourceAdmin(admin.ModelAdmin):
+    list_display = ("name", "resource_type", "location", "capacity", "is_active", "created_by")
+    list_filter = ("resource_type", "is_active")
+    search_fields = ("name", "location")
+    readonly_fields = ("public_id", "created_by", "created_at", "updated_at")
+
+
+@admin.register(ResourceReservation)
+class ResourceReservationAdmin(admin.ModelAdmin):
+    list_display = ("resource", "event", "starts_at", "ends_at", "status", "booked_by")
+    list_filter = ("status", "resource__resource_type")
+    search_fields = ("resource__name", "event__title")
+    readonly_fields = (
+        "resource", "event", "booked_by", "starts_at", "ends_at",
+        "status", "created_at", "cancelled_at",
+    )
 
     def has_add_permission(self, request):
         return False
