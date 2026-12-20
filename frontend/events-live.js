@@ -16,25 +16,25 @@
     const token=sessionStorage.getItem("ideafarin_access");
     if(!token){panel.hidden=true;return;}
     loading=true;const refresh=$("#refreshEventOps");if(refresh)refresh.disabled=true;
-    showMessage("در حال دریافت اطلاعات رویدادها…");
+    showMessage("در حال دریافت اطلاعات فعالیت‌ها…");
     const query=new URLSearchParams({status:$("#eventOpsFilter").value,limit:$("#eventOpsLimit").value});
     try{
       const response=await fetch(base+"/api/v1/events/?"+query.toString(),{headers:{Authorization:"Bearer "+token,Accept:"application/json"}});
       const data=await response.json().catch(()=>({}));
       if(response.status===403 || response.status===401){panel.hidden=true;return;}
-      if(!response.ok)throw new Error(data.detail||"دریافت اطلاعات رویدادها ناموفق بود.");
+      if(!response.ok)throw new Error(data.detail||"دریافت اطلاعات فعالیت‌ها ناموفق بود.");
       panel.hidden=false;
       stats.replaceChildren();
-      const names={total:"کل رویدادها",pending:"در انتظار",processing:"در حال پردازش",failed:"شکست‌خورده",processed:"پردازش‌شده"};
+      const names={total:"کل فعالیت‌ها",pending:"در انتظار",processing:"در حال پردازش",failed:"شکست‌خورده",processed:"پردازش‌شده"};
       Object.entries(names).forEach(([key,label])=>{
-        const item=document.createElement("article");item.className="event-ops-stat";
+        const item=document.createElement("article");item.className="notification-ops-stat";
         const value=document.createElement("b");value.textContent=fa(data.counts?.[key]);
         const caption=document.createElement("small");caption.textContent=label;
         item.append(value,caption);stats.append(item);
       });
       rows.replaceChildren();
       if(!Array.isArray(data.events)||!data.events.length){
-        const tr=document.createElement("tr"),td=cell("برای این فیلتر رویدادی وجود ندارد.");td.colSpan=5;tr.append(td);rows.append(tr);
+        const tr=document.createElement("tr"),td=cell("برای این فیلتر فعالیتی وجود ندارد.");td.colSpan=5;tr.append(td);rows.append(tr);
       }else data.events.forEach(event=>{
         const tr=document.createElement("tr");
         tr.append(cell(event.event_type));
@@ -42,12 +42,12 @@
         tr.append(statusCell,cell(fa(event.attempts)+" / "+fa(event.max_attempts)),cell(date(event.created_at)),cell(event.processed_at?date(event.processed_at):event.failed_at?date(event.failed_at):event.locked_until?date(event.locked_until):date(event.available_at)));
         rows.append(tr);
       });
-      showMessage(fa(data.events?.length)+" رویداد در این فهرست نمایش داده می‌شود.");
+      showMessage(fa(data.events?.length)+" فعالیت در این فهرست نمایش داده می‌شود.");
     }catch(error){showMessage(error.message,true);}
     finally{loading=false;if(refresh)refresh.disabled=false;}
   }
   function activate(){
-    visible=location.hash==="#events-page" || document.querySelector('[data-page="events-page"].active')!==null;
+    visible=location.hash==="#notifications-page" || document.querySelector('[data-page="notifications-page"].active')!==null;
     if(visible && !panel.hidden) load();
     else if(visible && sessionStorage.getItem("ideafarin_access")){panel.hidden=false;load();}
   }
