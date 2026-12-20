@@ -1,5 +1,6 @@
 import { ArrowLeft, CalendarDays, CheckCircle2, CircleDashed, FolderKanban, Lightbulb, ShieldCheck, Users, Wallet } from "lucide-react";
 import type { ReactNode } from "react";
+import "./module-workspace.css";
 
 type ModuleSection = "ideas" | "projects" | "finance" | "calendar" | "team";
 const moduleDetails: Record<ModuleSection, { icon: typeof Lightbulb; eyebrow: string; description: string; points: string[] }> = {
