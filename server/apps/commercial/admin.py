@@ -1,7 +1,7 @@
 from django.contrib import admin
 from .models import (PlatformManagerAccount, CommissionRule, SubscriptionPlan,
                      DiscountCode, DiscountRedemption, CommercialAuditLog, CommissionCharge,
-                     ManagerDecision, ManagerDecisionVote, ManagerEquityTransferRequest, ManagerEquityOpeningProposal, EquityHolder, EquityLedgerEntry, FinancialAccount, FinancialTransaction, FinancialLedgerEntry, ManagerCommissionAllocation, ManagerCommissionPayoutRequest)
+                     ManagerDecision, ManagerDecisionVote, ManagerEquityTransferRequest, ManagerEquityOpeningProposal, EquityHolder, EquityLedgerEntry, FinancialAccount, FinancialTransaction, FinancialLedgerEntry, ManagerCommissionAllocation, ManagerCommissionPayoutRequest, EmployeeSalaryExpense)
 
 
 @admin.register(PlatformManagerAccount)
@@ -187,6 +187,17 @@ class ManagerCommissionPayoutRequestAdmin(admin.ModelAdmin):
     list_display = ("public_id", "manager", "amount", "currency", "status", "created_at", "processed_at")
     list_filter = ("status", "currency", "created_at")
     readonly_fields = tuple(field.name for field in ManagerCommissionPayoutRequest._meta.fields)
+    def has_add_permission(self, request): return False
+    def has_change_permission(self, request, obj=None): return False
+    def has_delete_permission(self, request, obj=None): return False
+
+
+@admin.register(EmployeeSalaryExpense)
+class EmployeeSalaryExpenseAdmin(admin.ModelAdmin):
+    list_display = ("employee_name", "amount", "currency", "salary_period_start", "salary_period_end", "status", "proposed_by", "reviewed_by")
+    list_filter = ("status", "currency", "salary_period_start")
+    search_fields = ("employee_name", "employee_reference", "payment_reference")
+    readonly_fields = tuple(field.name for field in EmployeeSalaryExpense._meta.fields)
     def has_add_permission(self, request): return False
     def has_change_permission(self, request, obj=None): return False
     def has_delete_permission(self, request, obj=None): return False
