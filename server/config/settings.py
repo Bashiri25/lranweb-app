@@ -143,6 +143,7 @@ REST_FRAMEWORK = {
         "calendar_event_invite": "30/hour",
         "calendar_event_response": "30/hour",
         "calendar_minutes_write": "20/hour",
+        "calendar_resource_write": "30/hour",
     },
 }
 SIMPLE_JWT = {
