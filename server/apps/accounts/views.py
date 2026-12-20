@@ -8,6 +8,8 @@ from django.contrib.auth import get_user_model, password_validation
 from django.contrib.auth.tokens import default_token_generator
 from django.core.exceptions import ValidationError as DjangoValidationError
 from django.core.mail import send_mail
+from django.core.validators import URLValidator, validate_email
+from django.db import transaction
 from django.utils import timezone
 from django.utils.encoding import force_bytes, force_str
 from django.utils.http import urlsafe_base64_encode, urlsafe_base64_decode
@@ -353,6 +355,7 @@ class PlatformAdminMeView(PlatformAdminAPIView):
 
 
 class PlatformAdminProfileView(PlatformAdminAPIView):
+    @transaction.atomic
     def patch(self, request):
         profile = self.get_admin_profile(request)
         user = profile.user
@@ -370,8 +373,18 @@ class PlatformAdminProfileView(PlatformAdminAPIView):
             raise serializers.ValidationError({"position": "عنوان یا سمت کاری الزامی و حداکثر ۱۲۰ نویسه است."})
         if len(first_name) > 150 or len(last_name) > 150 or len(email) > 254 or len(bio) > 1000:
             raise serializers.ValidationError({"detail": "یکی از فیلدها بیش از حد مجاز طولانی است."})
-        if avatar_url and (not avatar_url.startswith("https://") or len(avatar_url) > 500):
-            raise serializers.ValidationError({"avatar_url": "نشانی تصویر باید با https:// شروع شود."})
+        if email:
+            try:
+                validate_email(email)
+            except DjangoValidationError:
+                raise serializers.ValidationError({"email": "نشانی ایمیل معتبر نیست."})
+        if avatar_url:
+            try:
+                URLValidator(schemes=["https"])(avatar_url)
+            except DjangoValidationError:
+                raise serializers.ValidationError({"avatar_url": "نشانی تصویر باید یک URL معتبر HTTPS باشد."})
+            if len(avatar_url) > 500:
+                raise serializers.ValidationError({"avatar_url": "نشانی تصویر بیش از حد طولانی است."})
 
         user.display_name = display_name
         user.first_name = first_name
