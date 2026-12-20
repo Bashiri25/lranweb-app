@@ -128,3 +128,6 @@ button:focus-visible,input:focus-visible,textarea:focus-visible{outline:2px soli
  .metric-card>strong{margin-top:14px;font-size:20px}
  .panel{padding:14px}
 }
+
+
+.nav-empty{margin:8px 0;padding:12px 10px;border:1px dashed var(--border);border-radius:9px;color:var(--muted);font-size:11px;line-height:1.8;text-align:center}
