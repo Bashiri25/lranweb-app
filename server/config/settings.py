@@ -75,7 +75,7 @@ REST_FRAMEWORK = {
         "rest_framework.throttling.UserRateThrottle",
     ],
     "DEFAULT_THROTTLE_RATES": {
-        "anon": "30/minute", "user": "120/minute",
+        "anon": "300/minute", "user": "600/minute",
         "ai_request": "5/minute", "registration": "3/hour", "password_reset": "5/hour",
         "phone_send": "5/hour", "phone_verify": "10/hour",
         "login_otp_request": "5/hour", "login_otp_verify": "10/hour",
