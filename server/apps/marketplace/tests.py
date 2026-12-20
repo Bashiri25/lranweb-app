@@ -467,6 +467,7 @@ class PlatformDiscountFundingTests(APITestCase):
   self.product=Product.objects.create(seller=self.store,title="محصول مشمول",description="شرح",
    category="عمومی",price_amount=100000,stock_quantity=5,status=Product.Status.ACTIVE)
   now=timezone.now()
+  PlatformCommissionRule.objects.create(scope="global",rate_bps=0,commission_basis="seller_gross",effective_from=now-timedelta(days=1),version=1,is_active=True)
   self.code=StoreDiscountCode.objects.create(
    seller=None,issuer=StoreDiscountCode.Issuer.PLATFORM,code="PLATFORM10",
    discount_type="fixed",value=10000,starts_at=now-timedelta(minutes=1),
