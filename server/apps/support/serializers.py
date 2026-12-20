@@ -18,11 +18,30 @@ class SupportTicketSerializer(serializers.ModelSerializer):
     user_name = serializers.SerializerMethodField()
     assigned_manager_name = serializers.SerializerMethodField()
     messages = serializers.SerializerMethodField()
+    report_evidence = serializers.SerializerMethodField()
 
     class Meta:
         model = SupportTicket
-        fields = ["public_id", "kind", "subject", "description", "priority", "status", "user_name", "assigned_manager", "assigned_manager_name", "messages", "last_message_at", "resolved_at", "closed_at", "created_at", "updated_at"]
+        fields = ["public_id", "kind", "subject", "description", "priority", "status", "user_name", "assigned_manager", "assigned_manager_name", "messages", "report_evidence", "last_message_at", "resolved_at", "closed_at", "created_at", "updated_at"]
         read_only_fields = ["public_id", "priority", "status", "user_name", "assigned_manager", "assigned_manager_name", "messages", "last_message_at", "resolved_at", "closed_at", "created_at", "updated_at"]
+
+    def get_report_evidence(self, obj):
+        if not self.context.get("is_manager") or obj.kind != SupportTicket.Kind.REPORT:
+            return None
+        return {
+            "conversation_id": str(obj.reported_conversation.public_id) if obj.reported_conversation_id else None,
+            "message_id": str(obj.reported_message.public_id) if obj.reported_message_id else None,
+            "reported_user_id": str(obj.reported_user.public_id) if obj.reported_user_id else None,
+            "category": obj.report_category,
+            "message_snapshot": {
+                "body": obj.reported_message_body_snapshot,
+                "sender_name": obj.reported_message_sender_snapshot,
+                "created_at": obj.reported_message_created_at_snapshot,
+            } if obj.reported_message_body_snapshot else None,
+            "decision": obj.decision,
+            "decision_note": obj.decision_note,
+            "decided_at": obj.decided_at,
+        }
 
     def get_user_name(self, obj):
         return obj.user.display_name or obj.user.username
