@@ -46,9 +46,15 @@ interface MessageResponse { detail: string; }
 
 export async function passwordLogin(username: string, password: string) {
   const tokens = await api.post<TokenPair>("auth/token/", { username, password });
-  const user = await api.get<AuthUser>("accounts/me/");
-  useAuthStore.getState().setSession(tokens.access, tokens.refresh, user);
-  return user;
+  useAuthStore.getState().setTokens(tokens.access, tokens.refresh);
+  try {
+    const user = await api.get<AuthUser>("accounts/me/");
+    useAuthStore.getState().setUser(user);
+    return user;
+  } catch (error) {
+    useAuthStore.getState().clearSession();
+    throw error;
+  }
 }
 
 export async function requestLoginCode(phone_number: string) {
