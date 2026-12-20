@@ -1,5 +1,5 @@
 import { useMemo, useState } from "react";
-import { Archive, ArrowDown, ArrowLeft, Bell, CheckCheck, CirclePlus, File, Image, MessageCircle, MoreHorizontal, Paperclip, Phone, Search, Send, Settings2, Smile, Users, Video } from "lucide-react";
+import { Archive, ArrowLeft, CheckCheck, CirclePlus, Image, MessageCircle, MoreHorizontal, Paperclip, Phone, Search, Send, Settings2, Smile, Users, Video } from "lucide-react";
 import "./messaging-page.css";
 
 type Filter = "all" | "unread" | "groups";
