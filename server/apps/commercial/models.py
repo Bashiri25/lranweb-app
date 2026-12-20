@@ -1,5 +1,8 @@
 import uuid
 from django.conf import settings
+from cryptography.fernet import Fernet, InvalidToken
+import base64
+import hashlib
 from django.db import models
 from django.db.models import F, Q
 from django.utils import timezone
@@ -572,13 +575,36 @@ class ManagerCommissionPayoutRequest(models.Model):
             models.CheckConstraint(condition=Q(amount__gt=0), name="mgr_payout_amount_positive"),
         ]
 
+    @staticmethod
+    def _iban_cipher():
+        configured = getattr(settings, "PAYOUT_ENCRYPTION_KEY", "")
+        if configured:
+            key = configured.encode("ascii")
+        else:
+            digest = hashlib.sha256((settings.SECRET_KEY + "|payout-iban-v1").encode("utf-8")).digest()
+            key = base64.urlsafe_b64encode(digest)
+        return Fernet(key)
+
+    def get_decrypted_iban(self):
+        if not self.destination_iban:
+            return ""
+        try:
+            return self._iban_cipher().decrypt(self.destination_iban.encode("ascii")).decode("utf-8")
+        except (InvalidToken, ValueError, UnicodeDecodeError):
+            # Legacy plaintext rows are read only until the encryption migration runs.
+            return self.destination_iban
+
     def save(self, *args, **kwargs):
         if self.pk:
             old = type(self).objects.get(pk=self.pk)
             immutable = ("manager_id", "amount", "currency", "beneficiary_name", "destination_iban")
             if any(getattr(old, field) != getattr(self, field) for field in immutable):
                 raise ValueError("مشخصات اصلی درخواست برداشت قابل تغییر نیست.")
-        self.destination_iban = self.destination_iban.replace(" ", "").upper()
+        normalized = self.destination_iban.replace(" ", "").upper()
+        try:
+            self._iban_cipher().decrypt(normalized.encode("ascii"))
+        except (InvalidToken, ValueError, UnicodeEncodeError):
+            self.destination_iban = self._iban_cipher().encrypt(normalized.encode("utf-8")).decode("ascii")
         self.currency = self.currency.upper()
         super().save(*args, **kwargs)
 
