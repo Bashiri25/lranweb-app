@@ -924,3 +924,51 @@ class AccountUserReportWorkflowTests(APITestCase):
         self.assertEqual(response.status_code, 403)
         report.refresh_from_db()
         self.assertEqual(report.status, AccountUserReport.Status.PENDING)
+
+
+    def test_sanction_request_can_reference_only_a_confirmed_report_for_same_account(self):
+        report = AccountUserReport.objects.create(
+            reporter=self.reporter, target_user=self.target,
+            category=AccountUserReport.Category.SCAM,
+            reason="این حساب پس از دریافت وجه، کالا را ارسال نکرده است.",
+            status=AccountUserReport.Status.CONFIRMED,
+        )
+        self.client.force_authenticate(self.manager_user)
+        created = self.client.post(reverse("account-sanction-list-create"), {
+            "target_user_id": str(self.target.public_id),
+            "source_report_id": str(report.public_id),
+            "kind": AccountSanction.Kind.TEMPORARY,
+            "duration_minutes": 60,
+            "reason": "گزارش تأییدشده و مدارک پیوست، درخواست محدودیت موقت را توجیه می‌کند.",
+        }, format="json")
+        self.assertEqual(created.status_code, 201, created.data)
+        sanction = AccountSanction.objects.get(public_id=created.data["public_id"])
+        self.assertEqual(sanction.source_report_id, report.pk)
+        self.assertEqual(created.data["source_report_id"], str(report.public_id))
+
+    def test_sanction_request_rejects_pending_or_mismatched_report(self):
+        other = User.objects.create_user(username="account_report_other_target", password="Strong-Password-928!")
+        report = AccountUserReport.objects.create(
+            reporter=self.reporter, target_user=self.target,
+            category=AccountUserReport.Category.SCAM,
+            reason="این حساب پس از دریافت وجه، کالا را ارسال نکرده است.",
+            status=AccountUserReport.Status.PENDING,
+        )
+        self.client.force_authenticate(self.manager_user)
+        pending = self.client.post(reverse("account-sanction-list-create"), {
+            "target_user_id": str(self.target.public_id),
+            "source_report_id": str(report.public_id),
+            "kind": AccountSanction.Kind.TEMPORARY,
+            "duration_minutes": 60,
+            "reason": "درخواست محدودیت موقت بر اساس گزارش در حال بررسی.",
+        }, format="json")
+        mismatched = self.client.post(reverse("account-sanction-list-create"), {
+            "target_user_id": str(other.public_id),
+            "source_report_id": str(report.public_id),
+            "kind": AccountSanction.Kind.TEMPORARY,
+            "duration_minutes": 60,
+            "reason": "درخواست محدودیت موقت بر اساس گزارش مربوط به حساب دیگر.",
+        }, format="json")
+        self.assertEqual(pending.status_code, 400)
+        self.assertEqual(mismatched.status_code, 400)
+        self.assertEqual(AccountSanction.objects.count(), 0)
