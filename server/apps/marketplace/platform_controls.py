@@ -6,6 +6,7 @@ from rest_framework.exceptions import ValidationError, PermissionDenied
 from .models import (
     PlatformChangeRequest, PlatformChangeDecision, PlatformCommissionRule,
     PlatformSubscriptionPlan, StoreDiscountCode, SellerProfile,
+    PlatformAdminAccount, PlatformAdminGrant,
 )
 
 
@@ -25,9 +26,55 @@ PERMISSIONS = {
 }
 
 
+def has_platform_permission(user, permission):
+    if not getattr(user, "is_authenticated", False):
+        return False
+    if PlatformAdminAccount.objects.filter(user=user, is_active=True).exists():
+        return True
+    return PlatformAdminGrant.objects.filter(
+        user=user, permission_code=permission, revoked_at__isnull=True
+    ).exists()
+
+
 def _require_permission(user, permission):
-    if not user.is_authenticated or not user.has_perm(permission):
+    if not has_platform_permission(user, permission):
         raise PermissionDenied("مجوز انجام این عملیات را ندارید.")
+
+
+@transaction.atomic
+def grant_platform_admin_permission(*, actor, target, permission_code, note=""):
+    if not PlatformAdminAccount.objects.filter(user=actor, is_active=True).exists():
+        raise PermissionDenied("فقط یکی از دو مدیر اصلی می‌تواند دسترسی واگذار کند.")
+    valid_codes = {choice for choice, _ in PlatformAdminGrant.Permission.choices}
+    if permission_code not in valid_codes:
+        raise ValidationError({"permission_code": "مجوز انتخاب‌شده معتبر نیست."})
+    if PlatformAdminAccount.objects.filter(user=target).exists():
+        raise ValidationError("مدیران اصلی دسترسی کامل دارند و نیازی به واگذاری مجوز ندارند.")
+    grant, created = PlatformAdminGrant.objects.get_or_create(
+        user=target, permission_code=permission_code, revoked_at__isnull=True,
+        defaults={"granted_by": actor, "note": str(note)[:500]},
+    )
+    if not created:
+        raise ValidationError("این دسترسی از قبل فعال است.")
+    return grant
+
+
+@transaction.atomic
+def revoke_platform_admin_permission(*, actor, grant_id, note=""):
+    if not PlatformAdminAccount.objects.filter(user=actor, is_active=True).exists():
+        raise PermissionDenied("فقط یکی از دو مدیر اصلی می‌تواند دسترسی را لغو کند.")
+    try:
+        grant = PlatformAdminGrant.objects.select_for_update().get(
+            pk=grant_id, revoked_at__isnull=True
+        )
+    except PlatformAdminGrant.DoesNotExist:
+        raise ValidationError("دسترسی فعال پیدا نشد.")
+    grant.revoked_by = actor
+    grant.revoked_at = timezone.now()
+    suffix = (" | لغو: " + str(note)[:350]) if note else ""
+    grant.note = (grant.note + suffix)[:500]
+    grant.save(update_fields=["revoked_by", "revoked_at", "note"])
+    return grant
 
 
 def _date(value, field):
