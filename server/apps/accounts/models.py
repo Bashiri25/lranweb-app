@@ -32,6 +32,7 @@ class User(AbstractUser):
     allow_personalized_recommendations = models.BooleanField(default=False)
     roles = models.JSONField(default=list, blank=True)
     is_profile_complete = models.BooleanField(default=False)
+    auth_token_version = models.PositiveIntegerField(default=1)
     created_at = models.DateTimeField(auto_now_add=True)
     updated_at = models.DateTimeField(auto_now=True)
 
