@@ -632,6 +632,34 @@ class CommissionAllocationRecoveryTests(APITestCase):
             Decimal("10000.00"),
         )
 
+    def test_manager_can_trigger_safe_allocation_reconciliation(self):
+        from apps.commercial.services import record_commission_charge
+        charge = record_commission_charge(
+            scope=CommissionRule.Scope.GENERAL, category="default",
+            target_type="allocation-api", target_reference="ownership-api-001",
+            base_amount=100000, currency="IRR", rate_snapshot="10.00",
+            amount_snapshot=10000,
+        )
+        self.assertEqual(charge.allocation_status, CommissionCharge.AllocationStatus.BLOCKED)
+        self.manager_two.equity_percent = Decimal("40.00")
+        self.manager_two.save(update_fields=["equity_percent", "updated_at"])
+        self.client.force_authenticate(self.manager_one_user)
+        response = self.client.post(
+            "/api/v1/commercial/commission-ledger/reconcile/", {"limit": 10}, format="json"
+        )
+        self.assertEqual(response.status_code, 200, response.data)
+        self.assertEqual(response.data, {"checked": 1, "allocated": 1, "blocked": 0})
+        charge.refresh_from_db()
+        self.assertEqual(charge.allocation_status, CommissionCharge.AllocationStatus.ALLOCATED)
+
+    def test_regular_user_cannot_trigger_allocation_reconciliation(self):
+        member = User.objects.create_user(username="allocation-outsider", password="StrongPass123!")
+        self.client.force_authenticate(member)
+        response = self.client.post(
+            "/api/v1/commercial/commission-ledger/reconcile/", {}, format="json"
+        )
+        self.assertEqual(response.status_code, 403)
+
     def test_replaying_blocked_charge_retries_allocation_without_duplicate_charge(self):
         from apps.commercial.services import record_commission_charge
         kwargs = dict(
