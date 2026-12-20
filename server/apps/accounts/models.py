@@ -185,4 +185,4 @@ class UserDevice(models.Model):
         constraints = [
             models.UniqueConstraint(fields=["user", "device_id"], name="unique_account_device_id"),
         ]
-        indexes = [models.Index(fields=["user", "is_active", "-last_seen_at"])]
+        indexes = [models.Index(fields=["user", "is_active", "-last_seen_at"], name="acct_device_active_idx")]
