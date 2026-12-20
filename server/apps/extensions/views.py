@@ -42,9 +42,9 @@ class ExtensionSubmissionListCreateView(APIView):
         if not isinstance(manifest, dict) or set(manifest) - ALLOWED_MANIFEST_KEYS:
             raise ValidationError({"manifest": "ساختار manifest یا کلیدهای آن مجاز نیست."})
         capabilities = manifest.get("capabilities", [])
-        if not isinstance(capabilities, list) or len(capabilities) != len(set(capabilities)) or any(
-            not isinstance(capability, str) or capability not in ALLOWED_CAPABILITIES for capability in capabilities
-        ):
+        if (not isinstance(capabilities, list)
+                or any(not isinstance(capability, str) or capability not in ALLOWED_CAPABILITIES for capability in capabilities)
+                or len(capabilities) != len(set(capabilities))):
             raise ValidationError({"manifest": "یکی از دسترسی‌های افزونه مجاز نیست."})
         if data.get("status", Extension.Status.DRAFT) != Extension.Status.DRAFT:
             raise ValidationError({"status": "افزونه جدید باید با وضعیت پیش‌نویس ثبت شود و از چرخه بررسی عبور کند."})
