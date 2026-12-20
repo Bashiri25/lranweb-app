@@ -49,11 +49,17 @@ class MessageListCreateView(generics.ListCreateAPIView):
 
     def get_queryset(self):
         participant = self.get_participant()
-        return Message.objects.filter(
+        messages = Message.objects.filter(
             conversation=participant.conversation,
-            created_at__gte=participant.joined_at,
             deleted_at__isnull=True,
-        ).select_related("sender")
+        )
+        group = CommunityGroup.objects.filter(
+            conversation=participant.conversation,
+            show_previous_messages_to_new_members=True,
+        ).first()
+        if group is None:
+            messages = messages.filter(created_at__gte=participant.joined_at)
+        return messages.select_related("sender")
     @transaction.atomic
     def perform_create(self, serializer):
         participant = self.get_participant()
