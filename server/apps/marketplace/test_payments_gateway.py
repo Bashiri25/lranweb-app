@@ -102,15 +102,18 @@ class ZarinpalCallbackTests(APITestCase):
         )
         self.url = "/api/v1/marketplace/payments/zarinpal/callback/"
 
-    def test_nok_browser_callback_does_not_release_inventory_or_cancel_order(self):
+    @patch("apps.marketplace.views.ZarinpalGateway.verify_payment")
+    def test_nok_browser_callback_still_uses_provider_verification(self, mocked_verify):
+        mocked_verify.return_value = {"verified": False, "code": "-51"}
         response = self.client.get(self.url, {
             "Authority": self.payment.provider_authority, "Status": "NOK",
         })
-        self.assertEqual(response.status_code, 202)
+        self.assertEqual(response.status_code, 400)
         self.payment.refresh_from_db()
         self.order.refresh_from_db()
-        self.assertEqual(self.payment.status, PaymentTransaction.Status.PENDING)
-        self.assertEqual(self.order.status, Order.Status.PENDING)
+        self.assertEqual(self.payment.status, PaymentTransaction.Status.FAILED)
+        self.assertEqual(self.order.status, Order.Status.CANCELLED)
+        mocked_verify.assert_called_once()
 
     @patch("apps.marketplace.views.ZarinpalGateway.verify_payment")
     def test_ok_callback_uses_server_verification_and_captures_once(self, mocked_verify):
