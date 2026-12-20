@@ -32,6 +32,40 @@ class SupportTicket(models.Model):
     kind = models.CharField(max_length=16, choices=Kind.choices, default=Kind.SUPPORT)
     subject = models.CharField(max_length=180)
     description = models.TextField(max_length=10000)
+    reported_conversation = models.ForeignKey(
+        "messaging.Conversation", on_delete=models.SET_NULL, null=True, blank=True,
+        related_name="moderation_reports",
+    )
+    reported_message = models.ForeignKey(
+        "messaging.Message", on_delete=models.SET_NULL, null=True, blank=True,
+        related_name="moderation_reports",
+    )
+    reported_user = models.ForeignKey(
+        settings.AUTH_USER_MODEL, on_delete=models.SET_NULL, null=True, blank=True,
+        related_name="moderation_cases_against",
+    )
+    report_category = models.CharField(max_length=32, blank=True, default="")
+    reported_message_body_snapshot = models.TextField(max_length=5000, blank=True, default="")
+    reported_message_sender_snapshot = models.CharField(max_length=150, blank=True, default="")
+    reported_message_created_at_snapshot = models.DateTimeField(null=True, blank=True)
+    decision = models.CharField(
+        max_length=24,
+        choices=[
+            ("no_violation", "تخلفی احراز نشد"),
+            ("warning", "اخطار"),
+            ("content_removed", "حذف محتوا"),
+            ("temporary_restriction", "محدودیت موقت"),
+            ("permanent_ban", "مسدودسازی دائمی"),
+            ("referred", "ارجاع برای بررسی بیشتر"),
+        ],
+        blank=True, default="",
+    )
+    decision_note = models.TextField(max_length=3000, blank=True, default="")
+    decided_by = models.ForeignKey(
+        settings.AUTH_USER_MODEL, on_delete=models.SET_NULL, null=True, blank=True,
+        related_name="moderation_decisions_made",
+    )
+    decided_at = models.DateTimeField(null=True, blank=True)
     priority = models.CharField(max_length=10, choices=Priority.choices, default=Priority.NORMAL)
     status = models.CharField(max_length=16, choices=Status.choices, default=Status.OPEN)
     last_message_at = models.DateTimeField(auto_now_add=True)
@@ -62,3 +96,32 @@ class SupportTicketMessage(models.Model):
 
     def __str__(self):
         return f"پاسخ به {self.ticket.subject}"
+
+
+
+class ModerationAuditLog(models.Model):
+    class Action(models.TextChoices):
+        EVIDENCE_VIEWED = "evidence_viewed", "مشاهده مستندات پرونده"
+        DECISION_RECORDED = "decision_recorded", "ثبت رأی داوری"
+        TICKET_UPDATED = "ticket_updated", "تغییر وضعیت پرونده"
+
+    ticket = models.ForeignKey(SupportTicket, on_delete=models.PROTECT, related_name="moderation_audit_logs")
+    actor = models.ForeignKey(settings.AUTH_USER_MODEL, on_delete=models.PROTECT, related_name="moderation_audit_actions")
+    action = models.CharField(max_length=24, choices=Action.choices)
+    conversation = models.ForeignKey(
+        "messaging.Conversation", on_delete=models.SET_NULL, null=True, blank=True,
+        related_name="moderation_audit_logs",
+    )
+    message = models.ForeignKey(
+        "messaging.Message", on_delete=models.SET_NULL, null=True, blank=True,
+        related_name="moderation_audit_logs",
+    )
+    metadata = models.JSONField(default=dict, blank=True)
+    created_at = models.DateTimeField(auto_now_add=True)
+
+    class Meta:
+        ordering = ["-created_at", "-pk"]
+        indexes = [
+            models.Index(fields=["ticket", "-created_at"], name="moderation_audit_ticket_idx"),
+            models.Index(fields=["actor", "-created_at"], name="moderation_audit_actor_idx"),
+        ]
