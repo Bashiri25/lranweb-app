@@ -1411,3 +1411,15 @@ input:focus,textarea:focus,select:focus{outline:2px solid rgba(53,105,183,.16)!i
 .moderation-decision-form{display:grid;gap:12px;margin-top:16px;padding-top:16px;border-top:1px solid #e5eaf1}
 .moderation-decision-form h3{margin:0}
 @media(max-width:720px){.moderation-manager-panel{padding:14px}.moderation-case-layout{grid-template-columns:1fr}.moderation-case-list{max-height:240px;overflow:auto}.moderation-case-detail{padding:10px}}
+
+
+/* Moderation appeal workflow */
+.moderation-appeal-panel{margin-top:18px;padding:20px}
+.moderation-appeal-queue{display:grid;gap:12px}
+.moderation-appeal-card{display:grid;gap:9px;margin:10px 0;padding:14px;border:1px solid #e2e8f0;border-radius:12px;background:#fff;color:#2d3a52}
+.moderation-appeal-card h3,.moderation-appeal-card p{margin:0}
+.moderation-appeal-card small{color:#748197}
+.moderation-appeal-form,.moderation-appeal-review-form{display:grid;gap:9px;padding-top:10px;border-top:1px solid #edf0f5}
+.moderation-appeal-form label,.moderation-appeal-review-form label{display:grid;gap:6px;color:#5e6b80;font-size:11px}
+.moderation-appeal-form textarea,.moderation-appeal-review-form textarea,.moderation-appeal-review-form select{width:100%;padding:10px;border:1px solid #dfe5ef;border-radius:9px;background:#fff;color:#26344d;font:inherit}
+#moderationMyAppeals{margin-top:16px}
