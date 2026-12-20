@@ -13,7 +13,7 @@ class SecureDocumentAdminForm(forms.ModelForm):
 
     def clean_file(self):
         uploaded = self.cleaned_data.get("file")
-        if uploaded and not getattr(uploaded, "_committed", True):
+        if uploaded and not getattr(uploaded, "_committed", False):
             if uploaded.size > settings.MAX_UPLOAD_BYTES:
                 raise forms.ValidationError("حجم فایل از سقف مجاز بیشتر است.")
             try:
