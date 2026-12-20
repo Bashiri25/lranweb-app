@@ -87,6 +87,12 @@ export default function App() {
               <Action icon={<MessageCircle size={19}/>} tone="blue" title="رفتن به گفت‌وگوها" subtitle="فضای خصوصی ارتباط با اعضا" onClick={()=>navigate("messages")}/>
               <Action icon={<FolderKanban size={19}/>} tone="green" title="مدیریت پروژه‌ها" subtitle="پیگیری کارها و مسئولیت‌ها" onClick={()=>navigate("projects")}/>
               <Action icon={<BriefcaseBusiness size={19}/>} tone="amber" title="درخواست‌های کارکنان" subtitle="مرکز تیم و رسیدگی مدیران" onClick={()=>navigate("team")}/>
+              <Action icon={<Users size={19}/>} tone="blue" title="گروه‌های تخصصی" subtitle="عضویت و مدیریت گروه‌ها" onClick={()=>navigate("groups")}/>
+              <Action icon={<UserSearch size={19}/>} tone="green" title="متخصصان و خدمات" subtitle="کشف مهارت‌ها و خدمات حرفه‌ای" onClick={()=>navigate("experts")}/>
+              <Action icon={<Store size={19}/>} tone="amber" title="بازار و فروشگاه‌ها" subtitle="محصولات، سفارش‌ها و فروشگاه‌ها" onClick={()=>navigate("marketplace")}/>
+              <Action icon={<FileText size={19}/>} tone="violet" title="اسناد و فایل‌ها" subtitle="کتابخانه امن اسناد" onClick={()=>navigate("documents")}/>
+              <Action icon={<FileSignature size={19}/>} tone="blue" title="توافق‌نامه‌ها" subtitle="قالب‌ها و پاسخ طرفین" onClick={()=>navigate("agreements")}/>
+              <Action icon={<Activity size={19}/>} tone="green" title="شبکه اجتماعی" subtitle="فضای عمومی ارتباط اعضا" onClick={()=>navigate("network")}/>
             </div></article>
             <article className="panel"><div className="panel-heading"><div><h2>خلاصه فعالیت‌ها</h2><p>مرور رویدادهای مرتبط با حساب شما</p></div><Activity size={20}/></div><div className="empty-state"><div className="empty-illustration"><LayoutDashboard size={27}/></div><strong>هنوز فعالیتی برای نمایش نیست</strong><p>پس از شروع فعالیت در پلتفرم، رویدادهای مجاز و مرتبط در این قسمت نمایش داده می‌شوند.</p></div></article>
           </section>
