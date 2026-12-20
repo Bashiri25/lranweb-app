@@ -9,7 +9,7 @@ from .models import (
 )
 from .permissions import PlatformAdminMFA
 from .platform_equity import (
-    TOTAL_PLATFORM_SHARES, initialize_platform_equity,
+    initialize_platform_equity,
     submit_platform_equity_transfer, decide_platform_equity_transfer,
 )
 
@@ -27,7 +27,7 @@ class PlatformEquityOverviewView(APIView):
         if configuration is None:
             return Response({
                 "initialized": False,
-                "total_shares": TOTAL_PLATFORM_SHARES,
+                "total_shares": None,
                 "holdings": [],
                 "pending_transfers": 0,
             })
@@ -50,10 +50,11 @@ class PlatformEquityInitializeView(APIView):
     permission_classes = [permissions.IsAuthenticated, PlatformAdminMFA]
 
     def post(self, request):
-        if set(request.data.keys()) != {"first_shares", "second_shares"}:
-            raise ValidationError({"shares": "فقط first_shares و second_shares باید ارسال شوند."})
+        if set(request.data.keys()) != {"total_shares", "first_shares", "second_shares"}:
+            raise ValidationError({"shares": "فیلدهای total_shares، first_shares و second_shares الزامی هستند."})
         configuration = initialize_platform_equity(
             actor=request.user,
+            total_shares=request.data.get("total_shares"),
             first_shares=request.data.get("first_shares"),
             second_shares=request.data.get("second_shares"),
         )
