@@ -16,6 +16,14 @@ from .platform_controls import has_platform_permission
 EMPLOYEE_REQUEST_PERMISSION = "marketplace.submit_employee_request"
 
 
+def _has_platform_admin_mfa(request):
+    auth = request.auth
+    try:
+        return auth is not None and auth.get("platform_admin_mfa") is True
+    except AttributeError:
+        return False
+
+
 class EmployeeRequestSerializer(serializers.ModelSerializer):
     submitter_name = serializers.SerializerMethodField()
     reviewer_name = serializers.SerializerMethodField()
@@ -52,6 +60,8 @@ class EmployeeRequestListCreateView(APIView):
         is_primary_admin = PlatformAdminAccount.objects.filter(
             user=request.user, is_active=True
         ).exists()
+        if is_primary_admin and not _has_platform_admin_mfa(request):
+            raise PermissionDenied("برای مشاهده همه درخواست‌های کارکنان، ورود دومرحله‌ای مدیر لازم است.")
         queryset = PlatformEmployeeRequest.objects.select_related(
             "submitted_by", "decided_by"
         )
@@ -97,6 +107,8 @@ class EmployeeRequestDecisionView(APIView):
             user=request.user, is_active=True
         ).exists():
             raise PermissionDenied("فقط یکی از دو مدیر اصلی می‌تواند درخواست کارکنان را بررسی کند.")
+        if not _has_platform_admin_mfa(request):
+            raise PermissionDenied("برای بررسی درخواست کارکنان، ورود دومرحله‌ای مدیر لازم است.")
 
         serializer = EmployeeRequestDecisionSerializer(data=request.data)
         serializer.is_valid(raise_exception=True)
