@@ -1,6 +1,6 @@
 import {
   createContext, createPortal, useCallback, useContext, useEffect, useId, useMemo, useRef, useState,
-  type ReactNode, type SelectHTMLAttributes,
+  type KeyboardEvent, type ReactNode, type SelectHTMLAttributes,
 } from "react";
 import { CheckCircle2, Info, X, XCircle, AlertTriangle } from "lucide-react";
 import { EmptyState } from "./ui";
@@ -17,7 +17,7 @@ interface OverlayProps {
   closeOnBackdrop?: boolean;
 }
 
-function Overlay({ open, onClose, title, description, children, footer, closeLabel = "بستن", closeOnBackdrop = true }: OverlayProps & { panelClass: string }) {
+function Overlay({ open, onClose, title, description, children, footer, closeLabel = "بستن", closeOnBackdrop = true, panelClass }: OverlayProps & { panelClass: string }) {
   const titleId = useId();
   const descriptionId = useId();
   const panelRef = useRef<HTMLDivElement>(null);
@@ -71,7 +71,7 @@ function Overlay({ open, onClose, title, description, children, footer, closeLab
     }}>
       <section
         ref={panelRef}
-        className="ui-overlay__panel"
+        className={`ui-overlay__panel ${panelClass}`}
         role="dialog"
         aria-modal="true"
         aria-labelledby={titleId}
@@ -120,7 +120,7 @@ export function Tabs({ items, value, defaultValue, onChange, ariaLabel = "بخش
     if (value === undefined) setInternalValue(next);
     onChange?.(next);
   };
-  const onKeyDown = (event: React.KeyboardEvent<HTMLDivElement>) => {
+  const onKeyDown = (event: KeyboardEvent<HTMLDivElement>) => {
     if (!["ArrowLeft", "ArrowRight", "Home", "End"].includes(event.key)) return;
     event.preventDefault();
     const enabled = items.map((item, index) => ({ item, index })).filter(entry => !entry.item.disabled);
