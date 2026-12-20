@@ -116,6 +116,25 @@ def release_unpaid_order(order_id, *, now=None, allow_before_deadline=False):
 
 
 @transaction.atomic
+def fail_unpaid_payment_and_release(payment_id, *, reason):
+    """Fail a provider-confirmed unsuccessful attempt and release its order once."""
+    payment = PaymentTransaction.objects.select_for_update().select_related("order").filter(
+        pk=payment_id
+    ).first()
+    if payment is None or payment.status != PaymentTransaction.Status.PENDING:
+        return False
+    order = Order.objects.select_for_update().get(pk=payment.order_id)
+    if order.status != Order.Status.PENDING:
+        return False
+    if PaymentCapture.objects.filter(transaction=payment).exists():
+        return False
+    payment.status = PaymentTransaction.Status.FAILED
+    payment.failure_reason = str(reason)[:300]
+    payment.save(update_fields=["status", "failure_reason", "updated_at"])
+    return release_unpaid_order(order.pk, allow_before_deadline=True)
+
+
+@transaction.atomic
 def expire_discount_codes(*, now=None, batch_size=500):
     """Deactivate expired codes while preserving their immutable redemption history."""
     now = now or timezone.now()
