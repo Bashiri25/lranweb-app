@@ -4,7 +4,7 @@ from .models import (
     SellerProfile, Product, Order, OrderItem, PaymentTransaction,
     StoreDiscountCode, StoreDiscountRedemption, PaymentCapture,
     SellerPaymentAllocation, PlatformCommissionRule, PlatformSubscriptionPlan,
-    PlatformChangeRequest,
+    PlatformChangeRequest, PlatformChangeDecision,
 )
 
 admin.site.register(SellerProfile)
