@@ -6,11 +6,17 @@ from .views import (
     ModerationStaffAccessView, ModerationStaffAccessDetailView,
     AccountSanctionListCreateView, AccountSanctionReviewView,
     AccountSanctionAppealListCreateView, AccountSanctionAppealReviewView,
+    AccountUserReportCreateView, MyAccountUserReportsView,
+    AccountUserReportModerationQueueView, AccountUserReportReviewView,
 )
 
 urlpatterns = [
     path("tickets/", SupportTicketListCreateView.as_view(), name="support-tickets"),
     path("reports/conversations/", ConversationReportCreateView.as_view(), name="conversation-report-create"),
+    path("reports/users/", AccountUserReportCreateView.as_view(), name="account-user-report-create"),
+    path("reports/users/mine/", MyAccountUserReportsView.as_view(), name="account-user-report-mine"),
+    path("moderation/user-reports/", AccountUserReportModerationQueueView.as_view(), name="account-user-report-queue"),
+    path("moderation/user-reports/<uuid:public_id>/review/", AccountUserReportReviewView.as_view(), name="account-user-report-review"),
     path("moderation/cases/", ModerationCaseListView.as_view(), name="moderation-case-list"),
     path("moderation/appeals/", ModerationAppealListCreateView.as_view(), name="moderation-appeal-list-create"),
     path("moderation/appeals/<uuid:public_id>/review/", ModerationAppealReviewView.as_view(), name="moderation-appeal-review"),
