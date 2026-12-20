@@ -107,6 +107,52 @@ class CommunityGroupTests(APITestCase):
             target_id=str(conversation.public_id), title="درخواست عضویت تأیید شد",
         ).exists())
 
+    def test_active_delegated_manager_can_review_but_inactive_manager_cannot(self):
+        conversation = Conversation.objects.create(
+            created_by=self.owner, title="گروه مدیر کمکی",
+            conversation_type=Conversation.ConversationType.GROUP,
+        )
+        group = CommunityGroup.objects.create(
+            conversation=conversation, created_by=self.owner,
+            is_active=True, requires_approval=True,
+        )
+        manager = User.objects.create_user(username="group-review-manager", password="Strong-pass-928!")
+        Participant.objects.create(conversation=conversation, user=manager, is_active=True)
+        CommunityGroupManager.objects.create(group=group, user=manager, assigned_by=self.owner)
+
+        self.client.force_authenticate(self.member)
+        self.client.post(
+            f"/api/v1/messaging/community/groups/{conversation.public_id}/join/",
+            {}, format="json",
+        )
+        queue_url = f"/api/v1/messaging/community/groups/{conversation.public_id}/join-requests/"
+
+        self.client.force_authenticate(manager)
+        queue = self.client.get(queue_url)
+        self.assertEqual(queue.status_code, 200)
+        request_id = queue.data[0]["public_id"]
+        reviewed = self.client.post(
+            queue_url + request_id + "/decision/",
+            {"action": "approve"}, format="json",
+        )
+        self.assertEqual(reviewed.status_code, 200)
+        self.assertTrue(Participant.objects.filter(
+            conversation=conversation, user=self.member, is_active=True
+        ).exists())
+
+        second = User.objects.create_user(username="group-review-applicant", password="Strong-pass-928!")
+        self.client.force_authenticate(second)
+        self.client.post(
+            f"/api/v1/messaging/community/groups/{conversation.public_id}/join/",
+            {}, format="json",
+        )
+        manager_participant = Participant.objects.get(conversation=conversation, user=manager)
+        manager_participant.is_active = False
+        manager_participant.save(update_fields=["is_active"])
+        self.client.force_authenticate(manager)
+        forbidden = self.client.get(queue_url)
+        self.assertEqual(forbidden.status_code, 404)
+
     def test_group_join_request_can_be_rejected_and_does_not_add_member(self):
         conversation = Conversation.objects.create(
             created_by=self.owner, title="گروه بررسی درخواست",
