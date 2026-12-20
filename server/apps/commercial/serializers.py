@@ -310,3 +310,41 @@ class ManagerEquityOpeningProposalSerializer(serializers.ModelSerializer):
         if first + second != 100:
             raise serializers.ValidationError("مجموع سهام اولیه دو مدیر باید دقیقاً ۱۰۰ درصد باشد.")
         return attrs
+
+
+class ManagerCommissionPayoutRequestSerializer(serializers.ModelSerializer):
+    manager_slot = serializers.CharField(source="manager.get_slot_display", read_only=True)
+    destination_iban = serializers.CharField(write_only=True, max_length=34)
+    destination_iban_last4 = serializers.SerializerMethodField()
+
+    class Meta:
+        from .models import ManagerCommissionPayoutRequest
+        model = ManagerCommissionPayoutRequest
+        fields = [
+            "public_id", "manager_slot", "amount", "currency", "beneficiary_name",
+            "destination_iban", "destination_iban_last4", "status", "provider_reference",
+            "failure_reason", "created_at", "processed_at",
+        ]
+        read_only_fields = ["public_id", "manager_slot", "status", "provider_reference",
+                            "failure_reason", "created_at", "processed_at", "destination_iban_last4"]
+
+    def get_destination_iban_last4(self, obj):
+        return obj.destination_iban[-4:]
+
+    def validate_currency(self, value):
+        value = value.strip().upper()
+        if len(value) != 3 or not value.isalpha():
+            raise serializers.ValidationError("کد ارز باید سه حرف باشد.")
+        return value
+
+    def validate_destination_iban(self, value):
+        import re
+        value = re.sub(r"\\s+", "", value).upper()
+        if not re.fullmatch(r"[A-Z]{2}[0-9]{2}[A-Z0-9]{11,30}", value):
+            raise serializers.ValidationError("شماره شبا/IBAN معتبر نیست.")
+        return value
+
+    def validate_amount(self, value):
+        if value <= 0:
+            raise serializers.ValidationError("مبلغ برداشت باید بیشتر از صفر باشد.")
+        return value
