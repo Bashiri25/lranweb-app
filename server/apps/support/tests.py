@@ -196,6 +196,31 @@ class ModerationReportTests(APITestCase):
         self.assertEqual(first.data["ticket"]["public_id"], second.data["ticket"]["public_id"])
         self.assertEqual(SupportTicket.objects.filter(kind=SupportTicket.Kind.REPORT).count(), 1)
 
+    def test_repeated_report_can_append_new_details_without_duplicate_messages(self):
+        self.client.force_authenticate(self.reporter)
+        first = self.client.post(
+            reverse("conversation-report-create"), self.report_payload, format="json"
+        )
+        follow_up = dict(self.report_payload)
+        follow_up["reason"] = "این گزارش یک توضیح تکمیلی مهم درباره زمینه پیام دارد."
+        second = self.client.post(
+            reverse("conversation-report-create"), follow_up, format="json"
+        )
+        third = self.client.post(
+            reverse("conversation-report-create"), follow_up, format="json"
+        )
+        self.assertEqual(first.status_code, 201)
+        self.assertEqual(second.status_code, 200)
+        self.assertTrue(second.data["additional_information_added"])
+        self.assertEqual(third.status_code, 200)
+        self.assertFalse(third.data["additional_information_added"])
+        ticket = SupportTicket.objects.get(
+            public_id=first.data["ticket"]["public_id"]
+        )
+        self.assertEqual(
+            ticket.messages.filter(sender=self.reporter).count(), 1
+        )
+
     def test_manager_can_record_audited_decision(self):
         self.client.force_authenticate(self.reporter)
         created = self.client.post(
