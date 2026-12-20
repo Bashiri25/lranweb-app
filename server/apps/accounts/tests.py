@@ -32,6 +32,20 @@ class PasswordLoginThrottleTests(APITestCase):
         self.assertEqual(third.status_code, 429)
 
 
+    def test_valid_password_login_still_issues_tokens(self):
+        user = User.objects.create_user(
+            username="password-login-user",
+            password="Strong-Password-928!",
+        )
+        response = self.client.post("/api/v1/auth/token/", {
+            "username": user.username,
+            "password": "Strong-Password-928!",
+        }, format="json")
+        self.assertEqual(response.status_code, 200)
+        self.assertIn("access", response.data)
+        self.assertIn("refresh", response.data)
+
+
 class SecurityAuditTests(APITestCase):
     def test_audit_uses_remote_addr_not_untrusted_forwarded_header(self):
         request = RequestFactory().post("/login/")
