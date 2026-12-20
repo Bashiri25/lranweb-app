@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useState, type ReactNode } from "react";
 import { useAuthStore } from "./auth/session";
 import { logoutCurrentSession } from "./auth/api";
 import { SecuritySessions } from "./security/SecuritySessions";
@@ -103,8 +103,8 @@ export default function App() {
     </main>
   </div>;
 }
-function Metric({icon,label,note,tone}:{icon:React.ReactNode;label:string;note:string;tone:string}){return <article className="metric-card"><div className="metric-top"><span>{label}</span><span className={"metric-icon "+tone}>{icon}</span></div><strong>—</strong><small>{note}</small></article>}
-function Action({icon,tone,title,subtitle,onClick}:{icon:React.ReactNode;tone:string;title:string;subtitle:string;onClick:()=>void}){return <button className="action-row" onClick={onClick}><span className={"action-icon "+tone}>{icon}</span><span className="action-copy"><strong>{title}</strong><small>{subtitle}</small></span><span className="action-arrow">←</span></button>}
+function Metric({icon,label,note,tone}:{icon:ReactNode;label:string;note:string;tone:string}){return <article className="metric-card"><div className="metric-top"><span>{label}</span><span className={"metric-icon "+tone}>{icon}</span></div><strong>—</strong><small>{note}</small></article>}
+function Action({icon,tone,title,subtitle,onClick}:{icon:ReactNode;tone:string;title:string;subtitle:string;onClick:()=>void}){return <button className="action-row" onClick={onClick}><span className={"action-icon "+tone}>{icon}</span><span className="action-copy"><strong>{title}</strong><small>{subtitle}</small></span><span className="action-arrow">←</span></button>}
 
 function AccountSettings({onSecurity}:{onSecurity:()=>void}) {
   const user = useAuthStore(state=>state.user);
