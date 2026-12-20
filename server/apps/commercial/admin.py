@@ -1,7 +1,7 @@
 from django.contrib import admin
 from .models import (PlatformManagerAccount, CommissionRule, SubscriptionPlan,
                      DiscountCode, DiscountRedemption, CommercialAuditLog, CommissionCharge,
-                     ManagerDecision, ManagerDecisionVote, ManagerEquityTransferRequest, EquityHolder, EquityLedgerEntry, FinancialAccount, FinancialTransaction, FinancialLedgerEntry)
+                     ManagerDecision, ManagerDecisionVote, ManagerEquityTransferRequest, ManagerEquityOpeningProposal, EquityHolder, EquityLedgerEntry, FinancialAccount, FinancialTransaction, FinancialLedgerEntry)
 
 
 @admin.register(PlatformManagerAccount)
@@ -156,6 +156,18 @@ class FinancialLedgerEntryAdmin(admin.ModelAdmin):
     list_display = ("account", "direction", "amount", "balance_before", "balance_after", "actor", "created_at")
     list_filter = ("direction", "created_at")
     readonly_fields = tuple(field.name for field in FinancialLedgerEntry._meta.fields)
+    def has_add_permission(self, request): return False
+    def has_change_permission(self, request, obj=None): return False
+    def has_delete_permission(self, request, obj=None): return False
+
+
+
+@admin.register(ManagerEquityOpeningProposal)
+class ManagerEquityOpeningProposalAdmin(admin.ModelAdmin):
+    list_display = ("public_id", "proposed_by", "manager_one_percent", "manager_two_percent", "status", "reviewed_by", "created_at")
+    list_filter = ("status", "created_at")
+    search_fields = ("reason", "review_note")
+    readonly_fields = tuple(field.name for field in ManagerEquityOpeningProposal._meta.fields)
     def has_add_permission(self, request): return False
     def has_change_permission(self, request, obj=None): return False
     def has_delete_permission(self, request, obj=None): return False
