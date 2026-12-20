@@ -35,7 +35,7 @@
   };
   const showMessage=(container,message,kind="info")=>{
     if(!container)return;
-    container.replaceChildren(textNode("p",message,"api-notice "+(kind==="error"?"error":"")));
+    const note=textNode("p",message,"api-notice");note.dataset.kind=kind;container.replaceChildren(note);
   };
   const asList=data=>Array.isArray(data)?data:(data?.results||[]);
   function renderPublic(){
