@@ -5,7 +5,7 @@ from django.db import IntegrityError, transaction
 from io import StringIO
 from .models import (Order, PaymentTransaction, SellerProfile, Product, OrderItem,
     PaymentCapture, SellerPaymentAllocation, StoreDiscountCode, StoreDiscountRedemption)
-from .services import record_verified_payment
+from .services import record_verified_payment, expire_discount_codes
 User = get_user_model()
 
 class PaymentIntentTests(APITestCase):
@@ -526,6 +526,18 @@ class PlatformDiscountFundingTests(APITestCase):
   self.code.save(update_fields=["is_exhausted"])
   replacement=StoreDiscountCode.objects.create(seller=self.store,code="PLATFORM10",
    discount_type="fixed",value=1000,starts_at=self.code.starts_at,ends_at=self.code.ends_at)
+  self.assertNotEqual(replacement.pk,self.code.pk)
+
+ def test_expired_code_name_is_released_and_can_be_reused(self):
+  self.code.ends_at=timezone.now()-timedelta(minutes=1)
+  self.code.save(update_fields=["ends_at"])
+  self.assertEqual(expire_discount_codes(now=timezone.now()),1)
+  self.code.refresh_from_db()
+  self.assertFalse(self.code.is_active)
+  replacement=StoreDiscountCode.objects.create(
+   seller=self.store,code="PLATFORM10",discount_type="fixed",value=1000,
+   starts_at=timezone.now(),ends_at=timezone.now()+timedelta(days=1)
+  )
   self.assertNotEqual(replacement.pk,self.code.pk)
 
  def test_seller_cannot_create_or_edit_platform_issued_code_through_seller_api(self):
