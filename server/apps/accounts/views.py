@@ -3,7 +3,7 @@ import hmac
 import secrets
 from datetime import timedelta
 from django.conf import settings
-from django.contrib.auth import get_user_model, password_validation
+from django.contrib.auth import get_user_model, password_validation, authenticate
 from django.contrib.auth.tokens import default_token_generator
 from django.core.exceptions import ValidationError as DjangoValidationError
 from django.core.mail import send_mail
@@ -12,6 +12,7 @@ from django.utils.encoding import force_bytes, force_str
 from django.utils.http import urlsafe_base64_encode, urlsafe_base64_decode
 from rest_framework import generics, permissions, serializers
 from rest_framework.response import Response
+from rest_framework.exceptions import AuthenticationFailed
 from rest_framework.throttling import AnonRateThrottle, UserRateThrottle
 from rest_framework.views import APIView
 from rest_framework_simplejwt.tokens import RefreshToken
@@ -21,6 +22,7 @@ from .models import PhoneVerification, SecurityAuditEvent, phone_validator
 from .audit import record_security_event
 from .serializers import CurrentUserSerializer, RegistrationSerializer
 from .sms import send_verification_code
+from apps.marketplace.models import PlatformAdminAccount, PlatformAdminGrant
 
 User = get_user_model()
 
@@ -36,6 +38,18 @@ class LoginOTPRequestThrottle(AnonRateThrottle):
     scope = "login_otp_request"
 class LoginOTPVerifyThrottle(AnonRateThrottle):
     scope = "login_otp_verify"
+class PlatformAdminLoginRequestThrottle(AnonRateThrottle):
+    scope = "platform_admin_login_request"
+class PlatformAdminLoginVerifyThrottle(AnonRateThrottle):
+    scope = "platform_admin_login_verify"
+
+def _is_platform_admin_user(user):
+    if not user:
+        return False
+    return (
+        PlatformAdminAccount.objects.filter(user=user, is_active=True).exists()
+        or PlatformAdminGrant.objects.filter(user=user, revoked_at__isnull=True).exists()
+    )
 
 def _phone_digest(code):
     return hmac.new(settings.SECRET_KEY.encode(), code.encode(), hashlib.sha256).hexdigest()
@@ -177,6 +191,8 @@ class LoginOTPConfirmView(APIView):
         user = User.objects.filter(phone_number=phone, phone_verified=True, is_active=True).first()
         challenge = PhoneVerification.objects.filter(user=user, phone_number=phone, purpose="login",
             consumed_at__isnull=True, expires_at__gt=timezone.now()).first() if user else None
+        if _is_platform_admin_user(user):
+            raise serializers.ValidationError({"detail": "برای حساب مدیریتی، ورود با رمز عبور و تأیید دومرحله‌ای الزامی است."})
         if not challenge or challenge.attempts >= 5:
             raise serializers.ValidationError({"detail": "کد ورود معتبر یا فعال نیست."})
         challenge.attempts += 1
@@ -248,3 +264,101 @@ class CurrentUserView(generics.RetrieveUpdateAPIView):
     permission_classes = [permissions.IsAuthenticated]
     def get_object(self):
         return self.request.user
+
+
+class PlatformAdminPasswordLoginView(APIView):
+    permission_classes = [permissions.AllowAny]
+    throttle_classes = [PlatformAdminLoginRequestThrottle]
+
+    def post(self, request):
+        username = request.data.get("username")
+        password = request.data.get("password")
+        if not isinstance(username, str) or not isinstance(password, str) or not username or not password:
+            raise serializers.ValidationError({"detail": "نام کاربری و رمز عبور الزامی است."})
+
+        user = authenticate(request, username=username.strip(), password=password)
+        if not _is_platform_admin_user(user):
+            record_security_event(
+                request, SecurityAuditEvent.EventType.PLATFORM_ADMIN_LOGIN_FAILED,
+                user=user if user else None,
+            )
+            # Identical response for invalid credentials and non-admin accounts.
+            return Response({"detail": "اگر اطلاعات ورود معتبر باشد، کد تأیید ارسال می‌شود."})
+
+        if not user.phone_verified or not user.phone_number:
+            record_security_event(
+                request, SecurityAuditEvent.EventType.PLATFORM_ADMIN_LOGIN_FAILED, user=user
+            )
+            return Response({"detail": "اگر اطلاعات ورود معتبر باشد، کد تأیید ارسال می‌شود."})
+
+        now = timezone.now()
+        if PhoneVerification.objects.filter(
+            user=user, purpose="platform_admin_login",
+            created_at__gte=now-timedelta(minutes=10)
+        ).count() >= 3:
+            return Response({"detail": "اگر اطلاعات ورود معتبر باشد، کد تأیید ارسال می‌شود."})
+
+        PhoneVerification.objects.filter(
+            user=user, purpose="platform_admin_login", consumed_at__isnull=True
+        ).update(consumed_at=now)
+        code = f"{secrets.randbelow(1_000_000):06d}"
+        challenge = PhoneVerification.objects.create(
+            user=user, phone_number=user.phone_number,
+            code_digest=_phone_digest(code), purpose="platform_admin_login",
+            expires_at=now+timedelta(minutes=3),
+        )
+        try:
+            send_verification_code(user.phone_number, code)
+        except Exception:
+            challenge.delete()
+            record_security_event(
+                request, SecurityAuditEvent.EventType.PLATFORM_ADMIN_LOGIN_FAILED, user=user
+            )
+            raise
+        record_security_event(
+            request, SecurityAuditEvent.EventType.PLATFORM_ADMIN_PASSWORD_CHALLENGE, user=user
+        )
+        return Response({"detail": "اگر اطلاعات ورود معتبر باشد، کد تأیید ارسال می‌شود."})
+
+
+class PlatformAdminPasswordLoginConfirmView(APIView):
+    permission_classes = [permissions.AllowAny]
+    throttle_classes = [PlatformAdminLoginVerifyThrottle]
+
+    def post(self, request):
+        username = request.data.get("username")
+        code = request.data.get("code")
+        if not isinstance(username, str) or not isinstance(code, str) or len(code) != 6 or not code.isdigit():
+            raise AuthenticationFailed("اطلاعات ورود معتبر نیست.")
+
+        user = User.objects.filter(username=username.strip(), is_active=True).first()
+        if not _is_platform_admin_user(user) or not user.phone_verified or not user.phone_number:
+            raise AuthenticationFailed("اطلاعات ورود معتبر نیست.")
+
+        challenge = PhoneVerification.objects.filter(
+            user=user, phone_number=user.phone_number,
+            purpose="platform_admin_login", consumed_at__isnull=True,
+            expires_at__gt=timezone.now(),
+        ).order_by("-created_at").first()
+        if not challenge or challenge.attempts >= 5:
+            raise AuthenticationFailed("کد تأیید معتبر یا فعال نیست.")
+
+        challenge.attempts += 1
+        challenge.save(update_fields=["attempts"])
+        if not hmac.compare_digest(challenge.code_digest, _phone_digest(code)):
+            record_security_event(
+                request, SecurityAuditEvent.EventType.PLATFORM_ADMIN_LOGIN_FAILED, user=user
+            )
+            raise AuthenticationFailed("کد تأیید صحیح نیست.")
+
+        challenge.consumed_at = timezone.now()
+        challenge.save(update_fields=["consumed_at"])
+        refresh = RefreshToken.for_user(user)
+        record_security_event(
+            request, SecurityAuditEvent.EventType.PLATFORM_ADMIN_LOGIN_SUCCESS, user=user
+        )
+        return Response({
+            "refresh": str(refresh),
+            "access": str(refresh.access_token),
+            "user": CurrentUserSerializer(user).data,
+        })
