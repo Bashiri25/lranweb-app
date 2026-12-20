@@ -63,7 +63,7 @@ export default function App() {
       <header className="topbar app-topbar" aria-label="سربرگ برنامه">
         <button className="icon-button mobile-menu" aria-label="باز کردن منو" onClick={()=>setSidebarOpen(true)}><Menu size={21}/></button>
         <div className="breadcrumbs"><span>فضای کاری</span><span className="crumb-separator">/</span><strong>{titles[active]}</strong></div>
-        <div className="topbar-actions"><label className="global-search"><Search size={17}/><input value={query} onChange={e=>setQuery(e.target.value)} placeholder="جست‌وجوی بخش‌ها..."/><kbd>⌘ K</kbd></label><button className="icon-button" aria-label="تغییر پوسته" onClick={()=>setDark(!dark)}>{dark?<Sun size={19}/>:<Moon size={19}/>}</button><NotificationCenter/><div className="top-avatar">{initials}</div></div>
+        <div className="topbar-actions"><label className="global-search"><Search size={17}/><input value={query} onChange={e=>setQuery(e.target.value)} placeholder="جست‌وجوی بخش‌ها..."/><kbd>⌘ K</kbd></label><button className="icon-button" aria-label="تغییر پوسته" onClick={()=>setDark(!dark)}>{dark?<Sun size={19}/>:<Moon size={19}/>}</button><NotificationCenter previewMode={uiPreview}/><div className="top-avatar">{initials}</div></div>
       </header>
       <div className="page-content">
         {uiPreview && <div className="ui-preview-banner"><ShieldCheck size={16}/><span><strong>پیش‌نمایش طراحی</strong> — این حالت فقط در محیط توسعه فعال است؛ داده‌ها واقعی نیستند و عملیات سروری انجام نمی‌شود.</span></div>}
