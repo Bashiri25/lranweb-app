@@ -253,8 +253,7 @@ class TreasuryLedgerWorkflowTests(APITestCase):
         )
 
         self.account.refresh_from_db()
-        self.account.balance = Decimal("100000.00")
-        self.account.save(update_fields=["balance", "updated_at"])
+        self.assertEqual(self.account.balance, Decimal("100000.00"))
         outgoing = self._create_transaction(direction="out", amount="25000",
                                             purpose="expense", reference="BANK-REF-OUT")
         self.assertEqual(outgoing.status_code, 201, outgoing.data)
