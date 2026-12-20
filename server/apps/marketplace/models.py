@@ -174,6 +174,7 @@ class StoreDiscountRedemption(models.Model):
 class OrderItem(models.Model):
     order = models.ForeignKey(Order, on_delete=models.CASCADE, related_name="items")
     product = models.ForeignKey(Product, on_delete=models.PROTECT, related_name="order_items")
+    variant = models.ForeignKey("ProductVariant", null=True, blank=True, on_delete=models.PROTECT, related_name="order_items")
     seller = models.ForeignKey(SellerProfile, on_delete=models.PROTECT, related_name="order_items")
     product_title = models.CharField(max_length=180)
     unit_price = models.PositiveBigIntegerField()
