@@ -10,6 +10,7 @@ from .models import (
     SellerPaymentAllocation,
     Product,
     StoreDiscountCode,
+    PlatformCommissionRule,
 )
 
 
@@ -241,3 +242,21 @@ def record_verified_payment(
     order.status = Order.Status.PAID
     order.save(update_fields=["status", "updated_at"])
     return capture
+
+
+def resolve_commission_rule(*, seller_id, category, at=None):
+    """Select the most specific active rule; seller overrides category, category overrides global."""
+    at = at or timezone.now()
+    common = {
+        "is_active": True,
+        "effective_from__lte": at,
+    }
+    active = PlatformCommissionRule.objects.filter(**common).filter(
+        models.Q(effective_until__isnull=True) | models.Q(effective_until__gt=at)
+    )
+    candidates = [
+        active.filter(scope=PlatformCommissionRule.Scope.SELLER, seller_id=seller_id).order_by("-version").first(),
+        active.filter(scope=PlatformCommissionRule.Scope.CATEGORY, category_key=category).order_by("-version").first(),
+        active.filter(scope=PlatformCommissionRule.Scope.GLOBAL).order_by("-version").first(),
+    ]
+    return next((rule for rule in candidates if rule is not None), None)
