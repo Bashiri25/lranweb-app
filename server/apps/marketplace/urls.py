@@ -4,6 +4,7 @@ from .inventory import StoreInventoryView
 from .variants import StoreProductVariantsView, StoreProductVariantDetailView
 from .cart import ShoppingCartView, ShoppingCartItemView
 from .platform_equity_views import PlatformEquityOverviewView, PlatformEquityInitializeView, PlatformEquityTransferListCreateView, PlatformEquityTransferDecisionView
+from .employee_requests import EmployeeRequestListCreateView, EmployeeRequestDecisionView
 from .views import (
     MySellerProfileView, MySellerStoresView, MySellerStoreDetailView, PublicStoreDetailView, ProductListCreateView, ProductDetailView,
     ProductPublishView, OrderCreateView, MyOrdersView, SellerOrdersView,
@@ -13,6 +14,8 @@ from .views import (
 )
 
 urlpatterns = [
+    path("platform-admin/employee-requests/", EmployeeRequestListCreateView.as_view(), name="platform-employee-request-list-create"),
+    path("platform-admin/employee-requests/<uuid:public_id>/decision/", EmployeeRequestDecisionView.as_view(), name="platform-employee-request-decision"),
     path("platform-admin/equity/", PlatformEquityOverviewView.as_view(), name="platform-equity-overview"),
     path("platform-admin/equity/initialize/", PlatformEquityInitializeView.as_view(), name="platform-equity-initialize"),
     path("platform-admin/equity/transfers/", PlatformEquityTransferListCreateView.as_view(), name="platform-equity-transfer-list-create"),
