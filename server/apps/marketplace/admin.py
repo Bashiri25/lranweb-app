@@ -13,5 +13,25 @@ admin.site.register(OrderItem)
 admin.site.register(PaymentTransaction)
 admin.site.register(StoreDiscountCode)
 admin.site.register(StoreDiscountRedemption)
-admin.site.register(PaymentCapture)
-admin.site.register(SellerPaymentAllocation)
+@admin.register(PaymentCapture)
+class PaymentCaptureAdmin(admin.ModelAdmin):
+    list_display = ("id", "order", "provider", "provider_reference", "amount", "currency", "verified_at")
+    readonly_fields = ("transaction", "order", "provider", "provider_reference", "amount", "currency", "verified_at", "created_at")
+    def has_add_permission(self, request):
+        return False
+    def has_change_permission(self, request, obj=None):
+        return False
+    def has_delete_permission(self, request, obj=None):
+        return False
+
+
+@admin.register(SellerPaymentAllocation)
+class SellerPaymentAllocationAdmin(admin.ModelAdmin):
+    list_display = ("id", "capture", "seller", "subtotal_amount", "discount_amount", "net_paid_amount")
+    readonly_fields = ("capture", "seller", "subtotal_amount", "discount_amount", "net_paid_amount")
+    def has_add_permission(self, request):
+        return False
+    def has_change_permission(self, request, obj=None):
+        return False
+    def has_delete_permission(self, request, obj=None):
+        return False
