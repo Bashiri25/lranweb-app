@@ -167,6 +167,11 @@ class ManagerDecisionSerializer(serializers.ModelSerializer):
 
 class ManagerEquityTransferRequestSerializer(serializers.ModelSerializer):
     recipient_identifier = serializers.CharField(required=False, allow_blank=True, max_length=180)
+    recipient_name = serializers.CharField(required=False, allow_blank=True, max_length=180)
+    recipient_manager = serializers.PrimaryKeyRelatedField(
+        queryset=PlatformManagerAccount.objects.filter(is_active=True), required=False,
+        allow_null=True, write_only=True,
+    )
     recipient_manager_slot = serializers.CharField(source="recipient_manager.get_slot_display", read_only=True, allow_null=True)
     from_manager_slot = serializers.CharField(source="from_manager.get_slot_display", read_only=True)
     reviewed_by_slot = serializers.CharField(source="reviewed_by.get_slot_display", read_only=True)
@@ -175,7 +180,7 @@ class ManagerEquityTransferRequestSerializer(serializers.ModelSerializer):
         model = ManagerEquityTransferRequest
         fields = [
             "public_id", "from_manager_slot", "recipient_name", "recipient_identifier",
-            "recipient_manager_slot", "transfer_kind", "consideration_amount", "consideration_currency",
+            "recipient_manager", "recipient_manager_slot", "transfer_kind", "consideration_amount", "consideration_currency",
             "equity_percent", "reason", "status", "reviewed_by_slot",
             "review_note", "created_at", "reviewed_at",
         ]
@@ -200,6 +205,8 @@ class ManagerEquityTransferRequestSerializer(serializers.ModelSerializer):
         recipient_manager = attrs.get("recipient_manager")
         if bool(recipient_identifier) == bool(recipient_manager):
             raise serializers.ValidationError("برای دریافت‌کننده، یا شناسه سهام‌دار را وارد کنید یا حساب مدیر مقصد را انتخاب کنید.")
+        if not recipient_manager and not attrs.get("recipient_name", "").strip():
+            raise serializers.ValidationError({"recipient_name": "نام دریافت‌کننده سهام‌دار الزامی است."})
         if recipient_manager and recipient_manager.is_active is False:
             raise serializers.ValidationError({"recipient_manager": "حساب مدیر مقصد فعال نیست."})
         amount = attrs.get("consideration_amount")
