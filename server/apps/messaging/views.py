@@ -27,6 +27,14 @@ def _get_visible_conversation_for_user(public_id, user):
         and CommunityGroup.objects.filter(conversation=conversation, is_active=False).exists()
     ):
         raise NotFound("گفتگو پیدا نشد.")
+    if conversation.conversation_type == Conversation.ConversationType.TEAM:
+        from apps.teams.models import Team, TeamMembership
+        team = Team.objects.filter(public_id=conversation.context_public_id).first()
+        if team is None or (
+            team.owner_id != user.id
+            and not TeamMembership.objects.filter(team=team, user=user).exists()
+        ):
+            raise NotFound("گفتگو پیدا نشد.")
     return conversation
 
 
@@ -59,10 +67,17 @@ class ConversationListCreateView(generics.ListCreateAPIView):
     serializer_class = ConversationSerializer
     permission_classes = [permissions.IsAuthenticated]
     def get_queryset(self):
+        from apps.teams.models import Team
+        allowed_team_ids = Team.objects.filter(
+            Q(owner=self.request.user) | Q(memberships__user=self.request.user)
+        ).values_list("public_id", flat=True)
         return Conversation.objects.filter(
             participants__user=self.request.user, participants__is_active=True
         ).filter(
             Q(community_group__isnull=True) | Q(community_group__is_active=True)
+        ).filter(
+            ~Q(conversation_type=Conversation.ConversationType.TEAM)
+            | Q(context_public_id__in=allowed_team_ids)
         ).distinct().prefetch_related("participants__user")
     @transaction.atomic
     def create(self, request, *args, **kwargs):
@@ -258,7 +273,7 @@ class TeamConversationView(APIView):
     @transaction.atomic
     def post(self, request, team_id):
         from apps.teams.models import Team, TeamMembership
-        team = Team.objects.filter(public_id=team_id).first()
+        team = Team.objects.select_for_update().filter(public_id=team_id).first()
         if not team:
             raise NotFound("تیم پیدا نشد.")
         member_ids = list(TeamMembership.objects.filter(team=team).values_list("user_id", flat=True))
@@ -274,11 +289,17 @@ class TeamConversationView(APIView):
                 "title": "گفتگوی تیم: " + team.title[:130],
             },
         )
+        Participant.objects.filter(conversation=conversation).exclude(
+            user_id__in=allowed_ids
+        ).update(is_active=False)
         for user_id in allowed_ids:
-            Participant.objects.get_or_create(
+            participant, _ = Participant.objects.get_or_create(
                 conversation=conversation, user_id=user_id,
                 defaults={"is_active": True},
             )
+            if not participant.is_active:
+                participant.is_active = True
+                participant.save(update_fields=["is_active"])
         return Response(ConversationSerializer(conversation).data, status=201 if created else 200)
 
 
