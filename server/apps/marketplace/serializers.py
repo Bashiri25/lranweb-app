@@ -167,5 +167,5 @@ class PublicStoreSerializer(serializers.ModelSerializer):
     def get_products(self, store):
         products = store.products.filter(
             status=Product.Status.ACTIVE
-        ).filter(Q(stock_quantity__gt=0) | Q(variants__is_active=True, variants__stock_quantity__gt=0)).distinct().order_by("-created_at")
+        ).filter(Q(stock_quantity__gt=0, variants__isnull=True) | Q(variants__is_active=True, variants__stock_quantity__gt=0)).distinct().order_by("-created_at")
         return PublicStoreProductSerializer(products, many=True).data
