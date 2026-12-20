@@ -8,11 +8,62 @@ from django.utils import timezone
 from rest_framework.test import APITestCase
 from rest_framework_simplejwt.tokens import RefreshToken
 from rest_framework_simplejwt.token_blacklist.models import BlacklistedToken, OutstandingToken
-from .models import LoginOTPAttemptState, PhoneVerification, UserConnection, SecurityAuditEvent
+from .models import GoogleIdentity, LoginOTPAttemptState, PhoneVerification, UserConnection, SecurityAuditEvent
 from .views import _phone_digest
 from .audit import record_security_event
 
 User = get_user_model()
+
+
+class GoogleLoginTests(APITestCase):
+    @patch("apps.accounts.views._verify_google_id_token")
+    def test_google_login_creates_account_and_returns_jwt_tokens(self, verify):
+        verify.return_value = {
+            "sub": "google-subject-001", "email": "new-google@example.com",
+            "email_verified": True, "name": "Google User",
+        }
+        response = self.client.post("/api/v1/accounts/login/google/", {
+            "id_token": "verified-google-token",
+        }, format="json")
+        self.assertEqual(response.status_code, 200, response.data)
+        self.assertIn("access", response.data)
+        self.assertIn("refresh", response.data)
+        user = User.objects.get(email="new-google@example.com")
+        self.assertFalse(user.has_usable_password())
+        self.assertEqual(user.google_identity.subject, "google-subject-001")
+
+    @patch("apps.accounts.views._verify_google_id_token")
+    def test_google_login_does_not_silently_link_existing_password_account(self, verify):
+        existing = User.objects.create_user(
+            username="existing-password-user", email="existing@example.com",
+            password="Strong-Password-928!",
+        )
+        verify.return_value = {
+            "sub": "google-subject-002", "email": "existing@example.com",
+            "email_verified": True, "name": "Existing User",
+        }
+        response = self.client.post("/api/v1/accounts/login/google/", {
+            "id_token": "verified-google-token",
+        }, format="json")
+        self.assertEqual(response.status_code, 400)
+        self.assertFalse(GoogleIdentity.objects.filter(user=existing).exists())
+
+    @patch("apps.accounts.views._verify_google_id_token")
+    def test_authenticated_user_can_link_google_when_verified_email_matches(self, verify):
+        user = User.objects.create_user(
+            username="google-link-user", email="link@example.com",
+            password="Strong-Password-928!",
+        )
+        verify.return_value = {
+            "sub": "google-subject-003", "email": "link@example.com",
+            "email_verified": True, "name": "Link User",
+        }
+        self.client.force_authenticate(user)
+        response = self.client.post("/api/v1/accounts/login/google/link/", {
+            "id_token": "verified-google-token",
+        }, format="json")
+        self.assertEqual(response.status_code, 200, response.data)
+        self.assertEqual(user.google_identity.subject, "google-subject-003")
 
 
 @override_settings(REST_FRAMEWORK={"DEFAULT_THROTTLE_RATES": {"password_login": "2/minute"}})
