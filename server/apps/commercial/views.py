@@ -7,7 +7,7 @@ from rest_framework.response import Response
 from rest_framework.views import APIView
 from .models import PlatformManagerAccount, CommissionRule, CommissionCharge, SubscriptionPlan, DiscountCode, CommercialAuditLog, ManagerDecision, ManagerDecisionVote, ManagerEquityTransferRequest, ManagerEquityOpeningProposal, EquityHolder, EquityLedgerEntry, FinancialAccount, FinancialTransaction, FinancialLedgerEntry
 from .permissions import IsPlatformManager
-from .serializers import PlatformManagerAccountSerializer, CommissionRuleSerializer, CommissionChargeSerializer, SubscriptionPlanSerializer, DiscountCodeSerializer, ManagerDecisionSerializer, ManagerEquityTransferRequestSerializer, ManagerEquityOpeningProposalSerializer, EquityHolderSerializer, EquityLedgerEntrySerializer, FinancialAccountSerializer, FinancialTransactionSerializer, FinancialLedgerEntrySerializer, ManagerCommissionPayoutRequestSerializer
+from .serializers import PlatformManagerAccountSerializer, CommissionRuleSerializer, CommissionChargeSerializer, SubscriptionPlanSerializer, DiscountCodeSerializer, ManagerDecisionSerializer, ManagerEquityTransferRequestSerializer, ManagerEquityOpeningProposalSerializer, EquityHolderSerializer, EquityLedgerEntrySerializer, FinancialAccountSerializer, FinancialTransactionSerializer, FinancialLedgerEntrySerializer, ManagerCommissionPayoutRequestSerializer, EmployeeSalaryExpenseSerializer
 
 
 def _audit(actor, action, entity_type, entity_id, after_data, before_data=None):
@@ -695,7 +695,11 @@ class ManagerCommissionBalanceView(APIView):
         rows = []
         reserved_statuses = [ManagerCommissionPayoutRequest.Status.PENDING, ManagerCommissionPayoutRequest.Status.PROCESSING]
         for currency in sorted(currencies):
-            accrued = ManagerCommissionAllocation.objects.filter(manager=manager, currency=currency).aggregate(total=Sum("amount"))["total"] or Decimal("0.00")
+            gross_share = ManagerCommissionAllocation.objects.filter(manager=manager, currency=currency).aggregate(total=Sum("amount"))["total"] or Decimal("0.00")
+            from .models import EmployeeSalaryExpense
+            payroll_total = EmployeeSalaryExpense.objects.filter(currency=currency, status=EmployeeSalaryExpense.Status.APPROVED).aggregate(total=Sum("amount"))["total"] or Decimal("0.00")
+            payroll_share = (payroll_total * manager.equity_percent / Decimal("100")).quantize(Decimal("0.01"))
+            accrued = max(Decimal("0.00"), gross_share - payroll_share)
             paid = ManagerCommissionPayoutRequest.objects.filter(manager=manager, currency=currency, status=ManagerCommissionPayoutRequest.Status.PAID).aggregate(total=Sum("amount"))["total"] or Decimal("0.00")
             reserved = ManagerCommissionPayoutRequest.objects.filter(manager=manager, currency=currency, status__in=reserved_statuses).aggregate(total=Sum("amount"))["total"] or Decimal("0.00")
             rows.append({"currency": currency, "total_accrued": str(accrued), "already_paid": str(paid),
@@ -723,7 +727,11 @@ class ManagerCommissionPayoutListCreateView(generics.ListCreateAPIView):
             manager = PlatformManagerAccount.objects.select_for_update().get(user=request.user, is_active=True)
             amount = serializer.validated_data["amount"]
             currency = serializer.validated_data["currency"]
-            accrued = ManagerCommissionAllocation.objects.filter(manager=manager, currency=currency).aggregate(total=Sum("amount"))["total"] or Decimal("0.00")
+            gross_share = ManagerCommissionAllocation.objects.filter(manager=manager, currency=currency).aggregate(total=Sum("amount"))["total"] or Decimal("0.00")
+            from .models import EmployeeSalaryExpense
+            payroll_total = EmployeeSalaryExpense.objects.filter(currency=currency, status=EmployeeSalaryExpense.Status.APPROVED).aggregate(total=Sum("amount"))["total"] or Decimal("0.00")
+            payroll_share = (payroll_total * manager.equity_percent / Decimal("100")).quantize(Decimal("0.01"))
+            accrued = max(Decimal("0.00"), gross_share - payroll_share)
             reserved_statuses = [ManagerCommissionPayoutRequest.Status.PENDING, ManagerCommissionPayoutRequest.Status.PROCESSING]
             paid = ManagerCommissionPayoutRequest.objects.filter(manager=manager, currency=currency, status=ManagerCommissionPayoutRequest.Status.PAID).aggregate(total=Sum("amount"))["total"] or Decimal("0.00")
             reserved = ManagerCommissionPayoutRequest.objects.filter(manager=manager, currency=currency, status__in=reserved_statuses).aggregate(total=Sum("amount"))["total"] or Decimal("0.00")
@@ -753,3 +761,49 @@ class ManagerCommissionPayoutCancelView(APIView):
             payout.status = ManagerCommissionPayoutRequest.Status.CANCELLED
             payout.save(update_fields=["status", "updated_at"])
         return Response(ManagerCommissionPayoutRequestSerializer(payout).data)
+
+
+class EmployeeSalaryExpenseListCreateView(generics.ListCreateAPIView):
+    serializer_class = EmployeeSalaryExpenseSerializer
+    permission_classes = [IsPlatformManager]
+
+    def get_queryset(self):
+        from .models import EmployeeSalaryExpense
+        return EmployeeSalaryExpense.objects.select_related("proposed_by", "reviewed_by").order_by("-created_at")
+
+    def perform_create(self, serializer):
+        from .models import EmployeeSalaryExpense
+        manager = PlatformManagerAccount.objects.get(user=self.request.user, is_active=True)
+        expense = serializer.save(proposed_by=manager)
+        _audit(self.request.user, "employee_salary_expense.proposed", "employee_salary_expense",
+               expense.public_id, {"amount": str(expense.amount), "currency": expense.currency,
+               "employee": expense.employee_name, "status": expense.status})
+
+
+class EmployeeSalaryExpenseReviewView(APIView):
+    permission_classes = [IsPlatformManager]
+
+    def post(self, request, public_id):
+        from django.db import transaction
+        from .models import EmployeeSalaryExpense
+        from .serializers import EmployeeSalaryExpenseSerializer
+        with transaction.atomic():
+            expense = EmployeeSalaryExpense.objects.select_for_update().filter(public_id=public_id).first()
+            if not expense:
+                raise ValidationError("هزینه حقوق پیدا نشد.")
+            if expense.status != EmployeeSalaryExpense.Status.PENDING:
+                raise ValidationError("این هزینه قبلاً بررسی شده است.")
+            reviewer = PlatformManagerAccount.objects.get(user=request.user, is_active=True)
+            if reviewer.pk == expense.proposed_by_id:
+                raise ValidationError("مدیر ثبت‌کننده نمی‌تواند هزینه حقوق را خودش تأیید کند.")
+            action = request.data.get("action")
+            if action not in ("approve", "reject"):
+                raise ValidationError({"action": "مقدار action باید approve یا reject باشد."})
+            expense.status = EmployeeSalaryExpense.Status.APPROVED if action == "approve" else EmployeeSalaryExpense.Status.REJECTED
+            expense.reviewed_by = reviewer
+            expense.review_note = str(request.data.get("review_note", "")).strip()[:1000]
+            expense.reviewed_at = timezone.now()
+            expense.save(update_fields=["status", "reviewed_by", "review_note", "reviewed_at"])
+        _audit(request.user, "employee_salary_expense.reviewed", "employee_salary_expense",
+               expense.public_id, {"status": expense.status, "review_note": expense.review_note})
+        return Response(EmployeeSalaryExpenseSerializer(expense).data)
