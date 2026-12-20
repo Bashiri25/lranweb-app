@@ -1,0 +1,64 @@
+import uuid
+from django.conf import settings
+from django.db import models
+
+
+class SupportTicket(models.Model):
+    class Kind(models.TextChoices):
+        SUPPORT = "support", "درخواست پشتیبانی"
+        BUG = "bug", "گزارش خطا"
+        REPORT = "report", "گزارش تخلف یا مشکل"
+        FEEDBACK = "feedback", "نظر و پیشنهاد"
+        ACCOUNT = "account", "مشکل حساب کاربری"
+        PAYMENT = "payment", "مشکل پرداخت و مالی"
+        OTHER = "other", "سایر موارد"
+
+    class Priority(models.TextChoices):
+        LOW = "low", "عادی"
+        NORMAL = "normal", "متوسط"
+        HIGH = "high", "مهم"
+        URGENT = "urgent", "فوری"
+
+    class Status(models.TextChoices):
+        OPEN = "open", "جدید"
+        IN_PROGRESS = "in_progress", "در حال بررسی"
+        WAITING_USER = "waiting_user", "منتظر پاسخ کاربر"
+        RESOLVED = "resolved", "پاسخ داده‌شده"
+        CLOSED = "closed", "بسته‌شده"
+
+    public_id = models.UUIDField(default=uuid.uuid4, unique=True, editable=False)
+    user = models.ForeignKey(settings.AUTH_USER_MODEL, on_delete=models.PROTECT, related_name="support_tickets")
+    assigned_manager = models.ForeignKey("commercial.PlatformManagerAccount", on_delete=models.PROTECT, null=True, blank=True, related_name="assigned_support_tickets")
+    kind = models.CharField(max_length=16, choices=Kind.choices, default=Kind.SUPPORT)
+    subject = models.CharField(max_length=180)
+    description = models.TextField(max_length=10000)
+    priority = models.CharField(max_length=10, choices=Priority.choices, default=Priority.NORMAL)
+    status = models.CharField(max_length=16, choices=Status.choices, default=Status.OPEN)
+    last_message_at = models.DateTimeField(auto_now_add=True)
+    resolved_at = models.DateTimeField(null=True, blank=True)
+    closed_at = models.DateTimeField(null=True, blank=True)
+    created_at = models.DateTimeField(auto_now_add=True)
+    updated_at = models.DateTimeField(auto_now=True)
+
+    class Meta:
+        ordering = ["-last_message_at", "-created_at"]
+        indexes = [models.Index(fields=["status", "priority", "-last_message_at"], name="support_ticket_queue_idx"), models.Index(fields=["user", "-created_at"], name="support_ticket_user_idx")]
+
+    def __str__(self):
+        return self.subject
+
+
+class SupportTicketMessage(models.Model):
+    public_id = models.UUIDField(default=uuid.uuid4, unique=True, editable=False)
+    ticket = models.ForeignKey(SupportTicket, on_delete=models.CASCADE, related_name="messages")
+    sender = models.ForeignKey(settings.AUTH_USER_MODEL, on_delete=models.PROTECT, related_name="support_ticket_messages")
+    body = models.TextField(max_length=10000)
+    is_internal = models.BooleanField(default=False)
+    created_at = models.DateTimeField(auto_now_add=True)
+
+    class Meta:
+        ordering = ["created_at", "pk"]
+        indexes = [models.Index(fields=["ticket", "is_internal", "created_at"], name="support_message_thread_idx")]
+
+    def __str__(self):
+        return f"پاسخ به {self.ticket.subject}"
