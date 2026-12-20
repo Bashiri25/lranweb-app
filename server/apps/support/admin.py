@@ -1,5 +1,5 @@
 from django.contrib import admin
-from .models import SupportTicket, SupportTicketMessage
+from .models import SupportTicket, SupportTicketMessage, ModerationAuditLog
 
 
 class SupportTicketMessageInline(admin.TabularInline):
@@ -33,6 +33,24 @@ class SupportTicketMessageAdmin(admin.ModelAdmin):
     list_filter = ("is_internal", "created_at")
     search_fields = ("body", "ticket__subject", "sender__username")
     readonly_fields = tuple(field.name for field in SupportTicketMessage._meta.fields)
+
+    def has_add_permission(self, request):
+        return False
+
+    def has_change_permission(self, request, obj=None):
+        return False
+
+    def has_delete_permission(self, request, obj=None):
+        return False
+
+
+
+@admin.register(ModerationAuditLog)
+class ModerationAuditLogAdmin(admin.ModelAdmin):
+    list_display = ("ticket", "actor", "action", "conversation", "message", "created_at")
+    list_filter = ("action", "created_at")
+    search_fields = ("ticket__subject", "actor__username")
+    readonly_fields = tuple(field.name for field in ModerationAuditLog._meta.fields)
 
     def has_add_permission(self, request):
         return False
