@@ -66,6 +66,10 @@ class ModerationReportTests(APITestCase):
             conversation=self.conversation, sender=self.reported,
             body="متن پیام مورد گزارش",
         )
+        self.context_message = Message.objects.create(
+            conversation=self.conversation, sender=self.reporter,
+            body="پیام زمینه برای بررسی منصفانه",
+        )
         self.report_payload = {
             "conversation_id": str(self.conversation.public_id),
             "message_id": str(self.message.public_id),
@@ -87,6 +91,11 @@ class ModerationReportTests(APITestCase):
 
         self.message.body = "متن پیام بعد از ویرایش"
         self.message.save(update_fields=["body"])
+        self.context_message.body = "پیام زمینه ویرایش‌شده بعد از گزارش"
+        self.context_message.save(update_fields=["body"])
+        Participant.objects.filter(
+            conversation=self.conversation, user=self.reported
+        ).update(is_active=False)
         self.client.force_authenticate(self.manager_user)
         evidence = self.client.get(reverse("moderation-evidence", kwargs={"public_id": ticket_id}))
         self.assertEqual(evidence.status_code, 200, evidence.data)
@@ -94,6 +103,25 @@ class ModerationReportTests(APITestCase):
         self.assertEqual(evidence.data["messages"][0]["body"], "متن پیام بعد از ویرایش")
         self.assertTrue(evidence.data["messages"][0]["is_reported_message"])
         self.assertEqual(len(evidence.data["participants"]), 2)
+        snapshot = evidence.data["conversation_snapshot"]
+        self.assertEqual(snapshot["message_count"], 2)
+        self.assertFalse(snapshot["truncated"])
+        self.assertEqual(
+            snapshot["messages"][0]["body"], "متن پیام مورد گزارش"
+        )
+        self.assertEqual(
+            snapshot["messages"][1]["body"], "پیام زمینه برای بررسی منصفانه"
+        )
+        reported_participant = next(
+            row for row in snapshot["participants"]
+            if row["user_id"] == str(self.reported.public_id)
+        )
+        self.assertTrue(reported_participant["is_active"])
+        current_participant = next(
+            row for row in evidence.data["participants"]
+            if row["user_id"] == str(self.reported.public_id)
+        )
+        self.assertFalse(current_participant["is_active"])
         self.assertEqual(
             ModerationAuditLog.objects.filter(
                 ticket=ticket, actor=self.manager_user,
