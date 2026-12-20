@@ -1,4 +1,5 @@
 from django.contrib.auth import get_user_model
+from django.utils import timezone
 from rest_framework import permissions
 from rest_framework.exceptions import NotFound, PermissionDenied
 from rest_framework.response import Response
@@ -57,7 +58,7 @@ class PlatformAdminUserDetailView(APIView):
                 "last_seen_at": item.last_refreshed_at,
                 "expires_at": item.expires_at,
                 "revoked_at": item.revoked_at,
-                "is_active": item.revoked_at is None and item.expires_at > item.last_refreshed_at,
+                "is_active": item.revoked_at is None and item.expires_at > timezone.now(),
             } for item in sessions],
             "security_events": [{
                 "public_id": str(item.public_id),
