@@ -1,6 +1,7 @@
 from django.contrib.auth import get_user_model
 from django.urls import reverse
 from rest_framework.test import APITestCase
+from django.utils import timezone
 from apps.commercial.models import PlatformManagerAccount
 from .models import SupportTicket, SupportTicketMessage, ModerationAuditLog
 from apps.messaging.models import Conversation, Participant, Message
@@ -397,3 +398,97 @@ class ModerationReportTests(APITestCase):
         )
         self.assertEqual(response.status_code, 400)
         self.assertEqual(SupportTicket.objects.get(public_id=ticket_id).decision, "")
+
+
+
+class ModerationAppealTests(APITestCase):
+    def setUp(self):
+        self.reporter = User.objects.create_user(username="appeal_reporter", password="test-pass-123")
+        self.reported = User.objects.create_user(username="appeal_reported", password="test-pass-123")
+        self.manager_user = User.objects.create_user(username="appeal_manager", password="test-pass-123")
+        self.manager = PlatformManagerAccount.objects.create(
+            user=self.manager_user, slot=PlatformManagerAccount.Slot.FIRST
+        )
+        self.conversation = Conversation.objects.create(
+            created_by=self.reporter, title="گفتگوی خصوصی", 
+            conversation_type=Conversation.ConversationType.PRIVATE,
+        )
+        Participant.objects.create(conversation=self.conversation, user=self.reporter)
+        Participant.objects.create(conversation=self.conversation, user=self.reported)
+        self.message = Message.objects.create(
+            conversation=self.conversation, sender=self.reported, body="پیام مورد اعتراض"
+        )
+        self.ticket = SupportTicket.objects.create(
+            user=self.reporter, kind=SupportTicket.Kind.REPORT,
+            subject="گزارش پیام", description="شرح گزارش",
+            reported_conversation=self.conversation, reported_message=self.message,
+            reported_user=self.reported, reported_message_body_snapshot=self.message.body,
+            decision="content_removed", decision_note="حذف پیام",
+            decided_by=self.manager_user, decided_at=timezone.now(),
+            status=SupportTicket.Status.RESOLVED,
+        )
+        self.message.deleted_at = timezone.now()
+        self.message.save(update_fields=["deleted_at"])
+
+    def test_only_reported_user_can_appeal_and_manager_can_review(self):
+        self.client.force_authenticate(self.reporter)
+        denied = self.client.post(reverse("moderation-appeal-list-create"), {
+            "ticket_id": str(self.ticket.public_id), "body": "این اعتراض باید توسط شخص گزارش‌شده ثبت شود."
+        }, format="json")
+        self.assertEqual(denied.status_code, 404)
+
+        self.client.force_authenticate(self.reported)
+        created = self.client.post(reverse("moderation-appeal-list-create"), {
+            "ticket_id": str(self.ticket.public_id),
+            "body": "با این تصمیم مخالفم و درخواست بررسی دوباره شواهد را دارم.",
+        }, format="json")
+        self.assertEqual(created.status_code, 201, created.data)
+        self.assertEqual(created.data["status"], "pending")
+        self.assertEqual(
+            ModerationAuditLog.objects.filter(
+                ticket=self.ticket, action=ModerationAuditLog.Action.APPEAL_SUBMITTED
+            ).count(), 1
+        )
+
+        self.client.force_authenticate(self.manager_user)
+        queue = self.client.get(reverse("moderation-appeal-list-create"))
+        self.assertEqual(queue.status_code, 200)
+        self.assertEqual(len(queue.data["results"]), 1)
+        reviewed = self.client.patch(
+            reverse("moderation-appeal-review", kwargs={"public_id": created.data["public_id"]}),
+            {"outcome": "overturned", "review_note": "با توجه به مستندات، رأی قبلی نقض شد."},
+            format="json",
+        )
+        self.assertEqual(reviewed.status_code, 200, reviewed.data)
+        self.message.refresh_from_db()
+        self.ticket.refresh_from_db()
+        self.assertIsNone(self.message.deleted_at)
+        self.assertEqual(self.message.body, "پیام مورد اعتراض")
+        self.assertEqual(self.ticket.decision, "no_violation")
+        self.assertEqual(
+            ModerationAuditLog.objects.filter(
+                ticket=self.ticket, action=ModerationAuditLog.Action.APPEAL_REVIEWED
+            ).count(), 1
+        )
+
+    def test_appeal_can_be_submitted_only_once(self):
+        self.client.force_authenticate(self.reported)
+        payload = {
+            "ticket_id": str(self.ticket.public_id),
+            "body": "درخواست دارم این رأی با بررسی دقیق‌تر دوباره ارزیابی شود.",
+        }
+        first = self.client.post(reverse("moderation-appeal-list-create"), payload, format="json")
+        second = self.client.post(reverse("moderation-appeal-list-create"), payload, format="json")
+        self.assertEqual(first.status_code, 201)
+        self.assertEqual(second.status_code, 400)
+
+    def test_appeal_submission_is_rejected_after_fourteen_days(self):
+        from datetime import timedelta
+        self.ticket.decided_at = timezone.now() - timedelta(days=15)
+        self.ticket.save(update_fields=["decided_at"])
+        self.client.force_authenticate(self.reported)
+        response = self.client.post(reverse("moderation-appeal-list-create"), {
+            "ticket_id": str(self.ticket.public_id),
+            "body": "درخواست دارم این رأی با بررسی دقیق‌تر دوباره ارزیابی شود.",
+        }, format="json")
+        self.assertEqual(response.status_code, 400)
