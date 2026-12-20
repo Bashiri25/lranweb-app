@@ -16,7 +16,7 @@ class ProductVariantPublicSerializer(serializers.ModelSerializer):
 
 
 class ProductSerializer(serializers.ModelSerializer):
-    variants = ProductVariantPublicSerializer(many=True, read_only=True)
+    variants = serializers.SerializerMethodField()
     store_name = serializers.CharField(source="seller.store_name", read_only=True)
     store_id = serializers.IntegerField(source="seller.id", read_only=True)
     seller_id = serializers.UUIDField(source="seller.user.public_id", read_only=True)
