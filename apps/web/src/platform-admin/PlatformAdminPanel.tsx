@@ -24,6 +24,7 @@ interface Overview {
   total_users: number;
   active_users: number;
   unread_admin_messages: number;
+  platform_stats: Record<string, number>;
 }
 
 interface AdminMessage {
@@ -42,6 +43,25 @@ interface MessagesResponse {
 }
 
 type Section = "overview" | "messages" | "profile";
+
+const platformStatLabels = [
+  ["ideas_total", "کل ایده‌ها"],
+  ["ideas_published", "ایده‌های منتشرشده"],
+  ["teams_total", "تیم‌ها"],
+  ["verified_experts", "متخصصان تأییدشده"],
+  ["active_services", "خدمات فعال"],
+  ["active_products", "محصولات فعال بازار"],
+  ["orders_total", "سفارش‌ها"],
+  ["workspaces_total", "فضاهای پروژه"],
+  ["open_tasks", "وظایف باز"],
+  ["conversations_total", "گفتگوها"],
+  ["community_groups_total", "گروه‌های اجتماعی"],
+  ["pending_investment_proposals", "پیشنهادهای سرمایه‌گذاری در انتظار"],
+  ["pending_agreements", "توافق‌های در انتظار"],
+  ["active_documents", "اسناد فعال"],
+  ["ai_requests_total", "درخواست‌های هوش مصنوعی"],
+  ["notifications_total", "اعلان‌های ثبت‌شده"],
+] as const;
 
 function AdminAvatar({ profile, size = "normal" }: { profile: PlatformAdminProfile; size?: "normal" | "large" }) {
   return <span className={`platform-admin-avatar ${size === "large" ? "is-large" : ""}`}>
@@ -127,6 +147,12 @@ export function PlatformAdminPanel({ admin, peer }: { admin: PlatformAdminProfil
             <article><span className="platform-admin-stat-icon green"><Activity size={19}/></span><small>حساب‌های فعال</small><strong>{overview?.active_users ?? "—"}</strong><span>حساب‌های فعال در سامانه</span></article>
             <article><span className="platform-admin-stat-icon violet"><MessageCircle size={19}/></span><small>پیام‌های خوانده‌نشده مدیران</small><strong>{overview?.unread_admin_messages ?? "—"}</strong><span>ارتباط خصوصی مؤسسان</span></article>
           </div>
+          <section className="platform-admin-modules">
+            <div className="platform-admin-modules-heading"><h2>وضعیت بخش‌های پلتفرم</h2><span>آمار فقط‌خواندنی از ماژول‌های موجود</span></div>
+            <div className="platform-admin-module-stats">
+              {platformStatLabels.map(([key, label]) => <article key={key}><span>{label}</span><strong>{overview?.platform_stats?.[key] ?? "—"}</strong></article>)}
+            </div>
+          </section>
           <div className="platform-admin-overview-grid">
             <article className="platform-admin-card"><div className="platform-admin-card-title"><Building2 size={18}/><h2>وضعیت مدیریت</h2></div><div className="platform-admin-peer">
               <AdminAvatar profile={admin}/><div><strong>{admin.display_name}</strong><small>{admin.position} · {admin.seat_label}</small></div><span className="platform-admin-online">حساب فعال</span>
