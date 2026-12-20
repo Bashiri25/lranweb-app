@@ -71,3 +71,10 @@
 .group-member-note{border-style:solid;border-radius:9px;background:var(--soft)}
 .groups-page__intro h2{font-size:20px}
 @media(max-width:560px){.group-card{padding:14px}.groups-page{gap:13px}}
+
+
+/* Community groups */
+.groups-page{gap:16px}.groups-page__intro{padding-bottom:4px}.groups-page__intro h1,.groups-page__intro h2{letter-spacing:-.25px}
+.groups-page__card,.groups-page__panel,.groups-page__empty{border-radius:11px;box-shadow:none}
+.groups-page button{transition:background-color .16s ease,border-color .16s ease,color .16s ease}
+@media(max-width:720px){.groups-page{gap:13px}.groups-page__intro{align-items:flex-start;flex-direction:column}.groups-page__intro>*{max-width:100%}}
