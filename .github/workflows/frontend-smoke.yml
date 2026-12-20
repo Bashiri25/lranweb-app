@@ -4,7 +4,6 @@ on:
   pull_request:
     paths:
       - "frontend/**"
-      - "index.html"
       - ".github/workflows/frontend-smoke.yml"
   push:
     branches:
@@ -31,12 +30,6 @@ jobs:
         uses: actions/setup-python@v5
         with:
           python-version: "3.12"
-      - name: Install React frontend dependencies
-        working-directory: frontend
-        run: npm install --no-package-lock
-      - name: Build React frontend
-        working-directory: frontend
-        run: npm run build
       - name: Validate JavaScript syntax
         run: node --check frontend/app.js
       - name: Run frontend smoke tests
