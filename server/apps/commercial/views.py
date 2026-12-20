@@ -11,6 +11,21 @@ from .permissions import IsPlatformManager
 from .serializers import PlatformManagerAccountSerializer, CommissionRuleSerializer, CommissionChargeSerializer, SubscriptionPlanSerializer, DiscountCodeSerializer, ManagerDecisionSerializer, ManagerEquityTransferRequestSerializer, ManagerEquityOpeningProposalSerializer, EquityHolderSerializer, EquityLedgerEntrySerializer, FinancialAccountSerializer, FinancialTransactionSerializer, FinancialLedgerEntrySerializer, ManagerCommissionPayoutRequestSerializer, EmployeeSalaryExpenseSerializer
 
 
+def _redact_audit_value(value):
+    """Remove credentials and personal/financial identifiers from audit API output."""
+    sensitive = ("password", "token", "secret", "iban", "card_number", "account_number",
+                 "phone", "email", "national_id", "identity_number", "authorization")
+    if isinstance(value, dict):
+        return {
+            key: ("[محافظت‌شده]" if any(part in str(key).lower() for part in sensitive)
+                  else _redact_audit_value(item))
+            for key, item in value.items()
+        }
+    if isinstance(value, list):
+        return [_redact_audit_value(item) for item in value]
+    return value
+
+
 def _audit(actor, action, entity_type, entity_id, after_data, before_data=None):
     CommercialAuditLog.objects.create(
         actor=actor, action=action, entity_type=entity_type, entity_id=str(entity_id),
@@ -148,8 +163,8 @@ class CommercialAuditListView(generics.ListAPIView):
         rows = self.get_queryset()[:200]
         return Response([{"public_id": str(row.public_id), "actor": row.actor.display_name or row.actor.username,
                           "action": row.action, "entity_type": row.entity_type,
-                          "entity_id": row.entity_id, "before": row.before_data,
-                          "after": row.after_data, "created_at": row.created_at}
+                          "entity_id": row.entity_id, "before": _redact_audit_value(row.before_data),
+                          "after": _redact_audit_value(row.after_data), "created_at": row.created_at}
                          for row in rows])
 
 
