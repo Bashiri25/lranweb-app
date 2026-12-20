@@ -8,6 +8,8 @@ from rest_framework.response import Response
 from rest_framework.views import APIView
 from .models import Conversation, Participant, Message, CommunityGroup
 from .serializers import ConversationSerializer, MessageSerializer
+from apps.notifications.models import Notification
+from apps.notifications.services import create_user_notification
 
 User = get_user_model()
 
@@ -41,13 +43,35 @@ class MessageListCreateView(generics.ListCreateAPIView):
             raise NotFound("گفتگو پیدا نشد.")
     def get_queryset(self):
         return Message.objects.filter(conversation=self.get_conversation(), deleted_at__isnull=True).select_related("sender")
+    @transaction.atomic
     def perform_create(self, serializer):
         conversation = self.get_conversation()
         body = serializer.validated_data["body"].strip()
-        if not body: raise ValidationError({"body": "متن پیام نمی‌تواند خالی باشد."})
-        serializer.save(conversation=conversation, sender=self.request.user)
+        if not body:
+            raise ValidationError({"body": "متن پیام نمی‌تواند خالی باشد."})
+
+        message = serializer.save(conversation=conversation, sender=self.request.user)
         conversation.updated_at = timezone.now()
         conversation.save(update_fields=["updated_at"])
+
+        # Resolve recipients from the server-side active membership list only.
+        # Message content is deliberately not copied into notification previews.
+        recipients = Participant.objects.filter(
+            conversation=conversation,
+            is_active=True,
+        ).exclude(user=self.request.user).select_related("user")
+
+        conversation_title = conversation.title.strip() or "گفتگوی خصوصی"
+        for participant in recipients:
+            create_user_notification(
+                recipient=participant.user,
+                actor=self.request.user,
+                notification_type=Notification.Type.MESSAGE,
+                title="پیام جدید",
+                body=f"در «{conversation_title[:100]}» پیام جدیدی دریافت کردید.",
+                target_type="conversation",
+                target_id=conversation.public_id,
+            )
 
 class MessageDetailView(APIView):
     permission_classes = [permissions.IsAuthenticated]
