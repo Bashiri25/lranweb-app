@@ -547,3 +547,89 @@ class CompletePastEventsCommandTests(CalendarEventAPITests):
         call_command("complete_past_events", "--once")
         event.refresh_from_db()
         self.assertEqual(event.status, CalendarEvent.Status.COMPLETED)
+
+
+
+class MeetingActionItemStatusTests(CalendarEventAPITests):
+    def create_published_action_item(self, status="open"):
+        from .models import MeetingMinutes, MeetingActionItem
+
+        event = self.create_event()
+        EventParticipant.objects.create(
+            event=event,
+            user=self.guest,
+            invited_by=self.host,
+            response=EventParticipant.Response.ACCEPTED,
+            responded_at=timezone.now(),
+        )
+        minutes = MeetingMinutes.objects.create(
+            event=event,
+            status=MeetingMinutes.Status.PUBLISHED,
+            summary="صورت‌جلسه منتشرشده",
+            created_by=self.host,
+            updated_by=self.host,
+            published_at=timezone.now(),
+        )
+        item = MeetingActionItem.objects.create(
+            minutes=minutes,
+            title="آماده‌سازی گزارش",
+            assignee=self.guest,
+            status=status,
+        )
+        return event, item
+
+    def test_assignee_can_move_open_action_to_in_progress_and_completed(self):
+        event, item = self.create_published_action_item()
+        self.client.force_authenticate(self.guest)
+        url = reverse(
+            "calendar-action-item-status",
+            kwargs={"public_id": event.public_id, "item_id": item.id},
+        )
+        response = self.client.patch(url, {"status": "in_progress"}, format="json")
+        self.assertEqual(response.status_code, 200)
+        self.assertEqual(response.data["status"], "in_progress")
+        response = self.client.patch(url, {"status": "completed"}, format="json")
+        self.assertEqual(response.status_code, 200)
+        self.assertEqual(response.data["status"], "completed")
+
+    def test_assignee_cannot_cancel_or_reopen_action(self):
+        event, item = self.create_published_action_item()
+        self.client.force_authenticate(self.guest)
+        url = reverse(
+            "calendar-action-item-status",
+            kwargs={"public_id": event.public_id, "item_id": item.id},
+        )
+        response = self.client.patch(url, {"status": "cancelled"}, format="json")
+        self.assertEqual(response.status_code, 400)
+        item.status = "completed"
+        item.save(update_fields=["status"])
+        response = self.client.patch(url, {"status": "open"}, format="json")
+        self.assertEqual(response.status_code, 400)
+
+    def test_organizer_can_cancel_action_item(self):
+        event, item = self.create_published_action_item()
+        self.client.force_authenticate(self.host)
+        response = self.client.patch(
+            reverse(
+                "calendar-action-item-status",
+                kwargs={"public_id": event.public_id, "item_id": item.id},
+            ),
+            {"status": "cancelled"},
+            format="json",
+        )
+        self.assertEqual(response.status_code, 200)
+        self.assertEqual(response.data["status"], "cancelled")
+
+    def test_unrelated_user_cannot_view_or_change_action_status(self):
+        event, item = self.create_published_action_item()
+        stranger = self.create_user(username="calendar_stranger")
+        self.client.force_authenticate(stranger)
+        response = self.client.patch(
+            reverse(
+                "calendar-action-item-status",
+                kwargs={"public_id": event.public_id, "item_id": item.id},
+            ),
+            {"status": "completed"},
+            format="json",
+        )
+        self.assertEqual(response.status_code, 404)
