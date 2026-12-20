@@ -4,6 +4,7 @@ from django.utils import timezone
 from rest_framework import generics, permissions
 from rest_framework.exceptions import PermissionDenied, ValidationError
 from rest_framework.response import Response
+from rest_framework.throttling import ScopedRateThrottle
 from rest_framework.views import APIView
 from .models import PlatformManagerAccount, CommissionRule, CommissionCharge, SubscriptionPlan, DiscountCode, CommercialAuditLog, ManagerDecision, ManagerDecisionVote, ManagerEquityTransferRequest, ManagerEquityOpeningProposal, EquityHolder, EquityLedgerEntry, FinancialAccount, FinancialTransaction, FinancialLedgerEntry
 from .permissions import IsPlatformManager
@@ -169,6 +170,8 @@ class ManagerDecisionListCreateView(generics.ListCreateAPIView):
 
 
 class ManagerDecisionVoteView(APIView):
+    throttle_classes = [ScopedRateThrottle]
+    throttle_scope = "manager_sensitive"
     permission_classes = [IsPlatformManager]
 
     def post(self, request, public_id):
@@ -206,6 +209,8 @@ class ManagerDecisionVoteView(APIView):
 
 
 class ManagerDecisionFinalizeView(APIView):
+    throttle_classes = [ScopedRateThrottle]
+    throttle_scope = "manager_sensitive"
     permission_classes = [IsPlatformManager]
 
     def post(self, request, public_id):
@@ -259,6 +264,8 @@ class ManagerDecisionFinalizeView(APIView):
 
 
 class ManagerEquityTransferRequestListCreateView(generics.ListCreateAPIView):
+    throttle_classes = [ScopedRateThrottle]
+    throttle_scope = "manager_sensitive"
     serializer_class = ManagerEquityTransferRequestSerializer
     permission_classes = [IsPlatformManager]
     queryset = ManagerEquityTransferRequest.objects.select_related(
@@ -306,6 +313,8 @@ class ManagerEquityTransferRequestListCreateView(generics.ListCreateAPIView):
 
 
 class ManagerEquityTransferReviewView(APIView):
+    throttle_classes = [ScopedRateThrottle]
+    throttle_scope = "manager_sensitive"
     permission_classes = [IsPlatformManager]
 
     def post(self, request, public_id):
@@ -740,6 +749,8 @@ class ManagerCommissionBalanceView(APIView):
 
 
 class ManagerCommissionPayoutListCreateView(generics.ListCreateAPIView):
+    throttle_classes = [ScopedRateThrottle]
+    throttle_scope = "manager_sensitive"
     serializer_class = ManagerCommissionPayoutRequestSerializer
     permission_classes = [IsPlatformManager]
 
@@ -777,6 +788,8 @@ class ManagerCommissionPayoutListCreateView(generics.ListCreateAPIView):
 
 
 class ManagerCommissionPayoutCancelView(APIView):
+    throttle_classes = [ScopedRateThrottle]
+    throttle_scope = "manager_sensitive"
     permission_classes = [IsPlatformManager]
 
     def post(self, request, public_id):
@@ -796,6 +809,8 @@ class ManagerCommissionPayoutCancelView(APIView):
 
 
 class EmployeeSalaryExpenseListCreateView(generics.ListCreateAPIView):
+    throttle_classes = [ScopedRateThrottle]
+    throttle_scope = "manager_sensitive"
     serializer_class = EmployeeSalaryExpenseSerializer
     permission_classes = [IsPlatformManager]
 
@@ -813,6 +828,8 @@ class EmployeeSalaryExpenseListCreateView(generics.ListCreateAPIView):
 
 
 class EmployeeSalaryExpenseReviewView(APIView):
+    throttle_classes = [ScopedRateThrottle]
+    throttle_scope = "manager_sensitive"
     permission_classes = [IsPlatformManager]
 
     def post(self, request, public_id):
