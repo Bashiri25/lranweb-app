@@ -533,6 +533,37 @@ class LoginAndLogoutTests(APITestCase):
         protected = self.client.get("/api/v1/accounts/me/")
         self.assertEqual(protected.status_code, 401)
 
+    def test_refresh_rotates_only_while_session_is_active(self):
+        login = self.client.post(
+            "/api/v1/auth/token/",
+            {"username": "session-owner", "password": "Strong-Password-928!"},
+            format="json",
+        )
+        self.assertEqual(login.status_code, 200, login.data)
+        original = RefreshToken(login.data["refresh"])
+        rotated = self.client.post(
+            "/api/v1/auth/token/refresh/",
+            {"refresh": login.data["refresh"]},
+            format="json",
+        )
+        self.assertEqual(rotated.status_code, 200, rotated.data)
+        rotated_token = RefreshToken(rotated.data["refresh"])
+        self.assertEqual(rotated_token["session_id"], original["session_id"])
+        self.assertEqual(rotated_token["session_version"], self.user.auth_token_version)
+
+        self.client.force_authenticate(self.user)
+        revoke = self.client.post(
+            f"/api/v1/accounts/sessions/{rotated_token['jti']}/revoke/", {}, format="json"
+        )
+        self.assertEqual(revoke.status_code, 200, revoke.data)
+        self.client.force_authenticate(user=None)
+        denied = self.client.post(
+            "/api/v1/auth/token/refresh/",
+            {"refresh": rotated.data["refresh"]},
+            format="json",
+        )
+        self.assertEqual(denied.status_code, 401)
+
 
 class OTPPurposeIsolationTests(APITestCase):
     def setUp(self):
