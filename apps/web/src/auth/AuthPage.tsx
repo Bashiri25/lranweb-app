@@ -166,7 +166,7 @@ export function PhoneVerificationPage() {
         {notice && <Notice tone="success">{notice}</Notice>}
         <div className="auth-form">
           <TextField label="شماره موبایل" value={phone} onChange={event=>{setPhone(event.target.value);setSent(false);}} placeholder="+989121234567" required inputMode="tel" autoComplete="tel" leadingIcon={<Phone size={16}/>}/>
-          <Button type="button" block={false} loading={busy} onClick={sendCode}>ارسال کد تأیید</Button>
+          <Button type="button" loading={busy} onClick={sendCode}>ارسال کد تأیید</Button>
           {sent && <form onSubmit={verify} className="auth-form">
             <TextField label="کد شش‌رقمی" value={code} onChange={event=>setCode(event.target.value.replace(/\\D/g,"").slice(0,6))} placeholder="------" required inputMode="numeric" autoComplete="one-time-code" maxLength={6}/>
             <Button type="submit" loading={busy} size="lg">تأیید شماره و ادامه <ArrowLeft size={17}/></Button>
