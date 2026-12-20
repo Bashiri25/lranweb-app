@@ -280,14 +280,14 @@ class PlatformAdminPasswordLoginView(APIView):
         if not _is_platform_admin_user(user):
             record_security_event(
                 request, SecurityAuditEvent.EventType.PLATFORM_ADMIN_LOGIN_FAILED,
-                user=user if user else None,
+                user=user if user else None, success=False,
             )
             # Identical response for invalid credentials and non-admin accounts.
             return Response({"detail": "اگر اطلاعات ورود معتبر باشد، کد تأیید ارسال می‌شود."})
 
         if not user.phone_verified or not user.phone_number:
             record_security_event(
-                request, SecurityAuditEvent.EventType.PLATFORM_ADMIN_LOGIN_FAILED, user=user
+                request, SecurityAuditEvent.EventType.PLATFORM_ADMIN_LOGIN_FAILED, user=user, success=False
             )
             return Response({"detail": "اگر اطلاعات ورود معتبر باشد، کد تأیید ارسال می‌شود."})
 
@@ -312,7 +312,7 @@ class PlatformAdminPasswordLoginView(APIView):
         except Exception:
             challenge.delete()
             record_security_event(
-                request, SecurityAuditEvent.EventType.PLATFORM_ADMIN_LOGIN_FAILED, user=user
+                request, SecurityAuditEvent.EventType.PLATFORM_ADMIN_LOGIN_FAILED, user=user, success=False
             )
             raise
         record_security_event(
@@ -347,7 +347,7 @@ class PlatformAdminPasswordLoginConfirmView(APIView):
         challenge.save(update_fields=["attempts"])
         if not hmac.compare_digest(challenge.code_digest, _phone_digest(code)):
             record_security_event(
-                request, SecurityAuditEvent.EventType.PLATFORM_ADMIN_LOGIN_FAILED, user=user
+                request, SecurityAuditEvent.EventType.PLATFORM_ADMIN_LOGIN_FAILED, user=user, success=False
             )
             raise AuthenticationFailed("کد تأیید صحیح نیست.")
 
