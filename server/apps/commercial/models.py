@@ -191,7 +191,7 @@ class EquityLedgerEntry(models.Model):
 
     public_id = models.UUIDField(default=uuid.uuid4, unique=True, editable=False)
     holder = models.ForeignKey(EquityHolder, on_delete=models.PROTECT, null=True, blank=True, related_name="ledger_entries")
-    manager = models.ForeignKey(PlatformManagerAccount, on_delete=models.PROTECT, null=True, blank=True, related_name="equity_ledger_entries")
+    manager = models.ForeignKey(PlatformManagerAccount, on_delete=models.PROTECT, null=True, blank=True, related_name="direct_equity_ledger_entries")
     entry_type = models.CharField(max_length=20, choices=EntryType.choices)
     amount_percent = models.DecimalField(max_digits=5, decimal_places=2)
     balance_before = models.DecimalField(max_digits=5, decimal_places=2)
