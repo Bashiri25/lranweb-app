@@ -125,6 +125,15 @@ class FrontendSmokeTests(unittest.TestCase):
         self.assertIn('/manage/', moderation)
         self.assertIn('ideafarin:authenticated', moderation)
 
+    def test_moderation_appeals_are_connected_for_users_and_managers(self):
+        moderation = (ROOT / "moderation-live.js").read_text(encoding="utf-8")
+        self.assertIn('id="moderationAppealUserPanel"', self.html)
+        self.assertIn('id="moderationAppealManagerPanel"', self.html)
+        self.assertIn('/api/v1/support/moderation/appeals/', moderation)
+        self.assertIn('/review/', moderation)
+        self.assertIn('eligible_tickets', moderation)
+        self.assertIn('moderation-appeal-review-form', moderation)
+
     def test_live_messaging_uses_protected_backend_endpoints(self):
         messaging = (ROOT / "messaging-live.js").read_text(encoding="utf-8")
         auth = (ROOT / "auth-live.js").read_text(encoding="utf-8")
