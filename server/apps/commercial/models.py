@@ -16,10 +16,11 @@ class PlatformManagerAccount(models.Model):
     created_at = models.DateTimeField(auto_now_add=True)
     updated_at = models.DateTimeField(auto_now=True)
     voting_weight = models.DecimalField(max_digits=7, decimal_places=2, default=1)
+    equity_percent = models.DecimalField(max_digits=5, decimal_places=2, default=0)
 
     class Meta:
         verbose_name = "حساب مدیر کل"
-        constraints = [models.CheckConstraint(condition=Q(voting_weight__gte=0) & Q(voting_weight__lte=1000), name="platform_manager_vote_weight_range")]
+        constraints = [models.CheckConstraint(condition=Q(voting_weight__gte=0) & Q(voting_weight__lte=1000), name="platform_manager_vote_weight_range"), models.CheckConstraint(condition=Q(equity_percent__gte=0) & Q(equity_percent__lte=100), name="platform_manager_equity_range")]
         verbose_name_plural = "حساب‌های مدیر کل"
 
     def __str__(self):
@@ -115,6 +116,7 @@ class ManagerEquityTransferRequest(models.Model):
     review_note = models.CharField(max_length=1000, blank=True)
     created_at = models.DateTimeField(auto_now_add=True)
     reviewed_at = models.DateTimeField(null=True, blank=True)
+    recipient_holder = models.ForeignKey(EquityHolder, on_delete=models.PROTECT, null=True, blank=True, related_name="incoming_transfer_requests")
 
     class Meta:
         ordering = ["-created_at"]
@@ -122,6 +124,55 @@ class ManagerEquityTransferRequest(models.Model):
         constraints = [
             models.CheckConstraint(condition=Q(equity_percent__gt=0) & Q(equity_percent__lte=100), name="mgr_equity_percent_range"),
         ]
+
+
+class EquityHolder(models.Model):
+    public_id = models.UUIDField(default=uuid.uuid4, unique=True, editable=False)
+    name = models.CharField(max_length=180)
+    identifier = models.CharField(max_length=180, unique=True)
+    equity_percent = models.DecimalField(max_digits=5, decimal_places=2, default=0)
+    created_at = models.DateTimeField(auto_now_add=True)
+    updated_at = models.DateTimeField(auto_now=True)
+
+    class Meta:
+        ordering = ["name"]
+        constraints = [
+            models.CheckConstraint(condition=Q(equity_percent__gte=0) & Q(equity_percent__lte=100), name="equity_holder_percent_range"),
+        ]
+
+    def __str__(self):
+        return f"{self.name} ({self.equity_percent}%)"
+
+
+class EquityLedgerEntry(models.Model):
+    class EntryType(models.TextChoices):
+        TRANSFER_IN = "transfer_in", "دریافت سهام"
+        OPENING_BALANCE = "opening_balance", "ثبت اولیه سهام"
+
+    public_id = models.UUIDField(default=uuid.uuid4, unique=True, editable=False)
+    holder = models.ForeignKey(EquityHolder, on_delete=models.PROTECT, related_name="ledger_entries")
+    entry_type = models.CharField(max_length=20, choices=EntryType.choices)
+    amount_percent = models.DecimalField(max_digits=5, decimal_places=2)
+    balance_before = models.DecimalField(max_digits=5, decimal_places=2)
+    balance_after = models.DecimalField(max_digits=5, decimal_places=2)
+    transfer_request = models.OneToOneField("ManagerEquityTransferRequest", on_delete=models.PROTECT, null=True, blank=True, related_name="ledger_entry")
+    actor = models.ForeignKey(settings.AUTH_USER_MODEL, on_delete=models.PROTECT, related_name="equity_ledger_entries")
+    created_at = models.DateTimeField(auto_now_add=True)
+
+    class Meta:
+        ordering = ["-created_at"]
+        constraints = [
+            models.CheckConstraint(condition=Q(amount_percent__gt=0) & Q(amount_percent__lte=100), name="equity_ledger_amount_range"),
+        ]
+
+    def save(self, *args, **kwargs):
+        if self.pk:
+            raise ValueError("دفتر سهام فقط‌افزودنی است و قابل ویرایش نیست.")
+        super().save(*args, **kwargs)
+
+    def delete(self, *args, **kwargs):
+        raise ValueError("سوابق دفتر سهام قابل حذف نیستند.")
+
 
 class CommissionRule(models.Model):
     class Scope(models.TextChoices):
