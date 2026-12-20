@@ -3,7 +3,7 @@ from .views import (PlatformManagerMeView, CommissionRuleListCreateView,
                     SubscriptionPlanListCreateView, DiscountCodeListCreateView,
                     DiscountCodeDetailView, CommercialAuditListView, CommissionChargeLedgerView,
                     ManagerDecisionListCreateView, ManagerDecisionVoteView, ManagerDecisionFinalizeView,
-                    ManagerEquityTransferRequestListCreateView, ManagerEquityTransferReviewView, ManagerEquityOpeningProposalListCreateView, ManagerEquityOpeningReviewView, EquityRegisterView, FinancialAccountListCreateView, FinancialTransactionListCreateView, FinancialTransactionReviewView, FinancialLedgerView, FinancialSummaryView, ManagerCommissionBalanceView, ManagerCommissionPayoutListCreateView, ManagerCommissionPayoutCancelView)
+                    ManagerEquityTransferRequestListCreateView, ManagerEquityTransferReviewView, ManagerEquityOpeningProposalListCreateView, ManagerEquityOpeningReviewView, EquityRegisterView, FinancialAccountListCreateView, FinancialTransactionListCreateView, FinancialTransactionReviewView, FinancialLedgerView, FinancialSummaryView, ManagerCommissionBalanceView, ManagerCommissionPayoutListCreateView, ManagerCommissionPayoutCancelView, EmployeeSalaryExpenseListCreateView, EmployeeSalaryExpenseReviewView)
 
 urlpatterns = [
     path("managers/me/", PlatformManagerMeView.as_view(), name="platform-manager-me"),
@@ -25,6 +25,8 @@ urlpatterns = [
     path("financial-ledger/", FinancialLedgerView.as_view(), name="financial-ledger"),
     path("financial-summary/", FinancialSummaryView.as_view(), name="financial-summary"),
     path("manager-commission-balance/", ManagerCommissionBalanceView.as_view(), name="manager-commission-balance"),
+    path("employee-salary-expenses/", EmployeeSalaryExpenseListCreateView.as_view(), name="employee-salary-expenses"),
+    path("employee-salary-expenses/<uuid:public_id>/review/", EmployeeSalaryExpenseReviewView.as_view(), name="employee-salary-expense-review"),
     path("manager-commission-payouts/", ManagerCommissionPayoutListCreateView.as_view(), name="manager-commission-payouts"),
     path("manager-commission-payouts/<uuid:public_id>/cancel/", ManagerCommissionPayoutCancelView.as_view(), name="manager-commission-payout-cancel"),
     path("manager-equity-transfers/", ManagerEquityTransferRequestListCreateView.as_view(), name="manager-equity-transfers"),
