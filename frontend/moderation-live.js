@@ -1,8 +1,8 @@
 (() => {
   "use strict";
   const $ = selector => document.querySelector(selector);
-  const api = path => window.IdeafarinMessagingApi?.api
-    ? window.IdeafarinMessagingApi.api(path)
+  const api = (path, options) => window.IdeafarinMessagingApi?.api
+    ? window.IdeafarinMessagingApi.api(path, options)
     : Promise.reject(new Error("سرویس گفتگو هنوز آماده نیست."));
   const panel = $("#moderationManagerPanel");
   if (!panel) return;
