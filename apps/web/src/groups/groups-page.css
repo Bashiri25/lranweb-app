@@ -30,3 +30,11 @@
 @media(max-width:900px){.groups-grid{grid-template-columns:1fr}}
 @media(max-width:560px){.groups-page__intro{align-items:flex-start;flex-direction:column}.groups-page__intro>button{width:100%}.group-card{padding:15px}}
 @media(prefers-reduced-motion:reduce){.groups-page__spin{animation:none}.group-history-toggle,.group-history-toggle span{transition:none}}
+
+.group-card__actions{flex-wrap:wrap;gap:8px}
+.group-manager-list{display:flex;flex-direction:column;gap:0}
+.group-manager-row{display:flex;align-items:center;justify-content:space-between;gap:12px;padding:13px 2px;border-bottom:1px solid var(--border)}
+.group-manager-row:last-child{border-bottom:0}
+.group-manager-row__identity{display:flex;flex-direction:column;gap:4px;min-width:0}
+.group-manager-row__identity strong{font-size:12px;color:var(--text);overflow-wrap:anywhere}
+.group-manager-row__identity span{font-size:10px;color:var(--muted)}
