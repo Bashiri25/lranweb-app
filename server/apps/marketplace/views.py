@@ -415,11 +415,20 @@ class PlatformChangeRequestListCreateView(APIView):
             "subscription": ("marketplace.submit_subscription_change", "marketplace.approve_subscription_change"),
             "platform_discount": ("marketplace.submit_platform_discount_change", "marketplace.approve_platform_discount_change"),
         }
-        visible = [
-            category for category, perms in category_permissions.items()
-            if any(has_platform_permission(request.user, permission) for permission in perms)
-        ]
-        queryset = PlatformChangeRequest.objects.filter(category__in=visible) if visible else PlatformChangeRequest.objects.none()
+        request_filter = None
+        for category, (submit_permission, approve_permission) in category_permissions.items():
+            if has_platform_permission(request.user, approve_permission):
+                category_filter = Q(category=category)
+            elif has_platform_permission(request.user, submit_permission):
+                # Submit-only managers can see only their own requests.
+                category_filter = Q(category=category, requested_by=request.user)
+            else:
+                continue
+            request_filter = category_filter if request_filter is None else request_filter | category_filter
+        queryset = (
+            PlatformChangeRequest.objects.filter(request_filter)
+            if request_filter is not None else PlatformChangeRequest.objects.none()
+        )
         rows = [{
             "id": item.pk, "category": item.category, "action": item.action,
             "payload": item.payload, "status": item.status,
