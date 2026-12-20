@@ -6,7 +6,7 @@ from .models import SecurityAuditEvent
 
 logger = logging.getLogger(__name__)
 
-def record_security_event(request, event_type, *, user=None, success=True, details=None):
+def record_security_event(request, event_type, *, user=None, success=True, details=None, raise_on_error=False):
     """ثبت حداقلی رویداد؛ رمز، OTP و JWT در این جدول ذخیره نمی‌شوند."""
     # X-Forwarded-For is client-controlled unless a trusted proxy sanitizes it.
     # Keep the socket peer address here; trusted-proxy parsing belongs in deployment config.
@@ -24,5 +24,6 @@ def record_security_event(request, event_type, *, user=None, success=True, detai
                 details=details or {},
             )
     except Exception:
-        # خطای audit نباید مسیر اصلی احراز هویت را از کار بیندازد.
         logger.exception("ثبت رویداد امنیتی ناموفق بود: %s", event_type)
+        if raise_on_error:
+            raise
