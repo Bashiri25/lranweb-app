@@ -276,6 +276,7 @@ class SupportTicketManageView(APIView):
         if not ticket:
             raise NotFound("درخواست پشتیبانی پیدا نشد.")
         old_status = ticket.status
+        old_assigned_manager_id = ticket.assigned_manager_id
         old_decision = ticket.decision
         old_decision_note = ticket.decision_note
         decision = request.data.get("decision")
@@ -334,6 +335,17 @@ class SupportTicketManageView(APIView):
                     "previous_decision_note": old_decision_note,
                     "decision": decision,
                     "decision_note": ticket.decision_note,
+                },
+            )
+        if ticket.assigned_manager_id != old_assigned_manager_id:
+            ModerationAuditLog.objects.create(
+                ticket=ticket, actor=request.user,
+                action=ModerationAuditLog.Action.TICKET_UPDATED,
+                conversation=ticket.reported_conversation,
+                message=ticket.reported_message,
+                metadata={
+                    "previous_assigned_manager_id": old_assigned_manager_id,
+                    "assigned_manager_id": ticket.assigned_manager_id,
                 },
             )
         if status and status != old_status:
