@@ -56,7 +56,21 @@
     );
     const root=$("#moderationEvidenceMessages");
     if(!append) root.replaceChildren();
-    if(!append && data.reported_message_snapshot) {
+    if(!append && data.conversation_snapshot?.messages?.length) {
+      root.append(make("h4","تصویر گفتگو هنگام ثبت گزارش"));
+      if(data.conversation_snapshot.truncated) {
+        root.append(make("small","به‌دلیل طول گفتگو، فقط بخشی از پیام‌ها ذخیره شده است."));
+      }
+      data.conversation_snapshot.messages.forEach(message=>{
+        const row=make("article","");
+        row.className="moderation-evidence-message"+(message.public_id===data.reported_message_id?" reported":"");
+        row.append(make("b",message.sender_name+(message.public_id===data.reported_message_id?" · پیام گزارش‌شده":"")));
+        row.append(make("p",message.body));
+        row.append(make("small",new Date(message.created_at).toLocaleString("fa-IR")+(message.deleted_at?" · در زمان گزارش حذف‌شده":message.edited_at?" · پیش از گزارش ویرایش‌شده":"")));
+        root.append(row);
+      });
+      root.append(make("h4","وضعیت فعلی گفتگو"));
+    } else if(!append && data.reported_message_snapshot) {
       const snapshot=make("article","");
       snapshot.className="moderation-evidence-message reported";
       snapshot.append(make("b","نسخه ثبت‌شده هنگام گزارش"));
@@ -75,6 +89,13 @@
     const participants=$("#moderationEvidenceMeta");
     if(!append) {
       participants.replaceChildren();
+      if(data.conversation_snapshot?.participants?.length) {
+        participants.append(make("b","اعضای زمان ثبت گزارش"));
+        data.conversation_snapshot.participants.forEach(person=>{
+          participants.append(make("span",person.display_name+(person.is_active?"":" · در آن زمان خارج‌شده")));
+        });
+      }
+      participants.append(make("b","اعضای فعلی گفتگو"));
       (data.participants||[]).forEach(person=>{
         participants.append(make("span",person.display_name+(person.is_active?"":" · خارج‌شده")));
       });
