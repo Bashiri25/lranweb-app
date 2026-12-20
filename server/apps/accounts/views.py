@@ -93,6 +93,7 @@ def _verify_google_id_token(raw_token):
 
 def _issue_user_tokens(user, request=None):
     refresh = RefreshToken.for_user(user)
+    refresh["session_version"] = user.auth_token_version
     if request is not None:
         device = record_login_device(request, user)
         if device:
@@ -207,9 +208,10 @@ class PasswordResetConfirmView(APIView):
             password_validation.validate_password(new_password, user=user)
         except DjangoValidationError as exc:
             raise serializers.ValidationError({"new_password": list(exc.messages)})
-        # تغییر رمز باید تمام نشست‌های قبلی را نیز باطل کند.
+        # تغییر رمز باید همه توکن‌های دسترسی و نشست‌های قبلی را نیز باطل کند.
         user.set_password(new_password)
-        user.save(update_fields=["password"])
+        user.auth_token_version += 1
+        user.save(update_fields=["password", "auth_token_version"])
         for outstanding in OutstandingToken.objects.filter(user=user):
             BlacklistedToken.objects.get_or_create(token=outstanding)
         record_security_event(request, SecurityAuditEvent.EventType.PASSWORD_RESET, user=user)
@@ -433,6 +435,8 @@ class LogoutAllView(APIView):
         # همه توکن‌های تمدید صادرشده برای این حساب باطل می‌شوند.
         for outstanding in OutstandingToken.objects.filter(user=request.user):
             BlacklistedToken.objects.get_or_create(token=outstanding)
+        request.user.auth_token_version += 1
+        request.user.save(update_fields=["auth_token_version"])
         record_security_event(request, SecurityAuditEvent.EventType.LOGOUT_ALL, user=request.user)
         return Response({"detail": "همه نشست‌های مبتنی بر توکن تمدید باطل شدند."})
 
@@ -689,7 +693,8 @@ class PasswordChangeView(APIView):
             raise ValidationError({"new_password": list(exc.messages)})
 
         user.set_password(new_password)
-        user.save(update_fields=["password"])
+        user.auth_token_version += 1
+        user.save(update_fields=["password", "auth_token_version"])
         for outstanding in OutstandingToken.objects.filter(user=user):
             BlacklistedToken.objects.get_or_create(token=outstanding)
         UserDevice.objects.filter(user=user, is_active=True).update(is_active=False)
