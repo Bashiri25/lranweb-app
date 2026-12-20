@@ -51,7 +51,7 @@ class Migration(migrations.Migration):
                 "ordering": ["-created_at"],
                 "constraints": [
                     models.UniqueConstraint(
-                        condition=models.Q(("status", "pending")),
+                        condition=models.Q(status="pending"),
                         fields=("group", "user"),
                         name="unique_pending_group_join_request",
                     ),
