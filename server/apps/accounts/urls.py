@@ -3,7 +3,7 @@ from .views import (
     CurrentUserView, PublicProfileView, UserConnectionsView, UserConnectionRespondView, UserConnectionDeleteView, RegisterView, PasswordResetRequestView, PasswordResetConfirmView,
     PhoneVerificationSendView, PhoneVerificationConfirmView, LoginOTPRequestView,
     LoginOTPConfirmView, LogoutView, LogoutAllView, SessionListView, SessionRevokeView,
-    GoogleLoginView, GoogleIdentityLinkView, UserDeviceListView,
+    GoogleLoginView, GoogleIdentityLinkView, UserDeviceListView, UserDeviceRevokeView,
 )
 
 urlpatterns = [
@@ -20,6 +20,7 @@ urlpatterns = [
     path("logout-all/", LogoutAllView.as_view(), name="logout-all"),
     path("sessions/", SessionListView.as_view(), name="session-list"),
     path("devices/", UserDeviceListView.as_view(), name="user-device-list"),
+    path("devices/<uuid:public_id>/revoke/", UserDeviceRevokeView.as_view(), name="user-device-revoke"),
     path("sessions/<str:jti>/revoke/", SessionRevokeView.as_view(), name="session-revoke"),
     path("me/", CurrentUserView.as_view(), name="current-user"),
     path("profiles/<uuid:public_id>/", PublicProfileView.as_view(), name="public-profile"),
