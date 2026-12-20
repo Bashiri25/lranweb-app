@@ -14,7 +14,7 @@ from apps.commercial.models import PlatformManagerAccount
 from apps.notifications.models import Notification
 from .models import (
     SupportTicket, SupportTicketMessage, ModerationAuditLog, ModerationAppeal,
-    AccountSanction, AccountSanctionAppeal, AccountSanctionAuditLog, ModerationStaffAccess,
+    AccountSanction, AccountSanctionAppeal, AccountSanctionAuditLog, ModerationStaffAccess, ModerationStaffAuditLog,
 )
 from apps.messaging.models import Conversation, Participant, Message
 from .permissions import IsPlatformManager, IsModerationStaffOrPlatformManager
@@ -782,14 +782,11 @@ class ModerationStaffAccessView(APIView):
                 "max_duration_minutes": limit, "assigned_by": request.user,
             },
         )
-        AccountSanctionAuditLog.objects.create(
-            sanction=AccountSanction.objects.filter(requested_by=user).order_by("-created_at").first()
-            if AccountSanction.objects.filter(requested_by=user).exists() else
-            AccountSanction.objects.filter(requested_by=request.user).order_by("-created_at").first(),
-            actor=request.user, action="staff_access_granted",
-            metadata={"staff_user_id": str(user.public_id), "can_request_sanctions": enabled,
-                      "max_duration_minutes": limit},
-        ) if AccountSanction.objects.filter(requested_by=request.user).exists() else None
+        ModerationStaffAuditLog.objects.create(
+            staff_user=user, actor=request.user,
+            action="access_created" if created else "access_updated",
+            metadata={"is_active": True, "can_request_sanctions": enabled, "max_duration_minutes": limit},
+        )
         return Response({
             "user_id": str(user.public_id), "is_active": access.is_active,
             "can_request_sanctions": access.can_request_sanctions,
@@ -810,6 +807,10 @@ class ModerationStaffAccessDetailView(APIView):
         access.is_active = False
         access.can_request_sanctions = False
         access.save(update_fields=["is_active", "can_request_sanctions", "updated_at"])
+        ModerationStaffAuditLog.objects.create(
+            staff_user=access.user, actor=request.user, action="access_revoked",
+            metadata={"public_id": str(access.public_id)},
+        )
         return Response({"public_id": str(access.public_id), "is_active": False})
 
 
