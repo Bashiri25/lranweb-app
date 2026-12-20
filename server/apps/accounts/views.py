@@ -415,6 +415,8 @@ class LoginOTPConfirmView(APIView):
 
 class LogoutView(APIView):
     permission_classes = [permissions.IsAuthenticated]
+
+    @transaction.atomic
     def post(self, request):
         token_value = request.data.get("refresh")
         if not isinstance(token_value, str) or not token_value:
@@ -423,8 +425,29 @@ class LogoutView(APIView):
             token = RefreshToken(token_value)
             if str(token["user_id"]) != str(request.user.pk):
                 raise serializers.ValidationError({"refresh": "این توکن متعلق به حساب فعلی نیست."})
+            session_id = token.get("session_id")
+            if session_id:
+                session = UserSession.objects.select_for_update().filter(
+                    user=request.user, session_id=session_id, is_active=True
+                ).first()
+                if session:
+                    session.is_active = False
+                    session.revoked_at = timezone.now()
+                    session.save(update_fields=["is_active", "revoked_at"])
+                    for candidate in OutstandingToken.objects.filter(
+                        user=request.user, expires_at__gt=timezone.now()
+                    ):
+                        try:
+                            candidate_refresh = RefreshToken(candidate.token)
+                        except (TokenError, ValueError, TypeError):
+                            continue
+                        if str(candidate_refresh.get("session_id", "")) == str(session_id):
+                            BlacklistedToken.objects.get_or_create(token=candidate)
             token.blacklist()
-            record_security_event(request, SecurityAuditEvent.EventType.LOGOUT, user=request.user)
+            record_security_event(
+                request, SecurityAuditEvent.EventType.LOGOUT, user=request.user,
+                details={"session_id": str(session_id) if session_id else None},
+            )
         except (ValueError, TypeError, KeyError, TokenError):
             raise serializers.ValidationError({"refresh": "توکن معتبر نیست."})
         return Response({"detail": "از این نشست خارج شدید."})
@@ -678,6 +701,9 @@ class UserDeviceRevokeView(APIView):
 
         device.is_active = False
         device.save(update_fields=["is_active"])
+        UserSession.objects.filter(user=request.user, device=device, is_active=True).update(
+            is_active=False, revoked_at=timezone.now()
+        )
 
         revoked_sessions = 0
         for outstanding in OutstandingToken.objects.filter(user=request.user, expires_at__gt=timezone.now()):
