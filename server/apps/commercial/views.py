@@ -542,10 +542,10 @@ class FinancialSummaryView(APIView):
             amount = row["total"] or Decimal("0")
             key = "inflows" if direction == FinancialTransaction.Direction.IN else "outflows"
             summary[currency][key] += amount
-            summary[currency]["by_purpose"][purpose] = {
-                "inflows": str(amount if direction == FinancialTransaction.Direction.IN else Decimal("0")),
-                "outflows": str(amount if direction == FinancialTransaction.Direction.OUT else Decimal("0")),
-            }
+            purpose_totals = summary[currency]["by_purpose"].setdefault(
+                purpose, {"inflows": Decimal("0"), "outflows": Decimal("0")}
+            )
+            purpose_totals[key] += amount
 
         balances = FinancialAccount.objects.filter(is_active=True).values("currency").annotate(total=Sum("balance"))
         balance_map = {row["currency"]: row["total"] or Decimal("0") for row in balances}
@@ -559,7 +559,7 @@ class FinancialSummaryView(APIView):
                 "outflows": str(item["outflows"]),
                 "net_cash_flow": str(item["inflows"] - item["outflows"]),
                 "current_active_account_balances": str(balance_map.get(currency, Decimal("0"))),
-                "by_purpose": item["by_purpose"],
+                "by_purpose": {purpose: {side: str(value) for side, value in totals.items()}\n                               for purpose, totals in item["by_purpose"].items()},
             })
         return Response({"from": start.isoformat() if start else None,
                          "to": end.isoformat() if end else None,
