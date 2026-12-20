@@ -46,11 +46,7 @@ class ConversationSerializer(serializers.ModelSerializer):
         if participant is None:
             return None
         messages = obj.messages.filter(deleted_at__isnull=True)
-        group = CommunityGroup.objects.filter(
-            conversation=obj,
-            show_previous_messages_to_new_members=True,
-        ).first()
-        if group is None:
+        if not participant.can_view_history:
             messages = messages.filter(created_at__gte=participant.joined_at)
         messages = messages.order_by("-created_at")
         msg = messages.first()
