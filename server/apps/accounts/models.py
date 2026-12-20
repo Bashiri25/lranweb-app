@@ -104,6 +104,7 @@ class SecurityAuditEvent(models.Model):
         LOGOUT = "logout", "خروج"
         LOGOUT_ALL = "logout_all", "خروج از همه نشست‌ها"
         SESSION_REVOKED = "session_revoked", "لغو نشست"
+        NEW_DEVICE_LOGIN = "new_device_login", "ورود از دستگاه جدید"
 
     public_id = models.UUIDField(default=uuid.uuid4, unique=True, editable=False)
     user = models.ForeignKey(User, on_delete=models.SET_NULL, null=True, blank=True,
@@ -165,3 +166,23 @@ class GoogleIdentity(models.Model):
         indexes = [models.Index(fields=["email"], name="google_identity_email_idx")]
 
 
+
+
+class UserDevice(models.Model):
+    """A client-generated opaque device identifier; not a hardware fingerprint or proof of identity."""
+    public_id = models.UUIDField(default=uuid.uuid4, unique=True, editable=False)
+    user = models.ForeignKey(User, on_delete=models.CASCADE, related_name="devices")
+    device_id = models.UUIDField()
+    device_name = models.CharField(max_length=80, blank=True)
+    user_agent = models.CharField(max_length=500, blank=True)
+    ip_address = models.GenericIPAddressField(null=True, blank=True)
+    first_seen_at = models.DateTimeField(auto_now_add=True)
+    last_seen_at = models.DateTimeField(auto_now=True)
+    is_active = models.BooleanField(default=True)
+
+    class Meta:
+        ordering = ["-last_seen_at"]
+        constraints = [
+            models.UniqueConstraint(fields=["user", "device_id"], name="unique_account_device_id"),
+        ]
+        indexes = [models.Index(fields=["user", "is_active", "-last_seen_at"])]
