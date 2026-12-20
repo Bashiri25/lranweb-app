@@ -6,7 +6,7 @@ import { NotificationCenter } from "./notifications/NotificationCenter";
 import { GroupsPage } from "./groups/GroupsPage";
 import { MessagingPage } from "./messaging/MessagingPage";
 import { ModuleWorkspace } from "./components/ModuleWorkspace";
-import { Activity, BriefcaseBusiness, CalendarDays, ChevronDown, CircleHelp, Command, Compass, FolderKanban, Home, LayoutDashboard, LogOut, Menu, MessageCircle, Moon, Search, Settings, ShieldCheck, Sparkles, Sun, TrendingUp, Users, Wallet, X } from "lucide-react";
+import { Activity, BriefcaseBusiness, CalendarDays, ChevronDown, CircleHelp, Command, Compass, FolderKanban, LayoutDashboard, LogOut, Menu, MessageCircle, Moon, Search, Settings, ShieldCheck, Sparkles, Sun, TrendingUp, Users, Wallet, X } from "lucide-react";
 
 type Section = "overview" | "ideas" | "messages" | "groups" | "projects" | "finance" | "calendar" | "team" | "security";
 const groups: { title: string; items: { id: Section; label: string; icon: typeof Home }[] }[] = [
