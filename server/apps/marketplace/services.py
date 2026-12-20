@@ -151,8 +151,9 @@ def record_verified_payment(
     seller_subtotals = {}
     for seller_id, subtotal in (
         OrderItem.objects.filter(order=order)
-        .values_list("seller_id")
+        .values("seller_id")
         .annotate(total=models.Sum("line_total"))
+        .values_list("seller_id", "total")
     ):
         seller_subtotals[seller_id] = subtotal
 
