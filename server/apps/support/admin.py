@@ -1,5 +1,8 @@
 from django.contrib import admin
-from .models import (\n    SupportTicket, SupportTicketMessage, ModerationAuditLog,\n    AccountSanction, AccountSanctionAppeal, AccountSanctionAuditLog,\n)
+from .models import (
+    SupportTicket, SupportTicketMessage, ModerationAuditLog,
+    AccountSanction, AccountSanctionAppeal, AccountSanctionAuditLog,
+)
 
 
 class SupportTicketMessageInline(admin.TabularInline):
