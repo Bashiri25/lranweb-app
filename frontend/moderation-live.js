@@ -261,7 +261,7 @@
   window.addEventListener("ideafarin:authenticated",()=>{loadQueue();loadAppeals();});
   window.addEventListener("ideafarin:load-messages",()=>{loadQueue();loadAppeals();});
   document.addEventListener("click",event=>{
-    if(event.target.closest('[data-route="messages-page"],[data-route-link="messages-page"]')) loadQueue();
+    if(event.target.closest('[data-route="messages-page"],[data-route-link="messages-page"]')) {loadQueue();loadAppeals();}
   });
   if(location.hash==="#messages-page") {loadQueue();loadAppeals();}
 })();
