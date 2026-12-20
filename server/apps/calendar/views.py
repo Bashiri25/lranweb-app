@@ -126,8 +126,31 @@ class CalendarEventDetailView(APIView):
         )
         if conflict:
             raise ValidationError({"schedule": "زمان جدید با یکی از برنامه‌های شما تداخل دارد."})
+        reservations = list(
+            ResourceReservation.objects.select_for_update()
+            .filter(event=event, status=ResourceReservation.Status.RESERVED)
+            .select_related("resource")
+            .order_by("resource_id")
+        )
+        if time_changed:
+            for reservation in reservations:
+                EventResource.objects.select_for_update().get(pk=reservation.resource_id)
+                resource_conflict = ResourceReservation.objects.filter(
+                    resource_id=reservation.resource_id,
+                    status=ResourceReservation.Status.RESERVED,
+                    starts_at__lt=new_end,
+                    ends_at__gt=new_start,
+                ).exclude(event=event).exists()
+                if resource_conflict:
+                    raise ValidationError({
+                        "schedule": f"منبع «{reservation.resource.name}» در زمان جدید در دسترس نیست."
+                    })
         updated_event = serializer.save()
         if time_changed:
+            for reservation in reservations:
+                reservation.starts_at = new_start
+                reservation.ends_at = new_end
+                reservation.save(update_fields=["starts_at", "ends_at"])
             for participant in updated_event.participants.exclude(user=request.user):
                 Notification.objects.create(
                     recipient=participant.user,
