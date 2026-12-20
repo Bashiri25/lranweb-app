@@ -189,15 +189,17 @@
 <section class="page-view" data-page="learning-page" id="learning-page"><div class="page-heading"><div><span class="eyebrow">LEARNING CENTER</span><h1>مرکز آموزش</h1><p>مهارت‌های لازم برای تبدیل ایده به نتیجه را یاد بگیر.</p></div><button type="button" class="btn btn-glow" data-action="primary">کاوش بیشتر</button></div><div class="learning-hero"><span class="eyebrow">LEARN / BUILD / GROW</span><h2>یادگیری را به ساختن تبدیل کن.</h2><p>دوره‌ها و مسیرهای آموزشی برای ایده‌پردازی، ساخت محصول و رشد حرفه‌ای.</p></div><div class="catalog-grid"><article class="catalog-card"><div class="catalog-art art-purple">▶<small>STARTUP SCHOOL</small></div><div class="catalog-content"><span class="status status-open">مسیر پیشنهادی</span><h3>از ایده تا محصول اولیه</h3><p>۵ درس برای شناخت مسئله، اعتبارسنجی و ساخت نمونه اولیه.</p><div class="catalog-foot"><span>۵ جلسه · مقدماتی</span><b>شروع یادگیری ←</b></div></div></article><article class="catalog-card"><div class="catalog-art art-ai">✦<small>AI FOR WORK</small></div><div class="catalog-content"><span class="status status-review">دوره کاربردی</span><h3>هوش مصنوعی در کار روزمره</h3><p>استفاده مسئولانه و کاربردی از ابزارهای هوشمند.</p><div class="catalog-foot"><span>۸ جلسه · متوسط</span><b>مشاهده دوره ←</b></div></div></article></div></section>
 
 <section class="page-view" data-page="events-page" id="events-page"><div class="page-heading"><div><span class="eyebrow">EVENTS & MEETUPS</span><h1>رویدادها و وبینارها</h1><p>در رویدادهای تخصصی شرکت کن و شبکه ارتباطی خود را گسترش بده.</p></div><button type="button" class="btn btn-glow" data-action="primary">کاوش بیشتر</button></div><div class="events-calendar panel-card"><div class="section-heading"><div><span class="eyebrow">COMMUNITY EVENTS</span><h2>تقویم رویدادها</h2><p>کارگاه‌ها، وبینارها و نشست‌های شبکه‌سازی.</p></div><button type="button" class="btn btn-outline">نمای ماهانه</button></div><article class="event-card"><div class="event-date"><b>۲۸</b><span>آذر</span></div><div><h3>کارگاه اعتبارسنجی ایده</h3><p>آنلاین · ساعت ۱۸:۰۰ · ظرفیت محدود</p></div><button type="button" class="btn btn-outline">جزئیات</button></article><article class="event-card"><div class="event-date event-date-alt"><b>۰۳</b><span>دی</span></div><div><h3>شبکه‌سازی سازندگان محصول</h3><p>آنلاین · ساعت ۱۷:۳۰</p></div><button type="button" class="btn btn-outline">جزئیات</button></article><article class="event-card"><div class="event-date"><b>۱۰</b><span>دی</span></div><div><h3>نشست فرصت‌های سرمایه‌گذاری</h3><p>حضوری و آنلاین · ساعت ۱۶:۰۰</p></div><button type="button" class="btn btn-outline">جزئیات</button></article></div>
-  <section class="event-ops-panel panel-card" id="eventOpsPanel" hidden aria-labelledby="eventOpsTitle">
+</section>
+
+<section class="page-view" data-page="notifications-page" id="notifications-page"><div class="page-heading"><div><span class="eyebrow">YOUR UPDATES</span><h1>اعلان‌ها</h1><p>رویدادها و فعالیت‌های مرتبط با حساب خودت را دنبال کن.</p></div></div><div class="panel-card notification-panel" id="notificationsList" aria-live="polite"></div>  <section class="notification-ops-panel panel-card" id="eventOpsPanel" hidden aria-labelledby="eventOpsTitle">
     <div class="section-heading">
-      <div><span class="eyebrow">SYSTEM OPERATIONS</span><h2 id="eventOpsTitle">نظارت بر رویدادهای سیستمی</h2><p>این بخش فقط برای مدیران فعال پلتفرم نمایش داده می‌شود.</p></div>
+      <div><span class="eyebrow">SYSTEM OPERATIONS</span><h2 id="eventOpsTitle">نظارت بر فعالیت‌های سیستمی</h2><p>این بخش فقط برای مدیران فعال پلتفرم نمایش داده می‌شود.</p></div>
       <button type="button" class="btn btn-outline" id="refreshEventOps">به‌روزرسانی</button>
     </div>
     <p id="eventOpsStatus" class="event-ops-status" role="status" aria-live="polite">در حال دریافت وضعیت…</p>
     <div class="event-ops-stats" id="eventOpsStats"></div>
     <div class="event-ops-toolbar">
-      <label>وضعیت رویداد
+      <label>وضعیت فعالیت
         <select id="eventOpsFilter">
           <option value="all">همه</option><option value="pending">در انتظار</option>
           <option value="processing">در حال پردازش</option><option value="failed">شکست‌خورده</option>
@@ -209,14 +211,13 @@
       </label>
     </div>
     <div class="event-ops-table-wrap">
-      <table class="event-ops-table"><thead><tr><th>نوع رویداد</th><th>وضعیت</th><th>تلاش</th><th>زمان ثبت</th><th>آخرین وضعیت</th></tr></thead>
+      <table class="event-ops-table"><thead><tr><th>نوع فعالیت</th><th>وضعیت</th><th>تلاش</th><th>زمان ثبت</th><th>آخرین وضعیت</th></tr></thead>
       <tbody id="eventOpsRows"><tr><td colspan="5">هنوز داده‌ای دریافت نشده است.</td></tr></tbody></table>
     </div>
     <p class="event-ops-footnote">این صفحه فقط برای نظارت است؛ payload محرمانه، متن خطا، توکن اجاره یا امکان اجرای دستی عملیات را نمایش نمی‌دهد.</p>
   </section>
-</section>
 
-<section class="page-view" data-page="notifications-page" id="notifications-page"><div class="page-heading"><div><span class="eyebrow">YOUR UPDATES</span><h1>اعلان‌ها</h1><p>رویدادها و فعالیت‌های مرتبط با حساب خودت را دنبال کن.</p></div></div><div class="panel-card notification-panel" id="notificationsList" aria-live="polite"></div></section>
+</section>
 <section class="page-view" data-page="saved-page" id="saved-page"><div class="page-heading"><div><span class="eyebrow">YOUR COLLECTION</span><h1>ذخیره‌شده‌ها</h1><p>محتوا و فرصت‌های موردعلاقه‌ات را یکجا نگه دار.</p></div><button type="button" class="btn btn-glow" data-action="primary">کاوش بیشتر</button></div><div class="chip-row"><button type="button" class="chip active">همه ذخیره‌ها</button><button type="button" class="chip">ایده‌ها</button><button type="button" class="chip">متخصصان</button><button type="button" class="chip">خدمات</button><button type="button" class="chip">رویدادها</button></div><div class="saved-items-grid catalog-grid" id="savedItems" aria-live="polite"></div><div class="empty-state panel-card" id="savedEmpty"><div>♡</div><h2>هنوز چیزی ذخیره نکرده‌ای</h2><p>ایده‌های موردعلاقه‌ات را با زدن علامت قلب ذخیره کن تا اینجا در دسترست باشند.</p><button type="button" class="btn btn-glow" data-route-link="ideas-page">کشف ایده‌ها</button></div></section>
       
       
