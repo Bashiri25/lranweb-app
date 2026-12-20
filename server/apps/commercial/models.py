@@ -551,3 +551,47 @@ class ManagerCommissionPayoutRequest(models.Model):
 
     def delete(self, *args, **kwargs):
         raise ValueError("سوابق درخواست برداشت قابل حذف نیستند.")
+
+
+class EmployeeSalaryExpense(models.Model):
+    class Status(models.TextChoices):
+        PENDING = "pending", "در انتظار تأیید مدیر دیگر"
+        APPROVED = "approved", "تأییدشده و کسرشده از درآمد"
+        REJECTED = "rejected", "ردشده"
+
+    public_id = models.UUIDField(default=uuid.uuid4, unique=True, editable=False)
+    employee_name = models.CharField(max_length=180)
+    employee_reference = models.CharField(max_length=120, blank=True)
+    amount = models.DecimalField(max_digits=20, decimal_places=2)
+    currency = models.CharField(max_length=3, default="IRR")
+    salary_period_start = models.DateField()
+    salary_period_end = models.DateField()
+    payment_reference = models.CharField(max_length=160, blank=True)
+    note = models.TextField(max_length=2000, blank=True)
+    status = models.CharField(max_length=10, choices=Status.choices, default=Status.PENDING)
+    proposed_by = models.ForeignKey(PlatformManagerAccount, on_delete=models.PROTECT, related_name="proposed_salary_expenses")
+    reviewed_by = models.ForeignKey(PlatformManagerAccount, on_delete=models.PROTECT, null=True, blank=True, related_name="reviewed_salary_expenses")
+    review_note = models.CharField(max_length=1000, blank=True)
+    created_at = models.DateTimeField(auto_now_add=True)
+    reviewed_at = models.DateTimeField(null=True, blank=True)
+
+    class Meta:
+        ordering = ["-salary_period_end", "-created_at"]
+        indexes = [models.Index(fields=["currency", "status", "salary_period_end"], name="employee_salary_pool_idx")]
+        constraints = [
+            models.CheckConstraint(condition=Q(amount__gt=0), name="employee_salary_amount_positive"),
+            models.CheckConstraint(condition=Q(salary_period_end__gte=F("salary_period_start")), name="employee_salary_period_valid"),
+        ]
+
+    def save(self, *args, **kwargs):
+        if self.pk:
+            old = type(self).objects.get(pk=self.pk)
+            immutable = ("employee_name", "employee_reference", "amount", "currency",
+                         "salary_period_start", "salary_period_end", "payment_reference", "proposed_by_id")
+            if any(getattr(old, field) != getattr(self, field) for field in immutable):
+                raise ValueError("اطلاعات اصلی هزینه حقوق پس از ثبت قابل تغییر نیست.")
+        self.currency = self.currency.upper()
+        super().save(*args, **kwargs)
+
+    def delete(self, *args, **kwargs):
+        raise ValueError("سوابق هزینه حقوق قابل حذف نیستند.")
