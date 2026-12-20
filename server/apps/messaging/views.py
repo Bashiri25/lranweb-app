@@ -188,7 +188,10 @@ class CommunityGroupListView(APIView):
                     conversation=group.conversation, is_active=True
                 ).count(),
                 "show_previous_messages_to_new_members": group.show_previous_messages_to_new_members,
-                "can_manage": group.created_by_id == request.user.id or CommunityGroupManager.objects.filter(group=group, user=request.user).exists(),
+                "can_manage": group.created_by_id == request.user.id or (
+                    CommunityGroupManager.objects.filter(group=group, user=request.user).exists()
+                    and Participant.objects.filter(conversation=group.conversation, user=request.user, is_active=True).exists()
+                ),
                 "is_owner": group.created_by_id == request.user.id,
             })
         return Response(results)
@@ -452,7 +455,12 @@ class CommunityGroupHistorySettingsView(APIView):
         ).select_related("conversation").first()
         if group is None or not (
             group.created_by_id == request.user.id
-            or CommunityGroupManager.objects.filter(group=group, user=request.user).exists()
+            or (
+                CommunityGroupManager.objects.filter(group=group, user=request.user).exists()
+                and Participant.objects.filter(
+                    conversation=group.conversation, user=request.user, is_active=True
+                ).exists()
+            )
         ):
             # پاسخ یکسان، برای جلوگیری از افشای گروه‌های خارج از اختیار کاربر
             raise NotFound("گروه پیدا نشد.")
