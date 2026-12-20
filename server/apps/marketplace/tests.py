@@ -8,7 +8,8 @@ from .models import (Order, PaymentTransaction, SellerProfile, Product, OrderIte
     PlatformChangeRequest, PlatformCommissionRule, PlatformChangeDecision,
     PlatformAdminAccount, PlatformAdminGrant)
 from .services import record_verified_payment, expire_discount_codes, resolve_commission_rule
-from .platform_controls import (submit_platform_change, decide_platform_change,\n    grant_platform_admin_permission, revoke_platform_admin_permission, has_platform_permission)
+from .platform_controls import (submit_platform_change, decide_platform_change,
+    grant_platform_admin_permission, revoke_platform_admin_permission, has_platform_permission)
 User = get_user_model()
 
 class PaymentIntentTests(APITestCase):
