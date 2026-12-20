@@ -7,7 +7,7 @@ from rest_framework.exceptions import PermissionDenied, ValidationError
 from rest_framework.response import Response
 from rest_framework.views import APIView
 from .models import SellerProfile, Product, Order, OrderItem, StoreDiscountCode, StoreDiscountRedemption
-from .services import release_unpaid_order
+from .services import release_unpaid_order, resolve_commission_rule
 from .models import PlatformChangeRequest
 from .platform_controls import submit_platform_change, decide_platform_change, cancel_platform_change
 from .serializers import SellerProfileSerializer, ProductSerializer, OrderSerializer, SellerOrderSerializer, PaymentTransactionSerializer, StoreDiscountCodeSerializer, PublicStoreSerializer
@@ -248,8 +248,23 @@ class OrderCreateView(APIView):
                 if not product or qty < 1 or qty > 100 or product.stock_quantity < qty:
                     raise ValidationError("موجودی یا تعداد محصول کافی نیست.")
                 line = product.price_amount * qty
-                OrderItem.objects.create(order=order, product=product, seller=product.seller,
-                    product_title=product.title, unit_price=product.price_amount, quantity=qty, line_total=line)
+                commission_rule = resolve_commission_rule(
+                    seller_id=product.seller_id, category=product.category, at=now
+                )
+                commission_basis = commission_rule.commission_basis if commission_rule else None
+                commission_status = (
+                    "awaiting_rule" if commission_rule is None
+                    else ("awaiting_basis" if commission_basis is None else "awaiting_capture")
+                )
+                OrderItem.objects.create(
+                    order=order, product=product, seller=product.seller,
+                    product_title=product.title, unit_price=product.price_amount,
+                    quantity=qty, line_total=line,
+                    commission_rate_bps=commission_rule.rate_bps if commission_rule else None,
+                    commission_rule_version=commission_rule.version if commission_rule else None,
+                    commission_basis=commission_basis,
+                    commission_status=commission_status,
+                )
                 product.stock_quantity -= qty
                 product.save(update_fields=["stock_quantity", "updated_at"])
                 total += line
@@ -346,6 +361,10 @@ class OrderPaymentIntentView(APIView):
             return Response({"payment": PaymentTransactionSerializer(existing).data})
         if order.status != Order.Status.PENDING or order.total_amount < 1 or order.currency != "IRR":
             raise ValidationError("سفارش برای ایجاد تلاش پرداخت معتبر نیست.")
+        if order.items.filter(
+            commission_rate_bps__isnull=True
+        ).exists() or order.items.filter(commission_basis__isnull=True).exists():
+            raise ValidationError("تا تعیین نرخ و مبنای پورسانت توسط مدیریت کل، پرداخت این سفارش فعال نمی‌شود.")
         if order.payment_expires_at <= timezone.now():
             raise ValidationError("مهلت پرداخت سفارش تمام شده است؛ سفارش باید منقضی شود.")
         payment = PaymentTransaction.objects.create(order=order, buyer=request.user,
