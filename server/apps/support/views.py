@@ -776,10 +776,14 @@ class AccountSanctionListCreateView(APIView):
     def post(self, request):
         target_id = request.data.get("target_user_id")
         try:
+            target_uuid = UUID(str(target_id))
+        except (ValueError, TypeError, AttributeError):
+            raise ValidationError({"target_user_id": "شناسه عمومی کاربر معتبر نیست."})
+        try:
             target_user = UserModel.objects.select_for_update().get(
-                public_id=target_id, is_active=True
+                public_id=target_uuid, is_active=True
             )
-        except (UserModel.DoesNotExist, ValueError, TypeError):
+        except UserModel.DoesNotExist:
             raise ValidationError({"target_user_id": "حساب فعال معتبری پیدا نشد."})
         if target_user.pk == request.user.pk or target_user.is_superuser:
             raise ValidationError({"target_user_id": "این حساب برای این فرایند قابل محدودسازی نیست."})
