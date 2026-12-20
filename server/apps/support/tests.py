@@ -106,6 +106,8 @@ class ModerationReportTests(APITestCase):
         snapshot = evidence.data["conversation_snapshot"]
         self.assertEqual(snapshot["message_count"], 2)
         self.assertFalse(snapshot["truncated"])
+        self.assertEqual(snapshot["participant_count"], 2)
+        self.assertFalse(snapshot["participants_truncated"])
         self.assertEqual(
             snapshot["messages"][0]["body"], "متن پیام مورد گزارش"
         )
