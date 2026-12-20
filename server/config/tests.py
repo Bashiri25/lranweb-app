@@ -8,7 +8,7 @@ class SecurityHeadersMiddlewareTests(SimpleTestCase):
     def _response(self, path="/api/v1/health/"):
         request = RequestFactory().get(path)
         response = SecurityHeadersMiddleware(
-            lambda _request: HttpResponse("<html><script>alert('x')</script></html>")
+            lambda _request: HttpResponse("<html><script type='text/javascript'>alert('x')</script></html>")
         )(request)
         return request, response
 
@@ -39,5 +39,5 @@ class SecurityHeadersMiddlewareTests(SimpleTestCase):
         policy = response["Content-Security-Policy"]
 
         self.assertIn(f"nonce-{nonce}", policy)
-        self.assertIn(f'<script nonce="{nonce}">', response.content.decode())
+        self.assertIn(f'<script nonce="{nonce}" type=', response.content.decode())
         self.assertNotIn("'unsafe-inline'", policy)
