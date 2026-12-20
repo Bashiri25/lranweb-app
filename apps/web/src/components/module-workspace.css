@@ -95,3 +95,16 @@
  .module-workbench__foot{align-items:flex-start;flex-direction:column;padding:10px 14px}
  .module-records .module-empty{min-height:190px}
 }
+
+/* Consistent accents for the expanded platform modules */
+.module-workspace--experts{--module-accent:#557b78;--module-tint:#edf4f2}
+.module-workspace--marketplace{--module-accent:#8a7049;--module-tint:#f5f1e9}
+.module-workspace--documents{--module-accent:#5c7090;--module-tint:#eef2f7}
+.module-workspace--agreements{--module-accent:#78698b;--module-tint:#f2eff5}
+.module-workspace--network{--module-accent:#4d7390;--module-tint:#edf3f7}
+.theme-dark .module-workspace--experts,.theme-dark .module-workspace--marketplace,.theme-dark .module-workspace--documents,.theme-dark .module-workspace--agreements,.theme-dark .module-workspace--network{--module-tint:#293747}
+.module-workspace .module-hero,.module-workspace .module-panel,.module-workspace .module-workbench{box-shadow:0 2px 10px rgba(20,32,48,.025)}
+.module-workspace .module-hero__visual{transition:transform .2s ease,border-color .2s ease}
+.module-workspace .module-hero:hover .module-hero__visual{transform:translateY(-2px);border-color:color-mix(in srgb,var(--module-accent) 32%,var(--border))}
+.module-workspace button:focus-visible,.app-shell button:focus-visible,.app-shell input:focus-visible{outline:2px solid color-mix(in srgb,var(--accent) 70%,transparent);outline-offset:2px}
+@media(prefers-reduced-motion:reduce){.module-workspace *,.app-shell *{scroll-behavior:auto!important;transition:none!important;animation:none!important}}
