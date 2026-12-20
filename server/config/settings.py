@@ -24,7 +24,7 @@ INSTALLED_APPS = [
     "apps.messaging", "apps.support", "apps.ai_gateway", "apps.investments", "apps.legal", "apps.extensions", "apps.eventbus",
 ]
 MIDDLEWARE = [
-    "django.middleware.security.SecurityMiddleware", "corsheaders.middleware.CorsMiddleware",
+    "django.middleware.security.SecurityMiddleware", "config.security_middleware.SecurityHeadersMiddleware", "corsheaders.middleware.CorsMiddleware",
     "django.contrib.sessions.middleware.SessionMiddleware", "django.middleware.locale.LocaleMiddleware",
     "django.middleware.common.CommonMiddleware", "django.middleware.csrf.CsrfViewMiddleware",
     "django.contrib.auth.middleware.AuthenticationMiddleware", "django.contrib.messages.middleware.MessageMiddleware",
@@ -49,6 +49,31 @@ if config("DB_ENGINE", default="sqlite").lower() == "postgres":
     }}
 else:
     DATABASES = {"default": {"ENGINE": "django.db.backends.sqlite3", "NAME": BASE_DIR / "db.sqlite3"}}
+CACHE_URL = config("CACHE_URL", default="").strip()
+if CACHE_URL:
+    CACHES = {
+        "default": {
+            "BACKEND": "django_redis.cache.RedisCache",
+            "LOCATION": CACHE_URL,
+            "OPTIONS": {
+                "CLIENT_CLASS": "django_redis.client.DefaultClient",
+                "SOCKET_CONNECT_TIMEOUT": 2,
+                "SOCKET_TIMEOUT": 2,
+                "IGNORE_EXCEPTIONS": False,
+            },
+            "KEY_PREFIX": "ideafarin",
+        }
+    }
+else:
+    if not DEBUG and not IS_CI:
+        raise RuntimeError("Production requires CACHE_URL pointing to a shared Redis instance; local-memory throttling is not safe across workers.")
+    CACHES = {
+        "default": {
+            "BACKEND": "django.core.cache.backends.locmem.LocMemCache",
+            "LOCATION": "ideafarin-local-security-cache",
+        }
+    }
+
 AUTH_USER_MODEL = "accounts.User"
 AUTH_PASSWORD_VALIDATORS = [
     {"NAME": "django.contrib.auth.password_validation.UserAttributeSimilarityValidator"},
@@ -77,7 +102,7 @@ REST_FRAMEWORK = {
         "rest_framework.throttling.UserRateThrottle",
     ],
     "DEFAULT_THROTTLE_RATES": {
-        "anon": "300/minute", "user": "600/minute",
+        "anon": "60/minute", "user": "300/minute",
         "ai_request": "5/minute", "registration": "3/hour", "password_reset": "5/hour",
         "phone_send": "5/hour", "phone_verify": "10/hour",
         "login_otp_request": "5/hour", "login_otp_verify": "10/hour",
@@ -152,6 +177,10 @@ SECURE_CROSS_ORIGIN_OPENER_POLICY = "same-origin"
 if config("DJANGO_TRUST_X_FORWARDED_PROTO", default=False, cast=bool):
     SECURE_PROXY_SSL_HEADER = ("HTTP_X_FORWARDED_PROTO", "https")
 SECURE_REFERRER_POLICY = "strict-origin-when-cross-origin"
+SECURE_BROWSER_XSS_FILTER = True
+SECURE_CONTENT_TYPE_NOSNIFF = True
+SECURE_REFERRER_POLICY = "strict-origin-when-cross-origin"
+
 if not DEBUG and SECRET_KEY == "unsafe-local-and-test-only-key-do-not-deploy":
     raise RuntimeError("Production requires a unique DJANGO_SECRET_KEY.")
 if not DEBUG and not ALLOWED_HOSTS:
