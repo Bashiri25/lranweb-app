@@ -310,8 +310,11 @@ class ModerationEvidenceView(APIView):
         ticket = SupportTicket.objects.select_related(
             "reported_conversation", "reported_message", "reported_user"
         ).filter(public_id=public_id, kind=SupportTicket.Kind.REPORT).first()
-        if not ticket or not ticket.reported_conversation_id:
-            raise NotFound("پرونده گزارش یا مستندات آن پیدا نشد.")
+        if not ticket:
+            raise NotFound("پرونده گزارش پیدا نشد.")
+        conversation = ticket.reported_conversation
+        if not conversation and not ticket.reported_conversation_snapshot:
+            raise NotFound("مستندات گفتگو برای این پرونده موجود نیست.")
 
         try:
             limit = int(request.query_params.get("limit", 50))
@@ -323,34 +326,36 @@ class ModerationEvidenceView(APIView):
 
         rows = Message.objects.filter(
             conversation_id=ticket.reported_conversation_id
-        ).select_related("sender").order_by("created_at", "pk")
+        ).select_related("sender").order_by("created_at", "pk") if conversation else Message.objects.none()
         total = rows.count()
         messages = list(rows[offset:offset + limit])
         ModerationAuditLog.objects.create(
             ticket=ticket,
             actor=request.user,
             action=ModerationAuditLog.Action.EVIDENCE_VIEWED,
-            conversation=ticket.reported_conversation,
+            conversation=conversation,
             message=ticket.reported_message,
             metadata={"limit": limit, "offset": offset, "returned": len(messages)},
         )
         return Response({
             "ticket_id": str(ticket.public_id),
             "conversation": {
-                "public_id": str(ticket.reported_conversation.public_id),
-                "title": ticket.reported_conversation.title,
-                "conversation_type": ticket.reported_conversation.conversation_type,
-                "created_at": ticket.reported_conversation.created_at,
-            },
+                "public_id": str(conversation.public_id),
+                "title": conversation.title,
+                "conversation_type": conversation.conversation_type,
+                "created_at": conversation.created_at,
+            } if conversation else None,
             "conversation_snapshot": ticket.reported_conversation_snapshot,
             "participants": [{
                 "user_id": str(row.user.public_id),
                 "display_name": row.user.display_name or row.user.username,
                 "joined_at": row.joined_at,
                 "is_active": row.is_active,
-            } for row in Participant.objects.filter(
-                conversation_id=ticket.reported_conversation_id
-            ).select_related("user").order_by("joined_at", "pk")],
+            } for row in (
+                Participant.objects.filter(conversation=conversation)
+                .select_related("user").order_by("joined_at", "pk")
+                if conversation else Participant.objects.none()
+            )],
             "reported_message_id": (
                 str(ticket.reported_message.public_id) if ticket.reported_message_id else None
             ),
