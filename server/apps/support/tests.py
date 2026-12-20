@@ -3,7 +3,10 @@ from django.urls import reverse
 from rest_framework.test import APITestCase
 from django.utils import timezone
 from apps.commercial.models import PlatformManagerAccount
-from .models import (\n    SupportTicket, SupportTicketMessage, ModerationAuditLog,\n    AccountSanction, AccountSanctionAppeal, AccountSanctionAuditLog,\n)
+from .models import (
+    SupportTicket, SupportTicketMessage, ModerationAuditLog,
+    AccountSanction, AccountSanctionAppeal, AccountSanctionAuditLog,
+)
 from apps.messaging.models import Conversation, Participant, Message
 from apps.notifications.models import Notification
 
