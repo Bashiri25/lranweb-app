@@ -45,6 +45,11 @@ class TokenRefreshThrottle(AnonRateThrottle):
     scope = "token_refresh"
 
 
+class PeerRatingThrottle(UserRateThrottle):
+    """Limit bulk reputation manipulation by one account."""
+    scope = "peer_rating"
+
+
 class ThrottledTokenObtainPairView(TokenObtainPairView):
     serializer_class = SanctionAwareTokenObtainPairSerializer
     throttle_classes = [PasswordLoginThrottle]
@@ -656,6 +661,11 @@ class UserConnectionDeleteView(APIView):
 class UserRatingsView(APIView):
     """Read public reputation after a minimum sample; create only with an accepted connection."""
     permission_classes = [permissions.IsAuthenticated]
+
+    def get_throttles(self):
+        if self.request.method == "POST":
+            return [PeerRatingThrottle()]
+        return super().get_throttles()
 
     def get(self, request, public_id):
         subject = User.objects.filter(public_id=public_id, is_active=True).first()
