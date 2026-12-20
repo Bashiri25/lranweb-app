@@ -2,7 +2,8 @@ from django.contrib.auth import get_user_model
 from django.urls import reverse
 from rest_framework.test import APITestCase
 from apps.commercial.models import PlatformManagerAccount
-from .models import SupportTicket, SupportTicketMessage
+from .models import SupportTicket, SupportTicketMessage, ModerationAuditLog
+from apps.messaging.models import Conversation, Participant, Message
 
 User = get_user_model()
 
@@ -41,3 +42,143 @@ class SupportTicketAccessTests(APITestCase):
         self.client.force_authenticate(self.owner)
         response = self.client.post(reverse("support-ticket-reply", kwargs={"public_id": self.ticket.public_id}), {"body": "یادداشت", "is_internal": True}, format="json")
         self.assertEqual(response.status_code, 403)
+
+
+
+class ModerationReportTests(APITestCase):
+    def setUp(self):
+        self.reporter = User.objects.create_user(username="reporter_user", password="test-pass-123")
+        self.reported = User.objects.create_user(username="reported_user", password="test-pass-123")
+        self.outsider = User.objects.create_user(username="report_outsider", password="test-pass-123")
+        self.manager_user = User.objects.create_user(username="moderation_manager", password="test-pass-123")
+        self.manager = PlatformManagerAccount.objects.create(
+            user=self.manager_user, slot=PlatformManagerAccount.Slot.FIRST
+        )
+        self.conversation = Conversation.objects.create(
+            created_by=self.reporter,
+            title="گفتگوی خصوصی مورد گزارش",
+            conversation_type=Conversation.ConversationType.PRIVATE,
+        )
+        Participant.objects.create(conversation=self.conversation, user=self.reporter)
+        Participant.objects.create(conversation=self.conversation, user=self.reported)
+        self.message = Message.objects.create(
+            conversation=self.conversation, sender=self.reported,
+            body="متن پیام مورد گزارش",
+        )
+        self.report_payload = {
+            "conversation_id": str(self.conversation.public_id),
+            "message_id": str(self.message.public_id),
+            "category": "harassment",
+            "reason": "این پیام حاوی رفتار آزاردهنده و نقض قوانین است.",
+        }
+
+    def test_member_can_report_message_and_manager_can_review_private_evidence(self):
+        self.client.force_authenticate(self.reporter)
+        response = self.client.post(
+            reverse("conversation-report-create"), self.report_payload, format="json"
+        )
+        self.assertEqual(response.status_code, 201, response.data)
+        ticket_id = response.data["ticket"]["public_id"]
+        self.assertIsNone(response.data["ticket"]["report_evidence"])
+        ticket = SupportTicket.objects.get(public_id=ticket_id)
+        self.assertEqual(ticket.reported_user, self.reported)
+        self.assertEqual(ticket.reported_message_body_snapshot, "متن پیام مورد گزارش")
+
+        self.message.body = "متن پیام بعد از ویرایش"
+        self.message.save(update_fields=["body"])
+        self.client.force_authenticate(self.manager_user)
+        evidence = self.client.get(reverse("moderation-evidence", kwargs={"public_id": ticket_id}))
+        self.assertEqual(evidence.status_code, 200, evidence.data)
+        self.assertEqual(evidence.data["reported_message_snapshot"]["body"], "متن پیام مورد گزارش")
+        self.assertEqual(evidence.data["messages"][0]["body"], "متن پیام بعد از ویرایش")
+        self.assertTrue(evidence.data["messages"][0]["is_reported_message"])
+        self.assertEqual(
+            ModerationAuditLog.objects.filter(
+                ticket=ticket, actor=self.manager_user,
+                action=ModerationAuditLog.Action.EVIDENCE_VIEWED,
+            ).count(),
+            1,
+        )
+
+    def test_non_manager_cannot_view_private_report_evidence(self):
+        self.client.force_authenticate(self.reporter)
+        created = self.client.post(
+            reverse("conversation-report-create"), self.report_payload, format="json"
+        )
+        ticket_id = created.data["ticket"]["public_id"]
+        response = self.client.get(reverse("moderation-evidence", kwargs={"public_id": ticket_id}))
+        self.assertEqual(response.status_code, 403)
+        self.assertFalse(ModerationAuditLog.objects.filter(
+            action=ModerationAuditLog.Action.EVIDENCE_VIEWED
+        ).exists())
+
+    def test_non_participant_cannot_report_or_discover_private_conversation(self):
+        self.client.force_authenticate(self.outsider)
+        response = self.client.post(
+            reverse("conversation-report-create"), self.report_payload, format="json"
+        )
+        self.assertEqual(response.status_code, 404)
+        self.assertEqual(SupportTicket.objects.filter(kind=SupportTicket.Kind.REPORT).count(), 0)
+
+    def test_duplicate_active_report_reuses_existing_case(self):
+        self.client.force_authenticate(self.reporter)
+        first = self.client.post(
+            reverse("conversation-report-create"), self.report_payload, format="json"
+        )
+        second = self.client.post(
+            reverse("conversation-report-create"), self.report_payload, format="json"
+        )
+        self.assertEqual(first.status_code, 201)
+        self.assertEqual(second.status_code, 200)
+        self.assertTrue(second.data["reused"])
+        self.assertEqual(first.data["ticket"]["public_id"], second.data["ticket"]["public_id"])
+        self.assertEqual(SupportTicket.objects.filter(kind=SupportTicket.Kind.REPORT).count(), 1)
+
+    def test_manager_can_record_audited_decision(self):
+        self.client.force_authenticate(self.reporter)
+        created = self.client.post(
+            reverse("conversation-report-create"), self.report_payload, format="json"
+        )
+        ticket_id = created.data["ticket"]["public_id"]
+        self.client.force_authenticate(self.manager_user)
+        response = self.client.patch(
+            reverse("support-ticket-manage", kwargs={"public_id": ticket_id}),
+            {
+                "decision": "warning",
+                "decision_note": "پس از بررسی شواهد، اخطار ثبت شد.",
+                "status": SupportTicket.Status.RESOLVED,
+            },
+            format="json",
+        )
+        self.assertEqual(response.status_code, 200, response.data)
+        ticket = SupportTicket.objects.get(public_id=ticket_id)
+        self.assertEqual(ticket.decision, "warning")
+        self.assertEqual(ticket.decided_by, self.manager_user)
+        self.assertIsNotNone(ticket.decided_at)
+        self.assertEqual(
+            ModerationAuditLog.objects.filter(
+                ticket=ticket, action=ModerationAuditLog.Action.DECISION_RECORDED
+            ).count(),
+            1,
+        )
+        self.assertEqual(
+            ModerationAuditLog.objects.filter(
+                ticket=ticket, action=ModerationAuditLog.Action.TICKET_UPDATED
+            ).count(),
+            1,
+        )
+
+    def test_manager_cannot_record_decision_without_reason(self):
+        self.client.force_authenticate(self.reporter)
+        created = self.client.post(
+            reverse("conversation-report-create"), self.report_payload, format="json"
+        )
+        ticket_id = created.data["ticket"]["public_id"]
+        self.client.force_authenticate(self.manager_user)
+        response = self.client.patch(
+            reverse("support-ticket-manage", kwargs={"public_id": ticket_id}),
+            {"decision": "warning", "decision_note": ""},
+            format="json",
+        )
+        self.assertEqual(response.status_code, 400)
+        self.assertEqual(SupportTicket.objects.get(public_id=ticket_id).decision, "")
