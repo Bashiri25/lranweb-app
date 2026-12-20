@@ -80,7 +80,7 @@ class PlatformEquityTransferListCreateView(APIView):
             "shares": item.shares,
             "status": item.status,
             "requested_by_id": item.requested_by_id,
-            "approved_by_id": item.approved_by_id,
+            "decided_by_id": item.approved_by_id,
             "note": item.note,
             "decision_note": item.decision_note,
             "created_at": item.created_at,
@@ -130,6 +130,6 @@ class PlatformEquityTransferDecisionView(APIView):
         return Response({
             "id": transfer.pk,
             "status": transfer.status,
-            "approved_by_id": transfer.approved_by_id,
+            "decided_by_id": transfer.approved_by_id,
             "reviewed_at": transfer.reviewed_at,
         })
