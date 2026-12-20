@@ -106,9 +106,34 @@ def record_commission_charge(*, scope, category="default", target_type, target_r
         rule, rate, fee = calculate_commission(
             base_amount, scope=scope, category=category, at=assessed_at
         )
-    return CommissionCharge.objects.create(
+    charge = CommissionCharge.objects.create(
         rule=rule, scope=scope, category=category, target_type=target_type,
         target_reference=target_reference, currency=currency,
         base_amount=base_amount, rate_percent=rate,
         commission_amount=fee, assessed_at=assessed_at,
     )
+    allocate_commission_to_managers(charge)
+    return charge
+
+
+@transaction.atomic
+def allocate_commission_to_managers(charge):
+    """Snapshot current equity ownership against a newly realized commission only."""
+    from .models import PlatformManagerAccount, ManagerCommissionAllocation
+    from decimal import Decimal
+    if ManagerCommissionAllocation.objects.filter(commission_charge=charge).exists():
+        return
+    managers = list(PlatformManagerAccount.objects.select_for_update().filter(
+        equity_percent__gt=0
+    ).order_by("pk"))
+    remaining = Decimal(charge.commission_amount).quantize(Decimal("0.01"))
+    for index, manager in enumerate(managers):
+        share = manager.equity_percent
+        calculated = (Decimal(charge.commission_amount) * share / Decimal("100")).quantize(Decimal("0.01"), rounding=ROUND_HALF_UP)
+        amount = min(calculated, remaining)
+        if amount > 0:
+            ManagerCommissionAllocation.objects.create(
+                commission_charge=charge, manager=manager, share_percent=share,
+                amount=amount, currency=charge.currency,
+            )
+            remaining -= amount
