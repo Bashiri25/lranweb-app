@@ -2,13 +2,34 @@ name: Backend checks
 
 on:
   push:
-    branches: [main]
+    branches:
+      - main
+      - "feat/**"
+      - "fix/**"
+      - "security/**"
+      - "chore/**"
+    paths:
+      - "server/**"
+      - ".github/workflows/backend-ci.yml"
   pull_request:
-    branches: [main]
+    branches: ["**"]
+    paths:
+      - "server/**"
+      - ".github/workflows/backend-ci.yml"
+  workflow_dispatch:
+
+concurrency:
+  group: backend-ci-${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+permissions:
+  contents: read
 
 jobs:
   django-checks:
+    name: Django / PostgreSQL checks
     runs-on: ubuntu-latest
+    timeout-minutes: 20
     services:
       postgres:
         image: postgres:16
@@ -42,7 +63,7 @@ jobs:
           cache-dependency-path: server/requirements.txt
       - name: Install dependencies
         working-directory: server
-        run: pip install -r requirements.txt
+        run: python -m pip install --upgrade pip && pip install -r requirements.txt
       - name: Check migration files are committed
         working-directory: server
         run: python manage.py makemigrations --check --dry-run
@@ -52,6 +73,6 @@ jobs:
       - name: Django system checks
         working-directory: server
         run: python manage.py check
-      - name: Run tests
+      - name: Run Django tests
         working-directory: server
         run: python manage.py test
