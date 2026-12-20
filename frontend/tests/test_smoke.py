@@ -131,7 +131,7 @@ class FrontendSmokeTests(unittest.TestCase):
         self.assertIn('id="accountSanctionUserPanel"', self.html)
         self.assertIn('/api/v1/support/moderation/sanctions/', moderation)
         self.assertIn('/api/v1/support/moderation/sanctions/appeals/', moderation)
-        self.assertIn('data-sanction-action', moderation)
+        self.assertIn('dataset.sanctionAction', moderation)
         self.assertIn('account-sanction-appeal-review-form', moderation)
 
     def test_moderation_appeals_are_connected_for_users_and_managers(self):
