@@ -1,7 +1,7 @@
 import { useEffect, useState, type FormEvent } from "react";
 import { api, logoutCurrentSession } from "../auth/api";
 import {
-  Activity, ArrowUpRight, Bell, Building2, ChevronRight, CircleUserRound,
+  Activity, Building2, ChevronRight, CircleUserRound,
   LayoutDashboard, LogOut, MessageCircle, RefreshCw, Send, ShieldCheck,
 } from "lucide-react";
 
