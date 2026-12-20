@@ -1,4 +1,4 @@
-import { useState, type FormEvent } from "react";
+import { useEffect, useState, type FormEvent } from "react";
 import { ArrowLeft, CheckCircle2, Command, KeyRound, LockKeyhole, ShieldCheck } from "lucide-react";
 import { ApiRequestError } from "@lran/api-client";
 import { Button, Notice, TextField } from "../components/ui";
@@ -7,8 +7,14 @@ import "./auth.css";
 
 export function PasswordResetPage() {
   const params = new URLSearchParams(window.location.search);
-  const uid = params.get("uid") ?? "";
-  const token = params.get("token") ?? "";
+  const [uid] = useState(() => params.get("uid") ?? "");
+  const [token] = useState(() => params.get("token") ?? "");
+  useEffect(() => {
+    // Remove the one-time token from the visible URL and subsequent navigation history.
+    if (params.has("uid") || params.has("token")) {
+      window.history.replaceState({}, document.title, window.location.pathname);
+    }
+  }, []);
   const [password, setPassword] = useState("");
   const [confirmation, setConfirmation] = useState("");
   const [busy, setBusy] = useState(false);
