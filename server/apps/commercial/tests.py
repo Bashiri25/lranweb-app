@@ -800,6 +800,54 @@ class ManagerCommissionPayoutTests(APITestCase):
         self.assertEqual(self.client.get("/api/v1/commercial/manager-commission-balance/").status_code, 403)
         self.assertEqual(self.client.post("/api/v1/commercial/manager-commission-payouts/", {}).status_code, 403)
 
+    def test_unverified_bank_callback_cannot_mark_payout_as_paid(self):
+        from rest_framework.exceptions import ValidationError
+        from apps.commercial.services import finalize_manager_commission_payout
+        payout = ManagerCommissionPayoutRequest.objects.create(
+            manager=self.first, amount=Decimal("1000.00"), currency="IRR",
+            beneficiary_name="مدیر اول", destination_iban="IR120000000000000000000000",
+        )
+        with self.assertRaises(ValidationError):
+            finalize_manager_commission_payout(
+                payout, succeeded=True, provider_reference="BANK-OK-001", verified=False,
+            )
+        payout.refresh_from_db()
+        self.assertEqual(payout.status, ManagerCommissionPayoutRequest.Status.PENDING)
+        self.assertEqual(payout.provider_reference, "")
+
+    def test_verified_bank_callback_is_idempotent_for_same_paid_reference(self):
+        from apps.commercial.services import finalize_manager_commission_payout
+        payout = ManagerCommissionPayoutRequest.objects.create(
+            manager=self.first, amount=Decimal("1000.00"), currency="IRR",
+            beneficiary_name="مدیر اول", destination_iban="IR120000000000000000000000",
+        )
+        paid = finalize_manager_commission_payout(
+            payout, succeeded=True, provider_reference="BANK-OK-002", verified=True,
+        )
+        self.assertEqual(paid.status, ManagerCommissionPayoutRequest.Status.PAID)
+        replay = finalize_manager_commission_payout(
+            payout, succeeded=True, provider_reference="BANK-OK-002", verified=True,
+        )
+        self.assertEqual(replay.status, ManagerCommissionPayoutRequest.Status.PAID)
+        self.assertEqual(ManagerCommissionPayoutRequest.objects.filter(pk=payout.pk).count(), 1)
+
+    def test_paid_payout_cannot_be_replayed_with_a_different_bank_reference(self):
+        from rest_framework.exceptions import ValidationError
+        from apps.commercial.services import finalize_manager_commission_payout
+        payout = ManagerCommissionPayoutRequest.objects.create(
+            manager=self.first, amount=Decimal("1000.00"), currency="IRR",
+            beneficiary_name="مدیر اول", destination_iban="IR120000000000000000000000",
+        )
+        finalize_manager_commission_payout(
+            payout, succeeded=True, provider_reference="BANK-OK-003", verified=True,
+        )
+        with self.assertRaises(ValidationError):
+            finalize_manager_commission_payout(
+                payout, succeeded=True, provider_reference="BANK-OTHER-999", verified=True,
+            )
+        payout.refresh_from_db()
+        self.assertEqual(payout.provider_reference, "BANK-OK-003")
+
 
 class EmployeeSalaryDeductionTests(APITestCase):
     def setUp(self):
