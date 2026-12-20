@@ -15,6 +15,7 @@ export function AuthPage() {
   const [phone, setPhone] = useState("");
   const [email, setEmail] = useState("");
   const [code, setCode] = useState("");
+  const [otpSent, setOtpSent] = useState(false);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
   const [notice, setNotice] = useState("");
@@ -50,6 +51,7 @@ export function AuthPage() {
     setBusy(true);
     try {
       await requestLoginCode(phone.trim());
+      setOtpSent(true);
       setNotice("اگر این شماره متعلق به حساب فعال و تأییدشده باشد، کد ورود ارسال می‌شود.");
       setMode("otp");
     } catch (cause) {
@@ -100,11 +102,11 @@ export function AuthPage() {
         </form>
 
         {mode === "login" && <>
-          <button className="auth-link auth-otp-link" type="button" onClick={()=>{setError("");setNotice("");setMode("otp");}}>ورود با کد پیامکی</button>
+          <button className="auth-link auth-otp-link" type="button" onClick={()=>{setError("");setNotice("");setOtpSent(false);setMode("otp");}}>ورود با کد پیامکی</button>
           <button className="auth-link" type="button" onClick={()=>{setError("");setNotice("");setMode("reset");}}>رمز عبور را فراموش کرده‌ام</button>
         </>}
         {mode === "reset" && <button className="auth-link" type="button" onClick={()=>{setMode("login");setError("");setNotice("");}}>بازگشت به ورود</button>}
-        {mode === "otp" && <button className="auth-link" type="button" disabled={busy || !phone.trim()} onClick={sendCode}>ارسال دوباره کد</button>}
+        {mode === "otp" && <button className="auth-link" type="button" disabled={busy || !phone.trim()} onClick={sendCode}>{otpSent ? "ارسال دوباره کد" : "ارسال کد ورود"}</button>}
         <div className="auth-switch">
           {mode === "register" ? <>قبلاً حساب ساخته‌ای؟ <button type="button" onClick={()=>{setMode("login");setError("");setNotice("");}}>وارد شو</button></> : mode === "reset" ? <>به حساب خود دسترسی داری؟ <button type="button" onClick={()=>{setMode("login");setError("");setNotice("");}}>وارد شو</button></> :
             <>حساب کاربری نداری؟ <button type="button" onClick={()=>{setMode("register");setError("");setNotice("");}}>ثبت‌نام کن</button></>}
