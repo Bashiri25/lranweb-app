@@ -9,30 +9,30 @@ import { ModuleWorkspace } from "./components/ModuleWorkspace";
 import {
   Activity, BriefcaseBusiness, CalendarDays, Command, Compass, FolderKanban,
   LayoutDashboard, LogOut, Menu, MessageCircle, Moon, Search, Settings,
-  ShieldCheck, Sparkles, Sun, TrendingUp, Users, Wallet, X, ArrowLeft,
+  ShieldCheck, Sparkles, Sun, TrendingUp, Users, Wallet, X, ArrowLeft, Store, FileText, FileSignature, UserSearch,
   CheckCircle2, CircleUserRound, Smartphone, MapPin, Mail,
 } from "lucide-react";
 
-type Section = "overview" | "ideas" | "messages" | "groups" | "projects" | "finance" | "calendar" | "team" | "security" | "settings";
+type Section = "overview" | "ideas" | "messages" | "groups" | "projects" | "finance" | "calendar" | "team" | "security" | "settings" | "experts" | "marketplace" | "documents" | "agreements";
 const groups: { title: string; items: { id: Section; label: string; icon: typeof LayoutDashboard }[] }[] = [
   { title: "فضای اصلی", items: [
     { id: "overview", label: "نمای کلی", icon: LayoutDashboard },
     { id: "ideas", label: "ایده‌ها و فرصت‌ها", icon: Sparkles },
     { id: "messages", label: "گفت‌وگوها", icon: MessageCircle },
-    { id: "groups", label: "گروه‌ها و شبکه", icon: Users },
+    { id: "groups", label: "گروه‌ها و شبکه", icon: Users },\n    { id: "experts", label: "متخصصان و خدمات", icon: UserSearch },\n    { id: "marketplace", label: "بازار و فروشگاه‌ها", icon: Store },
   ]},
   { title: "مدیریت و کسب‌وکار", items: [
     { id: "projects", label: "پروژه‌ها و وظایف", icon: FolderKanban },
     { id: "finance", label: "مالی و سرمایه‌گذاری", icon: Wallet },
     { id: "calendar", label: "تقویم و جلسات", icon: CalendarDays },
-    { id: "team", label: "تیم و کارکنان", icon: BriefcaseBusiness },
+    { id: "team", label: "تیم و کارکنان", icon: BriefcaseBusiness },\n    { id: "documents", label: "اسناد و فایل‌ها", icon: FileText },\n    { id: "agreements", label: "توافق‌نامه‌ها", icon: FileSignature },
   ]},
   { title: "مدیریت سیستم", items: [{ id: "security", label: "امنیت و دسترسی", icon: ShieldCheck }] },
 ];
 const titles: Record<Section, string> = {
   overview: "نمای کلی", ideas: "ایده‌ها و فرصت‌ها", messages: "گفت‌وگوها",
   groups: "گروه‌ها و شبکه", projects: "پروژه‌ها و وظایف", finance: "مالی و سرمایه‌گذاری",
-  calendar: "تقویم و جلسات", team: "تیم و کارکنان", security: "امنیت و دسترسی", settings: "تنظیمات حساب",
+  calendar: "تقویم و جلسات", team: "تیم و کارکنان", security: "امنیت و دسترسی", settings: "تنظیمات حساب",\n  experts: "متخصصان و خدمات", marketplace: "بازار و فروشگاه‌ها", documents: "اسناد و فایل‌ها", agreements: "توافق‌نامه‌ها",
 };
 
 export default function App() {
