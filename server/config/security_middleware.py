@@ -1,14 +1,28 @@
+import re
+import secrets
+
 from django.conf import settings
 
 
+_SCRIPT_TAG = re.compile(rb"<script(?=[\\s>])", re.IGNORECASE)
+
+
 class SecurityHeadersMiddleware:
-    """Add defense-in-depth browser security headers to every response."""
+    """Add browser security headers and a per-response nonce-based CSP."""
 
     def __init__(self, get_response):
         self.get_response = get_response
 
     def __call__(self, request):
+        nonce = secrets.token_urlsafe(18)
+        request.csp_nonce = nonce
         response = self.get_response(request)
+
+        content_type = response.get("Content-Type", "")
+        if content_type.startswith("text/html") and not response.streaming:
+            nonce_attribute = f'<script nonce="{nonce}"'.encode("ascii")
+            response.content = _SCRIPT_TAG.sub(nonce_attribute, response.content)
+
         response["Content-Security-Policy"] = (
             "default-src 'self'; "
             "base-uri 'self'; "
@@ -18,7 +32,7 @@ class SecurityHeadersMiddleware:
             "img-src 'self' data:; "
             "font-src 'self' data:; "
             "style-src 'self' 'unsafe-inline'; "
-            "script-src 'self' 'unsafe-inline'; "
+            f"script-src 'self' 'nonce-{nonce}'; "
             "connect-src 'self'; "
             + ("" if settings.DEBUG else "upgrade-insecure-requests")
         )
