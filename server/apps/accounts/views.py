@@ -53,6 +53,9 @@ class LoginOTPRequestThrottle(AnonRateThrottle):
 class LoginOTPVerifyThrottle(AnonRateThrottle):
     scope = "login_otp_verify"
 
+class PlatformAdminMessageThrottle(UserRateThrottle):
+    scope = "platform_admin_message"
+
 def _phone_digest(code):
     return hmac.new(settings.SECRET_KEY.encode(), code.encode(), hashlib.sha256).hexdigest()
 
@@ -404,6 +407,8 @@ class PlatformAdminOverviewView(PlatformAdminAPIView):
 
 
 class PlatformAdminMessagesView(PlatformAdminAPIView):
+    throttle_classes = [PlatformAdminMessageThrottle]
+
     def get(self, request):
         profile = self.get_admin_profile(request)
         peer = PlatformAdministrator.objects.select_related("user").filter(
@@ -420,17 +425,23 @@ class PlatformAdminMessagesView(PlatformAdminAPIView):
             item.id for item in messages
             if item.recipient_id == request.user.id and item.read_at is None
         ]
+        read_time = timezone.now()
         if unread_ids:
-            PlatformAdminMessage.objects.filter(id__in=unread_ids).update(read_at=timezone.now())
+            PlatformAdminMessage.objects.filter(id__in=unread_ids).update(read_at=read_time)
+            for item in messages:
+                if item.id in unread_ids:
+                    item.read_at = read_time
         messages.reverse()
+        profile_by_user_id = {
+            item.user_id: item
+            for item in PlatformAdministrator.objects.filter(
+                user__in=[request.user, peer.user], is_active=True
+            ).select_related("user")
+        }
 
         def serialize_message(item):
-            sender_profile = PlatformAdministrator.objects.filter(
-                user=item.sender, is_active=True
-            ).select_related("user").first()
-            recipient_profile = PlatformAdministrator.objects.filter(
-                user=item.recipient, is_active=True
-            ).select_related("user").first()
+            sender_profile = profile_by_user_id.get(item.sender_id)
+            recipient_profile = profile_by_user_id.get(item.recipient_id)
             return {
                 "id": item.id,
                 "body": item.body,
