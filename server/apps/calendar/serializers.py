@@ -30,7 +30,9 @@ class CalendarEventSerializer(serializers.ModelSerializer):
         ends_at = attrs.get("ends_at", getattr(self.instance, "ends_at", None))
         if starts_at and ends_at and ends_at <= starts_at:
             raise serializers.ValidationError({"ends_at": "زمان پایان باید بعد از زمان شروع باشد."})
-        if starts_at and starts_at <= timezone.now() and self.instance is None:
+        if starts_at and starts_at <= timezone.now() and (
+            self.instance is None or starts_at != self.instance.starts_at
+        ):
             raise serializers.ValidationError({"starts_at": "زمان شروع رویداد باید در آینده باشد."})
         capacity = attrs.get("capacity", getattr(self.instance, "capacity", None))
         if capacity is not None and capacity < 1:
