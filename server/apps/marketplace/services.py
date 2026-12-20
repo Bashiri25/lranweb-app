@@ -10,6 +10,7 @@ from .models import (
     SellerPaymentAllocation,
     Product,
     ProductVariant,
+    InventoryMovement,
     StoreDiscountCode,
     PlatformCommissionRule,
 )
@@ -46,41 +47,45 @@ def release_unpaid_order(order_id, *, now=None, allow_before_deadline=False):
         OrderItem.objects.filter(order=order)
         .order_by("variant_id", "product_id", "pk")
     )
-    quantities_by_product = {}
-    quantities_by_variant = {}
-    for item in items:
-        if item.variant_id:
-            quantities_by_variant[item.variant_id] = (
-                quantities_by_variant.get(item.variant_id, 0) + item.quantity
-            )
-        else:
-            quantities_by_product[item.product_id] = (
-                quantities_by_product.get(item.product_id, 0) + item.quantity
-            )
-
+    product_ids = sorted({item.product_id for item in items if item.variant_id is None})
+    variant_ids = sorted({item.variant_id for item in items if item.variant_id is not None})
     locked_products = {
         product.pk: product
         for product in Product.objects.select_for_update()
-        .filter(pk__in=sorted(quantities_by_product))
-        .order_by("pk")
+        .filter(pk__in=product_ids).order_by("pk")
     }
-    for product_id, quantity in quantities_by_product.items():
-        product = locked_products.get(product_id)
-        if product is not None:
-            product.stock_quantity += quantity
-            product.save(update_fields=["stock_quantity", "updated_at"])
-
     locked_variants = {
         variant.pk: variant
         for variant in ProductVariant.objects.select_for_update()
-        .filter(pk__in=sorted(quantities_by_variant))
-        .order_by("pk")
+        .filter(pk__in=variant_ids).order_by("pk")
     }
-    for variant_id, quantity in quantities_by_variant.items():
-        variant = locked_variants.get(variant_id)
-        if variant is not None:
-            variant.stock_quantity += quantity
-            variant.save(update_fields=["stock_quantity", "updated_at"])
+
+    for item in items:
+        target = (
+            locked_variants.get(item.variant_id)
+            if item.variant_id is not None
+            else locked_products.get(item.product_id)
+        )
+        if target is None:
+            # Do not silently mark an order released if its reserved stock target vanished.
+            raise ValueError("Reserved inventory target is missing; manual reconciliation is required.")
+        before = target.stock_quantity
+        after = before + item.quantity
+        target.stock_quantity = after
+        target.save(update_fields=["stock_quantity", "updated_at"])
+        InventoryMovement.objects.create(
+            seller=item.seller,
+            product=item.product,
+            variant_id=item.variant_id,
+            order_item=item,
+            actor=order.buyer,
+            quantity_delta=item.quantity,
+            quantity_before=before,
+            quantity_after=after,
+            reason=InventoryMovement.Reason.ORDER_RELEASED,
+            note=f"آزادسازی سفارش {order.public_id}",
+            idempotency_key=f"order:{order.public_id}:item:{item.pk}:release",
+        )
 
     redemptions = list(
         order.discount_redemptions.select_for_update()
