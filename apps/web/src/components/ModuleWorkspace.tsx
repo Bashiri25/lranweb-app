@@ -7,7 +7,7 @@ import {
 } from "lucide-react";
 import "./module-workspace.css";
 
-type ModuleSection = "ideas" | "projects" | "finance" | "calendar" | "team" | "experts" | "marketplace" | "documents" | "agreements";
+type ModuleSection = "ideas" | "projects" | "finance" | "calendar" | "team" | "experts" | "marketplace" | "documents" | "agreements" | "network";
 type ModuleConfig = {
   icon: typeof Lightbulb;
   eyebrow: string;
@@ -167,6 +167,22 @@ const moduleDetails: Record<ModuleSection, ModuleConfig> = {
     ],
     stages: ["انتخاب قالب", "تکمیل طرفین", "ارسال برای پاسخ", "ثبت نتیجه"],
   },
+  network: {
+    icon: Users, eyebrow: "جامعه و ارتباطات",
+    description: "فضای اجتماعی پلتفرم برای کشف موضوعات، دنبال‌کردن فعالیت‌های عمومی و ارتباط حرفه‌ای میان اعضا.",
+    status: "پیش‌نمایش رابط کاربری",
+    statusDetail: "ساختار تجربه شبکه اجتماعی آماده است؛ تا زمانی که سرویس انتشار و فید فعال نباشد، هیچ پست یا تعاملی ساختگی نمایش داده نمی‌شود.",
+    emptyTitle: "هنوز محتوایی برای نمایش وجود ندارد",
+    emptyDescription: "پس از راه‌اندازی سرویس شبکه، محتوای مجاز و عمومی اعضا بر اساس تنظیمات حریم خصوصی در این فضا نمایش داده خواهد شد.",
+    primaryLabel: "ایجاد نوشته", searchPlaceholder: "جست‌وجو در نوشته‌ها و موضوعات...",
+    tabs: ["برای شما", "دنبال‌شده‌ها", "موضوعات", "نوشته‌های من"],
+    features: [
+      { icon: Users, title: "جریان اجتماعی", description: "مشاهده محتوای عمومی و فعالیت‌های قابل دسترس اعضا." },
+      { icon: Search, title: "کشف موضوعات", description: "پیداکردن موضوع‌ها و گفتگوهای مرتبط با علایق حرفه‌ای." },
+      { icon: ShieldCheck, title: "حریم خصوصی", description: "نمایش محتوا و تعامل‌ها بر اساس دسترسی و تنظیمات کاربر." },
+    ],
+    stages: ["انتخاب موضوع", "انتشار محتوا", "تعامل اعضا", "مدیریت و گزارش"],
+  },
 };
 
 function FeatureCard({ icon: Icon, title, description }: { icon: typeof Lightbulb; title: string; description: string }) {
@@ -195,7 +211,7 @@ export function ModuleWorkspace({ section, title, onBack }: { section: ModuleSec
 
     <section className="module-workbench">
       <div className="module-workbench__top">
-        <div><span className="module-eyebrow">مدیریت و پیگیری</span><h3>{section === "team" ? "مرکز تیم و درخواست‌ها" : section === "calendar" ? "برنامه‌ها و رویدادها" : section === "finance" ? "دفتر مالی پلتفرم" : section === "projects" ? "فضای پروژه‌ها" : section === "experts" ? "مرکز متخصصان و خدمات" : section === "marketplace" ? "مرکز بازار و فروشگاه‌ها" : section === "documents" ? "کتابخانه اسناد" : section === "agreements" ? "مرکز توافق‌نامه‌ها" : "فهرست ایده‌ها"}</h3></div>
+        <div><span className="module-eyebrow">مدیریت و پیگیری</span><h3>{section === "team" ? "مرکز تیم و درخواست‌ها" : section === "calendar" ? "برنامه‌ها و رویدادها" : section === "finance" ? "دفتر مالی پلتفرم" : section === "projects" ? "فضای پروژه‌ها" : section === "experts" ? "مرکز متخصصان و خدمات" : section === "marketplace" ? "مرکز بازار و فروشگاه‌ها" : section === "documents" ? "کتابخانه اسناد" : section === "agreements" ? "مرکز توافق‌نامه‌ها" : section === "network" ? "جریان اجتماعی" : "فهرست ایده‌ها"}</h3></div>
         <button type="button" className="module-create-button" disabled title={locked ? "پس از تکمیل تنظیمات سهام فعال می‌شود" : "پس از اتصال API فعال می‌شود"}><Plus size={16}/>{details.primaryLabel}</button>
       </div>
       <div className="module-toolbar">
@@ -207,7 +223,7 @@ export function ModuleWorkspace({ section, title, onBack }: { section: ModuleSec
       </div>
       {query && <div className="module-search-feedback">جست‌وجو فقط عنوان دسته‌ها را فیلتر می‌کند؛ برای جست‌وجوی داده‌ها باید سرویس این بخش متصل شود.</div>}
       <div className="module-records" aria-live="polite">
-        <div className="module-records__header"><span>{section === "team" ? "موضوع / عضو" : section === "calendar" ? "عنوان / زمان" : section === "finance" ? "شرح / شناسه" : section === "projects" ? "عنوان / مسئول" : section === "experts" ? "نام / تخصص" : section === "marketplace" ? "محصول / فروشگاه" : section === "documents" ? "نام سند / مالک" : section === "agreements" ? "عنوان / طرف توافق" : "عنوان / مالک"}</span><span>وضعیت</span><span>آخرین تغییر</span><span>عملیات</span></div>
+        <div className="module-records__header"><span>{section === "team" ? "موضوع / عضو" : section === "calendar" ? "عنوان / زمان" : section === "finance" ? "شرح / شناسه" : section === "projects" ? "عنوان / مسئول" : section === "experts" ? "نام / تخصص" : section === "marketplace" ? "محصول / فروشگاه" : section === "documents" ? "نام سند / مالک" : section === "agreements" ? "عنوان / طرف توافق" : section === "network" ? "موضوع / نویسنده" : "عنوان / مالک"}</span><span>وضعیت</span><span>آخرین تغییر</span><span>عملیات</span></div>
         <div className="module-empty"><span className="module-empty__icon">{locked ? <LockKeyhole size={23}/> : <Icon size={23}/>}</span><strong>{locked ? "این بخش فعلاً غیرفعال است" : details.emptyTitle}</strong><p>{locked ? "پس از تکمیل و تأیید تنظیمات اولیه سهام، اطلاعات مجاز این بخش نمایش داده می‌شود." : details.emptyDescription}</p><small>{filteredTabs.length ? details.tabs[tab] : "موردی مطابق جست‌وجو پیدا نشد"}</small></div>
       </div>
       <div className="module-workbench__foot"><span><ShieldCheck size={14}/> نمایش داده‌ها بر اساس سطح دسترسی حساب انجام می‌شود.</span><span>۰ مورد</span></div>
