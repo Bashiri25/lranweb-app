@@ -409,11 +409,46 @@ class PlatformAdminOverviewView(PlatformAdminAPIView):
         unread_messages = PlatformAdminMessage.objects.filter(
             recipient=request.user, read_at__isnull=True
         ).count()
+
+        # Read-only aggregate counters across the platform's existing modules.
+        from apps.ideas.models import Idea, IdeaStatus
+        from apps.teams.models import Team
+        from apps.experts.models import ExpertProfile, ServiceListing
+        from apps.marketplace.models import Product, Order
+        from apps.workspace.models import Workspace, Task
+        from apps.messaging.models import Conversation, CommunityGroup
+        from apps.notifications.models import Notification
+        from apps.documents.models import SecureDocument
+        from apps.investments.models import InvestmentProposal
+        from apps.legal.models import Agreement
+        from apps.ai_gateway.models import AIUsage
+
+        platform_stats = {
+            "ideas_total": Idea.objects.count(),
+            "ideas_published": Idea.objects.filter(status=IdeaStatus.PUBLISHED).count(),
+            "teams_total": Team.objects.count(),
+            "verified_experts": ExpertProfile.objects.filter(verified=True).count(),
+            "active_services": ServiceListing.objects.filter(status=ServiceListing.Status.ACTIVE).count(),
+            "active_products": Product.objects.filter(status=Product.Status.ACTIVE).count(),
+            "orders_total": Order.objects.count(),
+            "workspaces_total": Workspace.objects.count(),
+            "open_tasks": Task.objects.exclude(status=Task.Status.DONE).count(),
+            "conversations_total": Conversation.objects.count(),
+            "community_groups_total": CommunityGroup.objects.count(),
+            "pending_investment_proposals": InvestmentProposal.objects.filter(
+                status__in=[InvestmentProposal.Status.SUBMITTED, InvestmentProposal.Status.UNDER_REVIEW]
+            ).count(),
+            "pending_agreements": Agreement.objects.filter(status=Agreement.Status.PENDING).count(),
+            "active_documents": SecureDocument.objects.filter(is_active=True).count(),
+            "ai_requests_total": AIUsage.objects.count(),
+            "notifications_total": Notification.objects.count(),
+        }
         return Response({
             "admin": _platform_admin_payload(profile),
             "total_users": User.objects.count(),
             "active_users": User.objects.filter(is_active=True).count(),
             "unread_admin_messages": unread_messages,
+            "platform_stats": platform_stats,
             "equity_module_enabled": False,
             "equity_data": None,
         })
