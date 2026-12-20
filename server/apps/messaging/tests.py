@@ -2,6 +2,7 @@ from django.contrib.auth import get_user_model
 from rest_framework.test import APITestCase
 
 from .models import CommunityGroup, Conversation, Message, Participant
+from apps.notifications.models import Notification
 
 User = get_user_model()
 
@@ -103,3 +104,41 @@ class MessagePrivacyTests(APITestCase):
         )
         self.assertEqual(response.status_code, 200)
         self.assertEqual(len(response.data["results"]), 1)
+
+    def test_new_message_notifies_only_other_active_participants(self):
+        recipient = User.objects.create_user(username="message-recipient", password="Strong-pass-928!")
+        inactive = User.objects.create_user(username="message-inactive", password="Strong-pass-928!")
+        Participant.objects.create(conversation=self.conversation, user=recipient, is_active=True)
+        Participant.objects.create(conversation=self.conversation, user=inactive, is_active=False)
+
+        self.client.force_authenticate(self.owner)
+        response = self.client.post(
+            f"/api/v1/messaging/conversations/{self.conversation.public_id}/messages/",
+            {"body": "سلام، این یک پیام آزمایشی است."},
+            format="json",
+        )
+        self.assertEqual(response.status_code, 201)
+        notification = Notification.objects.get(
+            recipient=recipient,
+            actor=self.owner,
+            notification_type=Notification.Type.MESSAGE,
+            target_type="conversation",
+            target_id=str(self.conversation.public_id),
+        )
+        self.assertEqual(notification.title, "پیام جدید")
+        self.assertNotIn("پیام آزمایشی", notification.body)
+        self.assertFalse(Notification.objects.filter(recipient=self.owner).exists())
+        self.assertFalse(Notification.objects.filter(recipient=inactive).exists())
+
+    def test_non_participant_cannot_trigger_message_notifications(self):
+        self.client.force_authenticate(self.other)
+        response = self.client.post(
+            f"/api/v1/messaging/conversations/{self.conversation.public_id}/messages/",
+            {"body": "پیام غیرمجاز"},
+            format="json",
+        )
+        self.assertEqual(response.status_code, 404)
+        self.assertFalse(Notification.objects.filter(
+            notification_type=Notification.Type.MESSAGE,
+            target_id=str(self.conversation.public_id),
+        ).exists())
