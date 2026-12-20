@@ -241,6 +241,14 @@ class EventReminderCommandTests(CalendarEventAPITests):
             starts_at=timezone.now() + timedelta(minutes=10),
             ends_at=timezone.now() + timedelta(minutes=70),
         )
+        EventParticipant.objects.create(
+            event=event,
+            user=self.host,
+            invited_by=self.host,
+            role=EventParticipant.Role.HOST,
+            response=EventParticipant.Response.ACCEPTED,
+            responded_at=timezone.now(),
+        )
         call_command("dispatch_event_reminders", once=True)
         self.assertEqual(EventReminderDelivery.objects.filter(event=event).count(), 0)
         self.assertEqual(Notification.objects.filter(target_id=str(event.public_id)).count(), 0)
@@ -267,3 +275,37 @@ class CalendarScheduleSafetyTests(CalendarEventAPITests):
         self.assertEqual(response.status_code, 400)
         event.refresh_from_db()
         self.assertEqual(event.starts_at, self.start)
+
+
+
+class CalendarNotificationTests(CalendarEventAPITests):
+    def test_inviting_user_creates_private_event_notification(self):
+        from apps.notifications.models import Notification
+
+        event = self.create_event()
+        self.client.force_authenticate(self.host)
+        response = self.client.post(
+            reverse("calendar-event-invite", kwargs={"public_id": event.public_id}),
+            {"user_public_id": str(self.guest.public_id)},
+            format="json",
+        )
+        self.assertEqual(response.status_code, 201)
+        notification = Notification.objects.get(recipient=self.guest)
+        self.assertEqual(notification.target_type, "calendar_event")
+        self.assertEqual(notification.target_id, str(event.public_id))
+        self.assertEqual(notification.actor, self.host)
+
+    def test_invitation_response_notifies_organizer(self):
+        from apps.notifications.models import Notification
+
+        event = self.create_event()
+        EventParticipant.objects.create(event=event, user=self.guest, invited_by=self.host)
+        self.client.force_authenticate(self.guest)
+        response = self.client.post(
+            reverse("calendar-event-respond", kwargs={"public_id": event.public_id}),
+            {"response": "declined"},
+            format="json",
+        )
+        self.assertEqual(response.status_code, 200)
+        notification = Notification.objects.get(recipient=self.host)
+        self.assertEqual(notification.title, "پاسخ دعوت رویداد")
