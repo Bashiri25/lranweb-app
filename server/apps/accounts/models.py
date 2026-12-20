@@ -105,6 +105,7 @@ class SecurityAuditEvent(models.Model):
         LOGOUT_ALL = "logout_all", "خروج از همه نشست‌ها"
         SESSION_REVOKED = "session_revoked", "لغو نشست"
         NEW_DEVICE_LOGIN = "new_device_login", "ورود از دستگاه جدید"
+        DEVICE_REVOKED = "device_revoked", "غیرفعال‌سازی دستگاه"
 
     public_id = models.UUIDField(default=uuid.uuid4, unique=True, editable=False)
     user = models.ForeignKey(User, on_delete=models.SET_NULL, null=True, blank=True,
