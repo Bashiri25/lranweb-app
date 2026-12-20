@@ -217,6 +217,7 @@ class FrontendSmokeTests(unittest.TestCase):
         self.assertNotIn('data-route="extensions-page"', self.html)
 
     def test_extensions_are_registered_as_a_frontend_module(self):
+        self.assertLess(self.html.index('data-page="extensions-page"'), self.html.index("</main>"))
         extensions = (ROOT / "extensions-live.js").read_text(encoding="utf-8")
         self.assertIn('id:"extensions"', extensions)
         self.assertIn('nav:{group:"primary",label:"مرکز افزونه‌ها"}', extensions)
