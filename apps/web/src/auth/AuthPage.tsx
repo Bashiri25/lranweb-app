@@ -1,12 +1,12 @@
 import { useState, type FormEvent } from "react";
 import { ArrowLeft, CheckCircle2, Command, KeyRound, LockKeyhole, Mail, Phone, ShieldCheck, UserRound } from "lucide-react";
 import { Button, Notice, TextField } from "../components/ui";
-import { confirmLoginCode, confirmPhoneVerification, passwordLogin, registerAccount, requestLoginCode, requestPhoneVerification } from "./api";
+import { confirmLoginCode, confirmPhoneVerification, passwordLogin, registerAccount, requestLoginCode, requestPhoneVerification, requestPasswordReset } from "./api";
 import { useAuthStore } from "./session";
 import { ApiRequestError } from "@lran/api-client";
 import "./auth.css";
 
-type Mode = "login" | "register" | "otp";
+type Mode = "login" | "register" | "otp" | "reset";
 export function AuthPage() {
   const [mode, setMode] = useState<Mode>("login");
   const [username, setUsername] = useState("");
@@ -31,6 +31,9 @@ export function AuthPage() {
         setNotice("حساب ساخته شد و وارد شدید. برای فعال‌سازی کامل، شماره موبایل خود را تأیید کنید.");
       } else if (mode === "login") {
         await passwordLogin(username.trim(), password);
+      } else if (mode === "reset") {
+        await requestPasswordReset(email.trim());
+        setNotice("اگر حساب فعالی با این ایمیل وجود داشته باشد، راهنمای بازیابی ارسال می‌شود.");
       } else {
         await confirmLoginCode(phone.trim(), code.trim());
       }
@@ -71,16 +74,16 @@ export function AuthPage() {
       <div className="auth-form-wrap">
         <div className="auth-heading">
           <span className="auth-heading-icon">{mode === "register" ? <UserRound size={20}/> : mode === "otp" ? <Phone size={20}/> : <LockKeyhole size={20}/>}</span>
-          <p>{mode === "register" ? "شروع مسیر جدید" : mode === "otp" ? "ورود با کد یک‌بارمصرف" : "خوش برگشتی"}</p>
-          <h2>{mode === "register" ? "ساخت حساب کاربری" : mode === "otp" ? "تأیید شماره موبایل" : "ورود به حساب"}</h2>
-          <small>{mode === "register" ? "اطلاعات اولیه را وارد کن تا حساب خودت را بسازی." : mode === "otp" ? "شماره موبایل تأییدشده و کد دریافتی را وارد کن." : "برای ادامه به فضای کاری خود وارد شو."}</small>
+          <p>{mode === "register" ? "شروع مسیر جدید" : mode === "otp" ? "ورود با کد یک‌بارمصرف" : mode === "reset" ? "بازیابی دسترسی" : "خوش برگشتی"}</p>
+          <h2>{mode === "register" ? "ساخت حساب کاربری" : mode === "otp" ? "تأیید شماره موبایل" : mode === "reset" ? "بازیابی رمز عبور" : "ورود به حساب"}</h2>
+          <small>{mode === "register" ? "اطلاعات اولیه را وارد کن تا حساب خودت را بسازی." : mode === "otp" ? "شماره موبایل تأییدشده و کد دریافتی را وارد کن." : mode === "reset" ? "ایمیل حساب را وارد کن تا در صورت وجود حساب، راهنمای بازیابی ارسال شود." : "برای ادامه به فضای کاری خود وارد شو."}</small>
         </div>
 
         {error && <Notice tone="danger">{error}</Notice>}
         {notice && <Notice tone="success">{notice}</Notice>}
 
         <form className="auth-form" onSubmit={submit}>
-          {mode === "register" ? <>
+          {mode === "reset" ? <TextField label="ایمیل حساب" value={email} onChange={event=>setEmail(event.target.value)} placeholder="name@example.com" type="email" required autoComplete="email" leadingIcon={<Mail size={16}/>}/> : mode === "register" ? <>
             <TextField label="نام نمایشی" value={displayName} onChange={event=>setDisplayName(event.target.value)} placeholder="نامی که دیگران می‌بینند" required autoComplete="name"/>
             <TextField label="نام کاربری" value={username} onChange={event=>setUsername(event.target.value)} placeholder="یک نام کاربری انتخاب کن" required autoComplete="username"/>
             <TextField label="شماره موبایل" value={phone} onChange={event=>setPhone(event.target.value)} placeholder="+989121234567" required inputMode="tel" autoComplete="tel" leadingIcon={<Phone size={16}/>}/>
@@ -93,13 +96,17 @@ export function AuthPage() {
             <TextField label="شماره موبایل" value={phone} onChange={event=>setPhone(event.target.value)} placeholder="+989121234567" required inputMode="tel" autoComplete="tel" leadingIcon={<Phone size={16}/>}/>
             <TextField label="کد شش‌رقمی" value={code} onChange={event=>setCode(event.target.value.replace(/\D/g,"").slice(0,6))} placeholder="------" required inputMode="numeric" autoComplete="one-time-code" maxLength={6}/>
           </>}
-          <Button type="submit" loading={busy} size="lg">{mode === "register" ? "ساخت حساب و ورود" : mode === "otp" ? "تأیید و ورود" : "ورود به ایران‌وب"} <ArrowLeft size={17}/></Button>
+          <Button type="submit" loading={busy} size="lg">{mode === "register" ? "ساخت حساب و ورود" : mode === "otp" ? "تأیید و ورود" : mode === "reset" ? "ارسال راهنمای بازیابی" : "ورود به ایران‌وب"} <ArrowLeft size={17}/></Button>
         </form>
 
-        {mode === "login" && <button className="auth-link auth-otp-link" type="button" onClick={()=>{setError("");setNotice("");setMode("otp");}}>ورود با کد پیامکی</button>}
+        {mode === "login" && <>
+          <button className="auth-link auth-otp-link" type="button" onClick={()=>{setError("");setNotice("");setMode("otp");}}>ورود با کد پیامکی</button>
+          <button className="auth-link" type="button" onClick={()=>{setError("");setNotice("");setMode("reset");}}>رمز عبور را فراموش کرده‌ام</button>
+        </>}
+        {mode === "reset" && <button className="auth-link" type="button" onClick={()=>{setMode("login");setError("");setNotice("");}}>بازگشت به ورود</button>}
         {mode === "otp" && <button className="auth-link" type="button" disabled={busy || !phone.trim()} onClick={sendCode}>ارسال دوباره کد</button>}
         <div className="auth-switch">
-          {mode === "register" ? <>قبلاً حساب ساخته‌ای؟ <button type="button" onClick={()=>{setMode("login");setError("");setNotice("");}}>وارد شو</button></> :
+          {mode === "register" ? <>قبلاً حساب ساخته‌ای؟ <button type="button" onClick={()=>{setMode("login");setError("");setNotice("");}}>وارد شو</button></> : mode === "reset" ? <>به حساب خود دسترسی داری؟ <button type="button" onClick={()=>{setMode("login");setError("");setNotice("");}}>وارد شو</button></> :
             <>حساب کاربری نداری؟ <button type="button" onClick={()=>{setMode("register");setError("");setNotice("");}}>ثبت‌نام کن</button></>}
         </div>
         <p className="auth-legal"><CheckCircle2 size={13}/> اطلاعات ورود فقط برای احراز هویت استفاده می‌شود.</p>
