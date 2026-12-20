@@ -55,3 +55,14 @@ class UserSessionAdmin(admin.ModelAdmin):
 
     def has_delete_permission(self, request, obj=None):
         return False
+
+
+@admin.register(UserRating)
+class UserRatingAdmin(admin.ModelAdmin):
+    list_display = ("subject", "author", "score", "is_hidden", "created_at")
+    list_filter = ("score", "is_hidden", "created_at")
+    search_fields = ("subject__username", "author__username", "reason")
+    readonly_fields = ("public_id", "connection", "author", "subject", "score", "reason", "response", "responded_at", "created_at", "updated_at")
+    def has_add_permission(self, request): return False
+    def has_change_permission(self, request, obj=None): return request.method in ("GET", "HEAD")
+    def has_delete_permission(self, request, obj=None): return False
