@@ -11,7 +11,7 @@ from rest_framework.response import Response
 from rest_framework.views import APIView
 from apps.commercial.models import PlatformManagerAccount
 from apps.notifications.models import Notification
-from .models import SupportTicket, SupportTicketMessage, ModerationAuditLog, ModerationAppeal
+from .models import (\n    SupportTicket, SupportTicketMessage, ModerationAuditLog, ModerationAppeal,\n    AccountSanction, AccountSanctionAppeal, AccountSanctionAuditLog,\n)
 from apps.messaging.models import Conversation, Participant, Message
 from .permissions import IsPlatformManager
 from .serializers import SupportTicketSerializer, SupportTicketMessageSerializer
@@ -705,3 +705,289 @@ class SupportTicketManageView(APIView):
                 metadata={"previous_status": old_status, "status": status},
             )
         return Response(SupportTicketSerializer(ticket, context={"request": request, "is_manager": True}).data)
+
+
+class AccountSanctionListCreateView(APIView):
+    """دو مرحله‌ای کردن محدودیت حساب: درخواست یک مدیر و تأیید مدیر دیگر."""
+    permission_classes = [IsPlatformManager]
+    throttle_classes = [ScopedRateThrottle]
+    throttle_scope = "manager_sensitive"
+
+    def _serialize(self, sanction):
+        return {
+            "public_id": str(sanction.public_id),
+            "target_user_id": str(sanction.target_user.public_id),
+            "target_user_name": sanction.target_user.display_name or sanction.target_user.username,
+            "kind": sanction.kind,
+            "status": sanction.status,
+            "reason": sanction.reason,
+            "starts_at": sanction.starts_at,
+            "expires_at": sanction.expires_at,
+            "requested_by": sanction.requested_by.display_name or sanction.requested_by.username,
+            "approved_by": (
+                sanction.approved_by.display_name or sanction.approved_by.username
+                if sanction.approved_by_id else None
+            ),
+            "created_at": sanction.created_at,
+        }
+
+    def get(self, request):
+        status = request.query_params.get("status", AccountSanction.Status.PENDING)
+        if status not in AccountSanction.Status.values:
+            raise ValidationError({"status": "وضعیت محدودیت معتبر نیست."})
+        rows = AccountSanction.objects.filter(status=status).select_related(
+            "target_user", "requested_by", "approved_by"
+        )[:100]
+        return Response({"results": [self._serialize(row) for row in rows]})
+
+    @transaction.atomic
+    def post(self, request):
+        target_id = request.data.get("target_user_id")
+        try:
+            target = UserModel = __import__("django.contrib.auth", fromlist=["get_user_model"]).get_user_model()
+            target_user = UserModel.objects.select_for_update().get(
+                public_id=target_id, is_active=True
+            )
+        except (UserModel.DoesNotExist if "UserModel" in locals() else Exception, ValueError, TypeError):
+            raise ValidationError({"target_user_id": "حساب فعال معتبری پیدا نشد."})
+        if target_user.pk == request.user.pk or target_user.is_superuser:
+            raise ValidationError({"target_user_id": "این حساب برای این فرایند قابل محدودسازی نیست."})
+        if PlatformManagerAccount.objects.filter(user=target_user, is_active=True).exists():
+            raise ValidationError({"target_user_id": "محدودسازی حساب مدیران باید از فرایند مستقل حاکمیت مدیران انجام شود."})
+
+        kind = request.data.get("kind")
+        if kind not in AccountSanction.Kind.values:
+            raise ValidationError({"kind": "نوع محدودیت معتبر نیست."})
+        reason = request.data.get("reason")
+        if not isinstance(reason, str) or not 10 <= len(reason.strip()) <= 3000:
+            raise ValidationError({"reason": "دلیل محدودیت باید بین ۱۰ تا ۳۰۰۰ نویسه باشد."})
+        now = timezone.now()
+        expires_at = None
+        if kind == AccountSanction.Kind.TEMPORARY:
+            days = request.data.get("duration_days")
+            if isinstance(days, bool) or not isinstance(days, int) or not 1 <= days <= 30:
+                raise ValidationError({"duration_days": "محدودیت موقت باید بین ۱ تا ۳۰ روز باشد."})
+            expires_at = now + timedelta(days=days)
+        elif request.data.get("duration_days") not in (None, ""):
+            raise ValidationError({"duration_days": "برای مسدودسازی دائمی مدت تعیین نمی‌شود."})
+
+        existing = AccountSanction.objects.filter(
+            target_user=target_user,
+            status__in=[AccountSanction.Status.PENDING, AccountSanction.Status.ACTIVE],
+        ).filter(
+            Q(status=AccountSanction.Status.PENDING)
+            | Q(starts_at__lte=now)
+        ).filter(
+            Q(expires_at__isnull=True) | Q(expires_at__gt=now)
+        ).exists()
+        if existing:
+            raise ValidationError({"target_user_id": "برای این حساب محدودیت در انتظار یا مؤثری وجود دارد."})
+
+        sanction = AccountSanction.objects.create(
+            target_user=target_user,
+            kind=kind,
+            reason=reason.strip(),
+            starts_at=now,
+            expires_at=expires_at,
+            requested_by=request.user,
+        )
+        AccountSanctionAuditLog.objects.create(
+            sanction=sanction, actor=request.user, action="requested",
+            metadata={"kind": kind, "duration_days": request.data.get("duration_days")},
+        )
+        _notify_managers(
+            request.user, "درخواست محدودسازی حساب برای تأیید", 
+            f"درخواست محدودیت برای {target_user.display_name or target_user.username}",
+            SupportTicket.objects.order_by("-created_at").first()
+            if SupportTicket.objects.exists() else _sanction_notification_target(sanction),
+        )
+        return Response(self._serialize(sanction), status=201)
+
+
+def _sanction_notification_target(sanction):
+    # Notifications require a target identifier; this stable prefix is not a support-ticket ID.
+    return sanction
+
+
+class AccountSanctionReviewView(APIView):
+    permission_classes = [IsPlatformManager]
+    throttle_classes = [ScopedRateThrottle]
+    throttle_scope = "manager_sensitive"
+
+    @transaction.atomic
+    def post(self, request, public_id):
+        sanction = AccountSanction.objects.select_for_update().select_related(
+            "target_user", "requested_by"
+        ).filter(public_id=public_id).first()
+        if not sanction:
+            raise NotFound("درخواست محدودسازی پیدا نشد.")
+        if sanction.status != AccountSanction.Status.PENDING:
+            raise ValidationError({"status": "این درخواست قبلاً بررسی شده است."})
+        if sanction.requested_by_id == request.user.pk:
+            raise PermissionDenied("تأیید درخواست محدودسازی توسط همان مدیر ثبت‌کننده مجاز نیست.")
+        decision = request.data.get("decision")
+        note = request.data.get("review_note", "")
+        if decision not in ("approve", "reject"):
+            raise ValidationError({"decision": "تصمیم باید approve یا reject باشد."})
+        if not isinstance(note, str) or len(note.strip()) > 1000:
+            raise ValidationError({"review_note": "توضیح حداکثر ۱۰۰۰ نویسه است."})
+
+        now = timezone.now()
+        if decision == "approve":
+            duration = sanction.expires_at - sanction.starts_at if sanction.expires_at else None
+            sanction.status = AccountSanction.Status.ACTIVE
+            sanction.starts_at = now
+            sanction.expires_at = now + duration if duration else None
+            sanction.approved_by = request.user
+            sanction.approved_at = now
+            action = "approved"
+            Notification.objects.create(
+                recipient=sanction.target_user, actor=request.user,
+                notification_type=Notification.Type.SYSTEM,
+                title="محدودیت دسترسی حساب",
+                body=(
+                    "دسترسی حساب شما به‌صورت موقت محدود شده است."
+                    if sanction.kind == AccountSanction.Kind.TEMPORARY
+                    else "دسترسی حساب شما به‌صورت دائمی محدود شده است."
+                ),
+                target_type="account_sanction", target_id=str(sanction.public_id),
+            )
+        else:
+            sanction.status = AccountSanction.Status.REJECTED
+            sanction.approved_by = request.user
+            sanction.approved_at = now
+            action = "rejected"
+        sanction.save(update_fields=[
+            "status", "starts_at", "expires_at", "approved_by", "approved_at", "updated_at"
+        ])
+        AccountSanctionAuditLog.objects.create(
+            sanction=sanction, actor=request.user, action=action,
+            metadata={"review_note": note.strip()},
+        )
+        return Response({"public_id": str(sanction.public_id), "status": sanction.status})
+
+
+class AccountSanctionAppealListCreateView(APIView):
+    permission_classes = [IsAuthenticated]
+    throttle_classes = [ScopedRateThrottle]
+    throttle_scope = "moderation_appeal"
+
+    def get(self, request):
+        if _is_manager(request.user):
+            rows = AccountSanctionAppeal.objects.filter(
+                status=AccountSanctionAppeal.Status.PENDING
+            ).select_related("sanction", "sanction__target_user", "sanction__requested_by")[:100]
+            return Response({"results": [{
+                "public_id": str(row.public_id),
+                "sanction_id": str(row.sanction.public_id),
+                "appellant_name": row.appellant.display_name or row.appellant.username,
+                "target_user_name": row.sanction.target_user.display_name or row.sanction.target_user.username,
+                "kind": row.sanction.kind,
+                "reason": row.sanction.reason,
+                "body": row.body,
+                "created_at": row.created_at,
+            } for row in rows]})
+        appeals = AccountSanctionAppeal.objects.filter(
+            appellant=request.user
+        ).select_related("sanction")[:100]
+        sanctions = AccountSanction.objects.filter(
+            target_user=request.user, status=AccountSanction.Status.ACTIVE,
+        ).filter(
+            Q(expires_at__isnull=True) | Q(expires_at__gt=timezone.now())
+        ).order_by("-approved_at")[:20]
+        return Response({
+            "appeals": [{
+                "public_id": str(row.public_id), "status": row.status,
+                "body": row.body, "review_note": row.review_note,
+                "created_at": row.created_at,
+            } for row in appeals],
+            "active_sanctions": [{
+                "public_id": str(row.public_id), "kind": row.kind,
+                "reason": row.reason, "expires_at": row.expires_at,
+            } for row in sanctions],
+        })
+
+    @transaction.atomic
+    def post(self, request):
+        raw_id = request.data.get("sanction_id")
+        try:
+            sanction_uuid = UUID(str(raw_id))
+        except (ValueError, TypeError, AttributeError):
+            raise ValidationError({"sanction_id": "شناسه محدودیت معتبر نیست."})
+        sanction = AccountSanction.objects.select_for_update().filter(
+            public_id=sanction_uuid, target_user=request.user,
+            status=AccountSanction.Status.ACTIVE,
+        ).filter(
+            Q(expires_at__isnull=True) | Q(expires_at__gt=timezone.now())
+        ).first()
+        if not sanction:
+            raise NotFound("محدودیت فعالی برای اعتراض پیدا نشد.")
+        body = request.data.get("body")
+        if not isinstance(body, str) or not 20 <= len(body.strip()) <= 3000:
+            raise ValidationError({"body": "شرح اعتراض باید بین ۲۰ تا ۳۰۰۰ نویسه باشد."})
+        if hasattr(sanction, "appeal"):
+            raise ValidationError({"sanction_id": "برای این محدودیت قبلاً اعتراض ثبت شده است."})
+        appeal = AccountSanctionAppeal.objects.create(
+            sanction=sanction, appellant=request.user, body=body.strip()
+        )
+        AccountSanctionAuditLog.objects.create(
+            sanction=sanction, actor=request.user, action="appeal_submitted",
+            metadata={"appeal_public_id": str(appeal.public_id)},
+        )
+        _notify_managers(
+            request.user, "اعتراض به محدودیت حساب",
+            "یک کاربر به محدودیت حساب خود اعتراض کرده است.",
+            _sanction_notification_target(sanction),
+        )
+        return Response({"public_id": str(appeal.public_id), "status": appeal.status}, status=201)
+
+
+class AccountSanctionAppealReviewView(APIView):
+    permission_classes = [IsPlatformManager]
+    throttle_classes = [ScopedRateThrottle]
+    throttle_scope = "manager_sensitive"
+
+    @transaction.atomic
+    def patch(self, request, public_id):
+        appeal = AccountSanctionAppeal.objects.select_for_update().select_related(
+            "sanction", "appellant"
+        ).filter(public_id=public_id).first()
+        if not appeal:
+            raise NotFound("اعتراض به محدودیت پیدا نشد.")
+        if appeal.status != AccountSanctionAppeal.Status.PENDING:
+            raise ValidationError({"status": "این اعتراض قبلاً بررسی شده است."})
+        if appeal.sanction.approved_by_id == request.user.pk:
+            raise PermissionDenied("رسیدگی به اعتراض باید توسط مدیری غیر از تأییدکننده محدودیت انجام شود.")
+        outcome = request.data.get("outcome")
+        note = request.data.get("review_note")
+        if outcome not in (
+            AccountSanctionAppeal.Status.UPHELD,
+            AccountSanctionAppeal.Status.OVERTURNED,
+        ):
+            raise ValidationError({"outcome": "نتیجه اعتراض معتبر نیست."})
+        if not isinstance(note, str) or not 3 <= len(note.strip()) <= 3000:
+            raise ValidationError({"review_note": "توضیح رسیدگی باید بین ۳ تا ۳۰۰۰ نویسه باشد."})
+
+        sanction = AccountSanction.objects.select_for_update().get(pk=appeal.sanction_id)
+        if outcome == AccountSanctionAppeal.Status.OVERTURNED:
+            sanction.status = AccountSanction.Status.REVOKED
+            sanction.revoked_by = request.user
+            sanction.revoked_at = timezone.now()
+            sanction.save(update_fields=["status", "revoked_by", "revoked_at", "updated_at"])
+            Notification.objects.create(
+                recipient=appeal.appellant, actor=request.user,
+                notification_type=Notification.Type.SYSTEM,
+                title="محدودیت حساب شما لغو شد",
+                body=note.strip()[:500],
+                target_type="account_sanction", target_id=str(sanction.public_id),
+            )
+        appeal.status = outcome
+        appeal.reviewer = request.user
+        appeal.review_note = note.strip()
+        appeal.reviewed_at = timezone.now()
+        appeal.save(update_fields=["status", "reviewer", "review_note", "reviewed_at", "updated_at"])
+        AccountSanctionAuditLog.objects.create(
+            sanction=sanction, actor=request.user, action="appeal_reviewed",
+            metadata={"appeal_public_id": str(appeal.public_id), "outcome": outcome, "review_note": note.strip()},
+        )
+        return Response({"public_id": str(appeal.public_id), "status": appeal.status})
