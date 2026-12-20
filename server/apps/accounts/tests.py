@@ -144,3 +144,33 @@ class OTPPurposeIsolationTests(APITestCase):
         response = self.client.post("/api/v1/accounts/phone/verify/",
             {"code": "112233"}, format="json")
         self.assertEqual(response.status_code, 400)
+
+
+class SecurityEventHistoryTests(APITestCase):
+    def setUp(self):
+        from .models import SecurityAuditEvent
+        self.user = User.objects.create_user(username="audit-owner", password="Strong-Password-928!")
+        self.other_user = User.objects.create_user(username="audit-other", password="Strong-Password-928!")
+        SecurityAuditEvent.objects.create(
+            user=self.user,
+            event_type=SecurityAuditEvent.EventType.LOGOUT,
+            ip_address="192.0.2.10",
+            user_agent="Test browser",
+        )
+        SecurityAuditEvent.objects.create(
+            user=self.other_user,
+            event_type=SecurityAuditEvent.EventType.PASSWORD_RESET,
+            ip_address="192.0.2.20",
+            user_agent="Other browser",
+        )
+
+    def test_user_sees_only_own_security_events(self):
+        self.client.force_authenticate(self.user)
+        response = self.client.get("/api/v1/accounts/security/events/")
+        self.assertEqual(response.status_code, 200)
+        self.assertEqual(len(response.data["events"]), 1)
+        self.assertEqual(response.data["events"][0]["ip_address"], "192.0.2.10")
+
+    def test_anonymous_user_cannot_read_security_events(self):
+        response = self.client.get("/api/v1/accounts/security/events/")
+        self.assertEqual(response.status_code, 401)
