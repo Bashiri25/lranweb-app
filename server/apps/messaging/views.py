@@ -606,6 +606,11 @@ class CommunityGroupModerationView(APIView):
         elif action == "ban":
             if active_ban:
                 raise ValidationError("این کاربر از قبل در گروه مسدود است.")
+            has_pending_request = CommunityGroupJoinRequest.objects.filter(
+                group=group, user=target, status=CommunityGroupJoinRequest.Status.PENDING
+            ).exists()
+            if not (participant and participant.is_active) and not has_pending_request:
+                raise NotFound("عضو یا درخواست‌دهنده فعالی با این شناسه پیدا نشد.")
             CommunityGroupBan.objects.create(group=group, user=target, banned_by=request.user, reason=reason)
             if participant and participant.is_active:
                 participant.is_active = False
