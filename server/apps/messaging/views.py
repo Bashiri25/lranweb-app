@@ -541,16 +541,36 @@ class CommunityGroupMembersView(APIView):
         banned_ids = set(CommunityGroupBan.objects.filter(
             group=group, revoked_at__isnull=True
         ).values_list("user_id", flat=True))
-        participants = Participant.objects.filter(
+        participants = list(Participant.objects.filter(
             conversation=group.conversation, is_active=True
-        ).select_related("user").order_by("joined_at")
-        return Response([{
+        ).select_related("user").order_by("joined_at"))
+        results = [{
             "user_public_id": str(item.user.public_id),
             "display_name": item.user.display_name or item.user.username,
             "is_owner": item.user_id == group.created_by_id,
             "is_manager": item.user_id in manager_ids,
+            "is_active": True,
             "is_banned": item.user_id in banned_ids,
-        } for item in participants])
+            "can_moderate": (
+                item.user_id != request.user.id
+                and item.user_id != group.created_by_id
+                and (group.created_by_id == request.user.id or item.user_id not in manager_ids)
+            ),
+        } for item in participants]
+        active_participant_ids = {item.user_id for item in participants}
+        banned_users = User.objects.filter(
+            id__in=banned_ids - active_participant_ids, is_active=True
+        )
+        results.extend([{
+            "user_public_id": str(user.public_id),
+            "display_name": user.display_name or user.username,
+            "is_owner": False,
+            "is_manager": False,
+            "is_active": False,
+            "is_banned": True,
+            "can_moderate": user.id != request.user.id,
+        } for user in banned_users])
+        return Response(results)
 
 class CommunityGroupModerationView(APIView):
     """Owner and active managers can remove or ban group members."""
