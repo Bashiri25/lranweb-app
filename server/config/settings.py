@@ -91,6 +91,20 @@ USE_TZ = True
 STATIC_URL = "static/"
 STATIC_ROOT = BASE_DIR / "staticfiles"
 MEDIA_URL = "media/"
+MAX_UPLOAD_BYTES = config("MAX_UPLOAD_BYTES", default=20 * 1024 * 1024, cast=int)
+FILE_UPLOAD_MAX_MEMORY_SIZE = 2_500_000
+DATA_UPLOAD_MAX_MEMORY_SIZE = MAX_UPLOAD_BYTES + 1_000_000
+ANTIVIRUS_SCAN_ENABLED = config(
+    "ANTIVIRUS_SCAN_ENABLED", default=(not DEBUG and not IS_CI), cast=bool
+)
+CLAMAV_HOST = config("CLAMAV_HOST", default="").strip()
+CLAMAV_PORT = config("CLAMAV_PORT", default=3310, cast=int)
+CLAMAV_TIMEOUT = config("CLAMAV_TIMEOUT", default=15, cast=int)
+if ANTIVIRUS_SCAN_ENABLED and not CLAMAV_HOST:
+    raise RuntimeError("CLAMAV_HOST is required when antivirus scanning is enabled.")
+if MAX_UPLOAD_BYTES < 1_000_000 or MAX_UPLOAD_BYTES > 100 * 1024 * 1024:
+    raise RuntimeError("MAX_UPLOAD_BYTES must be between 1 MB and 100 MB.")
+
 MEDIA_ROOT = BASE_DIR / "media"
 DEFAULT_AUTO_FIELD = "django.db.models.BigAutoField"
 CORS_ALLOWED_ORIGINS = config("DJANGO_CORS_ALLOWED_ORIGINS", default="", cast=Csv())
