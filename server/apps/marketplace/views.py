@@ -292,7 +292,10 @@ class OrderCreateView(APIView):
             for row in items:
                 if not isinstance(row, dict): raise ValidationError("قلم سبد نامعتبر است.")
                 product = products.get(str(row.get("product_id")))
-                variant = variants.get(str(row.get("variant_id"))) if row.get("variant_id") else None
+                variant_id = str(row.get("variant_id", "")).strip()
+                variant = variants.get(variant_id) if variant_id else None
+                if variant_id and variant is None:
+                    raise ValidationError({"items": "تنوع انتخاب‌شده معتبر یا فعال نیست."})
                 try: qty = int(row.get("quantity", 0))
                 except (TypeError, ValueError): raise ValidationError("تعداد نامعتبر است.")
                 if not product or qty < 1 or qty > 100:
