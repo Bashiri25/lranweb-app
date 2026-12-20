@@ -147,6 +147,39 @@ class ConversationReportCreateView(APIView):
         if len(reason) < 10 or len(reason) > 3000:
             raise ValidationError({"reason": "شرح گزارش باید بین ۱۰ تا ۳۰۰۰ نویسه باشد."})
 
+        message_count = Message.objects.filter(conversation=conversation).count()
+        snapshot_messages = list(
+            Message.objects.filter(conversation=conversation)
+            .select_related("sender").order_by("-created_at", "-pk")[:50]
+        )
+        if reported_message and all(row.pk != reported_message.pk for row in snapshot_messages):
+            snapshot_messages = snapshot_messages[:49] + [reported_message]
+        snapshot_messages.sort(key=lambda row: (row.created_at, row.pk))
+        snapshot_participants = list(
+            Participant.objects.filter(conversation=conversation)
+            .select_related("user").order_by("joined_at", "pk")
+        )
+        conversation_snapshot = {
+            "captured_at": timezone.now().isoformat(),
+            "message_count": message_count,
+            "truncated": message_count > len(snapshot_messages),
+            "participants": [{
+                "user_id": str(row.user.public_id),
+                "display_name": row.user.display_name or row.user.username,
+                "joined_at": row.joined_at.isoformat(),
+                "is_active": row.is_active,
+            } for row in snapshot_participants],
+            "messages": [{
+                "public_id": str(row.public_id),
+                "sender_id": str(row.sender.public_id),
+                "sender_name": row.sender.display_name or row.sender.username,
+                "body": row.body,
+                "created_at": row.created_at.isoformat(),
+                "edited_at": row.edited_at.isoformat() if row.edited_at else None,
+                "deleted_at": row.deleted_at.isoformat() if row.deleted_at else None,
+            } for row in snapshot_messages],
+        }
+
         active_statuses = [
             SupportTicket.Status.OPEN, SupportTicket.Status.IN_PROGRESS,
             SupportTicket.Status.WAITING_USER,
@@ -189,6 +222,7 @@ class ConversationReportCreateView(APIView):
             reported_message_created_at_snapshot=(
                 reported_message.created_at if reported_message else None
             ),
+            reported_conversation_snapshot=conversation_snapshot,
         )
         _notify_managers(
             request.user, "گزارش تخلف جدید برای داوری", ticket.subject, ticket
@@ -294,6 +328,7 @@ class ModerationEvidenceView(APIView):
                 "conversation_type": ticket.reported_conversation.conversation_type,
                 "created_at": ticket.reported_conversation.created_at,
             },
+            "conversation_snapshot": ticket.reported_conversation_snapshot,
             "participants": [{
                 "user_id": str(row.user.public_id),
                 "display_name": row.user.display_name or row.user.username,
