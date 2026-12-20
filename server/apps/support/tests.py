@@ -321,6 +321,68 @@ class ModerationReportTests(APITestCase):
         )
         self.assertEqual(response.status_code, 400)
 
+    def test_content_removal_soft_deletes_only_the_reported_message_and_preserves_snapshot(self):
+        self.client.force_authenticate(self.reporter)
+        created = self.client.post(
+            reverse("conversation-report-create"), self.report_payload, format="json"
+        )
+        ticket_id = created.data["ticket"]["public_id"]
+        self.client.force_authenticate(self.manager_user)
+        response = self.client.patch(
+            reverse("support-ticket-manage", kwargs={"public_id": ticket_id}),
+            {
+                "decision": "content_removed",
+                "decision_note": "این پیام پس از بررسی ناقض قوانین تشخیص داده شد.",
+            },
+            format="json",
+        )
+        self.assertEqual(response.status_code, 200, response.data)
+        self.message.refresh_from_db()
+        self.assertIsNotNone(self.message.deleted_at)
+        self.context_message.refresh_from_db()
+        self.assertIsNone(self.context_message.deleted_at)
+        evidence = self.client.get(
+            reverse("moderation-evidence", kwargs={"public_id": ticket_id})
+        )
+        self.assertEqual(
+            evidence.data["conversation_snapshot"]["messages"][0]["body"],
+            "متن پیام مورد گزارش",
+        )
+        self.assertTrue(evidence.data["messages"][0]["is_deleted"])
+
+    def test_content_removal_requires_a_specific_reported_message(self):
+        payload = dict(self.report_payload)
+        payload.pop("message_id")
+        self.client.force_authenticate(self.reporter)
+        created = self.client.post(
+            reverse("conversation-report-create"), payload, format="json"
+        )
+        self.assertEqual(created.status_code, 201)
+        self.client.force_authenticate(self.manager_user)
+        response = self.client.patch(
+            reverse("support-ticket-manage", kwargs={"public_id": created.data["ticket"]["public_id"]}),
+            {"decision": "content_removed", "decision_note": "حذف محتوا بدون پیام هدف."},
+            format="json",
+        )
+        self.assertEqual(response.status_code, 400)
+
+    def test_warning_notifies_the_reported_user(self):
+        self.client.force_authenticate(self.reporter)
+        created = self.client.post(
+            reverse("conversation-report-create"), self.report_payload, format="json"
+        )
+        self.client.force_authenticate(self.manager_user)
+        response = self.client.patch(
+            reverse("support-ticket-manage", kwargs={"public_id": created.data["ticket"]["public_id"]}),
+            {"decision": "warning", "decision_note": "لطفاً قوانین گفتگو را رعایت کن."},
+            format="json",
+        )
+        self.assertEqual(response.status_code, 200, response.data)
+        self.assertTrue(Notification.objects.filter(
+            recipient=self.reported, title="اخطار درباره رعایت قوانین گفتگو",
+            target_type="support_ticket",
+        ).exists())
+
     def test_manager_cannot_record_decision_without_reason(self):
         self.client.force_authenticate(self.reporter)
         created = self.client.post(
