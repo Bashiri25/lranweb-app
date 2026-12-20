@@ -51,9 +51,12 @@ class Command(BaseCommand):
                 try:
                     handler(event)
                 except Exception as exc:  # handler failures must not stop the worker loop
+                    # Do not persist or log exception messages: they may contain secrets.
                     retry_event(event.public_id, lease_token=event.lease_token,
-                                error=f"{type(exc).__name__}: {exc}", using=database)
-                    logger.exception("Outbox handler failed for event %s", event.public_id)
+                                error=f"{type(exc).__name__}: handler execution failed",
+                                using=database)
+                    logger.error("Outbox handler failed for event %s (%s)",
+                                 event.public_id, type(exc).__name__)
                     continue
 
                 acknowledged = acknowledge_event(
