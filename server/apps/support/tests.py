@@ -102,6 +102,21 @@ class ModerationReportTests(APITestCase):
             1,
         )
 
+    def test_moderation_audit_records_cannot_be_edited_or_deleted(self):
+        self.client.force_authenticate(self.reporter)
+        created = self.client.post(
+            reverse("conversation-report-create"), self.report_payload, format="json"
+        )
+        ticket = SupportTicket.objects.get(public_id=created.data["ticket"]["public_id"])
+        self.client.force_authenticate(self.manager_user)
+        self.client.get(reverse("moderation-evidence", kwargs={"public_id": ticket.public_id}))
+        audit = ModerationAuditLog.objects.get(ticket=ticket)
+        with self.assertRaises(ValueError):
+            audit.save()
+        with self.assertRaises(ValueError):
+            audit.delete()
+        self.assertTrue(ModerationAuditLog.objects.filter(pk=audit.pk).exists())
+
     def test_manager_only_queue_lists_reports(self):
         self.client.force_authenticate(self.reporter)
         created = self.client.post(
