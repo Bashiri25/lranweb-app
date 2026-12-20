@@ -93,9 +93,21 @@ class StoreDiscountCodeSerializer(serializers.ModelSerializer):
 class OrderSerializer(serializers.ModelSerializer):
     items = OrderItemSerializer(many=True, read_only=True)
     discount_code_text = serializers.CharField(source="discount_code.code", read_only=True)
+    applied_discount_codes = serializers.SerializerMethodField()
+
     class Meta:
         model = Order
         fields = ["public_id", "status", "subtotal_amount", "discount_amount", "discount_code_text",
-                  "total_amount", "currency", "shipping_name", "shipping_phone", "shipping_address",
-                  "shipping_postal_code", "items", "created_at"]
+                  "applied_discount_codes", "total_amount", "currency", "shipping_name", "shipping_phone",
+                  "shipping_address", "shipping_postal_code", "items", "created_at"]
         read_only_fields = fields
+
+    def get_applied_discount_codes(self, order):
+        return [
+            {
+                "code": redemption.discount_code.code,
+                "store_name": redemption.discount_code.seller.store_name,
+                "discount_amount": redemption.discount_amount,
+            }
+            for redemption in order.discount_redemptions.select_related("discount_code", "discount_code__seller").all()
+        ]
