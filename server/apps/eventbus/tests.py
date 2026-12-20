@@ -95,3 +95,64 @@ class OutboxEventTests(TestCase):
         event.refresh_from_db()
         self.assertIsNotNone(event.failed_at)
         self.assertEqual(event.last_error, "still failing")
+
+
+from io import StringIO
+from unittest.mock import patch
+
+from django.core.management import call_command
+
+from . import registry
+
+
+class OutboxWorkerCommandTests(TestCase):
+    def setUp(self):
+        self.original_handlers = registry._HANDLERS.copy()
+        registry._HANDLERS.clear()
+
+    def tearDown(self):
+        registry._HANDLERS.clear()
+        registry._HANDLERS.update(self.original_handlers)
+
+    def test_registered_handler_is_called_and_event_acknowledged(self):
+        seen = []
+
+        @registry.register("test.worker.success")
+        def handle(event):
+            seen.append(event.public_id)
+
+        event, _ = record_event(event_type="test.worker.success")
+        call_command("process_outbox", once=True, stdout=StringIO())
+        event.refresh_from_db()
+        self.assertEqual(seen, [event.public_id])
+        self.assertIsNotNone(event.processed_at)
+        self.assertIsNone(event.lease_token)
+
+    def test_missing_handler_is_retried_without_being_executed(self):
+        event, _ = record_event(event_type="test.worker.unregistered")
+        call_command("process_outbox", once=True, stdout=StringIO())
+        event.refresh_from_db()
+        self.assertIsNone(event.processed_at)
+        self.assertIsNone(event.failed_at)
+        self.assertIsNone(event.lease_token)
+        self.assertIn("No handler registered", event.last_error)
+
+    def test_handler_failure_is_retried_and_exception_text_is_not_persisted(self):
+        @registry.register("test.worker.failure")
+        def fail(_event):
+            raise RuntimeError("secret-token-must-not-be-stored")
+
+        event, _ = record_event(event_type="test.worker.failure")
+        call_command("process_outbox", once=True, stdout=StringIO())
+        event.refresh_from_db()
+        self.assertIsNone(event.processed_at)
+        self.assertIn("handler execution failed", event.last_error)
+        self.assertNotIn("secret-token", event.last_error)
+
+    def test_duplicate_handler_registration_is_rejected(self):
+        @registry.register("test.worker.duplicate")
+        def first(_event):
+            return None
+
+        with self.assertRaises(ValueError):
+            registry.register("test.worker.duplicate")(lambda _event: None)
