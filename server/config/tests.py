@@ -29,7 +29,7 @@ class SecurityHeadersMiddlewareTests(SimpleTestCase):
     def test_inline_scripts_receive_nonce_matching_csp(self):
         request = RequestFactory().get("/admin/")
         middleware = SecurityHeadersMiddleware(
-            lambda request: HttpResponse("<html><script>alert('x')</script></html>")
+            lambda request: HttpResponse("<html><script type='text/javascript'>alert('x')</script></html>")
         )
         response = middleware(request)
         nonce = request.csp_nonce
