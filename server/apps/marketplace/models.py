@@ -106,6 +106,7 @@ class StoreDiscountRedemption(models.Model):
     user = models.ForeignKey(settings.AUTH_USER_MODEL, on_delete=models.PROTECT, related_name="store_discount_redemptions")
     order = models.ForeignKey(Order, on_delete=models.PROTECT, related_name="discount_redemptions")
     discount_amount = models.PositiveBigIntegerField()
+    is_released = models.BooleanField(default=False)
     created_at = models.DateTimeField(auto_now_add=True)
 
     class Meta:
