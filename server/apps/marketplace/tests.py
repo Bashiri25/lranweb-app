@@ -3,7 +3,7 @@ from rest_framework.test import APITestCase
 from django.core.management import call_command
 from django.db import IntegrityError, transaction
 from io import StringIO
-from .models import (Order, PaymentTransaction, SellerProfile, Product, OrderItem,
+from .models import (Order, PaymentTransaction, SellerProfile, Product, ProductVariant, OrderItem,
     PaymentCapture, SellerPaymentAllocation, StoreDiscountCode, StoreDiscountRedemption,
     PlatformChangeRequest, PlatformCommissionRule, PlatformChangeDecision,
     PlatformAdminAccount, PlatformAdminGrant)
@@ -246,7 +246,7 @@ class MultiStoreOwnershipTests(APITestCase):
  def test_owner_can_create_product_for_selected_store(self):
   response=self.client.post("/api/v1/marketplace/products/",{
    "target_store_id":self.second.pk,"title":"محصول فروشگاه دوم","description":"شرح",
-   "category":"عمومی","price_amount":12000,"stock_quantity":5
+   "category":"عمومی","price_amount":12000
   },format="json")
   self.assertEqual(response.status_code,201)
   self.assertEqual(Product.objects.get(public_id=response.data["public_id"]).seller_id,self.second.pk)
@@ -709,3 +709,65 @@ class PlatformTwoPersonApprovalTests(APITestCase):
     actor=self.first,category=PlatformChangeRequest.Category.COMMISSION,
     action="create",payload={"scope":"global","rate_bps":250,"effective_from":timezone.now().isoformat()}
    )
+
+
+class VariantCheckoutReservationTests(APITestCase):
+ def setUp(self):
+  self.buyer=User.objects.create_user(username="variant-checkout-buyer",password="Strong-Password-928!")
+  self.seller_user=User.objects.create_user(username="variant-checkout-seller",password="Strong-Password-928!")
+  self.seller=SellerProfile.objects.create(user=self.seller_user,store_name="فروشگاه تنوع",is_active=True)
+  self.product=Product.objects.create(
+   seller=self.seller,title="کفش",description="شرح",category="پوشاک",
+   price_amount=100000,stock_quantity=9,status=Product.Status.ACTIVE
+  )
+  self.variant=ProductVariant.objects.create(
+   product=self.product,title="مشکی / ۴۲",attributes={"color":"مشکی","size":"42"},
+   price_amount=125000,stock_quantity=3
+  )
+  self.client.force_authenticate(self.buyer)
+  self.checkout_url="/api/v1/marketplace/orders/"
+  self.payload={
+   "items":[{"product_id":str(self.product.public_id),"variant_id":str(self.variant.public_id),"quantity":2}],
+   "shipping_name":"گیرنده","shipping_phone":"09120000000","shipping_address":"نشانی"
+  }
+
+ def test_checkout_reserves_selected_variant_and_uses_its_price(self):
+  response=self.client.post(self.checkout_url,self.payload,format="json")
+  self.assertEqual(response.status_code,201)
+  self.variant.refresh_from_db()
+  self.product.refresh_from_db()
+  self.assertEqual(self.variant.stock_quantity,1)
+  self.assertEqual(self.product.stock_quantity,9)
+  item=OrderItem.objects.get(order__public_id=response.data["public_id"])
+  self.assertEqual(item.variant_id,self.variant.pk)
+  self.assertEqual(item.unit_price,125000)
+  self.assertEqual(item.line_total,250000)
+  self.assertEqual(str(response.data["items"][0]["variant_public_id"]),str(self.variant.public_id))
+
+ def test_product_with_variants_requires_variant_selection(self):
+  payload={**self.payload,"items":[{"product_id":str(self.product.public_id),"quantity":1}]}
+  response=self.client.post(self.checkout_url,payload,format="json")
+  self.assertEqual(response.status_code,400)
+  self.variant.refresh_from_db()
+  self.assertEqual(self.variant.stock_quantity,3)
+  self.assertEqual(Order.objects.filter(buyer=self.buyer).count(),0)
+
+ def test_invalid_variant_identifier_is_rejected(self):
+  payload={**self.payload,"items":[{"product_id":str(self.product.public_id),"variant_id":"00000000-0000-0000-0000-000000000000","quantity":1}]}
+  response=self.client.post(self.checkout_url,payload,format="json")
+  self.assertEqual(response.status_code,400)
+  self.variant.refresh_from_db()
+  self.assertEqual(self.variant.stock_quantity,3)
+
+ def test_cancelling_unpaid_order_restores_variant_stock_once(self):
+  response=self.client.post(self.checkout_url,self.payload,format="json")
+  self.assertEqual(response.status_code,201)
+  cancel_url="/api/v1/marketplace/orders/"+str(response.data["public_id"])+"/cancel/"
+  cancelled=self.client.post(cancel_url,{},format="json")
+  self.assertEqual(cancelled.status_code,200)
+  self.variant.refresh_from_db()
+  self.assertEqual(self.variant.stock_quantity,3)
+  again=self.client.post(cancel_url,{},format="json")
+  self.assertEqual(again.status_code,400)
+  self.variant.refresh_from_db()
+  self.assertEqual(self.variant.stock_quantity,3)
