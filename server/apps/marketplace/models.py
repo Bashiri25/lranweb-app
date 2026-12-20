@@ -236,3 +236,84 @@ class SellerPaymentAllocation(models.Model):
             models.UniqueConstraint(fields=["capture", "seller"], name="uniq_capture_seller_allocation"),
             models.CheckConstraint(condition=models.Q(net_paid_amount__gte=0), name="seller_allocation_net_nonnegative"),
         ]
+
+
+class PlatformCommissionRule(models.Model):
+    """Versioned commission configuration; rates are integer basis points."""
+    class Scope(models.TextChoices):
+        GLOBAL = "global", "کل پلتفرم"
+        CATEGORY = "category", "دسته‌بندی"
+        SELLER = "seller", "فروشگاه"
+
+    scope = models.CharField(max_length=12, choices=Scope.choices)
+    category_key = models.CharField(max_length=120, blank=True)
+    seller = models.ForeignKey(SellerProfile, null=True, blank=True, on_delete=models.PROTECT, related_name="commission_rules")
+    rate_bps = models.PositiveIntegerField()
+    effective_from = models.DateTimeField(db_index=True)
+    effective_until = models.DateTimeField(null=True, blank=True)
+    is_active = models.BooleanField(default=True)
+    version = models.PositiveIntegerField(default=1)
+    created_at = models.DateTimeField(auto_now_add=True)
+
+    class Meta:
+        constraints = [
+            models.CheckConstraint(condition=models.Q(rate_bps__lte=10000), name="commission_rate_at_most_100pct"),
+            models.CheckConstraint(condition=models.Q(effective_until__isnull=True) | models.Q(effective_until__gt=models.F("effective_from")), name="commission_rule_valid_period"),
+            models.UniqueConstraint(fields=["scope", "category_key", "seller", "version"], name="uniq_commission_rule_version"),
+        ]
+
+
+class PlatformSubscriptionPlan(models.Model):
+    """Versioned platform subscription offer. Money uses integer IRR."""
+    code = models.SlugField(max_length=60)
+    title = models.CharField(max_length=120)
+    description = models.TextField(blank=True)
+    price_amount = models.PositiveBigIntegerField()
+    duration_days = models.PositiveIntegerField()
+    features = models.JSONField(default=dict, blank=True)
+    limits = models.JSONField(default=dict, blank=True)
+    is_active = models.BooleanField(default=False)
+    version = models.PositiveIntegerField(default=1)
+    effective_from = models.DateTimeField()
+    effective_until = models.DateTimeField(null=True, blank=True)
+    created_at = models.DateTimeField(auto_now_add=True)
+
+    class Meta:
+        constraints = [
+            models.UniqueConstraint(fields=["code", "version"], name="uniq_subscription_plan_version"),
+            models.CheckConstraint(condition=models.Q(duration_days__gt=0), name="subscription_duration_positive"),
+            models.CheckConstraint(condition=models.Q(effective_until__isnull=True) | models.Q(effective_until__gt=models.F("effective_from")), name="subscription_plan_valid_period"),
+        ]
+
+
+class PlatformChangeRequest(models.Model):
+    """Two-person approval envelope for sensitive platform-wide commercial changes."""
+    class Category(models.TextChoices):
+        COMMISSION = "commission", "پورسانت"
+        SUBSCRIPTION = "subscription", "اشتراک"
+        PLATFORM_DISCOUNT = "platform_discount", "تخفیف پلتفرم"
+
+    class Status(models.TextChoices):
+        PENDING = "pending", "در انتظار تأیید"
+        APPROVED = "approved", "تأییدشده"
+        REJECTED = "rejected", "ردشده"
+        CANCELLED = "cancelled", "لغوشده"
+        APPLIED = "applied", "اجراشده"
+
+    category = models.CharField(max_length=24, choices=Category.choices, db_index=True)
+    action = models.CharField(max_length=24)
+    payload = models.JSONField()
+    status = models.CharField(max_length=12, choices=Status.choices, default=Status.PENDING, db_index=True)
+    requested_by = models.ForeignKey(settings.AUTH_USER_MODEL, on_delete=models.PROTECT, related_name="platform_change_requests")
+    approved_by = models.ForeignKey(settings.AUTH_USER_MODEL, null=True, blank=True, on_delete=models.PROTECT, related_name="approved_platform_change_requests")
+    rejection_reason = models.TextField(blank=True)
+    requested_at = models.DateTimeField(auto_now_add=True)
+    reviewed_at = models.DateTimeField(null=True, blank=True)
+    applied_at = models.DateTimeField(null=True, blank=True)
+
+    class Meta:
+        ordering = ["-requested_at"]
+        constraints = [
+            models.CheckConstraint(condition=models.Q(approved_by__isnull=True) | ~models.Q(approved_by=models.F("requested_by")), name="platform_change_two_distinct_admins"),
+        ]
+        indexes = [models.Index(fields=["category", "status", "requested_at"])]
