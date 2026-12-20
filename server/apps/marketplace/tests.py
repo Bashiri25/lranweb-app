@@ -3,7 +3,7 @@ from rest_framework.test import APITestCase
 from django.core.management import call_command
 from django.db import IntegrityError, transaction
 from io import StringIO
-from .models import (Order, PaymentTransaction, SellerProfile, Product, ProductVariant, OrderItem,
+from .models import (Order, PaymentTransaction, SellerProfile, Product, ProductVariant, InventoryMovement, OrderItem,
     PaymentCapture, SellerPaymentAllocation, StoreDiscountCode, StoreDiscountRedemption,
     PlatformChangeRequest, PlatformCommissionRule, PlatformChangeDecision,
     PlatformAdminAccount, PlatformAdminGrant)
@@ -743,6 +743,10 @@ class VariantCheckoutReservationTests(APITestCase):
   self.assertEqual(item.unit_price,125000)
   self.assertEqual(item.line_total,250000)
   self.assertEqual(str(response.data["items"][0]["variant_public_id"]),str(self.variant.public_id))
+  reserved=InventoryMovement.objects.get(order_item=item,reason=InventoryMovement.Reason.ORDER_RESERVED)
+  self.assertEqual(reserved.quantity_delta,-2)
+  self.assertEqual(reserved.quantity_before,3)
+  self.assertEqual(reserved.quantity_after,1)
 
  def test_product_with_variants_requires_variant_selection(self):
   payload={**self.payload,"items":[{"product_id":str(self.product.public_id),"quantity":1}]}
@@ -767,6 +771,10 @@ class VariantCheckoutReservationTests(APITestCase):
   self.assertEqual(cancelled.status_code,200)
   self.variant.refresh_from_db()
   self.assertEqual(self.variant.stock_quantity,3)
+  released=InventoryMovement.objects.get(order_item__order__public_id=response.data["public_id"],reason=InventoryMovement.Reason.ORDER_RELEASED)
+  self.assertEqual(released.quantity_delta,2)
+  self.assertEqual(released.quantity_before,1)
+  self.assertEqual(released.quantity_after,3)
   again=self.client.post(cancel_url,{},format="json")
   self.assertEqual(again.status_code,400)
   self.variant.refresh_from_db()
