@@ -19,7 +19,8 @@ const groups: { title: string; items: { id: Section; label: string; icon: typeof
     { id: "overview", label: "نمای کلی", icon: LayoutDashboard },
     { id: "ideas", label: "ایده‌ها و فرصت‌ها", icon: Sparkles },
     { id: "messages", label: "گفت‌وگوها", icon: MessageCircle },
-    { id: "groups", label: "گروه‌ها", icon: Users },\n    { id: "network", label: "شبکه اجتماعی", icon: Activity },
+    { id: "groups", label: "گروه‌ها", icon: Users },
+    { id: "network", label: "شبکه اجتماعی", icon: Activity },
     { id: "experts", label: "متخصصان و خدمات", icon: UserSearch },
     { id: "marketplace", label: "بازار و فروشگاه‌ها", icon: Store },
   ]},
@@ -35,7 +36,7 @@ const groups: { title: string; items: { id: Section; label: string; icon: typeof
 ];
 const titles: Record<Section, string> = {
   overview: "نمای کلی", ideas: "ایده‌ها و فرصت‌ها", messages: "گفت‌وگوها",
-  groups: "گروه‌ها و شبکه", projects: "پروژه‌ها و وظایف", finance: "مالی و سرمایه‌گذاری",
+  groups: "گروه‌ها", projects: "پروژه‌ها و وظایف", finance: "مالی و سرمایه‌گذاری",
   calendar: "تقویم و جلسات", team: "تیم و کارکنان", security: "امنیت و دسترسی", settings: "تنظیمات حساب",
   experts: "متخصصان و خدمات", marketplace: "بازار و فروشگاه‌ها", documents: "اسناد و فایل‌ها", agreements: "توافق‌نامه‌ها", network: "شبکه اجتماعی",
 };
