@@ -7,7 +7,7 @@ from rest_framework import generics, permissions, status
 from rest_framework.exceptions import PermissionDenied, ValidationError
 from rest_framework.response import Response
 from rest_framework.views import APIView
-from .models import SellerProfile, Product, ProductVariant, Order, OrderItem, StoreDiscountCode, StoreDiscountRedemption
+from .models import SellerProfile, Product, ProductVariant, InventoryMovement, Order, OrderItem, StoreDiscountCode, StoreDiscountRedemption
 from .services import release_unpaid_order, resolve_commission_rule
 from .models import PlatformChangeRequest, PlatformCommissionRule, PlatformSubscriptionPlan, PlatformAdminAccount, PlatformAdminGrant
 from .platform_controls import (submit_platform_change, decide_platform_change, cancel_platform_change,
@@ -328,8 +328,18 @@ class OrderCreateView(APIView):
                     commission_status=commission_status,
                 )
                 item_seller_ids[order_item.pk] = product.seller_id
+                stock_before = stock_target.stock_quantity
                 stock_target.stock_quantity -= qty
                 stock_target.save(update_fields=["stock_quantity", "updated_at"])
+                InventoryMovement.objects.create(
+                    seller=product.seller, product=product, variant=variant,
+                    order_item=order_item, actor=request.user,
+                    quantity_delta=-qty, quantity_before=stock_before,
+                    quantity_after=stock_target.stock_quantity,
+                    reason=InventoryMovement.Reason.ORDER_RESERVED,
+                    note=f"رزرو سفارش {order.public_id}",
+                    idempotency_key=f"order:{order.public_id}:item:{order_item.pk}:reserve",
+                )
                 total += line
                 for discount in discounts:
                     seller_matches = (
