@@ -89,6 +89,23 @@ class ZarinpalGateway:
             "payment_url": f"{host}/pg/StartPay/{authority}",
         }
 
+    def inquire_payment(self, *, authority):
+        if not self.configured:
+            raise GatewayError("تنظیمات درگاه زرین‌پال کامل نیست.")
+        result = self._post("inquiry", {
+            "merchant_id": self.merchant_id,
+            "authority": authority,
+        })
+        data = result.get("data") or {}
+        if data.get("code") != 100:
+            errors = result.get("errors") or {}
+            code = errors.get("code", data.get("code", "unknown"))
+            raise GatewayError(f"استعلام وضعیت پرداخت ناموفق بود (کد {str(code)[:40]}).")
+        payment_status = str(data.get("status", "")).strip().upper()
+        if payment_status not in {"PAID", "VERIFIED", "IN_BANK", "FAILED", "REVERSED"}:
+            raise GatewayError("وضعیت دریافتی از استعلام درگاه شناخته‌شده نیست.")
+        return payment_status
+
     def verify_payment(self, *, authority, amount):
         if not self.configured:
             raise GatewayError("تنظیمات درگاه زرین‌پال کامل نیست.")
