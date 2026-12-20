@@ -149,6 +149,18 @@
     </section>
   </div>
 </section>
+<section id="moderationAppealUserPanel" class="panel-card moderation-appeal-panel" hidden>
+  <h2>اعتراض به رأی داوری</h2>
+  <p class="muted">اگر درباره اخطار یا حذف پیام تصمیمی گرفته شده، حداکثر تا ۱۴ روز می‌توانی درخواست بررسی دوباره ثبت کنی. این بخش هیچ محتوای گفتگوی خصوصی را نمایش نمی‌دهد.</p>
+  <div id="moderationAppealEligible"></div>
+  <div id="moderationMyAppeals"></div>
+  <p id="moderationAppealUserStatus" class="form-message" role="status"></p>
+</section>
+<section id="moderationAppealManagerPanel" class="panel-card moderation-manager-panel" hidden>
+  <div class="section-heading"><div><h2>صف اعتراض به داوری</h2><p>درخواست‌های تجدیدنظر را مستقل از پرونده اولیه بررسی کن.</p></div><button type="button" class="btn btn-outline" id="refreshModerationAppeals">به‌روزرسانی اعتراض‌ها</button></div>
+  <p id="moderationAppealManagerStatus" class="form-message" role="status"></p>
+  <div id="moderationAppealQueue" class="moderation-appeal-queue"></div>
+</section>
 </section>
 
 <section class="page-view" data-page="profile-page" id="profile-page"><div class="page-heading"><div><span class="eyebrow">YOUR PROFILE</span><h1>پروفایل من</h1><p>هویت حرفه‌ای و علایق خود را برای همکاری بهتر کامل کن.</p></div><button type="button" class="btn btn-glow" data-action="primary">کاوش بیشتر</button></div><div class="profile-cover"></div><div class="profile-panel panel-card"><div class="profile-top"><div class="profile-avatar" id="profileInitial">؟</div><div><h2 id="profileDisplayName">پروفایل کاربری</h2><p id="profileUsername">برای بارگذاری پروفایل وارد حساب شو.</p></div><button type="button" class="btn btn-outline" id="saveProfile">ذخیره تغییرات</button></div><form id="profileForm" class="profile-edit-form"><label>نام نمایشی<input name="display_name" maxlength="120"></label><label>شهر<input name="city" maxlength="100"></label><label>عنوان حرفه‌ای<input name="headline" maxlength="140" placeholder="مثلاً توسعه‌دهنده وب"></label><label>درباره من<textarea name="bio" rows="3" maxlength="500" placeholder="مهارت‌ها، علایق و زمینه همکاری‌ات را معرفی کن"></textarea></label><label>مهارت‌ها<input name="skills" maxlength="240" placeholder="HTML، CSS، طراحی رابط کاربری"></label><label>حریم خصوصی پروفایل<select name="profile_visibility"><option value="public">قابل مشاهده برای همه اعضا</option><option value="followers">فقط دنبال‌کنندگان</option><option value="private">خصوصی</option></select></label><div class="profile-network-summary"><div><b id="profileFollowingCount">۰</b><small>دنبال‌شده‌ها</small></div><div><b id="profileSavedPostsCount">۰</b><small>مطالب ذخیره‌شده</small></div></div><label class="inline-check"><input type="checkbox" name="auto_join_city_groups"> عضویت خودکار در گروه‌های شهر</label><label class="inline-check"><input type="checkbox" name="allow_personalized_recommendations"> اجازه پیشنهادهای شخصی‌سازی‌شده بر اساس اطلاعات پروفایل</label><p class="form-message" id="profileMessage" role="status"></p></form><section class="profile-network-panel"><h3>پیدا کردن اعضا و درخواست ارتباط</h3><form id="profileConnectionSearchForm" class="profile-connection-search"><label>نام یا نام کاربری<input name="query" minlength="2" maxlength="80" autocomplete="off" placeholder="حداقل دو نویسه بنویس"></label><button type="submit" class="btn btn-outline">جست‌وجو</button></form><div id="profileConnectionSearchResults" class="profile-following-list" aria-live="polite"></div></section>
