@@ -210,8 +210,15 @@ class EventReminderCommandTests(CalendarEventAPITests):
             starts_at=timezone.now() + timedelta(minutes=60),
             ends_at=timezone.now() + timedelta(minutes=120),
         )
-        EventParticipant.objects.filter(event=event, user=self.host).update(
-            response=EventParticipant.Response.ACCEPTED
+        EventParticipant.objects.update_or_create(
+            event=event,
+            user=self.host,
+            defaults={
+                "invited_by": self.host,
+                "role": EventParticipant.Role.HOST,
+                "response": EventParticipant.Response.ACCEPTED,
+                "responded_at": timezone.now(),
+            },
         )
         self.client.force_authenticate(self.host)
         call_command("dispatch_event_reminders", once=True)
@@ -237,3 +244,26 @@ class EventReminderCommandTests(CalendarEventAPITests):
         call_command("dispatch_event_reminders", once=True)
         self.assertEqual(EventReminderDelivery.objects.filter(event=event).count(), 0)
         self.assertEqual(Notification.objects.filter(target_id=str(event.public_id)).count(), 0)
+
+
+
+class CalendarScheduleSafetyTests(CalendarEventAPITests):
+    def test_event_time_cannot_change_after_attendee_accepts(self):
+        event = self.create_event()
+        EventParticipant.objects.create(
+            event=event,
+            user=self.guest,
+            invited_by=self.host,
+            response=EventParticipant.Response.ACCEPTED,
+            responded_at=timezone.now(),
+        )
+        self.client.force_authenticate(self.host)
+        response = self.client.patch(
+            reverse("calendar-event-detail", kwargs={"public_id": event.public_id}),
+            {"starts_at": (self.start + timedelta(hours=2)).isoformat(),
+             "ends_at": (self.end + timedelta(hours=2)).isoformat()},
+            format="json",
+        )
+        self.assertEqual(response.status_code, 400)
+        event.refresh_from_db()
+        self.assertEqual(event.starts_at, self.start)
