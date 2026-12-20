@@ -3,6 +3,7 @@ import { ArrowLeft, CheckCircle2, Command, KeyRound, LockKeyhole, Mail, Phone, S
 import { Button, Notice, TextField } from "../components/ui";
 import { confirmLoginCode, confirmPhoneVerification, passwordLogin, registerAccount, requestLoginCode, requestPhoneVerification } from "./api";
 import { useAuthStore } from "./session";
+import { ApiRequestError } from "@lran/api-client";
 import "./auth.css";
 
 type Mode = "login" | "register" | "otp";
