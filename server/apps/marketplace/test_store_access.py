@@ -60,7 +60,6 @@ class StoreMembershipAPITests(APITestCase):
                 "description": "توضیحات",
                 "category": "عمومی",
                 "price_amount": 120000,
-                "stock_quantity": 3,
             },
             format="json",
         )
