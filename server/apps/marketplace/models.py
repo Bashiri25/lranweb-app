@@ -317,3 +317,28 @@ class PlatformChangeRequest(models.Model):
             models.CheckConstraint(condition=models.Q(approved_by__isnull=True) | ~models.Q(approved_by=models.F("requested_by")), name="platform_change_two_distinct_admins"),
         ]
         indexes = [models.Index(fields=["category", "status", "requested_at"])]
+        permissions = [
+            ("submit_commission_change", "ثبت درخواست تغییر پورسانت"),
+            ("approve_commission_change", "تأیید تغییر پورسانت"),
+            ("submit_subscription_change", "ثبت درخواست تغییر اشتراک"),
+            ("approve_subscription_change", "تأیید تغییر اشتراک"),
+            ("submit_platform_discount_change", "ثبت درخواست تخفیف پلتفرم"),
+            ("approve_platform_discount_change", "تأیید تغییر تخفیف پلتفرم"),
+        ]
+
+
+class PlatformChangeDecision(models.Model):
+    """Append-only audit trail for every decision on a two-person change request."""
+    request = models.ForeignKey(PlatformChangeRequest, on_delete=models.PROTECT, related_name="decisions")
+    actor = models.ForeignKey(settings.AUTH_USER_MODEL, on_delete=models.PROTECT, related_name="platform_change_decisions")
+    decision = models.CharField(max_length=12, choices=[("approved", "تأیید"), ("rejected", "رد"), ("cancelled", "لغو")])
+    note = models.TextField(blank=True)
+    created_at = models.DateTimeField(auto_now_add=True)
+
+    def save(self, *args, **kwargs):
+        if self.pk and PlatformChangeDecision.objects.filter(pk=self.pk).exists():
+            raise RuntimeError("Platform change decisions are append-only.")
+        super().save(*args, **kwargs)
+
+    def delete(self, *args, **kwargs):
+        raise RuntimeError("Platform change decisions cannot be deleted.")
