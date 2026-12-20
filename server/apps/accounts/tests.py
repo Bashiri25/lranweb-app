@@ -212,3 +212,51 @@ class PasswordLoginAuditTests(APITestCase):
         self.assertIn("identifier_fingerprint", event.details)
         self.assertNotIn("password-audit-user", str(event.details))
         self.assertNotIn("Wrong-Password-928!", str(event.details))
+
+
+class AccountSessionMetadataTests(APITestCase):
+    def setUp(self):
+        from .models import AccountSession
+        self.AccountSession = AccountSession
+        self.user = User.objects.create_user(
+            username="session-metadata-user",
+            password="Correct-Strong-Password-928!",
+        )
+
+    def test_password_login_records_device_metadata_without_token_storage(self):
+        response = self.client.post(
+            "/api/v1/auth/token/",
+            {"username": "session-metadata-user", "password": "Correct-Strong-Password-928!"},
+            format="json",
+            HTTP_USER_AGENT="TestBrowser/1.0",
+        )
+        self.assertEqual(response.status_code, 200)
+        session = self.AccountSession.objects.get(user=self.user)
+        self.assertEqual(session.user_agent, "TestBrowser/1.0")
+        self.assertEqual(session.ip_address, "127.0.0.1")
+        self.assertTrue(session.refresh_jti)
+        self.assertNotIn(response.data["refresh"], str(session.__dict__))
+
+    def test_refresh_rotation_updates_existing_session_metadata(self):
+        login = self.client.post(
+            "/api/v1/auth/token/",
+            {"username": "session-metadata-user", "password": "Correct-Strong-Password-928!"},
+            format="json",
+            HTTP_USER_AGENT="InitialBrowser/1.0",
+        )
+        self.assertEqual(login.status_code, 200)
+        original = self.AccountSession.objects.get(user=self.user)
+        original_jti = original.refresh_jti
+
+        refreshed = self.client.post(
+            "/api/v1/auth/token/refresh/",
+            {"refresh": login.data["refresh"]},
+            format="json",
+            HTTP_USER_AGENT="UpdatedBrowser/2.0",
+        )
+        self.assertEqual(refreshed.status_code, 200)
+        original.refresh_from_db()
+        self.assertNotEqual(original.refresh_jti, original_jti)
+        self.assertEqual(original.user_agent, "UpdatedBrowser/2.0")
+        self.assertEqual(self.AccountSession.objects.filter(user=self.user).count(), 1)
+        self.assertEqual(original.refresh_jti, self.AccountSession.objects.get(user=self.user).refresh_jti)
