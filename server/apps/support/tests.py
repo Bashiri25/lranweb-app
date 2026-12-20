@@ -631,6 +631,15 @@ class AccountSanctionWorkflowTests(APITestCase):
         self.assertIn("موقت", notice.body)
         self.assertIn("پایان محدودیت", notice.body)
 
+        # A sanctioned user can still read their own notification and appeal details.
+        self.client.force_authenticate(self.target)
+        inbox = self.client.get("/api/v1/notifications/")
+        self.assertEqual(inbox.status_code, 200, inbox.data)
+        self.assertTrue(any(item["public_id"] == str(notice.public_id) for item in inbox.data["results"]))
+        appeal_center = self.client.get(reverse("account-sanction-appeal-list-create"))
+        self.assertEqual(appeal_center.status_code, 200, appeal_center.data)
+        self.assertEqual(appeal_center.data["active_sanctions"][0]["reason"], sanction.reason)
+
     def test_permanent_sanction_has_no_expiry_and_requires_reason(self):
         self.client.force_authenticate(self.manager_one_user)
         missing_reason = self.client.post(reverse("account-sanction-list-create"), {
