@@ -1,6 +1,9 @@
 from django.contrib import admin
 
-from .models import CalendarEvent, EventParticipant
+from .models import (
+    CalendarEvent, EventParticipant, EventReminderDelivery,
+    MeetingMinutes, MeetingDecision, MeetingActionItem,
+)
 
 
 class EventParticipantInline(admin.TabularInline):
@@ -29,5 +32,41 @@ class EventParticipantAdmin(admin.ModelAdmin):
         return False
     def has_change_permission(self, request, obj=None):
         return False
+    def has_delete_permission(self, request, obj=None):
+        return False
+
+
+
+class MeetingDecisionInline(admin.TabularInline):
+    model = MeetingDecision
+    extra = 0
+
+
+class MeetingActionItemInline(admin.TabularInline):
+    model = MeetingActionItem
+    extra = 0
+
+
+@admin.register(MeetingMinutes)
+class MeetingMinutesAdmin(admin.ModelAdmin):
+    list_display = ("event", "status", "created_by", "updated_at", "published_at")
+    list_filter = ("status",)
+    search_fields = ("event__title", "summary")
+    readonly_fields = ("event", "created_by", "updated_by", "published_at", "created_at", "updated_at")
+    inlines = (MeetingDecisionInline, MeetingActionItemInline)
+
+
+@admin.register(EventReminderDelivery)
+class EventReminderDeliveryAdmin(admin.ModelAdmin):
+    list_display = ("event", "participant", "offset_minutes", "scheduled_for", "delivered_at")
+    list_filter = ("offset_minutes",)
+    readonly_fields = ("event", "participant", "offset_minutes", "scheduled_for", "delivered_at")
+
+    def has_add_permission(self, request):
+        return False
+
+    def has_change_permission(self, request, obj=None):
+        return False
+
     def has_delete_permission(self, request, obj=None):
         return False
