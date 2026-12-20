@@ -486,3 +486,64 @@ class EventResourceCancellationTests(CalendarEventAPITests):
         self.assertEqual(response.status_code, 204)
         reservation = ResourceReservation.objects.get(resource=resource, event=event)
         self.assertEqual(reservation.status, ResourceReservation.Status.CANCELLED)
+
+
+
+class CompletePastEventsCommandTests(CalendarEventAPITests):
+    def test_command_completes_past_events_and_releases_resources(self):
+        from django.core.management import call_command
+        from .models import EventResource, ResourceReservation
+
+        past_start = timezone.now() - timedelta(hours=3)
+        past_end = timezone.now() - timedelta(hours=2)
+        event = self.create_event(starts_at=past_start, ends_at=past_end)
+        resource = EventResource.objects.create(
+            name="اتاق جلسه پایان‌یافته",
+            resource_type=EventResource.ResourceType.ROOM,
+            created_by=self.host,
+        )
+        reservation = ResourceReservation.objects.create(
+            resource=resource,
+            event=event,
+            booked_by=self.host,
+            starts_at=past_start,
+            ends_at=past_end,
+        )
+
+        call_command("complete_past_events", "--once")
+
+        event.refresh_from_db()
+        reservation.refresh_from_db()
+        self.assertEqual(event.status, CalendarEvent.Status.COMPLETED)
+        self.assertEqual(reservation.status, ResourceReservation.Status.RELEASED)
+        self.assertIsNone(reservation.cancelled_at)
+
+    def test_command_does_not_complete_future_or_cancelled_events(self):
+        from django.core.management import call_command
+
+        future_event = self.create_event()
+        cancelled_event = self.create_event(
+            title="رویداد لغوشده",
+            starts_at=timezone.now() - timedelta(hours=3),
+            ends_at=timezone.now() - timedelta(hours=2),
+            status=CalendarEvent.Status.CANCELLED,
+        )
+
+        call_command("complete_past_events", "--once")
+
+        future_event.refresh_from_db()
+        cancelled_event.refresh_from_db()
+        self.assertEqual(future_event.status, CalendarEvent.Status.SCHEDULED)
+        self.assertEqual(cancelled_event.status, CalendarEvent.Status.CANCELLED)
+
+    def test_command_is_idempotent(self):
+        from django.core.management import call_command
+
+        event = self.create_event(
+            starts_at=timezone.now() - timedelta(hours=2),
+            ends_at=timezone.now() - timedelta(hours=1),
+        )
+        call_command("complete_past_events", "--once")
+        call_command("complete_past_events", "--once")
+        event.refresh_from_db()
+        self.assertEqual(event.status, CalendarEvent.Status.COMPLETED)
