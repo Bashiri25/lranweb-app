@@ -219,6 +219,8 @@ class SellerPaymentAllocation(models.Model):
     seller = models.ForeignKey(SellerProfile, on_delete=models.PROTECT, related_name="payment_allocations")
     subtotal_amount = models.PositiveBigIntegerField()
     discount_amount = models.PositiveBigIntegerField(default=0)
+    platform_discount_amount = models.PositiveBigIntegerField(default=0)
+    seller_payable_amount = models.PositiveBigIntegerField()
     net_paid_amount = models.PositiveBigIntegerField()
 
     def save(self, *args, **kwargs):
