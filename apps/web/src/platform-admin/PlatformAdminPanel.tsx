@@ -1,7 +1,7 @@
 import { useEffect, useState, type FormEvent } from "react";
 import { api, logoutCurrentSession } from "../auth/api";
 import {
-  Activity, Building2, ChevronRight, CircleUserRound, Coins, LockKeyhole,
+  Activity, Building2, ChevronRight, CircleUserRound, Coins, LockKeyhole, Search, Users,
   LayoutDashboard, LogOut, MessageCircle, RefreshCw, Send, ShieldCheck,
 } from "lucide-react";
 
@@ -42,7 +42,23 @@ interface MessagesResponse {
   messages: AdminMessage[];
 }
 
-type Section = "overview" | "messages" | "profile";
+type AdminUser = {
+  public_id: string;
+  username: string;
+  display_name: string;
+  first_name: string;
+  last_name: string;
+  email: string;
+  phone_number: string;
+  phone_verified: boolean;
+  city: string;
+  roles: string[];
+  profile_complete: boolean;
+  is_active: boolean;
+  joined_at: string;
+};
+type UserDirectoryResponse = { count: number; page: number; page_size: number; total_pages: number; users: AdminUser[] };
+type Section = "overview" | "users" | "messages" | "profile";
 
 const platformStatLabels = [
   ["ideas_total", "کل ایده‌ها"],
@@ -77,6 +93,11 @@ export function PlatformAdminPanel({ admin, peer }: { admin: PlatformAdminProfil
   const [draft, setDraft] = useState("");
   const [busy, setBusy] = useState(false);
   const [notice, setNotice] = useState("");
+  const [directory, setDirectory] = useState<UserDirectoryResponse | null>(null);
+  const [userQuery, setUserQuery] = useState("");
+  const [userStatus, setUserStatus] = useState<"all" | "active" | "inactive">("all");
+  const [userPage, setUserPage] = useState(1);
+  const [usersBusy, setUsersBusy] = useState(false);
 
   async function loadOverview() {
     try {
@@ -84,6 +105,20 @@ export function PlatformAdminPanel({ admin, peer }: { admin: PlatformAdminProfil
       setOverview(result);
     } catch {
       setNotice("دریافت خلاصه پنل با مشکل روبه‌رو شد.");
+    }
+  }
+
+  async function loadUsers(query = userQuery, status = userStatus, page = userPage) {
+    setUsersBusy(true);
+    try {
+      const params = `q=${encodeURIComponent(query.trim())}&status=${status}&page=${page}`;
+      const result = await api.get<UserDirectoryResponse>(`accounts/platform-admin/users/?${params}`);
+      setDirectory(result);
+      setUserPage(result.page);
+    } catch {
+      setNotice("دریافت فهرست کاربران انجام نشد.");
+    } finally {
+      setUsersBusy(false);
     }
   }
 
@@ -99,6 +134,7 @@ export function PlatformAdminPanel({ admin, peer }: { admin: PlatformAdminProfil
 
   useEffect(() => { void loadOverview(); }, []);
   useEffect(() => { if (section === "messages") void loadMessages(); }, [section]);
+  useEffect(() => { if (section === "users") void loadUsers(userQuery, userStatus, 1); }, [section]);
 
   async function sendMessage(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
@@ -122,6 +158,7 @@ export function PlatformAdminPanel({ admin, peer }: { admin: PlatformAdminProfil
       <div className="platform-admin-identity"><AdminAvatar profile={admin} size="large"/><div><strong>{admin.display_name}</strong><small>{admin.seat_label}</small></div></div>
       <nav className="platform-admin-nav">
         <button className={section === "overview" ? "is-active" : ""} onClick={() => setSection("overview")}><LayoutDashboard size={18}/> نمای کلی</button>
+        <button className={section === "users" ? "is-active" : ""} onClick={() => setSection("users")}><Users size={18}/> کاربران</button>
         <button className={section === "messages" ? "is-active" : ""} onClick={() => setSection("messages")}><MessageCircle size={18}/> گفتگوی مدیران</button>
         <button className={section === "profile" ? "is-active" : ""} onClick={() => setSection("profile")}><CircleUserRound size={18}/> مشخصات من</button>
         <button type="button" className="is-locked" disabled title="تا زمان ثبت پیشنهاد اولیه و تأیید مدیر دیگر غیرفعال است"><Coins size={18}/> سهام <span className="platform-admin-lock-label"><LockKeyhole size={12}/> قفل</span></button>
@@ -134,7 +171,7 @@ export function PlatformAdminPanel({ admin, peer }: { admin: PlatformAdminProfil
 
     <section className="platform-admin-main">
       <header className="platform-admin-topbar">
-        <div><span>ایران‌وب / مدیریت کل</span><strong>{section === "overview" ? "نمای کلی" : section === "messages" ? "گفتگوی مدیران" : "مشخصات مدیر"}</strong></div>
+        <div><span>ایران‌وب / مدیریت کل</span><strong>{section === "overview" ? "نمای کلی" : section === "users" ? "مدیریت کاربران" : section === "messages" ? "گفتگوی مدیران" : "مشخصات مدیر"}</strong></div>
         <div className="platform-admin-top-actions"><span className="platform-admin-secure"><ShieldCheck size={15}/> نشست احراز هویت‌شده</span><AdminAvatar profile={admin}/></div>
       </header>
 
@@ -162,6 +199,36 @@ export function PlatformAdminPanel({ admin, peer }: { admin: PlatformAdminProfil
             </article>
             <article className="platform-admin-card"><div className="platform-admin-card-title"><ShieldCheck size={18}/><h2>مرزبندی دسترسی‌ها</h2></div><p>این پنل فقط برای حساب‌های ثبت‌شده به‌عنوان مدیر کل قابل استفاده است. دسترسی هر درخواست در سمت سرور بررسی می‌شود.</p><div className="platform-admin-security-note">بخش سهام شرکت فعلاً قفل است. پس از ثبت پیشنهاد اولیه تقسیم سهام توسط یک مدیر و تأیید مدیر دیگر، با مجموع دقیق ۱۰۰٪ فعال می‌شود. هیچ سهمی در حال حاضر ثبت یا تخصیص داده نمی‌شود.</div></article>
           </div>
+        </section>}
+
+        {section === "users" && <section>
+          <div className="platform-admin-heading"><div><span className="platform-admin-eyebrow">مدیریت حساب‌ها</span><h1>کاربران پلتفرم</h1><p>جست‌وجو و مشاهده حساب‌ها؛ این نسخه فقط‌خواندنی است و هیچ حسابی را تغییر نمی‌دهد.</p></div><button className="platform-admin-refresh" onClick={() => void loadUsers()} disabled={usersBusy}><RefreshCw size={16}/> تازه‌سازی</button></div>
+          <form className="platform-admin-user-filters" onSubmit={event => { event.preventDefault(); void loadUsers(userQuery, userStatus, 1); }}>
+            <label><Search size={17}/><input value={userQuery} onChange={event => setUserQuery(event.target.value)} maxLength={100} placeholder="جست‌وجو با نام کاربری، نام، ایمیل یا تلفن"/></label>
+            <select value={userStatus} onChange={event => { const next = event.target.value as "all" | "active" | "inactive"; setUserStatus(next); void loadUsers(userQuery, next, 1); }}>
+              <option value="all">همه حساب‌ها</option><option value="active">حساب‌های فعال</option><option value="inactive">حساب‌های غیرفعال</option>
+            </select>
+            <button type="submit" disabled={usersBusy}><Search size={15}/> جست‌وجو</button>
+          </form>
+          <div className="platform-admin-directory-summary"><strong>{directory?.count ?? "—"}</strong><span>حساب پیدا شده</span><small>حساب‌های دو مدیر کل در این فهرست نمایش داده نمی‌شوند.</small></div>
+          <div className="platform-admin-user-table-wrap">
+            <table className="platform-admin-user-table">
+              <thead><tr><th>کاربر</th><th>راه ارتباطی</th><th>نقش‌ها</th><th>شهر</th><th>وضعیت</th><th>تاریخ عضویت</th></tr></thead>
+              <tbody>
+                {usersBusy && <tr><td colSpan={6} className="platform-admin-table-empty">در حال دریافت اطلاعات...</td></tr>}
+                {!usersBusy && directory?.users.length === 0 && <tr><td colSpan={6} className="platform-admin-table-empty">کاربری با این مشخصات پیدا نشد.</td></tr>}
+                {!usersBusy && directory?.users.map(user => <tr key={user.public_id}>
+                  <td><strong>{user.display_name}</strong><small>@{user.username}</small><small>{user.profile_complete ? "پروفایل تکمیل‌شده" : "پروفایل ناقص"}</small></td>
+                  <td>{user.email || "—"}<small>{user.phone_number || "تلفن ثبت نشده"}{user.phone_verified ? " · تأییدشده" : ""}</small></td>
+                  <td>{user.roles.length ? user.roles.join("، ") : "بدون نقش"}</td>
+                  <td>{user.city || "—"}</td>
+                  <td><span className={user.is_active ? "platform-admin-user-status active" : "platform-admin-user-status inactive"}>{user.is_active ? "فعال" : "غیرفعال"}</span></td>
+                  <td>{new Date(user.joined_at).toLocaleDateString("fa-IR")}</td>
+                </tr>)}
+              </tbody>
+            </table>
+          </div>
+          <div className="platform-admin-directory-pagination"><span>صفحه {directory?.page ?? 1} از {directory?.total_pages ?? 1}</span><div><button disabled={usersBusy || !directory || directory.page <= 1} onClick={() => void loadUsers(userQuery, userStatus, userPage - 1)}>قبلی</button><button disabled={usersBusy || !directory || userPage >= directory.total_pages} onClick={() => void loadUsers(userQuery, userStatus, userPage + 1)}>بعدی</button></div></div>
         </section>}
 
         {section === "messages" && <section>
