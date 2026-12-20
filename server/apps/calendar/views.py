@@ -96,6 +96,8 @@ class CalendarEventDetailView(APIView):
         if event.organizer_id != request.user.id:
             raise NotFound("رویداد پیدا نشد.")
         type(request.user).objects.select_for_update().get(pk=request.user.pk)
+        # Lock before reading accepted participants or validating the new schedule.
+        event = CalendarEvent.objects.select_for_update().get(pk=event.pk)
         serializer = CalendarEventSerializer(event, data=request.data, partial=True)
         serializer.is_valid(raise_exception=True)
         new_start = serializer.validated_data.get("starts_at", event.starts_at)
@@ -107,8 +109,6 @@ class CalendarEventDetailView(APIView):
             raise ValidationError({
                 "schedule": "پس از پذیرش حضور شرکت‌کنندگان، تغییر زمان مجاز نیست؛ رویداد را لغو و رویداد تازه‌ای ایجاد کنید."
             })
-        # Re-read the event under a row lock after the organizer account lock.
-        event = CalendarEvent.objects.select_for_update().get(pk=event.pk)
         conflict = find_schedule_conflict(
             user=request.user, starts_at=new_start, ends_at=new_end, exclude_event_id=event.id
         )
@@ -309,6 +309,7 @@ class MeetingMinutesView(APIView):
         event, is_host = self._event_and_access(request, public_id)
         if not is_host:
             raise NotFound("صورت‌جلسه پیدا نشد.")
+        event = CalendarEvent.objects.select_for_update().get(pk=event.pk)
         minutes = MeetingMinutes.objects.select_for_update().filter(event=event).first()
         if minutes and minutes.status == MeetingMinutes.Status.PUBLISHED:
             raise ValidationError({"status": "صورت‌جلسه منتشرشده قابل بازنویسی نیست."})
@@ -365,6 +366,7 @@ class MeetingMinutesView(APIView):
         event, is_host = self._event_and_access(request, public_id)
         if not is_host:
             raise NotFound("صورت‌جلسه پیدا نشد.")
+        event = CalendarEvent.objects.select_for_update().get(pk=event.pk)
         minutes = MeetingMinutes.objects.select_for_update().filter(event=event).first()
         if minutes is None:
             raise ValidationError({"minutes": "ابتدا پیش‌نویس صورت‌جلسه را ثبت کنید."})
