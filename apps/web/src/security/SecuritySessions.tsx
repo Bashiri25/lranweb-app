@@ -57,18 +57,19 @@ function formatDate(value: string) {
   return new Intl.DateTimeFormat("fa-IR", { dateStyle: "medium", timeStyle: "short" }).format(date);
 }
 
-export function SecuritySessions() {
+export function SecuritySessions({ previewMode = false }: { previewMode?: boolean }) {
   const refreshToken = useAuthStore(state => state.refreshToken);
   const currentJti = useMemo(() => readJti(refreshToken), [refreshToken]);
   const [sessions, setSessions] = useState<SessionRecord[]>([]);
   const [events, setEvents] = useState<SecurityEventRecord[]>([]);
-  const [loading, setLoading] = useState(true);
+  const [loading, setLoading] = useState(!previewMode);
   const [busyJti, setBusyJti] = useState<string | null>(null);
   const [allBusy, setAllBusy] = useState(false);
   const [error, setError] = useState("");
   const [notice, setNotice] = useState("");
 
   const loadSessions = useCallback(async () => {
+    if (previewMode) { setSessions([]); setEvents([]); setError(""); setLoading(false); return; }
     setLoading(true);
     setError("");
     try {
@@ -83,7 +84,7 @@ export function SecuritySessions() {
     } finally {
       setLoading(false);
     }
-  }, []);
+  }, [previewMode]);
 
   useEffect(() => { void loadSessions(); }, [loadSessions]);
 
@@ -124,9 +125,10 @@ export function SecuritySessions() {
         <h2>نشست‌های فعال</h2>
         <p>نشست‌هایی را که با حساب شما توکن ورود دریافت کرده‌اند بررسی و در صورت نیاز باطل کنید.</p>
       </div>
-      <Button variant="secondary" onClick={()=>void loadSessions()} disabled={loading}><RefreshCw size={16}/> تازه‌سازی</Button>
+      <Button variant="secondary" onClick={()=>void loadSessions()} disabled={loading || previewMode}><RefreshCw size={16}/> تازه‌سازی</Button>
     </div>
 
+    {previewMode && <Notice tone="info">پیش‌نمایش طراحی است؛ برای حفظ امنیت، هیچ نشست یا رویداد امنیتی واقعی در این حالت بارگذاری نمی‌شود.</Notice>}
     <Notice tone="info">اطلاعات دستگاه از User-Agent مرورگر و IP از اتصال ثبت می‌شود؛ این اطلاعات ممکن است دقیق نباشند و پشت پراکسی، IP پراکسی نمایش داده شود.</Notice>
     {error && <Notice tone="danger">{error}</Notice>}
     {notice && <Notice tone="success">{notice}</Notice>}
@@ -138,7 +140,7 @@ export function SecuritySessions() {
 
     <div className="security-sessions__list">
       {loading ? <>{[1,2].map(item=><div className="security-session-card" key={item}><Skeleton width="44px" height="44px" radius="lg"/><div className="security-session-card__body"><Skeleton width="150px"/><Skeleton width="220px"/></div></div>)}</> :
-        sessions.length === 0 ? <div className="security-sessions__empty"><ShieldCheck size={27}/><strong>نشست فعالی پیدا نشد</strong><span>پس از ورود مجدد، نشست فعلی اینجا نمایش داده می‌شود.</span></div> :
+        sessions.length === 0 ? <div className="security-sessions__empty"><ShieldCheck size={27}/><strong>{previewMode ? "اطلاعات نشست در پیش‌نمایش نمایش داده نمی‌شود" : "نشست فعالی پیدا نشد"}</strong><span>{previewMode ? "برای مشاهده دستگاه‌ها و رویدادهای واقعی، با حساب خود وارد شوید." : "پس از ورود مجدد، نشست فعلی اینجا نمایش داده می‌شود."}</span></div> :
         sessions.map(session => {
           const isCurrent = session.jti === currentJti;
           return <article className="security-session-card" key={session.jti}>
@@ -160,7 +162,7 @@ export function SecuritySessions() {
         <div><h3 id="security-events-title">تاریخچه رویدادهای امنیتی</h3><p>آخرین ۵۰ رویداد ثبت‌شده برای حساب شما</p></div>
         <Badge tone="info">{events.length.toLocaleString("fa-IR")} رویداد</Badge>
       </div>
-      {events.length === 0 ? <p className="security-events__empty">هنوز رویداد امنیتی ثبت نشده است.</p> :
+      {events.length === 0 ? <p className="security-events__empty">{previewMode ? "رویدادهای امنیتی در حالت پیش‌نمایش بارگذاری نمی‌شوند." : "هنوز رویداد امنیتی ثبت نشده است."}</p> :
         <div className="security-events__list">{events.map((event,index)=><article className="security-event" key={event.event_type+"-"+event.created_at+"-"+index}>
           <span className={event.success ? "security-event__status success" : "security-event__status failed"}>{event.success ? <ShieldCheck size={16}/> : <AlertTriangle size={16}/>}</span>
           <div className="security-event__main"><strong>{event.event_label}</strong><span>{formatDate(event.created_at)} · {event.success ? "موفق" : "ناموفق"}</span><small>{event.ip_address ? "IP ثبت‌شده: "+event.ip_address : "نشانی IP در دسترس نیست"}{event.user_agent ? " · "+event.user_agent : ""}</small></div>
