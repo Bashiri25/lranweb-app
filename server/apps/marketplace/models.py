@@ -61,7 +61,7 @@ class StoreDiscountCode(models.Model):
 
     class Meta:
         constraints = [
-            models.UniqueConstraint(fields=["seller", "code"], name="uniq_store_discount_code"),
+            models.UniqueConstraint(fields=["code"], name="uniq_store_discount_code"),
             models.CheckConstraint(condition=models.Q(value__gt=0), name="store_discount_value_positive"),
             models.CheckConstraint(condition=models.Q(per_user_limit__gt=0), name="store_discount_per_user_positive"),
         ]
