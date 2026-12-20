@@ -74,6 +74,44 @@ class CommunityGroupJoinRequest(models.Model):
             )
         ]
 
+class CommunityGroupBan(models.Model):
+    """Active ban record for a user in a single community group."""
+    group = models.ForeignKey("CommunityGroup", on_delete=models.CASCADE, related_name="bans")
+    user = models.ForeignKey(settings.AUTH_USER_MODEL, on_delete=models.CASCADE, related_name="community_group_bans")
+    banned_by = models.ForeignKey(settings.AUTH_USER_MODEL, on_delete=models.PROTECT, related_name="issued_community_group_bans")
+    reason = models.CharField(max_length=500, blank=True, default="")
+    created_at = models.DateTimeField(auto_now_add=True)
+    revoked_at = models.DateTimeField(null=True, blank=True)
+    revoked_by = models.ForeignKey(
+        settings.AUTH_USER_MODEL, on_delete=models.SET_NULL, null=True, blank=True,
+        related_name="revoked_community_group_bans",
+    )
+    class Meta:
+        constraints = [
+            models.UniqueConstraint(
+                fields=["group", "user"],
+                condition=models.Q(revoked_at__isnull=True),
+                name="unique_active_group_ban",
+            )
+        ]
+
+
+class CommunityGroupModerationLog(models.Model):
+    class Action(models.TextChoices):
+        REMOVE = "remove", "حذف از گروه"
+        BAN = "ban", "مسدودسازی"
+        UNBAN = "unban", "رفع مسدودسازی"
+
+    group = models.ForeignKey("CommunityGroup", on_delete=models.CASCADE, related_name="moderation_logs")
+    actor = models.ForeignKey(settings.AUTH_USER_MODEL, on_delete=models.PROTECT, related_name="community_group_moderation_actions")
+    target = models.ForeignKey(settings.AUTH_USER_MODEL, on_delete=models.PROTECT, related_name="community_group_moderation_events")
+    action = models.CharField(max_length=12, choices=Action.choices)
+    reason = models.CharField(max_length=500, blank=True, default="")
+    created_at = models.DateTimeField(auto_now_add=True)
+    class Meta:
+        ordering = ["-created_at"]
+        indexes = [models.Index(fields=["group", "-created_at"]) ]
+
 class Message(models.Model):
     public_id = models.UUIDField(default=uuid.uuid4, unique=True, editable=False)
     conversation = models.ForeignKey(Conversation, on_delete=models.CASCADE, related_name="messages")
