@@ -15,12 +15,13 @@ class InventoryMovementSerializer(serializers.ModelSerializer):
     product_title = serializers.CharField(source="product.title", read_only=True)
     variant_public_id = serializers.UUIDField(source="variant.public_id", read_only=True, allow_null=True)
     variant_title = serializers.CharField(source="variant.title", read_only=True, allow_null=True)
+    order_public_id = serializers.UUIDField(source="order_item.order.public_id", read_only=True, allow_null=True)
     actor_name = serializers.CharField(source="actor.display_name", read_only=True)
 
     class Meta:
         model = InventoryMovement
         fields = [
-            "id", "product_public_id", "product_title", "variant_public_id", "variant_title", "actor_name",
+            "id", "product_public_id", "product_title", "variant_public_id", "variant_title", "order_public_id", "actor_name",
             "quantity_delta", "quantity_before", "quantity_after",
             "reason", "note", "idempotency_key", "created_at",
         ]
@@ -41,7 +42,7 @@ class StoreInventoryView(APIView):
         store = self.get_store(store_id)
         self.check_access(request.user, store)
         movements = InventoryMovement.objects.filter(seller=store).select_related(
-            "product", "actor"
+            "product", "variant", "actor", "order_item__order"
         )[:200]
         return Response(InventoryMovementSerializer(movements, many=True).data)
 
