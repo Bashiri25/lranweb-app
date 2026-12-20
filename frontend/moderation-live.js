@@ -90,6 +90,92 @@
     });
   }
 
+  async function loadAccountSanctions() {
+    if(!window.IdeafarinMessagingApi?.api||!sessionStorage.getItem("ideafarin_access")) return;
+    const managerPanel=$("#accountSanctionManagerPanel"), userPanel=$("#accountSanctionUserPanel");
+    try {
+      const queue=await api("/api/v1/support/moderation/sanctions/?status=pending");
+      if(managerPanel) managerPanel.hidden=false;
+      if(userPanel) userPanel.hidden=true;
+      renderSanctionQueue(queue.results||[]);
+      const appeals=await api("/api/v1/support/moderation/sanctions/appeals/");
+      renderSanctionAppealQueue(appeals.results||[]);
+    } catch(managerError) {
+      if(managerPanel) managerPanel.hidden=true;
+      try {
+        const data=await api("/api/v1/support/moderation/sanctions/appeals/");
+        const sanctions=data.active_sanctions||[], appeals=data.appeals||[];
+        if(userPanel) userPanel.hidden=!(sanctions.length||appeals.length);
+        renderUserSanctions(sanctions,appeals);
+      } catch(userError) {
+        if(userPanel) userPanel.hidden=true;
+      }
+    }
+  }
+
+  function renderSanctionQueue(items) {
+    const root=$("#accountSanctionQueue");if(!root)return;root.replaceChildren();
+    if(!items.length){root.append(make("p","درخواست منتظر تأیید وجود ندارد.","muted"));return;}
+    items.forEach(item=>{
+      const card=make("article","");card.className="moderation-appeal-card";
+      card.append(make("h3",item.target_user_name+" · "+(item.kind==="temporary"?"محدودیت موقت":"مسدودسازی دائمی")));
+      card.append(make("p",item.reason));
+      card.append(make("small","ثبت‌کننده: "+item.requested_by+" · پایان: "+(item.expires_at?new Date(item.expires_at).toLocaleString("fa-IR"):"بدون تاریخ انقضا")));
+      const actions=make("div","");actions.className="sanction-review-actions";
+      [["approve","تأیید مدیر دوم"],["reject","رد درخواست"]].forEach(([decision,label])=>{
+        const button=make("button",label);button.type="button";button.className="btn "+(decision==="approve"?"btn-glow":"btn-outline");
+        button.dataset.sanctionAction=decision;button.dataset.sanctionId=item.public_id;actions.append(button);
+      });
+      card.append(actions);root.append(card);
+    });
+  }
+
+  function renderSanctionAppealQueue(items) {
+    const root=$("#accountSanctionAppealQueue");if(!root)return;root.replaceChildren();
+    if(!items.length){root.append(make("p","اعتراض در انتظار رسیدگی وجود ندارد.","muted"));return;}
+    items.forEach(item=>{
+      const card=make("article","");card.className="moderation-appeal-card";
+      card.append(make("h3",item.target_user_name+" · "+(item.kind==="temporary"?"محدودیت موقت":"مسدودسازی دائمی")));
+      card.append(make("p","دلیل محدودیت: "+item.reason));
+      card.append(make("p","شرح اعتراض: "+item.body));
+      const form=make("form","");form.className="account-sanction-appeal-review-form";form.dataset.appealId=item.public_id;
+      const select=make("select","");select.name="outcome";
+      [["upheld","تأیید محدودیت"],["overturned","لغو محدودیت"]].forEach(([value,label])=>{const option=make("option",label);option.value=value;select.append(option);});
+      const label=make("label","نتیجه رسیدگی");label.append(select);
+      const note=make("textarea","");note.name="review_note";note.required=true;note.minLength=3;note.maxLength=3000;note.rows=3;
+      const noteLabel=make("label","دلیل تصمیم");noteLabel.append(note);
+      const button=make("button","ثبت نتیجه اعتراض");button.type="submit";button.className="btn btn-glow";
+      form.append(label,noteLabel,button);card.append(form);root.append(card);
+    });
+  }
+
+  function renderUserSanctions(sanctions,appeals) {
+    const root=$("#accountSanctionUserStatus"), history=$("#accountSanctionUserAppeals");
+    if(!root||!history)return;root.replaceChildren();history.replaceChildren();
+    sanctions.forEach(item=>{
+      const card=make("article","");card.className="moderation-appeal-card";
+      card.append(make("b",item.kind==="temporary"?"محدودیت موقت حساب":"مسدودسازی دائمی حساب"));
+      card.append(make("p","دلیل ثبت‌شده: "+item.reason));
+      card.append(make("small",item.expires_at?"پایان محدودیت: "+new Date(item.expires_at).toLocaleString("fa-IR"):"این محدودیت تاریخ پایان ندارد."));
+      const form=make("form","");form.className="account-sanction-appeal-form";form.dataset.sanctionId=item.public_id;
+      const textarea=make("textarea","");textarea.name="body";textarea.required=true;textarea.minLength=20;textarea.maxLength=3000;textarea.rows=3;
+      const label=make("label","شرح اعتراض (۲۰ تا ۳۰۰۰ نویسه)");label.append(textarea);
+      const button=make("button","ثبت اعتراض");button.type="submit";button.className="btn btn-outline";
+      form.append(label,button);card.append(form);root.append(card);
+    });
+    if(!sanctions.length)root.append(make("p","محدودیت فعالی برای حساب ثبت نشده است.","muted"));
+    if(appeals.length){
+      history.append(make("h3","سوابق اعتراض"));
+      appeals.forEach(item=>{
+        const card=make("article","");card.className="moderation-appeal-card";
+        const label={pending:"در انتظار بررسی",upheld:"محدودیت تأیید شد",overturned:"محدودیت لغو شد"}[item.status]||item.status;
+        card.append(make("b",label));card.append(make("p",item.body));
+        if(item.review_note)card.append(make("small",item.review_note));
+        history.append(card);
+      });
+    }
+  }
+
   function renderCases(items) {
     const root=$("#moderationCaseList");
     root.replaceChildren();
@@ -203,6 +289,40 @@
 
   document.addEventListener("submit",async event=>{
     const form=event.target;
+    if(form.id==="accountSanctionCreateForm") {
+      event.preventDefault();const button=form.querySelector('button[type="submit"]');button.disabled=true;
+      const message=$("#accountSanctionManagerStatus");
+      const payload={target_user_id:form.elements.target_user_id.value.trim(),kind:form.elements.kind.value,reason:form.elements.reason.value.trim()};
+      if(payload.kind==="temporary")payload.duration_days=Number(form.elements.duration_days.value);
+      try {
+        await api("/api/v1/support/moderation/sanctions/",{method:"POST",body:JSON.stringify(payload)});
+        if(message)message.textContent="درخواست ثبت شد؛ تا تأیید مدیر دوم محدودیتی اعمال نمی‌شود.";
+        form.reset();await loadAccountSanctions();
+      } catch(error){if(message)message.textContent=error.message;}
+      finally{button.disabled=false;}
+      return;
+    }
+    if(form.matches(".account-sanction-appeal-form")) {
+      event.preventDefault();const button=form.querySelector('button[type="submit"]');button.disabled=true;
+      try {
+        await api("/api/v1/support/moderation/sanctions/appeals/",{method:"POST",body:JSON.stringify({sanction_id:form.dataset.sanctionId,body:form.elements.body.value})});
+        const root=$("#accountSanctionUserStatus");if(root)root.prepend(make("p","اعتراض ثبت شد؛ امکان استفاده از سایر بخش‌ها تا تعیین نتیجه همچنان محدود است.","muted"));
+        await loadAccountSanctions();
+      } catch(error){const root=$("#accountSanctionUserStatus");if(root)root.prepend(make("p",error.message,"form-message"));}
+      finally{button.disabled=false;}
+      return;
+    }
+    if(form.matches(".account-sanction-appeal-review-form")) {
+      event.preventDefault();const button=form.querySelector('button[type="submit"]');button.disabled=true;
+      const message=$("#accountSanctionManagerStatus");
+      try {
+        await api("/api/v1/support/moderation/sanctions/appeals/"+form.dataset.appealId+"/review/",{method:"PATCH",body:JSON.stringify({outcome:form.elements.outcome.value,review_note:form.elements.review_note.value})});
+        if(message)message.textContent="نتیجه اعتراض ثبت شد.";
+        await loadAccountSanctions();
+      } catch(error){if(message)message.textContent=error.message;}
+      finally{button.disabled=false;}
+      return;
+    }
     if(form.matches(".moderation-appeal-form")) {
       event.preventDefault();const button=form.querySelector('button[type="submit"]');button.disabled=true;
       const message=$("#moderationAppealUserStatus");
@@ -248,6 +368,20 @@
   },true);
 
   document.addEventListener("click",async event=>{
+    if(event.target.closest("#refreshAccountSanctions")){await loadAccountSanctions();return;}
+    const sanctionAction=event.target.closest("[data-sanction-action]");
+    if(sanctionAction) {
+      sanctionAction.disabled=true;
+      const message=$("#accountSanctionManagerStatus");
+      try {
+        const decision=sanctionAction.dataset.sanctionAction;
+        await api("/api/v1/support/moderation/sanctions/"+sanctionAction.dataset.sanctionId+"/review/",{method:"POST",body:JSON.stringify({decision})});
+        if(message)message.textContent=decision==="approve"?"محدودیت پس از تأیید دوم اعمال شد.":"درخواست محدودسازی رد شد.";
+        await loadAccountSanctions();
+      } catch(error){if(message)message.textContent=error.message;}
+      finally{sanctionAction.disabled=false;}
+      return;
+    }
     if(event.target.closest("#refreshModerationCases")){await loadQueue();return;}
     if(event.target.closest("#refreshModerationAppeals")){await loadAppeals();return;}
     if(event.target.closest("#loadMoreModerationMessages")&&selectedCase&&evidenceHasMore){
@@ -258,10 +392,12 @@
     }
   });
 
-  window.addEventListener("ideafarin:authenticated",()=>{loadQueue();loadAppeals();});
-  window.addEventListener("ideafarin:load-messages",()=>{loadQueue();loadAppeals();});
+  window.addEventListener("ideafarin:authenticated",()=>{loadQueue();loadAppeals();loadAccountSanctions();});
+  window.addEventListener("ideafarin:load-messages",()=>{loadQueue();loadAppeals();loadAccountSanctions();});
   document.addEventListener("click",event=>{
-    if(event.target.closest('[data-route="messages-page"],[data-route-link="messages-page"]')) {loadQueue();loadAppeals();}
+    if(event.target.closest('[data-route="messages-page"],[data-route-link="messages-page"]')) {loadQueue();loadAppeals();loadAccountSanctions();}
+    if(event.target.closest('[data-route="profile-page"],[data-route-link="profile-page"]')) loadAccountSanctions();
   });
-  if(location.hash==="#messages-page") {loadQueue();loadAppeals();}
+  if(location.hash==="#messages-page") {loadQueue();loadAppeals();loadAccountSanctions();}
+  if(location.hash==="#profile-page") loadAccountSanctions();
 })();
