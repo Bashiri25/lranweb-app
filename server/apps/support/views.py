@@ -155,14 +155,17 @@ class ConversationReportCreateView(APIView):
         if reported_message and all(row.pk != reported_message.pk for row in snapshot_messages):
             snapshot_messages = snapshot_messages[:49] + [reported_message]
         snapshot_messages.sort(key=lambda row: (row.created_at, row.pk))
+        participant_count = Participant.objects.filter(conversation=conversation).count()
         snapshot_participants = list(
             Participant.objects.filter(conversation=conversation)
-            .select_related("user").order_by("joined_at", "pk")
+            .select_related("user").order_by("joined_at", "pk")[:100]
         )
         conversation_snapshot = {
             "captured_at": timezone.now().isoformat(),
             "message_count": message_count,
             "truncated": message_count > len(snapshot_messages),
+            "participant_count": participant_count,
+            "participants_truncated": participant_count > len(snapshot_participants),
             "participants": [{
                 "user_id": str(row.user.public_id),
                 "display_name": row.user.display_name or row.user.username,
@@ -353,9 +356,17 @@ class ModerationEvidenceView(APIView):
                 "is_active": row.is_active,
             } for row in (
                 Participant.objects.filter(conversation=conversation)
-                .select_related("user").order_by("joined_at", "pk")
+                .select_related("user").order_by("joined_at", "pk")[:200]
                 if conversation else Participant.objects.none()
             )],
+            "current_participant_count": (
+                Participant.objects.filter(conversation=conversation).count()
+                if conversation else 0
+            ),
+            "current_participants_truncated": (
+                Participant.objects.filter(conversation=conversation).count() > 200
+                if conversation else False
+            ),
             "reported_message_id": (
                 str(ticket.reported_message.public_id) if ticket.reported_message_id else None
             ),
