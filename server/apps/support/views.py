@@ -73,7 +73,9 @@ class SupportTicketReplyView(APIView):
         body = str(request.data.get("body", "")).strip()
         if not body or len(body) > 10000:
             raise ValidationError({"body": "متن پاسخ باید بین ۱ تا ۱۰۰۰۰ نویسه باشد."})
-        internal = bool(request.data.get("is_internal", False))
+        internal = request.data.get("is_internal", False)
+        if not isinstance(internal, bool):
+            raise ValidationError({"is_internal": "این گزینه باید true یا false باشد."})
         if internal and not manager:
             raise PermissionDenied("یادداشت داخلی فقط برای مدیران مجاز است.")
         if ticket.status == SupportTicket.Status.CLOSED and not manager:
@@ -102,6 +104,11 @@ class SupportTicketManageView(APIView):
         status = request.data.get("status")
         if status and status not in SupportTicket.Status.values:
             raise ValidationError({"status": "وضعیت درخواست معتبر نیست."})
+        priority = request.data.get("priority")
+        if priority is not None:
+            if priority not in SupportTicket.Priority.values:
+                raise ValidationError({"priority": "اولویت درخواست معتبر نیست."})
+            ticket.priority = priority
         assignee_id = request.data.get("assigned_manager")
         if assignee_id is not None:
             assignee = PlatformManagerAccount.objects.filter(public_id=assignee_id, is_active=True).first()
@@ -114,5 +121,5 @@ class SupportTicketManageView(APIView):
                 ticket.resolved_at = timezone.now()
             if status == SupportTicket.Status.CLOSED:
                 ticket.closed_at = timezone.now()
-        ticket.save(update_fields=["assigned_manager", "status", "resolved_at", "closed_at", "updated_at"])
+        ticket.save(update_fields=["assigned_manager", "priority", "status", "resolved_at", "closed_at", "updated_at"])
         return Response(SupportTicketSerializer(ticket, context={"request": request, "is_manager": True}).data)
