@@ -189,7 +189,8 @@ class ManagerCommissionAllocationAdmin(admin.ModelAdmin):
 class ManagerCommissionPayoutRequestAdmin(admin.ModelAdmin):
     list_display = ("public_id", "manager", "amount", "currency", "status", "created_at", "processed_at")
     list_filter = ("status", "currency", "created_at")
-    readonly_fields = tuple(field.name for field in ManagerCommissionPayoutRequest._meta.fields)
+    exclude = ("destination_iban",)
+    readonly_fields = tuple(field.name for field in ManagerCommissionPayoutRequest._meta.fields if field.name != "destination_iban")
     def has_add_permission(self, request): return False
     def has_change_permission(self, request, obj=None): return False
     def has_delete_permission(self, request, obj=None): return False
