@@ -2,6 +2,7 @@ from django.db import transaction
 from rest_framework.exceptions import AuthenticationFailed
 from rest_framework_simplejwt.serializers import TokenObtainPairSerializer, TokenRefreshSerializer
 from rest_framework_simplejwt.tokens import RefreshToken
+from rest_framework_simplejwt.exceptions import TokenError, InvalidToken
 from .models import User, UserSession
 
 
@@ -32,7 +33,10 @@ class SessionAwareTokenRefreshSerializer(TokenRefreshSerializer):
 
     def validate(self, attrs):
         with transaction.atomic():
-            token = RefreshToken(attrs["refresh"])
+            try:
+                token = RefreshToken(attrs["refresh"])
+            except (TokenError, ValueError, TypeError) as exc:
+                raise InvalidToken("توکن تمدید معتبر نیست یا منقضی شده است.") from exc
             session_id = token.get("session_id")
             user_id = token.get("user_id")
             if not session_id or not user_id:
