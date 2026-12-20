@@ -50,7 +50,11 @@ class PlatformSecurityAuditAPITests(TestCase):
         self.assertEqual(response.data["count"], 2)
         self.assertEqual(len(response.data["results"]), 1)
         self.assertEqual(response.data["next_offset"], 1)
-        self.assertNotIn("secret", response.data["results"][0]["details"])
+        filtered = self.client.get(self.url + "?event_type=logout")
+        self.assertEqual(filtered.status_code, 200)
+        self.assertEqual(filtered.data["count"], 1)
+        self.assertEqual(filtered.data["results"][0]["details"]["target_type"], "session")
+        self.assertNotIn("secret", filtered.data["results"][0]["details"])
 
     def test_rejects_invalid_pagination_and_event_filters(self):
         self.client.force_authenticate(self.admin, token={"platform_admin_mfa": True})
