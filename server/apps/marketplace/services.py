@@ -158,24 +158,37 @@ def record_verified_payment(
         seller_subtotals[seller_id] = subtotal
 
     seller_discounts = {}
+    platform_discounts = {}
     redemptions = order.discount_redemptions.filter(is_released=False).select_related(
         "discount_code"
     )
     for redemption in redemptions:
-        seller_id = redemption.discount_code.seller_id
-        seller_discounts[seller_id] = (
-            seller_discounts.get(seller_id, 0) + redemption.discount_amount
-        )
+        code = redemption.discount_code
+        recorded = redemption.seller_allocations or {}
+        if not recorded:
+            # Backward compatibility for redemptions created before per-store allocation.
+            if code.issuer == code.Issuer.PLATFORM:
+                raise ValueError("Platform-funded legacy redemption has no auditable store allocation.")
+            recorded = {str(code.seller_id): redemption.discount_amount}
+        target = platform_discounts if code.issuer == code.Issuer.PLATFORM else seller_discounts
+        for seller_key, amount in recorded.items():
+            seller_id = int(seller_key)
+            target[seller_id] = target.get(seller_id, 0) + int(amount)
 
     allocations = []
     allocated_total = 0
     for seller_id, subtotal in sorted(seller_subtotals.items()):
-        discount = seller_discounts.get(seller_id, 0)
-        if discount > subtotal:
-            raise ValueError("Store discount exceeds that store's order subtotal.")
-        net_paid = subtotal - discount
-        allocations.append((seller_id, subtotal, discount, net_paid))
-        allocated_total += net_paid
+        seller_discount = seller_discounts.get(seller_id, 0)
+        platform_discount = platform_discounts.get(seller_id, 0)
+        if seller_discount + platform_discount > subtotal:
+            raise ValueError("Combined discounts exceed that store's order subtotal.")
+        seller_payable = subtotal - seller_discount
+        customer_paid = seller_payable - platform_discount
+        allocations.append((
+            seller_id, subtotal, seller_discount, platform_discount,
+            seller_payable, customer_paid,
+        ))
+        allocated_total += customer_paid
 
     if allocated_total != captured_amount:
         raise ValueError("Per-store net allocations do not equal the verified capture amount.")
@@ -194,10 +207,15 @@ def record_verified_payment(
             capture=capture,
             seller_id=seller_id,
             subtotal_amount=subtotal,
-            discount_amount=discount,
-            net_paid_amount=net_paid,
+            discount_amount=seller_discount,
+            platform_discount_amount=platform_discount,
+            seller_payable_amount=seller_payable,
+            net_paid_amount=customer_paid,
         )
-        for seller_id, subtotal, discount, net_paid in allocations
+        for (
+            seller_id, subtotal, seller_discount, platform_discount,
+            seller_payable, customer_paid,
+        ) in allocations
     ])
 
     payment.status = PaymentTransaction.Status.SUCCEEDED
