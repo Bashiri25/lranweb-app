@@ -1,4 +1,5 @@
 from django.urls import path
+from .platform_admin_user_detail import PlatformAdminUserDetailView
 from .views import (
     CurrentUserView, RegisterView, PasswordResetRequestView, PasswordResetConfirmView, SecurityEventListView,
     PlatformAdminMeView, PlatformAdminProfileView, PlatformAdminOverviewView, PlatformAdminMessagesView, PlatformAdminUsersView,
@@ -25,4 +26,5 @@ urlpatterns = [
     path("platform-admin/overview/", PlatformAdminOverviewView.as_view(), name="platform-admin-overview"),
     path("platform-admin/messages/", PlatformAdminMessagesView.as_view(), name="platform-admin-messages"),
     path("platform-admin/users/", PlatformAdminUsersView.as_view(), name="platform-admin-users"),
+    path("platform-admin/users/<uuid:public_id>/", PlatformAdminUserDetailView.as_view(), name="platform-admin-user-detail"),
 ]
