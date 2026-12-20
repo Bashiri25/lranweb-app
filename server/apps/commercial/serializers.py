@@ -1,6 +1,6 @@
 from django.utils import timezone
 from rest_framework import serializers
-from .models import CommissionRule, CommissionCharge, SubscriptionPlan, DiscountCode, PlatformManagerAccount, ManagerDecision, ManagerDecisionVote, ManagerEquityTransferRequest, EquityHolder, EquityLedgerEntry, FinancialAccount, FinancialTransaction, FinancialLedgerEntry
+from .models import CommissionRule, CommissionCharge, SubscriptionPlan, DiscountCode, PlatformManagerAccount, ManagerDecision, ManagerDecisionVote, ManagerEquityTransferRequest, ManagerEquityOpeningProposal, EquityHolder, EquityLedgerEntry, FinancialAccount, FinancialTransaction, FinancialLedgerEntry
 
 
 class PlatformManagerAccountSerializer(serializers.ModelSerializer):
@@ -283,3 +283,29 @@ class FinancialLedgerEntrySerializer(serializers.ModelSerializer):
             "created_at",
         ]
         read_only_fields = fields
+
+
+class ManagerEquityOpeningProposalSerializer(serializers.ModelSerializer):
+    proposed_by_slot = serializers.CharField(source="proposed_by.get_slot_display", read_only=True)
+    reviewed_by_slot = serializers.CharField(source="reviewed_by.get_slot_display", read_only=True)
+
+    class Meta:
+        model = ManagerEquityOpeningProposal
+        fields = [
+            "public_id", "proposed_by_slot", "manager_one_percent",
+            "manager_two_percent", "reason", "status", "reviewed_by_slot",
+            "review_note", "created_at", "reviewed_at",
+        ]
+        read_only_fields = [
+            "public_id", "proposed_by_slot", "status", "reviewed_by_slot",
+            "review_note", "created_at", "reviewed_at",
+        ]
+
+    def validate(self, attrs):
+        first = attrs.get("manager_one_percent", getattr(self.instance, "manager_one_percent", None))
+        second = attrs.get("manager_two_percent", getattr(self.instance, "manager_two_percent", None))
+        if first is None or second is None or first < 0 or second < 0 or first > 100 or second > 100:
+            raise serializers.ValidationError("درصد سهام هر مدیر باید بین صفر تا ۱۰۰ باشد.")
+        if first + second != 100:
+            raise serializers.ValidationError("مجموع سهام اولیه دو مدیر باید دقیقاً ۱۰۰ درصد باشد.")
+        return attrs
