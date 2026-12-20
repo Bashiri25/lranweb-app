@@ -123,3 +123,18 @@ class UserConnection(models.Model):
             models.UniqueConstraint(fields=["requester", "recipient"], name="unique_user_connection_pair"),
             models.CheckConstraint(condition=~models.Q(requester=models.F("recipient")), name="connection_users_must_differ"),
         ]
+
+
+class GoogleIdentity(models.Model):
+    """A verified Google subject linked to exactly one local account."""
+    user = models.OneToOneField(
+        User, on_delete=models.CASCADE, related_name="google_identity"
+    )
+    subject = models.CharField(max_length=255, unique=True)
+    email = models.EmailField()
+    created_at = models.DateTimeField(auto_now_add=True)
+
+    class Meta:
+        indexes = [models.Index(fields=["email"], name="google_identity_email_idx")]
+
+
