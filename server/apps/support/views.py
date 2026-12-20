@@ -1,9 +1,9 @@
 from django.db import transaction
 from django.utils import timezone
-from django.shortcuts import get_object_or_404
 from uuid import UUID
 from rest_framework import generics
 from rest_framework.permissions import IsAuthenticated
+from rest_framework.throttling import ScopedRateThrottle
 from rest_framework.exceptions import NotFound, PermissionDenied, ValidationError
 from rest_framework.response import Response
 from rest_framework.views import APIView
@@ -100,6 +100,8 @@ class SupportTicketReplyView(APIView):
 
 class ConversationReportCreateView(APIView):
     permission_classes = [IsAuthenticated]
+    throttle_classes = [ScopedRateThrottle]
+    throttle_scope = "support_report"
 
     @transaction.atomic
     def post(self, request):
@@ -109,7 +111,7 @@ class ConversationReportCreateView(APIView):
         except (ValueError, TypeError, AttributeError):
             raise ValidationError({"conversation_id": "شناسه گفتگو معتبر نیست."})
 
-        conversation = Conversation.objects.filter(public_id=conversation_id).first()
+        conversation = Conversation.objects.select_for_update().filter(public_id=conversation_id).first()
         if not conversation or not Participant.objects.filter(
             conversation=conversation, user=request.user, is_active=True
         ).exists():
@@ -200,6 +202,8 @@ class ConversationReportCreateView(APIView):
 
 class ModerationEvidenceView(APIView):
     permission_classes = [IsPlatformManager]
+    throttle_classes = [ScopedRateThrottle]
+    throttle_scope = "moderation_evidence"
 
     def get(self, request, public_id):
         ticket = SupportTicket.objects.select_related(
@@ -320,7 +324,12 @@ class SupportTicketManageView(APIView):
                 action=ModerationAuditLog.Action.DECISION_RECORDED,
                 conversation=ticket.reported_conversation,
                 message=ticket.reported_message,
-                metadata={"previous_decision": old_decision, "decision": decision},
+                metadata={
+                    "previous_decision": old_decision,
+                    "previous_decision_note": ticket.decision_note if old_decision else "",
+                    "decision": decision,
+                    "decision_note": ticket.decision_note,
+                },
             )
         if status and status != old_status:
             ModerationAuditLog.objects.create(
