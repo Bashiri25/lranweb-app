@@ -6,6 +6,8 @@ from rest_framework.response import Response
 from rest_framework.views import APIView
 
 from apps.notifications.models import Notification
+from apps.accounts.audit import record_security_event
+from apps.accounts.models import SecurityAuditEvent
 from .models import (
     PlatformAdminAccount, PlatformEmployeeRequest,
     PlatformEmployeeRequestDecision,
@@ -95,6 +97,11 @@ class EmployeeRequestListCreateView(APIView):
         ]
         if notifications:
             Notification.objects.bulk_create(notifications)
+        record_security_event(
+            request, SecurityAuditEvent.EventType.EMPLOYEE_REQUEST_SUBMITTED,
+            details={"target_type": "platform_employee_request", "target_id": str(item.public_id),
+                     "category": item.category, "priority": item.priority},
+        )
         return Response(EmployeeRequestSerializer(item).data, status=201)
 
 
@@ -139,6 +146,11 @@ class EmployeeRequestDecisionView(APIView):
         item.decided_at = now
         item.save(update_fields=["status", "decided_by", "resolution", "decided_at"])
 
+        record_security_event(
+            request, SecurityAuditEvent.EventType.EMPLOYEE_REQUEST_DECIDED,
+            details={"target_type": "platform_employee_request", "target_id": str(item.public_id),
+                     "decision": decision},
+        )
         Notification.objects.create(
             recipient=item.submitted_by,
             actor=request.user,
