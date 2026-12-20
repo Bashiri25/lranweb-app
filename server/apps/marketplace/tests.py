@@ -529,6 +529,8 @@ class PlatformDiscountFundingTests(APITestCase):
   self.assertNotEqual(replacement.pk,self.code.pk)
 
  def test_expired_code_name_is_released_and_can_be_reused(self):
+  from datetime import timedelta
+  from django.utils import timezone
   self.code.ends_at=timezone.now()-timedelta(minutes=1)
   self.code.save(update_fields=["ends_at"])
   self.assertEqual(expire_discount_codes(now=timezone.now()),1)
