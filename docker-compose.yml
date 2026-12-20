@@ -56,7 +56,7 @@ services:
       CLAMAV_HOST: antivirus
       CLAMAV_PORT: 3310
     ports:
-      - "8000:8000"
+      - "127.0.0.1:8000:8000"
     volumes:
       - ./server:/app:ro
       - media_data:/app/media
