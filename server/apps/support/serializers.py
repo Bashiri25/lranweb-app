@@ -19,10 +19,11 @@ class SupportTicketSerializer(serializers.ModelSerializer):
     assigned_manager_name = serializers.SerializerMethodField()
     messages = serializers.SerializerMethodField()
     report_evidence = serializers.SerializerMethodField()
+    moderation_history = serializers.SerializerMethodField()
 
     class Meta:
         model = SupportTicket
-        fields = ["public_id", "kind", "subject", "description", "priority", "status", "user_name", "assigned_manager", "assigned_manager_name", "messages", "report_evidence", "last_message_at", "resolved_at", "closed_at", "created_at", "updated_at"]
+        fields = ["public_id", "kind", "subject", "description", "priority", "status", "user_name", "assigned_manager", "assigned_manager_name", "messages", "report_evidence", "moderation_history", "last_message_at", "resolved_at", "closed_at", "created_at", "updated_at"]
         read_only_fields = ["public_id", "priority", "status", "user_name", "assigned_manager", "assigned_manager_name", "messages", "last_message_at", "resolved_at", "closed_at", "created_at", "updated_at"]
 
     def get_report_evidence(self, obj):
@@ -42,6 +43,16 @@ class SupportTicketSerializer(serializers.ModelSerializer):
             "decision_note": obj.decision_note,
             "decided_at": obj.decided_at,
         }
+
+    def get_moderation_history(self, obj):
+        if not self.context.get("is_manager") or obj.kind != SupportTicket.Kind.REPORT:
+            return None
+        return [{
+            "actor_name": row.actor.display_name or row.actor.username,
+            "action": row.action,
+            "metadata": row.metadata,
+            "created_at": row.created_at,
+        } for row in obj.moderation_audit_logs.select_related("actor").all()[:100]]
 
     def get_user_name(self, obj):
         return obj.user.display_name or obj.user.username
