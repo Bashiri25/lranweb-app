@@ -248,6 +248,22 @@ class TreasuryLedgerWorkflowTests(APITestCase):
         self.assertEqual(self.client.get(self.base_url).status_code, 403)
         self.assertEqual(self.client.post(self.base_url, {}).status_code, 403)
 
+    def test_duplicate_external_reference_is_rejected(self):
+        first = self._create_transaction()
+        self.assertEqual(first.status_code, 201, first.data)
+        duplicate = self._create_transaction()
+        self.assertEqual(duplicate.status_code, 400)
+
+    def test_financial_account_balance_cannot_be_set_through_account_api(self):
+        self.client.force_authenticate(self.manager_one)
+        response = self.client.post("/api/v1/commercial/financial-accounts/", {
+            "code": "reserve-fund", "title": "حساب ذخیره", "currency": "IRR",
+            "balance": "999999999",
+        }, format="json")
+        self.assertEqual(response.status_code, 201, response.data)
+        created = FinancialAccount.objects.get(code="reserve-fund")
+        self.assertEqual(created.balance, Decimal("0.00"))
+
     def test_rejected_transaction_never_changes_balance(self):
         created = self._create_transaction()
         transaction_id = created.data["public_id"]
