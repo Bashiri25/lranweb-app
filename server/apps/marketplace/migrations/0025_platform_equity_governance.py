@@ -43,7 +43,7 @@ class Migration(migrations.Migration):
                 ("decision_note", models.CharField(blank=True, max_length=1000)),
                 ("created_at", models.DateTimeField(auto_now_add=True)),
                 ("reviewed_at", models.DateTimeField(blank=True, null=True)),
-                ("approved_by", models.ForeignKey(blank=True, null=True, on_delete=django.db.models.deletion.PROTECT, related_name="platform_equity_transfer_approvals", to=settings.AUTH_USER_MODEL)),
+                ("decided_by", models.ForeignKey(blank=True, null=True, on_delete=django.db.models.deletion.PROTECT, related_name="platform_equity_transfer_decisions", to=settings.AUTH_USER_MODEL)),
                 ("from_holder", models.ForeignKey(on_delete=django.db.models.deletion.PROTECT, related_name="platform_equity_transfers_out", to=settings.AUTH_USER_MODEL)),
                 ("requested_by", models.ForeignKey(on_delete=django.db.models.deletion.PROTECT, related_name="platform_equity_transfer_requests", to=settings.AUTH_USER_MODEL)),
                 ("to_holder", models.ForeignKey(on_delete=django.db.models.deletion.PROTECT, related_name="platform_equity_transfers_in", to=settings.AUTH_USER_MODEL)),
@@ -59,7 +59,7 @@ class Migration(migrations.Migration):
         ),
         migrations.AddConstraint(
             model_name="platformequitytransferrequest",
-            constraint=models.CheckConstraint(condition=models.Q(approved_by__isnull=True) | ~models.Q(approved_by=models.F("requested_by")), name="platform_equity_transfer_two_admins"),
+            constraint=models.CheckConstraint(condition=models.Q(decided_by__isnull=True) | ~models.Q(decided_by=models.F("requested_by")), name="platform_equity_transfer_two_admins"),
         ),
         migrations.AddConstraint(
             model_name="platformequitytransferrequest",
