@@ -552,3 +552,38 @@ class PlatformAdminGrantRevokeView(APIView):
         )
         return Response({"id": grant.pk, "revoked_at": grant.revoked_at,
                          "revoked_by": grant.revoked_by_id})
+
+
+class PlatformAdminSelfProfileView(APIView):
+    permission_classes = [permissions.IsAuthenticated]
+
+    def _account(self, user):
+        try:
+            return PlatformAdminAccount.objects.get(user=user, is_active=True)
+        except PlatformAdminAccount.DoesNotExist:
+            raise PermissionDenied("این حساب، مدیر اصلی فعال پلتفرم نیست.")
+
+    def get(self, request):
+        account = self._account(request.user)
+        return Response({
+            "username": request.user.get_username(),
+            "slot": account.slot,
+            "display_name": account.display_name,
+            "is_active": account.is_active,
+        })
+
+    def patch(self, request):
+        account = self._account(request.user)
+        if set(request.data.keys()) != {"display_name"}:
+            raise ValidationError({"display_name": "فقط نام نمایشی مدیر قابل تغییر است."})
+        display_name = request.data.get("display_name")
+        if not isinstance(display_name, str) or len(display_name.strip()) > 120:
+            raise ValidationError({"display_name": "نام نمایشی باید حداکثر ۱۲۰ نویسه باشد."})
+        account.display_name = display_name.strip()
+        account.save(update_fields=["display_name", "updated_at"])
+        return Response({
+            "username": request.user.get_username(),
+            "slot": account.slot,
+            "display_name": account.display_name,
+            "is_active": account.is_active,
+        })
