@@ -36,7 +36,7 @@ function formatDate(value: string) {
   }).format(date);
 }
 
-export function NotificationCenter() {
+export function NotificationCenter({ previewMode = false }: { previewMode?: boolean }) {
   const [open, setOpen] = useState(false);
   const [items, setItems] = useState<NotificationItem[]>([]);
   const [unreadCount, setUnreadCount] = useState(0);
@@ -105,12 +105,12 @@ export function NotificationCenter() {
   };
 
   useEffect(() => {
-    void refreshUnreadCount();
-  }, [refreshUnreadCount]);
+    if (!previewMode) void refreshUnreadCount();
+  }, [refreshUnreadCount, previewMode]);
 
   useEffect(() => {
-    if (open) void loadNotifications();
-  }, [open, loadNotifications]);
+    if (open && !previewMode) void loadNotifications();
+  }, [open, loadNotifications, previewMode]);
 
   const markRead = async (item: NotificationItem) => {
     if (item.is_read || workingId) return;
@@ -172,10 +172,10 @@ export function NotificationCenter() {
       description={unreadCount > 0 ? `${unreadCount.toLocaleString("fa-IR")} اعلان خوانده‌نشده` : "همه اعلان‌ها بررسی شده‌اند."}
       side="right"
       footer={<div className="notification-footer">
-        <button type="button" className="notification-refresh" onClick={() => void loadNotifications()} disabled={loading}>
+        <button type="button" className="notification-refresh" onClick={() => void loadNotifications()} disabled={loading || previewMode}>
           <RefreshCw size={16}/> تازه‌سازی
         </button>
-        <button type="button" className="notification-read-all" onClick={() => void markAllRead()} disabled={markingAll || unreadCount === 0}>
+        <button type="button" className="notification-read-all" onClick={() => void markAllRead()} disabled={markingAll || unreadCount === 0 || previewMode}>
           {markingAll ? <LoaderCircle size={16} className="notification-spin"/> : <CheckCheck size={16}/>}
           خواندن همه
         </button>
@@ -183,7 +183,7 @@ export function NotificationCenter() {
     >
       <div className="notification-list" aria-live="polite">
         {loading && items.length === 0 ? <div className="notification-loading"><LoaderCircle className="notification-spin" size={22}/> در حال دریافت اعلان‌ها...</div>
-          : items.length === 0 ? <div className="notification-empty"><Bell size={25}/><strong>هنوز اعلانی ندارید</strong><span>وقتی فعالیتی مرتبط با حساب شما رخ دهد، اینجا نمایش داده می‌شود.</span></div>
+          : items.length === 0 ? <div className="notification-empty"><Bell size={25}/><strong>{previewMode ? "اعلان‌های نمونه در پیش‌نمایش نمایش داده نمی‌شوند" : "هنوز اعلانی ندارید"}</strong><span>{previewMode ? "برای حفظ صحت اطلاعات، هیچ اعلان ساختگی بارگذاری نشده است." : "وقتی فعالیتی مرتبط با حساب شما رخ دهد، اینجا نمایش داده می‌شود."}</span></div>
           : items.map(item => <article key={item.public_id} className={item.is_read ? "notification-item" : "notification-item notification-item--unread"}>
               <div className="notification-item__dot" aria-hidden="true"/>
               <div className="notification-item__content">
