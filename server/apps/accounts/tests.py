@@ -300,6 +300,12 @@ class LoginAndLogoutTests(APITestCase):
         }, format="json")
         self.assertEqual(response.status_code, 400)
         self.assertEqual(PhoneVerification.objects.get(user=self.user, purpose="login").attempts, 1)
+        failed_event = SecurityAuditEvent.objects.get(
+            user=self.user, event_type=SecurityAuditEvent.EventType.OTP_LOGIN_FAILED
+        )
+        self.assertFalse(failed_event.success)
+        self.assertEqual(failed_event.details["failed_attempts"], 1)
+        self.assertNotIn("code", failed_event.details)
 
     def test_five_wrong_attempts_start_a_two_minute_cooldown_and_consume_code(self):
         challenge = PhoneVerification.objects.create(
@@ -321,6 +327,12 @@ class LoginAndLogoutTests(APITestCase):
         self.assertEqual(request.status_code, 429)
         self.assertIn("۲ دقیقه", request.data["detail"])
         self.assertGreater(int(request["Retry-After"]), 0)
+        events = SecurityAuditEvent.objects.filter(
+            user=self.user, event_type=SecurityAuditEvent.EventType.OTP_LOGIN_FAILED
+        )
+        self.assertEqual(events.count(), 5)
+        lockout_event = events.order_by("-created_at").first()
+        self.assertEqual(lockout_event.details["cooldown_minutes"], 2)
 
     def test_lockout_duration_escalates_and_success_resets_the_sequence(self):
         state, _ = LoginOTPAttemptState.objects.get_or_create(user=self.user)
