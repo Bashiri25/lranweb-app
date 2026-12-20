@@ -83,3 +83,77 @@ class OrderCancellationTests(APITestCase):
   self.assertEqual(response.status_code,400)
   self.product.refresh_from_db()
   self.assertEqual(self.product.stock_quantity,1)
+
+
+
+from django.utils import timezone
+from datetime import timedelta
+from .models import StoreDiscountCode, StoreDiscountRedemption
+
+
+class StoreDiscountCodeTests(APITestCase):
+ def setUp(self):
+  self.seller_user=User.objects.create_user(username="discount-seller",password="Strong-Password-928!")
+  self.buyer=User.objects.create_user(username="discount-buyer",password="Strong-Password-928!")
+  self.seller=SellerProfile.objects.create(user=self.seller_user,store_name="فروشگاه تخفیف",is_active=True)
+  self.product=Product.objects.create(seller=self.seller,title="کالای تخفیفی",description="شرح",category="عمومی",price_amount=100000,stock_quantity=5,status=Product.Status.ACTIVE)
+  self.client.force_authenticate(self.seller_user)
+
+ def test_seller_can_create_discount_for_own_products(self):
+  response=self.client.post("/api/v1/marketplace/seller/discount-codes/",{
+   "code":"spring-10","discount_type":"percent","value":10,
+   "minimum_order_amount":0,"starts_at":(timezone.now()-timedelta(minutes=1)).isoformat(),
+   "ends_at":(timezone.now()+timedelta(days=2)).isoformat(),
+   "per_user_limit":1,"applies_to_all_products":False,"products":[self.product.pk],
+   "is_active":True
+  },format="json")
+  self.assertEqual(response.status_code,201)
+  self.assertEqual(response.data["code"],"SPRING-10")
+
+ def test_seller_cannot_attach_another_sellers_product(self):
+  other_user=User.objects.create_user(username="discount-other",password="Strong-Password-928!")
+  other_seller=SellerProfile.objects.create(user=other_user,store_name="فروشگاه دیگر",is_active=True)
+  other_product=Product.objects.create(seller=other_seller,title="محصول دیگر",description="شرح",category="عمومی",price_amount=50000,stock_quantity=2,status=Product.Status.ACTIVE)
+  response=self.client.post("/api/v1/marketplace/seller/discount-codes/",{
+   "code":"NOTMINE","discount_type":"fixed","value":1000,
+   "starts_at":(timezone.now()-timedelta(minutes=1)).isoformat(),
+   "ends_at":(timezone.now()+timedelta(days=1)).isoformat(),
+   "applies_to_all_products":False,"products":[other_product.pk]
+  },format="json")
+  self.assertEqual(response.status_code,403)
+
+ def test_checkout_applies_discount_and_records_redemption(self):
+  discount=StoreDiscountCode.objects.create(
+   seller=self.seller,code="SAVE10",discount_type=StoreDiscountCode.DiscountType.PERCENT,
+   value=10,starts_at=timezone.now()-timedelta(minutes=1),
+   ends_at=timezone.now()+timedelta(days=1),per_user_limit=1
+  )
+  self.client.force_authenticate(self.buyer)
+  response=self.client.post("/api/v1/marketplace/orders/",{
+   "items":[{"product_id":str(self.product.public_id),"quantity":2}],
+   "shipping_name":"گیرنده","shipping_phone":"09120000000","shipping_address":"نشانی",
+   "discount_code":"save10"
+  },format="json")
+  self.assertEqual(response.status_code,201)
+  self.assertEqual(response.data["subtotal_amount"],200000)
+  self.assertEqual(response.data["discount_amount"],20000)
+  self.assertEqual(response.data["total_amount"],180000)
+  self.assertEqual(StoreDiscountRedemption.objects.filter(discount_code=discount,user=self.buyer).count(),1)
+  discount.refresh_from_db()
+  self.assertEqual(discount.usage_count,1)
+
+ def test_same_user_cannot_redeem_beyond_limit(self):
+  discount=StoreDiscountCode.objects.create(
+   seller=self.seller,code="ONCE",discount_type=StoreDiscountCode.DiscountType.FIXED,
+   value=1000,starts_at=timezone.now()-timedelta(minutes=1),
+   ends_at=timezone.now()+timedelta(days=1),per_user_limit=1
+  )
+  self.client.force_authenticate(self.buyer)
+  payload={"items":[{"product_id":str(self.product.public_id),"quantity":1}],
+   "shipping_name":"گیرنده","shipping_phone":"09120000000","shipping_address":"نشانی",
+   "discount_code":"ONCE"}
+  first=self.client.post("/api/v1/marketplace/orders/",payload,format="json")
+  self.assertEqual(first.status_code,201)
+  second=self.client.post("/api/v1/marketplace/orders/",payload,format="json")
+  self.assertEqual(second.status_code,400)
+  self.assertEqual(StoreDiscountRedemption.objects.filter(discount_code=discount,user=self.buyer).count(),1)
