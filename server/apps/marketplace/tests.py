@@ -741,6 +741,7 @@ class VariantCheckoutReservationTests(APITestCase):
   item=OrderItem.objects.get(order__public_id=response.data["public_id"])
   self.assertEqual(item.variant_id,self.variant.pk)
   self.assertEqual(item.unit_price,125000)
+  self.assertEqual(item.variant_title,"مشکی / ۴۲")
   self.assertEqual(item.line_total,250000)
   self.assertEqual(str(response.data["items"][0]["variant_public_id"]),str(self.variant.public_id))
   reserved=InventoryMovement.objects.get(order_item=item,reason=InventoryMovement.Reason.ORDER_RESERVED)
