@@ -20,10 +20,11 @@ class SupportTicketSerializer(serializers.ModelSerializer):
     messages = serializers.SerializerMethodField()
     report_evidence = serializers.SerializerMethodField()
     moderation_history = serializers.SerializerMethodField()
+    moderation_result = serializers.SerializerMethodField()
 
     class Meta:
         model = SupportTicket
-        fields = ["public_id", "kind", "subject", "description", "priority", "status", "user_name", "assigned_manager", "assigned_manager_name", "messages", "report_evidence", "moderation_history", "last_message_at", "resolved_at", "closed_at", "created_at", "updated_at"]
+        fields = ["public_id", "kind", "subject", "description", "priority", "status", "user_name", "assigned_manager", "assigned_manager_name", "messages", "report_evidence", "moderation_history", "moderation_result", "last_message_at", "resolved_at", "closed_at", "created_at", "updated_at"]
         read_only_fields = ["public_id", "priority", "status", "user_name", "assigned_manager", "assigned_manager_name", "messages", "last_message_at", "resolved_at", "closed_at", "created_at", "updated_at"]
 
     def get_report_evidence(self, obj):
@@ -41,6 +42,20 @@ class SupportTicketSerializer(serializers.ModelSerializer):
             } if obj.reported_message_body_snapshot else None,
             "decision": obj.decision,
             "decision_note": obj.decision_note,
+            "decided_at": obj.decided_at,
+        }
+
+    def get_moderation_result(self, obj):
+        request = self.context.get("request")
+        if (
+            obj.kind != SupportTicket.Kind.REPORT
+            or not request or not request.user.is_authenticated
+            or request.user.pk != obj.user_id or not obj.decision
+        ):
+            return None
+        return {
+            "decision": obj.decision,
+            "note": obj.decision_note,
             "decided_at": obj.decided_at,
         }
 
