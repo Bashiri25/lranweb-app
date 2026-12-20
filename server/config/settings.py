@@ -65,10 +65,16 @@ REST_FRAMEWORK = {
     "DEFAULT_PERMISSION_CLASSES": ["rest_framework.permissions.IsAuthenticated"],
     "DEFAULT_PAGINATION_CLASS": "rest_framework.pagination.PageNumberPagination",
     "PAGE_SIZE": 20,
+    "DEFAULT_THROTTLE_CLASSES": [
+        "rest_framework.throttling.AnonRateThrottle",
+        "rest_framework.throttling.UserRateThrottle",
+    ],
     "DEFAULT_THROTTLE_RATES": {
+        "anon": "30/minute", "user": "120/minute",
         "ai_request": "5/minute", "registration": "3/hour", "password_reset": "5/hour",
         "phone_send": "5/hour", "phone_verify": "10/hour",
         "login_otp_request": "5/hour", "login_otp_verify": "10/hour",
+        "manager_sensitive": "10/minute",
     },
 }
 SIMPLE_JWT = {
@@ -93,6 +99,20 @@ X_FRAME_OPTIONS = "DENY"
 SECURE_DOCUMENT_ROOT = config("PRIVATE_DOCUMENT_ROOT", default=str(BASE_DIR / "private_documents"))
 SESSION_COOKIE_HTTPONLY = True
 CSRF_COOKIE_HTTPONLY = True
+
+# Production deployments must terminate HTTPS and set DJANGO_DEBUG=False.
+SECURE_SSL_REDIRECT = config("DJANGO_SECURE_SSL_REDIRECT", default=not DEBUG, cast=bool)
+SESSION_COOKIE_SECURE = config("DJANGO_SESSION_COOKIE_SECURE", default=not DEBUG, cast=bool)
+CSRF_COOKIE_SECURE = config("DJANGO_CSRF_COOKIE_SECURE", default=not DEBUG, cast=bool)
+SECURE_HSTS_SECONDS = config("DJANGO_SECURE_HSTS_SECONDS", default=31536000 if not DEBUG else 0, cast=int)
+SECURE_HSTS_INCLUDE_SUBDOMAINS = config("DJANGO_SECURE_HSTS_INCLUDE_SUBDOMAINS", default=not DEBUG, cast=bool)
+SECURE_HSTS_PRELOAD = config("DJANGO_SECURE_HSTS_PRELOAD", default=not DEBUG, cast=bool)
+SECURE_CROSS_ORIGIN_OPENER_POLICY = "same-origin"
+SECURE_REFERRER_POLICY = "strict-origin-when-cross-origin"
+if not DEBUG and SECRET_KEY == "dev-only-change-this-key-before-deploy":
+    raise RuntimeError("Production requires a unique DJANGO_SECRET_KEY.")
+if not DEBUG and not ALLOWED_HOSTS:
+    raise RuntimeError("Production requires explicit DJANGO_ALLOWED_HOSTS.")
 
 # فایل‌های اسناد محرمانه خارج از MEDIA_ROOT نگهداری می‌شوند.
 
