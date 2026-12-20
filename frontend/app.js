@@ -18,7 +18,7 @@
     home:"نمای کلی","ideas-page":"کشف ایده‌ها","idea-detail":"جزئیات ایده",
     "experts-page":"متخصصان","investment-page":"سرمایه‌گذاری","workspace-page":"فضای پروژه‌ها",
     "messages-page":"گپ‌ها","profile-page":"پروفایل من","learning-page":"مرکز آموزش",
-    "events-page":"رویدادها","saved-page":"ذخیره‌شده‌ها","market-page":"بازار خدمات",
+    "events-page":"رویدادها","extensions-page":"مرکز افزونه‌ها","saved-page":"ذخیره‌شده‌ها","market-page":"بازار خدمات",
     "community-page":"جامعه و شبکه‌سازی","team-page":"پیدا کردن هم‌تیمی","notifications-page":"اعلان‌ها",
     "signup-page":"عضویت","role-page":"انتخاب نقش"
   };
