@@ -1,11 +1,14 @@
 from django.urls import path
 from .views import (
     CurrentUserView, RegisterView, PasswordResetRequestView, PasswordResetConfirmView,
+    PlatformAdminPasswordLoginView, PlatformAdminPasswordLoginConfirmView,
     PhoneVerificationSendView, PhoneVerificationConfirmView, LoginOTPRequestView,
     LoginOTPConfirmView, LogoutView, LogoutAllView, SessionListView, SessionRevokeView,
 )
 
 urlpatterns = [
+    path("platform-admin/login/", PlatformAdminPasswordLoginView.as_view(), name="platform-admin-login"),
+    path("platform-admin/login/confirm/", PlatformAdminPasswordLoginConfirmView.as_view(), name="platform-admin-login-confirm"),
     path("register/", RegisterView.as_view(), name="account-register"),
     path("password/reset/", PasswordResetRequestView.as_view(), name="password-reset-request"),
     path("password/reset/confirm/", PasswordResetConfirmView.as_view(), name="password-reset-confirm"),
