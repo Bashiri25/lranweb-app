@@ -4,7 +4,7 @@ from django.contrib.auth import get_user_model
 from django.utils import timezone
 from rest_framework.test import APITestCase
 from apps.marketplace.models import Order, OrderItem, Product, SellerProfile
-from .models import PlatformManagerAccount, CommissionRule, CommissionCharge, DiscountCode, SubscriptionPlan, CommercialAuditLog, ManagerEquityTransferRequest, ManagerEquityOpeningProposal, EquityHolder, EquityLedgerEntry, FinancialAccount, FinancialTransaction, FinancialLedgerEntry, ManagerCommissionAllocation, ManagerCommissionPayoutRequest, EmployeeSalaryExpense
+from .models import PlatformManagerAccount, CommissionRule, CommissionCharge, DiscountCode, SubscriptionPlan, CommercialAuditLog, ManagerEquityTransferRequest, ManagerEquityOpeningProposal, EquityHolder, EquityLedgerEntry, FinancialAccount, FinancialTransaction, FinancialLedgerEntry, ManagerCommissionAllocation, ManagerCommissionPayoutRequest, EmployeeSalaryExpense, EquityHolderCommissionAllocation
 
 User = get_user_model()
 
@@ -781,3 +781,61 @@ class ManagerEquityTransferToManagerTests(APITestCase):
             "equity_percent": "60.01",
         }, format="json")
         self.assertEqual(too_much.status_code, 400)
+
+
+class FullOwnershipCommissionAllocationTests(APITestCase):
+    def setUp(self):
+        self.manager_user = User.objects.create_user(username="ownership-manager", password="StrongPass123!")
+        self.other_user = User.objects.create_user(username="ownership-manager-two", password="StrongPass123!")
+        self.manager = PlatformManagerAccount.objects.create(
+            user=self.manager_user, slot=PlatformManagerAccount.Slot.FIRST, equity_percent=Decimal("60.00")
+        )
+        self.other = PlatformManagerAccount.objects.create(
+            user=self.other_user, slot=PlatformManagerAccount.Slot.SECOND, equity_percent=Decimal("20.00")
+        )
+        self.holder = EquityHolder.objects.create(
+            name="سهام‌دار بیرونی", identifier="outside-holder-001", equity_percent=Decimal("20.00")
+        )
+
+    def test_commission_is_distributed_to_managers_and_external_holders(self):
+        from apps.commercial.services import record_commission_charge
+        charge = record_commission_charge(
+            scope=CommissionRule.Scope.GENERAL, category="default",
+            target_type="ownership-test", target_reference="ownership-split-001",
+            base_amount=100000, currency="IRR", rate_snapshot="10.00",
+            amount_snapshot=10001,
+        )
+        manager_allocations = list(ManagerCommissionAllocation.objects.filter(commission_charge=charge))
+        holder_allocations = list(EquityHolderCommissionAllocation.objects.filter(commission_charge=charge))
+        self.assertEqual(len(manager_allocations), 2)
+        self.assertEqual(len(holder_allocations), 1)
+        total = sum((row.amount for row in manager_allocations), Decimal("0.00"))
+        total += sum((row.amount for row in holder_allocations), Decimal("0.00"))
+        self.assertEqual(total, Decimal("10001.00"))
+        self.assertEqual(
+            EquityHolderCommissionAllocation.objects.get(commission_charge=charge).share_percent,
+            Decimal("20.00"),
+        )
+
+    def test_commission_is_blocked_if_registered_ownership_is_not_100_percent(self):
+        from apps.commercial.services import record_commission_charge
+        self.holder.equity_percent = Decimal("19.00")
+        self.holder.save(update_fields=["equity_percent", "updated_at"])
+        with self.assertRaises(Exception):
+            record_commission_charge(
+                scope=CommissionRule.Scope.GENERAL, category="default",
+                target_type="ownership-test", target_reference="ownership-split-invalid",
+                base_amount=100000, currency="IRR", rate_snapshot="10.00",
+                amount_snapshot=10000,
+            )
+        self.assertFalse(CommissionCharge.objects.filter(target_reference="ownership-split-invalid").exists())
+
+
+class AdminPanelHardeningTests(APITestCase):
+    def test_staff_without_superuser_privileges_cannot_enter_admin(self):
+        staff = User.objects.create_user(
+            username="limited-admin-staff", password="StrongPass123!", is_staff=True, is_superuser=False
+        )
+        self.client.force_login(staff)
+        response = self.client.get("/admin/")
+        self.assertEqual(response.status_code, 302)
