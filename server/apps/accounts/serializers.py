@@ -1,4 +1,8 @@
-from rest_framework_simplejwt.serializers import TokenObtainPairSerializer
+from django.db import transaction
+from rest_framework.exceptions import AuthenticationFailed
+from rest_framework_simplejwt.serializers import TokenObtainPairSerializer, TokenRefreshSerializer
+from rest_framework_simplejwt.tokens import RefreshToken
+from .models import User, UserSession
 
 
 class SanctionAwareTokenObtainPairSerializer(TokenObtainPairSerializer):
@@ -23,7 +27,25 @@ class SanctionAwareTokenObtainPairSerializer(TokenObtainPairSerializer):
 from django.contrib.auth import password_validation
 from django.core.exceptions import ValidationError as DjangoValidationError
 from rest_framework import serializers
-from .models import User
+class SessionAwareTokenRefreshSerializer(TokenRefreshSerializer):
+    """Only rotate refresh tokens for a currently active server-side login session."""
+
+    def validate(self, attrs):
+        with transaction.atomic():
+            token = RefreshToken(attrs["refresh"])
+            session_id = token.get("session_id")
+            user_id = token.get("user_id")
+            if not session_id or not user_id:
+                raise AuthenticationFailed("این نشست قدیمی است؛ دوباره وارد حساب شوید.")
+            session = UserSession.objects.select_for_update().filter(
+                session_id=session_id, user_id=user_id, is_active=True
+            ).first()
+            user = User.objects.filter(pk=user_id).only("auth_token_version", "is_active").first()
+            if session is None or user is None or not user.is_active:
+                raise AuthenticationFailed("این نشست لغو شده یا دیگر معتبر نیست.")
+            if token.get("session_version") != user.auth_token_version:
+                raise AuthenticationFailed("نسخه امنیتی نشست تغییر کرده است؛ دوباره وارد شوید.")
+            return super().validate(attrs)
 
 
 class RegistrationSerializer(serializers.ModelSerializer):
