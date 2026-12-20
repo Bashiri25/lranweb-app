@@ -19,6 +19,7 @@ from .serializers import (
     MeetingMinutesInputSerializer,
 )
 from .services import find_schedule_conflict
+from apps.notifications.models import Notification
 
 
 class CalendarEventListCreateView(generics.ListCreateAPIView):
@@ -106,20 +107,45 @@ class CalendarEventDetailView(APIView):
             raise ValidationError({
                 "schedule": "پس از پذیرش حضور شرکت‌کنندگان، تغییر زمان مجاز نیست؛ رویداد را لغو و رویداد تازه‌ای ایجاد کنید."
             })
+        # Re-read the event under a row lock after the organizer account lock.
+        event = CalendarEvent.objects.select_for_update().get(pk=event.pk)
         conflict = find_schedule_conflict(
             user=request.user, starts_at=new_start, ends_at=new_end, exclude_event_id=event.id
         )
         if conflict:
             raise ValidationError({"schedule": "زمان جدید با یکی از برنامه‌های شما تداخل دارد."})
-        serializer.save()
+        updated_event = serializer.save()
+        if time_changed:
+            for participant in updated_event.participants.exclude(user=request.user):
+                Notification.objects.create(
+                    recipient=participant.user,
+                    actor=request.user,
+                    notification_type=Notification.Type.SYSTEM,
+                    title="تغییر زمان رویداد",
+                    body=f"زمان رویداد «{updated_event.title}» تغییر کرده است.",
+                    target_type="calendar_event",
+                    target_id=str(updated_event.public_id),
+                )
         return Response(serializer.data)
 
+    @transaction.atomic
     def delete(self, request, public_id):
         event = self.get_event(request, public_id)
         if event.organizer_id != request.user.id:
             raise NotFound("رویداد پیدا نشد.")
+        event = CalendarEvent.objects.select_for_update().get(pk=event.pk)
         event.status = CalendarEvent.Status.CANCELLED
         event.save(update_fields=["status", "updated_at"])
+        for participant in event.participants.exclude(user=request.user):
+            Notification.objects.create(
+                recipient=participant.user,
+                actor=request.user,
+                notification_type=Notification.Type.SYSTEM,
+                title="لغو رویداد",
+                body=f"رویداد «{event.title}» لغو شد.",
+                target_type="calendar_event",
+                target_id=str(event.public_id),
+            )
         return Response(status=status.HTTP_204_NO_CONTENT)
 
 
@@ -151,6 +177,15 @@ class CalendarEventInviteView(APIView):
             participant.invited_by = request.user
             participant.responded_at = None
             participant.save(update_fields=["response", "invited_by", "responded_at"])
+        Notification.objects.create(
+            recipient=invitee,
+            actor=request.user,
+            notification_type=Notification.Type.SYSTEM,
+            title="دعوت به رویداد",
+            body=f"شما به رویداد «{event.title}» دعوت شده‌اید.",
+            target_type="calendar_event",
+            target_id=str(event.public_id),
+        )
         return Response(
             {"invited": True, "user_public_id": str(invitee.public_id)},
             status=status.HTTP_201_CREATED if created else status.HTTP_200_OK,
@@ -195,6 +230,15 @@ class CalendarEventRespondView(APIView):
         participant.response = response_value
         participant.responded_at = timezone.now()
         participant.save(update_fields=["response", "responded_at"])
+        Notification.objects.create(
+            recipient=event.organizer,
+            actor=request.user,
+            notification_type=Notification.Type.SYSTEM,
+            title="پاسخ دعوت رویداد",
+            body=f"پاسخ دعوت «{event.title}» ثبت شد.",
+            target_type="calendar_event",
+            target_id=str(event.public_id),
+        )
         return Response(EventParticipantSerializer(participant).data)
 
 
@@ -204,7 +248,9 @@ class CalendarEventParticipantsView(generics.ListAPIView):
 
     def get_queryset(self):
         event = CalendarEvent.objects.filter(public_id=self.kwargs["public_id"]).filter(
-            Q(organizer=self.request.user) | Q(participants__user=self.request.user)
+            Q(organizer=self.request.user)
+            | Q(participants__user=self.request.user,
+                participants__response=EventParticipant.Response.ACCEPTED)
         ).first()
         if event is None:
             raise NotFound("رویداد پیدا نشد.")
