@@ -309,3 +309,153 @@ class CalendarNotificationTests(CalendarEventAPITests):
         self.assertEqual(response.status_code, 200)
         notification = Notification.objects.get(recipient=self.host)
         self.assertEqual(notification.title, "پاسخ دعوت رویداد")
+
+
+
+class EventResourceReservationTests(CalendarEventAPITests):
+    def create_resource(self, **kwargs):
+        from .models import EventResource
+        values = {
+            "name": "اتاق جلسات A",
+            "resource_type": EventResource.ResourceType.ROOM,
+            "location": "طبقه دوم",
+            "capacity": 12,
+            "created_by": self.host,
+        }
+        values.update(kwargs)
+        return EventResource.objects.create(**values)
+
+    def test_only_staff_can_create_resources(self):
+        self.client.force_authenticate(self.host)
+        response = self.client.post(
+            reverse("calendar-resource-list"),
+            {"name": "اتاق غیرمجاز", "resource_type": "room"},
+            format="json",
+        )
+        self.assertEqual(response.status_code, 404)
+        self.host.is_staff = True
+        self.host.save(update_fields=["is_staff"])
+        response = self.client.post(
+            reverse("calendar-resource-list"),
+            {"name": "اتاق مدیریت", "resource_type": "room"},
+            format="json",
+        )
+        self.assertEqual(response.status_code, 201)
+
+    def test_event_organizer_can_reserve_resource(self):
+        event = self.create_event(capacity=8)
+        resource = self.create_resource()
+        self.client.force_authenticate(self.host)
+        response = self.client.post(
+            reverse("calendar-event-resources", kwargs={"public_id": event.public_id}),
+            {"resource_public_id": str(resource.public_id)},
+            format="json",
+        )
+        self.assertEqual(response.status_code, 201)
+        self.assertEqual(response.data["resource_public_id"], str(resource.public_id))
+
+    def test_overlapping_event_cannot_reserve_same_resource(self):
+        from .models import ResourceReservation
+        event_one = self.create_event()
+        event_two = self.create_event(
+            organizer=self.guest,
+            title="جلسه دوم",
+            starts_at=self.start + timedelta(minutes=30),
+            ends_at=self.end + timedelta(minutes=30),
+        )
+        resource = self.create_resource()
+        ResourceReservation.objects.create(
+            resource=resource,
+            event=event_one,
+            booked_by=self.host,
+            starts_at=event_one.starts_at,
+            ends_at=event_one.ends_at,
+        )
+        self.client.force_authenticate(self.guest)
+        response = self.client.post(
+            reverse("calendar-event-resources", kwargs={"public_id": event_two.public_id}),
+            {"resource_public_id": str(resource.public_id)},
+            format="json",
+        )
+        self.assertEqual(response.status_code, 400)
+
+    def test_non_organizer_cannot_reserve_or_cancel_resource(self):
+        event = self.create_event()
+        resource = self.create_resource()
+        EventParticipant.objects.create(
+            event=event,
+            user=self.guest,
+            invited_by=self.host,
+            response=EventParticipant.Response.ACCEPTED,
+            responded_at=timezone.now(),
+        )
+        self.client.force_authenticate(self.guest)
+        response = self.client.post(
+            reverse("calendar-event-resources", kwargs={"public_id": event.public_id}),
+            {"resource_public_id": str(resource.public_id)},
+            format="json",
+        )
+        self.assertEqual(response.status_code, 404)
+
+    def test_cancelling_reservation_makes_resource_available_again(self):
+        from .models import ResourceReservation
+        event = self.create_event()
+        resource = self.create_resource()
+        ResourceReservation.objects.create(
+            resource=resource,
+            event=event,
+            booked_by=self.host,
+            starts_at=event.starts_at,
+            ends_at=event.ends_at,
+        )
+        self.client.force_authenticate(self.host)
+        response = self.client.delete(
+            reverse(
+                "calendar-event-resource-detail",
+                kwargs={"public_id": event.public_id, "resource_public_id": resource.public_id},
+            )
+        )
+        self.assertEqual(response.status_code, 204)
+        reservation = ResourceReservation.objects.get(resource=resource, event=event)
+        self.assertEqual(reservation.status, ResourceReservation.Status.CANCELLED)
+        available = self.client.get(
+            reverse("calendar-resource-list"),
+            {"starts_at": self.start.isoformat(), "ends_at": self.end.isoformat()},
+        )
+        self.assertEqual(available.status_code, 200)
+        self.assertEqual(len(available.data), 1)
+
+    def test_event_reschedule_rejects_resource_conflict(self):
+        from .models import EventResource, ResourceReservation
+        event_one = self.create_event()
+        resource = self.create_resource()
+        ResourceReservation.objects.create(
+            resource=resource,
+            event=event_one,
+            booked_by=self.host,
+            starts_at=event_one.starts_at,
+            ends_at=event_one.ends_at,
+        )
+        event_two = self.create_event(
+            organizer=self.guest,
+            title="جلسه دوم",
+            starts_at=self.start + timedelta(days=1),
+            ends_at=self.end + timedelta(days=1),
+        )
+        ResourceReservation.objects.create(
+            resource=resource,
+            event=event_two,
+            booked_by=self.guest,
+            starts_at=event_two.starts_at,
+            ends_at=event_two.ends_at,
+        )
+        self.client.force_authenticate(self.host)
+        response = self.client.patch(
+            reverse("calendar-event-detail", kwargs={"public_id": event_one.public_id}),
+            {
+                "starts_at": event_two.starts_at.isoformat(),
+                "ends_at": event_two.ends_at.isoformat(),
+            },
+            format="json",
+        )
+        self.assertEqual(response.status_code, 400)
