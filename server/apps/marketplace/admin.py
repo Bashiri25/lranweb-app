@@ -17,7 +17,13 @@ class StoreDiscountCodeAdmin(admin.ModelAdmin):
     list_display = ("code", "issuer", "seller", "usage_count", "usage_limit", "is_active", "is_exhausted", "starts_at", "ends_at")
     list_filter = ("issuer", "is_active", "is_exhausted")
     search_fields = ("code", "seller__store_name")
-    readonly_fields = ("usage_count", "is_exhausted", "deleted_at", "created_at")
+    readonly_fields = tuple(field.name for field in StoreDiscountCode._meta.fields)
+    def has_add_permission(self, request):
+        return False
+    def has_change_permission(self, request, obj=None):
+        return False
+    def has_delete_permission(self, request, obj=None):
+        return False
 
 admin.site.register(StoreDiscountRedemption)
 @admin.register(PaymentCapture)
@@ -84,6 +90,58 @@ class PlatformChangeRequestAdmin(admin.ModelAdmin):
 class PlatformChangeDecisionAdmin(admin.ModelAdmin):
     list_display = ("request", "actor", "decision", "created_at")
     readonly_fields = ("request", "actor", "decision", "note", "created_at")
+    def has_add_permission(self, request):
+        return False
+    def has_change_permission(self, request, obj=None):
+        return False
+    def has_delete_permission(self, request, obj=None):
+        return False
+
+
+for model in (Order, OrderItem, PaymentTransaction, StoreDiscountRedemption):
+    admin.site.unregister(model)
+
+
+@admin.register(Order)
+class OrderAuditAdmin(admin.ModelAdmin):
+    list_display = ("public_id", "buyer", "status", "subtotal_amount", "discount_amount", "total_amount", "created_at")
+    readonly_fields = tuple(field.name for field in Order._meta.fields)
+    def has_add_permission(self, request):
+        return False
+    def has_change_permission(self, request, obj=None):
+        return False
+    def has_delete_permission(self, request, obj=None):
+        return False
+
+
+@admin.register(OrderItem)
+class OrderItemAuditAdmin(admin.ModelAdmin):
+    list_display = ("order", "seller", "product_title", "quantity", "line_total", "commission_rate_bps", "commission_amount", "commission_status")
+    readonly_fields = tuple(field.name for field in OrderItem._meta.fields)
+    def has_add_permission(self, request):
+        return False
+    def has_change_permission(self, request, obj=None):
+        return False
+    def has_delete_permission(self, request, obj=None):
+        return False
+
+
+@admin.register(PaymentTransaction)
+class PaymentTransactionAuditAdmin(admin.ModelAdmin):
+    list_display = ("id", "order", "buyer", "provider", "amount", "status", "created_at")
+    readonly_fields = tuple(field.name for field in PaymentTransaction._meta.fields)
+    def has_add_permission(self, request):
+        return False
+    def has_change_permission(self, request, obj=None):
+        return False
+    def has_delete_permission(self, request, obj=None):
+        return False
+
+
+@admin.register(StoreDiscountRedemption)
+class StoreDiscountRedemptionAuditAdmin(admin.ModelAdmin):
+    list_display = ("discount_code", "user", "order", "discount_amount", "is_released", "created_at")
+    readonly_fields = tuple(field.name for field in StoreDiscountRedemption._meta.fields)
     def has_add_permission(self, request):
         return False
     def has_change_permission(self, request, obj=None):
