@@ -258,6 +258,22 @@ class SessionRevokeView(APIView):
                               details={"session_jti": jti})
         return Response({"detail": "نشست انتخاب‌شده باطل شد."})
 
+class SecurityEventListView(APIView):
+    permission_classes = [permissions.IsAuthenticated]
+
+    def get(self, request):
+        # فقط رویدادهای حساب خود کاربر؛ سقف ثابت برای جلوگیری از پاسخ‌های حجیم.
+        events = SecurityAuditEvent.objects.filter(user=request.user).order_by("-created_at")[:50]
+        return Response({"events": [{
+            "event_type": event.event_type,
+            "event_label": event.get_event_type_display(),
+            "success": event.success,
+            "ip_address": event.ip_address,
+            "user_agent": event.user_agent,
+            "created_at": event.created_at,
+        } for event in events]})
+
+
 class CurrentUserView(generics.RetrieveUpdateAPIView):
     serializer_class = CurrentUserSerializer
     permission_classes = [permissions.IsAuthenticated]
