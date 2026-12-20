@@ -173,6 +173,13 @@ class CalendarEventDetailView(APIView):
             raise NotFound("رویداد پیدا نشد.")
         event.status = CalendarEvent.Status.CANCELLED
         event.save(update_fields=["status", "updated_at"])
+        ResourceReservation.objects.filter(
+            event=event,
+            status=ResourceReservation.Status.RESERVED,
+        ).update(
+            status=ResourceReservation.Status.CANCELLED,
+            cancelled_at=timezone.now(),
+        )
         for participant in event.participants.exclude(user=request.user):
             Notification.objects.create(
                 recipient=participant.user,
