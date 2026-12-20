@@ -1,11 +1,13 @@
 from django.urls import path
-from .views import ConversationListCreateView, MessageListCreateView, MessageDetailView, ConversationReadView, SyncCityCommunityView, CommunityGroupListView, CreateCommunityGroupView, JoinCommunityGroupView, PersonalizedCommunitySuggestionsView, CommunityGroupHistorySettingsView, InvestmentConversationView, TeamConversationView, ServiceRequestConversationView
+from .views import ConversationListCreateView, MessageListCreateView, MessageDetailView, ConversationReadView, SyncCityCommunityView, CommunityGroupListView, CreateCommunityGroupView, JoinCommunityGroupView, PersonalizedCommunitySuggestionsView, CommunityGroupHistorySettingsView, CommunityGroupManagersView, InvestmentConversationView, TeamConversationView, ServiceRequestConversationView
 
 urlpatterns = [
     path("community/suggestions/", PersonalizedCommunitySuggestionsView.as_view(), name="community-suggestions"),
     path("community/groups/create/", CreateCommunityGroupView.as_view(), name="community-group-create"),
     path("community/groups/<uuid:public_id>/join/", JoinCommunityGroupView.as_view(), name="community-group-join"),
     path("community/groups/<uuid:public_id>/history-settings/", CommunityGroupHistorySettingsView.as_view(), name="community-group-history-settings"),
+    path("community/groups/<uuid:public_id>/managers/", CommunityGroupManagersView.as_view(), name="community-group-managers"),
+    path("community/groups/<uuid:public_id>/managers/<uuid:user_public_id>/", CommunityGroupManagersView.as_view(), name="community-group-manager-detail"),
     path("conversations/team/<uuid:team_id>/", TeamConversationView.as_view(), name="team-conversation"),
     path("conversations/service-request/<uuid:request_id>/", ServiceRequestConversationView.as_view(), name="service-request-conversation"),
     path("conversations/investment/<uuid:proposal_id>/", InvestmentConversationView.as_view(), name="investment-conversation"),
