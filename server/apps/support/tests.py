@@ -6,7 +6,7 @@ from apps.commercial.models import PlatformManagerAccount
 from .models import (
     SupportTicket, SupportTicketMessage, ModerationAuditLog,
     AccountSanction, AccountSanctionAppeal, AccountSanctionAuditLog,
-    ModerationStaffAccess, ModerationStaffAuditLog,
+    ModerationStaffAccess, ModerationStaffAuditLog, AccountUserReport, AccountUserReportAuditLog,
 )
 from apps.messaging.models import Conversation, Participant, Message
 from apps.notifications.models import Notification
@@ -793,3 +793,114 @@ class AccountSanctionWorkflowTests(APITestCase):
             AccountSanctionAuditLog.objects.filter(pk=audit.pk).update(metadata={"tampered": True})
         with self.assertRaises(ValueError):
             AccountSanctionAuditLog.objects.filter(pk=audit.pk).delete()
+
+
+class AccountUserReportWorkflowTests(APITestCase):
+    def setUp(self):
+        self.reporter = User.objects.create_user(username="account_reporter", password="Strong-Password-928!")
+        self.target = User.objects.create_user(username="account_report_target", password="Strong-Password-928!")
+        self.manager_user = User.objects.create_user(username="account_report_manager", password="Strong-Password-928!")
+        self.manager = PlatformManagerAccount.objects.create(
+            user=self.manager_user, slot=PlatformManagerAccount.Slot.FIRST
+        )
+
+    def test_user_can_report_another_account_once_and_track_own_report(self):
+        self.client.force_authenticate(self.reporter)
+        endpoint = reverse("account-user-report-create")
+        payload = {
+            "target_user_id": str(self.target.public_id),
+            "category": AccountUserReport.Category.FAKE_PROFILE,
+            "reason": "این حساب از نام و تصویر شخص دیگری بدون اجازه استفاده می‌کند.",
+        }
+        created = self.client.post(endpoint, payload, format="json")
+        self.assertEqual(created.status_code, 201, created.data)
+        duplicate = self.client.post(endpoint, payload, format="json")
+        self.assertEqual(duplicate.status_code, 400)
+        self.assertEqual(AccountUserReport.objects.count(), 1)
+        self.assertTrue(Notification.objects.filter(
+            recipient=self.manager_user, target_type="account_user_report",
+            target_id=created.data["public_id"],
+        ).exists())
+
+        mine = self.client.get(reverse("account-user-report-mine"))
+        self.assertEqual(mine.status_code, 200, mine.data)
+        self.assertEqual(mine.data["results"][0]["public_id"], created.data["public_id"])
+
+    def test_user_cannot_report_self_or_access_manager_queue(self):
+        self.client.force_authenticate(self.reporter)
+        self_report = self.client.post(reverse("account-user-report-create"), {
+            "target_user_id": str(self.reporter.public_id),
+            "category": AccountUserReport.Category.OTHER,
+            "reason": "این گزارش برای آزمایش ثبت شده است و نباید پذیرفته شود.",
+        }, format="json")
+        self.assertEqual(self_report.status_code, 400)
+        forbidden = self.client.get(reverse("account-user-report-queue"))
+        self.assertEqual(forbidden.status_code, 403)
+
+    def test_manager_sees_risk_indicators_and_can_review_report(self):
+        report = AccountUserReport.objects.create(
+            reporter=self.reporter, target_user=self.target,
+            category=AccountUserReport.Category.SCAM,
+            reason="این حساب پس از دریافت وجه، کالا را ارسال نکرده است.",
+        )
+        self.client.force_authenticate(self.manager_user)
+        queue = self.client.get(reverse("account-user-report-queue"))
+        self.assertEqual(queue.status_code, 200, queue.data)
+        item = queue.data["results"][0]
+        self.assertEqual(item["public_id"], str(report.public_id))
+        self.assertIn("risk_indicators", item)
+        self.assertIn("phone_verified", item["target"])
+        self.assertIn("warning", item["risk_indicators"])
+
+        reviewed = self.client.patch(
+            reverse("account-user-report-review", kwargs={"public_id": report.public_id}),
+            {
+                "outcome": AccountUserReport.Status.CONFIRMED,
+                "review_note": "مدارک ارائه‌شده با اطلاعات پرونده تطبیق داده شد.",
+            },
+            format="json",
+        )
+        self.assertEqual(reviewed.status_code, 200, reviewed.data)
+        report.refresh_from_db()
+        self.assertEqual(report.status, AccountUserReport.Status.CONFIRMED)
+        self.assertTrue(Notification.objects.filter(
+            recipient=self.reporter, target_type="account_user_report",
+            target_id=str(report.public_id),
+        ).exists())
+        self.assertTrue(AccountUserReportAuditLog.objects.filter(
+            report=report, action=AccountUserReportAuditLog.Action.REVIEWED
+        ).exists())
+
+    def test_manager_cannot_review_report_about_own_account(self):
+        report = AccountUserReport.objects.create(
+            reporter=self.reporter, target_user=self.manager_user,
+            category=AccountUserReport.Category.IMPERSONATION,
+            reason="این حساب از هویت فرد دیگری برای معرفی خود استفاده می‌کند.",
+        )
+        self.client.force_authenticate(self.manager_user)
+        response = self.client.patch(
+            reverse("account-user-report-review", kwargs={"public_id": report.public_id}),
+            {
+                "outcome": AccountUserReport.Status.DISMISSED,
+                "review_note": "شواهد کافی برای تأیید تخلف در این گزارش وجود ندارد.",
+            },
+            format="json",
+        )
+        self.assertEqual(response.status_code, 403)
+        report.refresh_from_db()
+        self.assertEqual(report.status, AccountUserReport.Status.PENDING)
+
+    def test_account_report_audit_is_append_only(self):
+        report = AccountUserReport.objects.create(
+            reporter=self.reporter, target_user=self.target,
+            category=AccountUserReport.Category.OTHER,
+            reason="این گزارش برای بررسی ثبت شده است و جزئیات تکمیلی دارد.",
+        )
+        event = AccountUserReportAuditLog.objects.create(
+            report=report, actor=self.reporter,
+            action=AccountUserReportAuditLog.Action.SUBMITTED,
+        )
+        with self.assertRaises(ValueError):
+            AccountUserReportAuditLog.objects.filter(pk=event.pk).update(metadata={"tampered": True})
+        with self.assertRaises(ValueError):
+            AccountUserReportAuditLog.objects.filter(pk=event.pk).delete()
