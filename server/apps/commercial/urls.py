@@ -3,7 +3,7 @@ from .views import (PlatformManagerMeView, CommissionRuleListCreateView,
                     SubscriptionPlanListCreateView, DiscountCodeListCreateView,
                     DiscountCodeDetailView, CommercialAuditListView, CommissionChargeLedgerView,
                     ManagerDecisionListCreateView, ManagerDecisionVoteView, ManagerDecisionFinalizeView,
-                    ManagerEquityTransferRequestListCreateView, ManagerEquityTransferReviewView, EquityRegisterView, FinancialAccountListCreateView, FinancialTransactionListCreateView, FinancialTransactionReviewView, FinancialLedgerView)
+                    ManagerEquityTransferRequestListCreateView, ManagerEquityTransferReviewView, EquityRegisterView, FinancialAccountListCreateView, FinancialTransactionListCreateView, FinancialTransactionReviewView, FinancialLedgerView, FinancialSummaryView)
 
 urlpatterns = [
     path("managers/me/", PlatformManagerMeView.as_view(), name="platform-manager-me"),
@@ -21,6 +21,7 @@ urlpatterns = [
     path("financial-transactions/", FinancialTransactionListCreateView.as_view(), name="financial-transactions"),
     path("financial-transactions/<uuid:public_id>/review/", FinancialTransactionReviewView.as_view(), name="financial-transaction-review"),
     path("financial-ledger/", FinancialLedgerView.as_view(), name="financial-ledger"),
+    path("financial-summary/", FinancialSummaryView.as_view(), name="financial-summary"),
     path("manager-equity-transfers/", ManagerEquityTransferRequestListCreateView.as_view(), name="manager-equity-transfers"),
     path("manager-equity-transfers/<uuid:public_id>/review/", ManagerEquityTransferReviewView.as_view(), name="manager-equity-transfer-review"),
 ]
