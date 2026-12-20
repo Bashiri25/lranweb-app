@@ -31,6 +31,9 @@ class GoogleLoginTests(APITestCase):
         user = User.objects.get(email="new-google@example.com")
         self.assertFalse(user.has_usable_password())
         self.assertEqual(user.google_identity.subject, "google-subject-001")
+        self.assertTrue(SecurityAuditEvent.objects.filter(
+            user=user, event_type=SecurityAuditEvent.EventType.GOOGLE_LOGIN, success=True
+        ).exists())
 
     @patch("apps.accounts.views._verify_google_id_token")
     def test_google_login_uses_previously_linked_account(self, verify):
@@ -84,6 +87,9 @@ class GoogleLoginTests(APITestCase):
         }, format="json")
         self.assertEqual(response.status_code, 200, response.data)
         self.assertEqual(user.google_identity.subject, "google-subject-003")
+        self.assertTrue(SecurityAuditEvent.objects.filter(
+            user=user, event_type=SecurityAuditEvent.EventType.GOOGLE_LINKED, success=True
+        ).exists())
 
 
 @override_settings(REST_FRAMEWORK={"DEFAULT_THROTTLE_RATES": {"password_login": "2/minute"}})
