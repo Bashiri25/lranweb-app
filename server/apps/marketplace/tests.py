@@ -277,6 +277,27 @@ class MultiStoreOwnershipTests(APITestCase):
   response=self.client.get("/api/v1/marketplace/store/"+self.first.slug+"/")
   self.assertEqual(response.status_code,404)
 
+ def test_product_cannot_be_moved_to_another_owned_store_via_update(self):
+  product=Product.objects.create(seller=self.first,title="محصول ثابت",description="شرح",
+   category="عمومی",price_amount=12000,stock_quantity=5)
+  response=self.client.patch("/api/v1/marketplace/products/"+str(product.public_id)+"/",{
+   "target_store_id":self.second.pk
+  },format="json")
+  self.assertEqual(response.status_code,400)
+  product.refresh_from_db()
+  self.assertEqual(product.seller_id,self.first.pk)
+
+ def test_discount_code_cannot_be_transferred_to_another_owned_store(self):
+  discount=StoreDiscountCode.objects.create(seller=self.first,code="FIXED-STORE",
+   discount_type="percent",value=10,starts_at=timezone.now()-timedelta(minutes=1),
+   ends_at=timezone.now()+timedelta(days=1))
+  response=self.client.patch("/api/v1/marketplace/seller/discount-codes/"+str(discount.pk)+"/",{
+   "target_store_id":self.second.pk
+  },format="json")
+  self.assertEqual(response.status_code,400)
+  discount.refresh_from_db()
+  self.assertEqual(discount.seller_id,self.first.pk)
+
  def test_cannot_select_another_users_store(self):
   stranger=User.objects.create_user(username="foreign-store-owner",password="Strong-Password-928!")
   foreign=SellerProfile.objects.create(user=stranger,store_name="فروشگاه بیگانه",is_active=True)
