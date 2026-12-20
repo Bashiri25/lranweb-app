@@ -34,7 +34,9 @@ class OutboxOperationsView(APIView):
         events = OutboxEvent.objects.all()
         if status == "pending":
             events = events.filter(processed_at__isnull=True, failed_at__isnull=True,
-                                   available_at__lte=now, locked_until__isnull=True)
+                                   available_at__lte=now).filter(
+                Q(locked_until__isnull=True) | Q(locked_until__lte=now)
+            )
         elif status == "processing":
             events = events.filter(processed_at__isnull=True, failed_at__isnull=True,
                                    locked_until__gt=now)
@@ -46,7 +48,9 @@ class OutboxOperationsView(APIView):
         counts = OutboxEvent.objects.aggregate(
             total=Count("pk"),
             pending=Count("pk", filter=Q(processed_at__isnull=True, failed_at__isnull=True,
-                                         available_at__lte=now, locked_until__isnull=True)),
+                                         available_at__lte=now) & (
+                Q(locked_until__isnull=True) | Q(locked_until__lte=now)
+            )),
             processing=Count("pk", filter=Q(processed_at__isnull=True, failed_at__isnull=True,
                                             locked_until__gt=now)),
             failed=Count("pk", filter=Q(failed_at__isnull=False)),
