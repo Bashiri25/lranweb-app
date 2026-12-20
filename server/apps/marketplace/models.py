@@ -262,6 +262,13 @@ class PaymentTransaction(models.Model):
     class Meta:
         ordering = ["-created_at"]
         indexes = [models.Index(fields=["order", "status"])]
+        constraints = [
+            models.UniqueConstraint(
+                fields=["order"],
+                condition=models.Q(status="pending"),
+                name="uniq_pending_payment_per_order",
+            ),
+        ]
 
 
 class PaymentCapture(models.Model):
