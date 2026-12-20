@@ -15,6 +15,37 @@ permissions:
   contents: read
 
 jobs:
+
+  repository-security-scan:
+    name: Container and repository misconfiguration scan
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+      - name: Prepare diagnostics
+        run: mkdir -p security-logs
+      - name: Scan source, Docker and Compose configuration
+        run: |
+          set -o pipefail
+          docker run --rm -v "$PWD:/workspace" aquasec/trivy:0.58.2 fs \
+            --scanners vuln,misconfig,secret \
+            --severity HIGH,CRITICAL \
+            --exit-code 1 \
+            --format table \
+            /workspace 2>&1 | tee security-logs/trivy-filesystem.log
+      - name: Print diagnostics on failure
+        if: failure()
+        run: |
+          for file in security-logs/*.log; do
+            [ -f "$file" ] && { echo "===== $file ====="; cat "$file"; }
+          done
+      - name: Upload repository scan diagnostics
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: trivy-repository-diagnostics
+          path: security-logs/*.log
+          if-no-files-found: warn
   dependency-audit:
     name: Python dependency vulnerability audit
     runs-on: ubuntu-latest
