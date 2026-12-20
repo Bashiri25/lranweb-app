@@ -25,6 +25,7 @@ class Migration(migrations.Migration):
                     ("session_revoked", "لغو نشست"),
                     ("new_device_login", "ورود از دستگاه جدید"),
                     ("device_revoked", "غیرفعال‌سازی دستگاه"),
+                    ("password_changed", "تغییر رمز عبور"),
                 ],
                 max_length=32,
             ),
