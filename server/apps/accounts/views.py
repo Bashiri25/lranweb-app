@@ -278,6 +278,7 @@ class LoginOTPConfirmView(APIView):
                     user=user, purpose="login", consumed_at__isnull=True
                 ).update(consumed_at=now)
                 challenge.attempts = max(challenge.attempts, 5)
+                challenge.consumed_at = now
                 challenge.save(update_fields=["attempts", "consumed_at"])
                 return Response({
                     "code": "کد ورود صحیح نیست.",
