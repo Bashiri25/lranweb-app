@@ -4,6 +4,7 @@ from django.db.models import Count, Q
 from django.shortcuts import get_object_or_404
 from django.utils import timezone
 from rest_framework import generics, permissions, status
+from rest_framework.throttling import ScopedRateThrottle
 from rest_framework.exceptions import NotFound, PermissionDenied, ValidationError
 from rest_framework.response import Response
 from rest_framework.views import APIView
@@ -25,6 +26,12 @@ from apps.notifications.models import Notification
 class CalendarEventListCreateView(generics.ListCreateAPIView):
     serializer_class = CalendarEventSerializer
     permission_classes = [permissions.IsAuthenticated]
+    throttle_scope = "calendar_event_create"
+
+    def get_throttles(self):
+        if self.request.method == "POST":
+            return [ScopedRateThrottle()]
+        return super().get_throttles()
 
     def get_queryset(self):
         user = self.request.user
@@ -151,6 +158,8 @@ class CalendarEventDetailView(APIView):
 
 class CalendarEventInviteView(APIView):
     permission_classes = [permissions.IsAuthenticated]
+    throttle_classes = [ScopedRateThrottle]
+    throttle_scope = "calendar_event_invite"
 
     @transaction.atomic
     def post(self, request, public_id):
@@ -194,6 +203,8 @@ class CalendarEventInviteView(APIView):
 
 class CalendarEventRespondView(APIView):
     permission_classes = [permissions.IsAuthenticated]
+    throttle_classes = [ScopedRateThrottle]
+    throttle_scope = "calendar_event_response"
 
     @transaction.atomic
     def post(self, request, public_id):
@@ -260,6 +271,12 @@ class CalendarEventParticipantsView(generics.ListAPIView):
 
 class MeetingMinutesView(APIView):
     permission_classes = [permissions.IsAuthenticated]
+    throttle_scope = "calendar_minutes_write"
+
+    def get_throttles(self):
+        if self.request.method in ("PUT", "POST"):
+            return [ScopedRateThrottle()]
+        return super().get_throttles()
 
     def _event_and_access(self, request, public_id):
         event = CalendarEvent.objects.filter(public_id=public_id).first()
