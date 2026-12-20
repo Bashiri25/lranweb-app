@@ -38,7 +38,8 @@ class Migration(migrations.Migration):
             model_name="managerequitytransferrequest",
             constraint=models.CheckConstraint(
                 condition=(models.Q(("recipient_holder__isnull", False), ("recipient_manager__isnull", True))
-                           | models.Q(("recipient_holder__isnull", True), ("recipient_manager__isnull", False))),
+                           | models.Q(("recipient_holder__isnull", True), ("recipient_manager__isnull", False))
+                           | models.Q(("recipient_holder__isnull", True), ("recipient_manager__isnull", True))),
                 name="mgr_equity_exactly_one_recipient",
             ),
         ),
