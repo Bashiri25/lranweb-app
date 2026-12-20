@@ -459,3 +459,30 @@ class EventResourceReservationTests(CalendarEventAPITests):
             format="json",
         )
         self.assertEqual(response.status_code, 400)
+
+
+
+class EventResourceCancellationTests(CalendarEventAPITests):
+    def test_cancelling_event_releases_its_resource_reservations(self):
+        from .models import EventResource, ResourceReservation
+
+        event = self.create_event()
+        resource = EventResource.objects.create(
+            name="اتاق جلسه",
+            resource_type=EventResource.ResourceType.ROOM,
+            created_by=self.host,
+        )
+        ResourceReservation.objects.create(
+            resource=resource,
+            event=event,
+            booked_by=self.host,
+            starts_at=event.starts_at,
+            ends_at=event.ends_at,
+        )
+        self.client.force_authenticate(self.host)
+        response = self.client.delete(
+            reverse("calendar-event-detail", kwargs={"public_id": event.public_id})
+        )
+        self.assertEqual(response.status_code, 204)
+        reservation = ResourceReservation.objects.get(resource=resource, event=event)
+        self.assertEqual(reservation.status, ResourceReservation.Status.CANCELLED)
