@@ -533,6 +533,12 @@ class LoginAndLogoutTests(APITestCase):
         protected = self.client.get("/api/v1/accounts/me/")
         self.assertEqual(protected.status_code, 401)
 
+    def test_invalid_refresh_token_returns_401_not_server_error(self):
+        response = self.client.post(
+            "/api/v1/auth/token/refresh/", {"refresh": "not-a-valid-refresh-token"}, format="json"
+        )
+        self.assertEqual(response.status_code, 401)
+
     def test_refresh_rotates_only_while_session_is_active(self):
         login = self.client.post(
             "/api/v1/auth/token/",
