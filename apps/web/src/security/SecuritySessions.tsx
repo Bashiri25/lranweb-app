@@ -142,7 +142,7 @@ export function SecuritySessions() {
       </div>
       {events.length === 0 ? <p className="security-events__empty">هنوز رویداد امنیتی ثبت نشده است.</p> :
         <div className="security-events__list">{events.map((event,index)=><article className="security-event" key={event.event_type+"-"+event.created_at+"-"+index}>
-          <span className={event.success ? "security-event__status success" : "security-event__status failed"}><ShieldCheck size={16}/></span>
+          <span className={event.success ? "security-event__status success" : "security-event__status failed"}>{event.success ? <ShieldCheck size={16}/> : <AlertTriangle size={16}/>}</span>
           <div className="security-event__main"><strong>{event.event_label}</strong><span>{formatDate(event.created_at)} · {event.success ? "موفق" : "ناموفق"}</span><small>{event.ip_address ? "IP ثبت‌شده: "+event.ip_address : "نشانی IP در دسترس نیست"}{event.user_agent ? " · "+event.user_agent : ""}</small></div>
         </article>)}</div>}
     </section>
