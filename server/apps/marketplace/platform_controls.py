@@ -50,6 +50,8 @@ def grant_platform_admin_permission(*, actor, target, permission_code, note=""):
         raise ValidationError({"permission_code": "مجوز انتخاب‌شده معتبر نیست."})
     if PlatformAdminAccount.objects.filter(user=target).exists():
         raise ValidationError("مدیران اصلی دسترسی کامل دارند و نیازی به واگذاری مجوز ندارند.")
+    if not target.is_active or not target.has_usable_password() or not target.phone_verified or not target.phone_number:
+        raise ValidationError("مسئول واگذارشده باید حساب فعال، رمز عبور و شماره تلفن تأییدشده داشته باشد.")
     grant, created = PlatformAdminGrant.objects.get_or_create(
         user=target, permission_code=permission_code, revoked_at__isnull=True,
         defaults={"granted_by": actor, "note": str(note)[:500]},
