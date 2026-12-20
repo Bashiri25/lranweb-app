@@ -126,3 +126,20 @@ function PlatformAdminProfileSetup({
     </form>
   </main>;
 }
+
+
+export function PlatformAdminPreview() {
+  const admin: PlatformAdminProfile = {
+    public_id: "preview-admin-one", seat: "first", seat_label: "مدیر اول",
+    username: "founder.one", display_name: "مدیر نمونه اول", first_name: "مدیر", last_name: "اول",
+    email: "founder-one@example.invalid", position: "مدیر مؤسس", bio: "حساب نمایشی برای بررسی رابط پنل.",
+    avatar_url: "", profile_completed: true,
+  };
+  const peer: PlatformAdminProfile = {
+    public_id: "preview-admin-two", seat: "second", seat_label: "مدیر دوم",
+    username: "founder.two", display_name: "مدیر نمونه دوم", first_name: "مدیر", last_name: "دوم",
+    email: "founder-two@example.invalid", position: "مدیر مؤسس", bio: "حساب نمایشی دوم برای بررسی رابط پنل.",
+    avatar_url: "", profile_completed: true,
+  };
+  return <PlatformAdminPanel admin={admin} peer={peer} previewMode/>;
+}
