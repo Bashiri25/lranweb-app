@@ -14,6 +14,17 @@ services:
       interval: 5s
       timeout: 5s
       retries: 10
+  cache:
+    image: redis:7-alpine
+    restart: unless-stopped
+    command: ["redis-server", "--appendonly", "yes", "--maxmemory", "256mb", "--maxmemory-policy", "allkeys-lru"]
+    volumes:
+      - redis_data:/data
+    healthcheck:
+      test: ["CMD", "redis-cli", "ping"]
+      interval: 5s
+      timeout: 3s
+      retries: 10
   backend:
     build: ./server
     restart: unless-stopped
@@ -26,6 +37,7 @@ services:
       DB_NAME: ${DB_NAME:-ideafarin}
       DB_USER: ${DB_USER:-ideafarin}
       DB_PASSWORD: ${DB_PASSWORD:-local-dev-password}
+      CACHE_URL: redis://cache:6379/1
     ports:
       - "8000:8000"
     volumes:
@@ -35,7 +47,10 @@ services:
     depends_on:
       db:
         condition: service_healthy
+      cache:
+        condition: service_healthy
     command: sh -c "python manage.py migrate --noinput && python manage.py runserver 0.0.0.0:8000"
 volumes:
   postgres_data:
+  redis_data:
   media_data:
