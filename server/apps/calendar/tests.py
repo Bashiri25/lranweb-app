@@ -105,3 +105,135 @@ class CalendarEventAPITests(TestCase):
             format="json",
         )
         self.assertEqual(response.status_code, 400)
+
+
+
+class MeetingMinutesAPITests(CalendarEventAPITests):
+    def test_draft_minutes_are_hidden_from_attendees_until_published(self):
+        from .models import MeetingMinutes
+
+        event = self.create_event()
+        EventParticipant.objects.create(
+            event=event,
+            user=self.guest,
+            invited_by=self.host,
+            response=EventParticipant.Response.ACCEPTED,
+            responded_at=timezone.now(),
+        )
+        self.client.force_authenticate(self.host)
+        draft = self.client.put(
+            reverse("calendar-event-minutes", kwargs={"public_id": event.public_id}),
+            {"summary": "جمع‌بندی محرمانه"},
+            format="json",
+        )
+        self.assertEqual(draft.status_code, 200)
+        self.client.force_authenticate(self.guest)
+        hidden = self.client.get(reverse("calendar-event-minutes", kwargs={"public_id": event.public_id}))
+        self.assertEqual(hidden.status_code, 404)
+        self.client.force_authenticate(self.host)
+        published = self.client.post(reverse("calendar-event-minutes", kwargs={"public_id": event.public_id}))
+        self.assertEqual(published.status_code, 200)
+        self.client.force_authenticate(self.guest)
+        visible = self.client.get(reverse("calendar-event-minutes", kwargs={"public_id": event.public_id}))
+        self.assertEqual(visible.status_code, 200)
+        self.assertEqual(visible.data["summary"], "جمع‌بندی محرمانه")
+        self.assertEqual(
+            MeetingMinutes.objects.get(event=event).status,
+            MeetingMinutes.Status.PUBLISHED,
+        )
+
+    def test_non_attendee_cannot_read_published_minutes(self):
+        event = self.create_event()
+        from .models import MeetingMinutes
+        MeetingMinutes.objects.create(
+            event=event,
+            summary="متن جلسه",
+            status=MeetingMinutes.Status.PUBLISHED,
+            created_by=self.host,
+            updated_by=self.host,
+            published_at=timezone.now(),
+        )
+        self.client.force_authenticate(self.outsider)
+        response = self.client.get(reverse("calendar-event-minutes", kwargs={"public_id": event.public_id}))
+        self.assertEqual(response.status_code, 404)
+
+    def test_action_item_assignee_must_be_an_accepted_attendee(self):
+        event = self.create_event()
+        EventParticipant.objects.create(
+            event=event,
+            user=self.guest,
+            invited_by=self.host,
+            response=EventParticipant.Response.PENDING,
+        )
+        self.client.force_authenticate(self.host)
+        response = self.client.put(
+            reverse("calendar-event-minutes", kwargs={"public_id": event.public_id}),
+            {
+                "summary": "جمع‌بندی",
+                "action_items": [{
+                    "title": "پیگیری",
+                    "assignee_public_id": str(self.guest.public_id),
+                }],
+            },
+            format="json",
+        )
+        self.assertEqual(response.status_code, 400)
+
+    def test_published_minutes_cannot_be_overwritten(self):
+        from .models import MeetingMinutes
+        event = self.create_event()
+        MeetingMinutes.objects.create(
+            event=event,
+            status=MeetingMinutes.Status.PUBLISHED,
+            summary="نسخه نهایی",
+            created_by=self.host,
+            updated_by=self.host,
+            published_at=timezone.now(),
+        )
+        self.client.force_authenticate(self.host)
+        response = self.client.put(
+            reverse("calendar-event-minutes", kwargs={"public_id": event.public_id}),
+            {"summary": "تغییر غیرمجاز"},
+            format="json",
+        )
+        self.assertEqual(response.status_code, 400)
+        self.assertEqual(MeetingMinutes.objects.get(event=event).summary, "نسخه نهایی")
+
+
+class EventReminderCommandTests(CalendarEventAPITests):
+    def test_due_reminder_creates_one_notification_and_is_idempotent(self):
+        from django.core.management import call_command
+        from apps.notifications.models import Notification
+        from .models import EventReminderDelivery
+
+        event = self.create_event(
+            starts_at=timezone.now() + timedelta(minutes=60),
+            ends_at=timezone.now() + timedelta(minutes=120),
+        )
+        EventParticipant.objects.filter(event=event, user=self.host).update(
+            response=EventParticipant.Response.ACCEPTED
+        )
+        self.client.force_authenticate(self.host)
+        call_command("dispatch_event_reminders", once=True)
+        call_command("dispatch_event_reminders", once=True)
+        self.assertEqual(
+            EventReminderDelivery.objects.filter(event=event, participant__user=self.host, offset_minutes=60).count(),
+            1,
+        )
+        self.assertEqual(
+            Notification.objects.filter(recipient=self.host, target_id=str(event.public_id)).count(),
+            1,
+        )
+
+    def test_old_reminder_is_not_sent_for_event_already_near(self):
+        from django.core.management import call_command
+        from apps.notifications.models import Notification
+        from .models import EventReminderDelivery
+
+        event = self.create_event(
+            starts_at=timezone.now() + timedelta(minutes=10),
+            ends_at=timezone.now() + timedelta(minutes=70),
+        )
+        call_command("dispatch_event_reminders", once=True)
+        self.assertEqual(EventReminderDelivery.objects.filter(event=event).count(), 0)
+        self.assertEqual(Notification.objects.filter(target_id=str(event.public_id)).count(), 0)
