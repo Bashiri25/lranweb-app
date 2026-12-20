@@ -711,6 +711,9 @@ class LoginDeviceTrackingTests(APITestCase):
         self.assertEqual(Notification.objects.filter(
             recipient=self.user, target_type="security_device"
         ).count(), 1)
+        from rest_framework_simplejwt.tokens import AccessToken
+        access = AccessToken(response.data["access"])
+        self.assertEqual(access["device_id"], str(device.device_id))
 
     def test_repeat_login_from_same_device_does_not_duplicate_alert(self):
         headers = {"HTTP_X_DEVICE_ID": "d2719a21-4c8b-4e31-b1a4-b3f9c31ac900"}
@@ -725,6 +728,29 @@ class LoginDeviceTrackingTests(APITestCase):
         self.assertEqual(SecurityAuditEvent.objects.filter(
             user=self.user, event_type=SecurityAuditEvent.EventType.NEW_DEVICE_LOGIN
         ).count(), 1)
+
+    def test_revoking_device_disables_it_and_blacklists_its_refresh_token(self):
+        from rest_framework_simplejwt.tokens import RefreshToken
+        device = UserDevice.objects.create(
+            user=self.user, device_id="d2719a21-4c8b-4e31-b1a4-b3f9c31ac900",
+            device_name="لپ‌تاپ",
+        )
+        refresh = RefreshToken.for_user(self.user)
+        refresh["device_id"] = str(device.device_id)
+        refresh_str = str(refresh)
+        from rest_framework_simplejwt.token_blacklist.models import OutstandingToken
+        outstanding = OutstandingToken.objects.get(jti=refresh["jti"])
+        outstanding.token = refresh_str
+        outstanding.save(update_fields=["token"])
+        self.client.force_authenticate(self.user)
+        response = self.client.post(
+            f"/api/v1/accounts/devices/{device.public_id}/revoke/", {}, format="json"
+        )
+        self.assertEqual(response.status_code, 200, response.data)
+        device.refresh_from_db()
+        self.assertFalse(device.is_active)
+        self.assertTrue(BlacklistedToken.objects.filter(token=outstanding).exists())
+        self.assertEqual(response.data["revoked_sessions"], 1)
 
     def test_device_list_is_private_to_authenticated_owner(self):
         UserDevice.objects.create(
