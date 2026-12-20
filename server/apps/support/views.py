@@ -1011,8 +1011,8 @@ class AccountUserReportReviewView(APIView):
             raise NotFound("گزارش حساب کاربری پیدا نشد.")
         if report.status != AccountUserReport.Status.PENDING:
             raise ValidationError({"status": "این گزارش قبلاً بررسی شده است."})
-        if report.target_user_id == request.user.pk:
-            raise PermissionDenied("مدیر نمی‌تواند گزارشی را که درباره حساب خودش ثبت شده بررسی کند.")
+        if report.target_user_id == request.user.pk or report.reporter_id == request.user.pk:
+            raise PermissionDenied("مدیر نباید گزارشی را که درباره حساب خودش یا به‌وسیله خودش ثبت شده بررسی کند.")
         outcome = request.data.get("outcome")
         if outcome not in (
             AccountUserReport.Status.CONFIRMED,
