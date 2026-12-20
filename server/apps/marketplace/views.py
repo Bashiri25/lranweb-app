@@ -1,5 +1,5 @@
 import uuid
-from django.conf import settings
+from datetime import timedelta
 from django.contrib.auth import get_user_model
 from django.shortcuts import get_object_or_404
 from django.db import transaction
@@ -500,7 +500,7 @@ class OrderPaymentIntentView(APIView):
                 commission_rate_bps__isnull=True
             ).exists() or order.items.filter(commission_basis__isnull=True).exists():
                 raise ValidationError("تا تعیین نرخ و مبنای پورسانت توسط مدیریت کل، پرداخت این سفارش فعال نمی‌شود.")
-            if order.payment_expires_at <= timezone.now() + timezone.timedelta(seconds=30):
+            if order.payment_expires_at <= timezone.now() + timedelta(seconds=30):
                 raise ValidationError("مهلت پرداخت سفارش کافی نیست؛ سفارش را دوباره ثبت کن.")
             provider = ZarinpalGateway.PROVIDER if gateway.configured else "unconfigured"
             payment = PaymentTransaction.objects.create(
