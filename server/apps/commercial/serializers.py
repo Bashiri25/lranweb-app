@@ -166,6 +166,7 @@ class ManagerDecisionSerializer(serializers.ModelSerializer):
 
 
 class ManagerEquityTransferRequestSerializer(serializers.ModelSerializer):
+    recipient_identifier = serializers.CharField(required=True, allow_blank=False, max_length=180)
     from_manager_slot = serializers.CharField(source="from_manager.get_slot_display", read_only=True)
     reviewed_by_slot = serializers.CharField(source="reviewed_by.get_slot_display", read_only=True)
 
