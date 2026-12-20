@@ -21,6 +21,7 @@ from .serializers import (
     MeetingMinutesInputSerializer,
     EventResourceSerializer,
     ResourceReservationInputSerializer,
+    MeetingActionItemStatusSerializer,
 )
 from .services import find_schedule_conflict
 from apps.notifications.models import Notification
@@ -602,3 +603,76 @@ class CalendarEventResourceView(APIView):
         reservation.cancelled_at = timezone.now()
         reservation.save(update_fields=["status", "cancelled_at"])
         return Response(status=status.HTTP_204_NO_CONTENT)
+
+
+
+class MeetingActionItemStatusView(APIView):
+    permission_classes = [permissions.IsAuthenticated]
+    throttle_classes = [ScopedRateThrottle]
+    throttle_scope = "calendar_minutes_write"
+
+    @transaction.atomic
+    def patch(self, request, public_id, item_id):
+        event = CalendarEvent.objects.filter(public_id=public_id).first()
+        if event is None:
+            raise NotFound("رویداد پیدا نشد.")
+        event = CalendarEvent.objects.select_for_update().get(pk=event.pk)
+        minutes = MeetingMinutes.objects.select_for_update().filter(
+            event=event,
+            status=MeetingMinutes.Status.PUBLISHED,
+        ).first()
+        if minutes is None:
+            raise NotFound("اقدام منتشرشده پیدا نشد.")
+        item = MeetingActionItem.objects.select_for_update().select_related(
+            "assignee", "minutes__event__organizer"
+        ).filter(pk=item_id, minutes=minutes).first()
+        if item is None:
+            raise NotFound("اقدام پیدا نشد.")
+
+        is_host = event.organizer_id == request.user.id
+        is_assignee = item.assignee_id == request.user.id
+        if not is_host and not is_assignee:
+            raise NotFound("اقدام پیدا نشد.")
+
+        serializer = MeetingActionItemStatusSerializer(data=request.data)
+        serializer.is_valid(raise_exception=True)
+        new_status = serializer.validated_data["status"]
+        old_status = item.status
+        if new_status == old_status:
+            return Response({"id": item.id, "status": item.status})
+
+        host_transitions = {
+            MeetingActionItem.Status.OPEN: {
+                MeetingActionItem.Status.IN_PROGRESS,
+                MeetingActionItem.Status.CANCELLED,
+            },
+            MeetingActionItem.Status.IN_PROGRESS: {
+                MeetingActionItem.Status.OPEN,
+                MeetingActionItem.Status.COMPLETED,
+                MeetingActionItem.Status.CANCELLED,
+            },
+        }
+        assignee_transitions = {
+            MeetingActionItem.Status.OPEN: {MeetingActionItem.Status.IN_PROGRESS},
+            MeetingActionItem.Status.IN_PROGRESS: {MeetingActionItem.Status.COMPLETED},
+        }
+        allowed = host_transitions if is_host else assignee_transitions
+        if new_status not in allowed.get(old_status, set()):
+            raise ValidationError({
+                "status": "این تغییر وضعیت مجاز نیست یا اقدام در وضعیت نهایی قرار دارد."
+            })
+
+        item.status = new_status
+        item.save(update_fields=["status", "updated_at"])
+        recipient = event.organizer if is_assignee else item.assignee
+        if recipient.pk != request.user.pk:
+            Notification.objects.create(
+                recipient=recipient,
+                actor=request.user,
+                notification_type=Notification.Type.SYSTEM,
+                title="به‌روزرسانی اقدام جلسه",
+                body=f"وضعیت اقدام «{item.title}» به‌روزرسانی شد.",
+                target_type="calendar_event",
+                target_id=str(event.public_id),
+            )
+        return Response({"id": item.id, "status": item.status})
