@@ -11,6 +11,7 @@ from rest_framework.views import APIView
 
 from .models import (
     CalendarEvent, EventParticipant, MeetingMinutes, MeetingDecision, MeetingActionItem,
+    EventResource, ResourceReservation,
 )
 from .serializers import (
     CalendarEventSerializer,
@@ -18,6 +19,8 @@ from .serializers import (
     EventParticipantSerializer,
     EventResponseSerializer,
     MeetingMinutesInputSerializer,
+    EventResourceSerializer,
+    ResourceReservationInputSerializer,
 )
 from .services import find_schedule_conflict
 from apps.notifications.models import Notification
@@ -409,3 +412,151 @@ class MeetingMinutesView(APIView):
                     target_id=str(event.public_id),
                 )
         return self.get(request, public_id)
+
+
+
+class EventResourceListCreateView(generics.ListCreateAPIView):
+    serializer_class = EventResourceSerializer
+    permission_classes = [permissions.IsAuthenticated]
+    throttle_classes = [ScopedRateThrottle]
+    throttle_scope = "calendar_resource_write"
+
+    def get_queryset(self):
+        queryset = EventResource.objects.filter(is_active=True)
+        starts_at = self.request.query_params.get("starts_at")
+        ends_at = self.request.query_params.get("ends_at")
+        if bool(starts_at) != bool(ends_at):
+            raise ValidationError({"schedule": "برای بررسی دسترسی، هر دو زمان شروع و پایان لازم است."})
+        if starts_at and ends_at:
+            from django.utils.dateparse import parse_datetime
+            start = parse_datetime(starts_at)
+            end = parse_datetime(ends_at)
+            if start is None or end is None or end <= start:
+                raise ValidationError({"schedule": "بازه زمانی معتبر نیست."})
+            if timezone.is_naive(start) or timezone.is_naive(end):
+                raise ValidationError({"schedule": "زمان‌ها باید دارای منطقه زمانی باشند."})
+            busy_ids = ResourceReservation.objects.filter(
+                status=ResourceReservation.Status.RESERVED,
+                starts_at__lt=end,
+                ends_at__gt=start,
+            ).values_list("resource_id", flat=True)
+            queryset = queryset.exclude(id__in=busy_ids)
+        return queryset.order_by("resource_type", "name")
+
+    def create(self, request, *args, **kwargs):
+        if not request.user.is_staff:
+            raise NotFound("منبع پیدا نشد.")
+        return super().create(request, *args, **kwargs)
+
+    def perform_create(self, serializer):
+        serializer.save(created_by=self.request.user)
+
+
+class CalendarEventResourceView(APIView):
+    permission_classes = [permissions.IsAuthenticated]
+    throttle_classes = [ScopedRateThrottle]
+    throttle_scope = "calendar_resource_write"
+
+    def _event(self, request, public_id):
+        event = CalendarEvent.objects.filter(
+            public_id=public_id,
+            status=CalendarEvent.Status.SCHEDULED,
+        ).first()
+        if event is None:
+            raise NotFound("رویداد پیدا نشد.")
+        is_host = event.organizer_id == request.user.id
+        is_attendee = event.participants.filter(
+            user=request.user,
+            response=EventParticipant.Response.ACCEPTED,
+        ).exists()
+        if not is_host and not is_attendee:
+            raise NotFound("رویداد پیدا نشد.")
+        return event, is_host
+
+    def get(self, request, public_id):
+        event, _ = self._event(request, public_id)
+        reservations = ResourceReservation.objects.filter(
+            event=event,
+            status=ResourceReservation.Status.RESERVED,
+            resource__is_active=True,
+        ).select_related("resource", "booked_by")
+        return Response([{
+            "resource_public_id": str(item.resource.public_id),
+            "name": item.resource.name,
+            "resource_type": item.resource.resource_type,
+            "location": item.resource.location,
+            "starts_at": item.starts_at,
+            "ends_at": item.ends_at,
+            "booked_by": item.booked_by.display_name or item.booked_by.username,
+        } for item in reservations])
+
+    @transaction.atomic
+    def post(self, request, public_id):
+        event, is_host = self._event(request, public_id)
+        if not is_host:
+            raise NotFound("رویداد پیدا نشد.")
+        event = CalendarEvent.objects.select_for_update().get(pk=event.pk)
+        serializer = ResourceReservationInputSerializer(data=request.data)
+        serializer.is_valid(raise_exception=True)
+        resource = EventResource.objects.select_for_update().filter(
+            public_id=serializer.validated_data["resource_public_id"],
+            is_active=True,
+        ).first()
+        if resource is None:
+            raise NotFound("منبع فعال پیدا نشد.")
+        if resource.capacity is not None and event.capacity is not None and resource.capacity < event.capacity:
+            raise ValidationError({"resource": "ظرفیت منبع از ظرفیت رویداد کمتر است."})
+        conflict = ResourceReservation.objects.filter(
+            resource=resource,
+            status=ResourceReservation.Status.RESERVED,
+            starts_at__lt=event.ends_at,
+            ends_at__gt=event.starts_at,
+        ).exclude(event=event).exists()
+        if conflict:
+            raise ValidationError({"resource": "این اتاق یا تجهیز در بازه زمانی رویداد رزرو شده است."})
+        reservation, created = ResourceReservation.objects.get_or_create(
+            resource=resource,
+            event=event,
+            defaults={
+                "booked_by": request.user,
+                "starts_at": event.starts_at,
+                "ends_at": event.ends_at,
+                "status": ResourceReservation.Status.RESERVED,
+            },
+        )
+        if not created:
+            if reservation.status == ResourceReservation.Status.RESERVED:
+                raise ValidationError({"resource": "این منبع قبلاً برای همین رویداد رزرو شده است."})
+            reservation.booked_by = request.user
+            reservation.starts_at = event.starts_at
+            reservation.ends_at = event.ends_at
+            reservation.status = ResourceReservation.Status.RESERVED
+            reservation.cancelled_at = None
+            reservation.save(update_fields=[
+                "booked_by", "starts_at", "ends_at", "status", "cancelled_at"
+            ])
+        return Response({
+            "resource_public_id": str(resource.public_id),
+            "name": resource.name,
+            "status": reservation.status,
+            "starts_at": reservation.starts_at,
+            "ends_at": reservation.ends_at,
+        }, status=status.HTTP_201_CREATED if created else status.HTTP_200_OK)
+
+    @transaction.atomic
+    def delete(self, request, public_id, resource_public_id):
+        event, is_host = self._event(request, public_id)
+        if not is_host:
+            raise NotFound("رویداد پیدا نشد.")
+        event = CalendarEvent.objects.select_for_update().get(pk=event.pk)
+        reservation = ResourceReservation.objects.select_for_update().filter(
+            event=event,
+            resource__public_id=resource_public_id,
+            status=ResourceReservation.Status.RESERVED,
+        ).first()
+        if reservation is None:
+            raise NotFound("رزرو منبع پیدا نشد.")
+        reservation.status = ResourceReservation.Status.CANCELLED
+        reservation.cancelled_at = timezone.now()
+        reservation.save(update_fields=["status", "cancelled_at"])
+        return Response(status=status.HTTP_204_NO_CONTENT)
