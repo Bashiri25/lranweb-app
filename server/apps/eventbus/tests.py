@@ -190,3 +190,50 @@ class OutboxWorkerCommandTests(TestCase):
 
         with self.assertRaises(ValueError):
             registry.register("test.worker.duplicate")(lambda _event: None)
+
+
+from django.contrib.auth import get_user_model
+from rest_framework.test import APIClient
+
+from apps.commercial.models import PlatformManagerAccount
+
+
+class OutboxOperationsApiTests(TestCase):
+    def setUp(self):
+        self.client = APIClient()
+        self.user = get_user_model().objects.create_user(
+            username="event-ops-manager", password="not-a-real-production-password"
+        )
+        PlatformManagerAccount.objects.create(
+            user=self.user, slot=PlatformManagerAccount.Slot.FIRST, is_active=True
+        )
+
+    def test_manager_can_view_safe_event_metadata_but_not_payload_or_lease_token(self):
+        event, _ = record_event(
+            event_type="account.password_reset",
+            payload={"email": "private@example.test", "reset_token": "do-not-expose"},
+            aggregate_type="account",
+            aggregate_id="private-user-id",
+        )
+        self.client.force_authenticate(user=self.user)
+        response = self.client.get("/api/v1/events/")
+        self.assertEqual(response.status_code, 200)
+        self.assertEqual(response.data["counts"]["total"], 1)
+        self.assertEqual(response.data["events"][0]["public_id"], str(event.public_id))
+        self.assertNotIn("payload", response.data["events"][0])
+        self.assertNotIn("lease_token", response.data["events"][0])
+        self.assertNotIn("private@example.test", str(response.data))
+        self.assertNotIn("do-not-expose", str(response.data))
+
+    def test_non_manager_cannot_view_event_operations(self):
+        ordinary_user = get_user_model().objects.create_user(
+            username="ordinary-event-user", password="not-a-real-production-password"
+        )
+        self.client.force_authenticate(user=ordinary_user)
+        response = self.client.get("/api/v1/events/")
+        self.assertEqual(response.status_code, 403)
+
+    def test_event_operations_reject_invalid_filters_and_limits(self):
+        self.client.force_authenticate(user=self.user)
+        self.assertEqual(self.client.get("/api/v1/events/?status=unknown").status_code, 400)
+        self.assertEqual(self.client.get("/api/v1/events/?limit=1000").status_code, 400)
