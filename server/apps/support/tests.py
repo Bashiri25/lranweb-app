@@ -607,6 +607,30 @@ class AccountSanctionWorkflowTests(APITestCase):
         )
         self.assertIsNotNone(SanctionAwareJWTAuthentication().authenticate(request))
 
+    def test_approved_sanction_notifies_target_with_reason_and_expiry(self):
+        self.client.force_authenticate(self.manager_one_user)
+        created = self.client.post(reverse("account-sanction-list-create"), {
+            "target_user_id": str(self.target.public_id),
+            "kind": AccountSanction.Kind.TEMPORARY,
+            "duration_hours": 3,
+            "reason": "دریافت وجه از چند کاربر و خودداری مستند از تحویل کالا.",
+        }, format="json")
+        self.assertEqual(created.status_code, 201, created.data)
+        sanction = AccountSanction.objects.get(public_id=created.data["public_id"])
+        self.client.force_authenticate(self.manager_two_user)
+        approved = self.client.post(
+            reverse("account-sanction-review", kwargs={"public_id": sanction.public_id}),
+            {"decision": "approve", "review_note": "مدارک بررسی شد."}, format="json",
+        )
+        self.assertEqual(approved.status_code, 200, approved.data)
+        notice = Notification.objects.get(
+            recipient=self.target, target_type="account_sanction",
+            target_id=str(sanction.public_id),
+        )
+        self.assertIn(sanction.reason, notice.body)
+        self.assertIn("موقت", notice.body)
+        self.assertIn("پایان محدودیت", notice.body)
+
     def test_permanent_sanction_has_no_expiry_and_requires_reason(self):
         self.client.force_authenticate(self.manager_one_user)
         missing_reason = self.client.post(reverse("account-sanction-list-create"), {
