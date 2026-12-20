@@ -622,8 +622,7 @@ class MeetingActionItemStatusTests(CalendarEventAPITests):
 
     def test_unrelated_user_cannot_view_or_change_action_status(self):
         event, item = self.create_published_action_item()
-        stranger = self.create_user(username="calendar_stranger")
-        self.client.force_authenticate(stranger)
+        self.client.force_authenticate(self.outsider)
         response = self.client.patch(
             reverse(
                 "calendar-action-item-status",
