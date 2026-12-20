@@ -10,8 +10,8 @@ class IdeaTagValidationTests(SimpleTestCase):
 
     def test_trims_tags_and_removes_case_insensitive_duplicates(self):
         self.assertEqual(
-            self.serializer.validate_tags(["  فناوری ", "فناوری", "هوش مصنوعی", "هوش مصنوعی "]),
-            ["فناوری", "هوش مصنوعی"],
+            self.serializer.validate_tags(["  Technology ", "technology", "هوش مصنوعی "]),
+            ["Technology", "هوش مصنوعی"],
         )
 
     def test_accepts_an_empty_tag_list(self):
