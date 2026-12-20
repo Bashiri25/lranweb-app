@@ -9,7 +9,7 @@ import { ModuleWorkspace } from "./components/ModuleWorkspace";
 import { Activity, BriefcaseBusiness, CalendarDays, ChevronDown, CircleHelp, Command, Compass, FolderKanban, LayoutDashboard, LogOut, Menu, MessageCircle, Moon, Search, Settings, ShieldCheck, Sparkles, Sun, TrendingUp, Users, Wallet, X } from "lucide-react";
 
 type Section = "overview" | "ideas" | "messages" | "groups" | "projects" | "finance" | "calendar" | "team" | "security";
-const groups: { title: string; items: { id: Section; label: string; icon: typeof Home }[] }[] = [
+const groups: { title: string; items: { id: Section; label: string; icon: typeof LayoutDashboard }[] }[] = [
   { title: "فضای اصلی", items: [
     { id: "overview", label: "نمای کلی", icon: LayoutDashboard },
     { id: "ideas", label: "ایده‌ها و فرصت‌ها", icon: Sparkles },
@@ -57,7 +57,7 @@ export default function App() {
               <Action icon={<MessageCircle size={19}/>} tone="blue" title="رفتن به گفت‌وگوها" subtitle="ادامه ارتباط با اعضا و تیم‌ها" onClick={()=>setActive("messages")}/>
               <Action icon={<FolderKanban size={19}/>} tone="green" title="مدیریت پروژه‌ها" subtitle="پیگیری کارها و مسئولیت‌ها" onClick={()=>setActive("projects")}/>
             </div></article>
-            <article className="panel"><div className="panel-heading"><div><h2>نمای هوشمند</h2><p>مرکز خلاصه فعالیت‌های شما</p></div><Sparkles size={20}/></div><div className="empty-state"><div className="empty-illustration"><LayoutDashboard size={27}/></div><strong>هنوز داده‌ای برای نمایش نیست</strong><p>با اتصال حساب و شروع فعالیت‌ها، خلاصه شخصی شما اینجا نمایش داده می‌شود.</p></div></article>
+            <article className="panel"><div className="panel-heading"><div><h2>خلاصه فعالیت‌ها</h2><p>مرور وضعیت فضای کاری شما</p></div><Sparkles size={20}/></div><div className="empty-state"><div className="empty-illustration"><LayoutDashboard size={27}/></div><strong>هنوز داده‌ای برای نمایش نیست</strong><p>با اتصال حساب و شروع فعالیت‌ها، خلاصه شخصی شما اینجا نمایش داده می‌شود.</p></div></article>
           </section>
           <div className="privacy-note"><ShieldCheck size={18}/><span>اطلاعات خصوصی، گپ‌ها و منابع مالی فقط بر اساس سطح دسترسی شما نمایش داده خواهند شد.</span></div>
         </>:active==="security"?<SecuritySessions/>:active==="groups"?<GroupsPage/>:active==="messages"?<MessagingPage/>:<ModuleWorkspace section={active} title={titles[active]} onBack={()=>setActive("overview")}/>}
