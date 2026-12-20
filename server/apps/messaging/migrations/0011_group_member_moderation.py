@@ -56,8 +56,8 @@ class Migration(migrations.Migration):
             fields=[
                 ("id", models.BigAutoField(auto_created=True, primary_key=True, serialize=False, verbose_name="ID")),
                 ("action", models.CharField(
-                    choices=[("remove", "حذف از گروه"), ("ban", "مسدودسازی"), ("unban", "رفع مسدودسازی")],
-                    max_length=12,
+                    choices=[("remove", "حذف از گروه"), ("ban", "مسدودسازی"), ("unban", "رفع مسدودسازی"), ("manager_add", "تعیین مدیر"), ("manager_remove", "لغو مدیریت"), ("request_approve", "تأیید درخواست عضویت"), ("request_reject", "رد درخواست عضویت")],
+                    max_length=20,
                 )),
                 ("reason", models.CharField(blank=True, default="", max_length=500)),
                 ("created_at", models.DateTimeField(auto_now_add=True)),
