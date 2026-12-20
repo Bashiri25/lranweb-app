@@ -1,4 +1,5 @@
-from django.contrib.auth import get_user_model\nfrom django.db import transaction
+from django.contrib.auth import get_user_model
+from django.db import transaction
 from django.db.models import Case, When, Value, IntegerField, Q
 from django.utils import timezone
 from datetime import timedelta
@@ -11,10 +12,15 @@ from rest_framework.response import Response
 from rest_framework.views import APIView
 from apps.commercial.models import PlatformManagerAccount
 from apps.notifications.models import Notification
-from .models import (\n    SupportTicket, SupportTicketMessage, ModerationAuditLog, ModerationAppeal,\n    AccountSanction, AccountSanctionAppeal, AccountSanctionAuditLog,\n)
+from .models import (
+    SupportTicket, SupportTicketMessage, ModerationAuditLog, ModerationAppeal,
+    AccountSanction, AccountSanctionAppeal, AccountSanctionAuditLog,
+)
 from apps.messaging.models import Conversation, Participant, Message
 from .permissions import IsPlatformManager
-from .serializers import SupportTicketSerializer, SupportTicketMessageSerializer\n\nUserModel = get_user_model()
+from .serializers import SupportTicketSerializer, SupportTicketMessageSerializer
+
+UserModel = get_user_model()
 
 
 def _is_manager(user):
