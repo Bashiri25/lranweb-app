@@ -217,6 +217,27 @@ class ModerationStaffAccess(models.Model):
         ]
 
 
+class ModerationStaffAuditLog(models.Model):
+    public_id = models.UUIDField(default=uuid.uuid4, unique=True, editable=False)
+    staff_user = models.ForeignKey(settings.AUTH_USER_MODEL, on_delete=models.PROTECT, related_name="moderation_staff_audit_events")
+    actor = models.ForeignKey(settings.AUTH_USER_MODEL, on_delete=models.PROTECT, related_name="moderation_staff_audit_actions")
+    action = models.CharField(max_length=24)
+    metadata = models.JSONField(default=dict, blank=True)
+    created_at = models.DateTimeField(auto_now_add=True)
+
+    class Meta:
+        ordering = ["-created_at", "-pk"]
+        indexes = [models.Index(fields=["staff_user", "-created_at"], name="mod_staff_audit_user_idx")]
+
+    def save(self, *args, **kwargs):
+        if self.pk:
+            raise ValueError("Moderation staff audit records are append-only.")
+        super().save(*args, **kwargs)
+
+    def delete(self, *args, **kwargs):
+        raise ValueError("Moderation staff audit records cannot be deleted.")
+
+
 class AccountSanction(models.Model):
     class Kind(models.TextChoices):
         TEMPORARY = "temporary", "محدودیت موقت"
