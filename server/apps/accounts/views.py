@@ -87,8 +87,12 @@ def _verify_google_id_token(raw_token):
     return claims
 
 
-def _issue_user_tokens(user):
+def _issue_user_tokens(user, request=None):
     refresh = RefreshToken.for_user(user)
+    if request is not None:
+        device = record_login_device(request, user)
+        if device:
+            refresh["device_id"] = str(device.device_id)
     return {"refresh": str(refresh), "access": str(refresh.access_token)}
 
 
@@ -125,9 +129,8 @@ class GoogleLoginView(APIView):
             GoogleIdentity.objects.create(
                 user=user, subject=claims["sub"], email=claims["email"].lower()
             )
-        tokens = _issue_user_tokens(user)
+        tokens = _issue_user_tokens(user, request)
         record_security_event(request, SecurityAuditEvent.EventType.GOOGLE_LOGIN, user=user)
-        record_login_device(request, user)
         return Response(tokens)
 
 
@@ -400,11 +403,9 @@ class LoginOTPConfirmView(APIView):
         state.locked_until = None
         state.save(update_fields=["failed_attempts", "consecutive_lockouts", "locked_until", "updated_at"])
 
-        refresh = RefreshToken.for_user(user)
+        tokens = _issue_user_tokens(user, request)
         record_security_event(request, SecurityAuditEvent.EventType.OTP_LOGIN, user=user)
-        record_login_device(request, user)
-        return Response({"refresh": str(refresh), "access": str(refresh.access_token),
-                         "user": CurrentUserSerializer(user).data})
+        return Response({**tokens, "user": CurrentUserSerializer(user).data})
 
 class LogoutView(APIView):
     permission_classes = [permissions.IsAuthenticated]
@@ -627,3 +628,39 @@ class UserDeviceListView(APIView):
             "last_seen_at": device.last_seen_at,
             "is_current": device.device_id == current_device_id,
         } for device in devices[:50]]})
+
+
+class UserDeviceRevokeView(APIView):
+    permission_classes = [permissions.IsAuthenticated]
+
+    @transaction.atomic
+    def post(self, request, public_id):
+        device = UserDevice.objects.select_for_update().filter(
+            public_id=public_id, user=request.user, is_active=True
+        ).first()
+        if device is None:
+            raise NotFound("دستگاه فعال متعلق به حساب شما پیدا نشد.")
+
+        device.is_active = False
+        device.save(update_fields=["is_active"])
+
+        revoked_sessions = 0
+        for outstanding in OutstandingToken.objects.filter(user=request.user, expires_at__gt=timezone.now()):
+            try:
+                token = RefreshToken(outstanding.token)
+            except (TokenError, ValueError, TypeError):
+                continue
+            if str(token.get("device_id", "")) != str(device.device_id):
+                continue
+            _, created = BlacklistedToken.objects.get_or_create(token=outstanding)
+            revoked_sessions += int(created)
+
+        record_security_event(
+            request, SecurityAuditEvent.EventType.DEVICE_REVOKED,
+            user=request.user,
+            details={"device_id": str(device.device_id), "revoked_sessions": revoked_sessions},
+        )
+        return Response({
+            "detail": "دستگاه غیرفعال شد و نشست‌های تمدید مرتبط با آن باطل شدند.",
+            "revoked_sessions": revoked_sessions,
+        })
