@@ -10,6 +10,7 @@ from django.core.exceptions import ValidationError as DjangoValidationError
 from django.core.mail import send_mail
 from django.core.validators import URLValidator, validate_email
 from django.db import transaction
+from django.db.models import Q
 from django.utils import timezone
 from django.utils.encoding import force_bytes, force_str
 from django.utils.http import urlsafe_base64_encode, urlsafe_base64_decode
@@ -405,6 +406,69 @@ class PlatformAdminProfileView(PlatformAdminAPIView):
             "admin": _platform_admin_payload(profile),
             "profile_required": False,
             "equity_module_enabled": False,
+        })
+
+
+class PlatformAdminUsersView(PlatformAdminAPIView):
+    """Read-only, paginated account directory for the two platform founders."""
+
+    def get(self, request):
+        profile = self.get_admin_profile(request)
+        self.require_completed_profile(profile)
+
+        query = str(request.query_params.get("q", "")).strip()[:100]
+        status = str(request.query_params.get("status", "all")).strip().lower()
+        try:
+            page = max(1, int(request.query_params.get("page", "1")))
+        except (TypeError, ValueError):
+            page = 1
+
+        # Founder accounts are deliberately excluded from the general user directory.
+        queryset = User.objects.exclude(
+            pk__in=PlatformAdministrator.objects.values_list("user_id", flat=True)
+        ).order_by("-created_at", "-pk")
+
+        if status == "active":
+            queryset = queryset.filter(is_active=True)
+        elif status == "inactive":
+            queryset = queryset.filter(is_active=False)
+        elif status != "all":
+            raise serializers.ValidationError({"status": "وضعیت انتخاب‌شده معتبر نیست."})
+
+        if query:
+            queryset = queryset.filter(
+                Q(username__icontains=query)
+                | Q(display_name__icontains=query)
+                | Q(first_name__icontains=query)
+                | Q(last_name__icontains=query)
+                | Q(email__icontains=query)
+                | Q(phone_number__icontains=query)
+            )
+
+        total = queryset.count()
+        page_size = 25
+        start = (page - 1) * page_size
+        users = queryset[start:start + page_size]
+        return Response({
+            "count": total,
+            "page": page,
+            "page_size": page_size,
+            "total_pages": (total + page_size - 1) // page_size,
+            "users": [{
+                "public_id": str(user.public_id),
+                "username": user.username,
+                "display_name": user.display_name or user.get_full_name() or user.username,
+                "first_name": user.first_name,
+                "last_name": user.last_name,
+                "email": user.email,
+                "phone_number": user.phone_number or "",
+                "phone_verified": user.phone_verified,
+                "city": user.city,
+                "roles": user.roles if isinstance(user.roles, list) else [],
+                "profile_complete": user.is_profile_complete,
+                "is_active": user.is_active,
+                "joined_at": user.created_at,
+            } for user in users],
         })
 
 
