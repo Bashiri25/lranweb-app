@@ -17,13 +17,14 @@ from rest_framework.exceptions import AuthenticationFailed
 from rest_framework.throttling import AnonRateThrottle, UserRateThrottle
 from rest_framework.views import APIView
 from rest_framework_simplejwt.tokens import RefreshToken
+from rest_framework_simplejwt.views import TokenObtainPairView
 from rest_framework_simplejwt.exceptions import TokenError
 from rest_framework_simplejwt.token_blacklist.models import BlacklistedToken, OutstandingToken
 from .models import PhoneVerification, SecurityAuditEvent, phone_validator
 from .audit import record_security_event
 from .serializers import CurrentUserSerializer, RegistrationSerializer
 from .sms import send_verification_code
-from apps.marketplace.models import PlatformAdminAccount, PlatformAdminGrant
+from apps.marketplace.platform_controls import is_platform_admin_user as _is_platform_admin_user
 
 User = get_user_model()
 
@@ -356,6 +357,7 @@ class PlatformAdminPasswordLoginConfirmView(APIView):
         challenge.consumed_at = timezone.now()
         challenge.save(update_fields=["consumed_at"])
         refresh = RefreshToken.for_user(user)
+        refresh["platform_admin_mfa"] = True
         record_security_event(
             request, SecurityAuditEvent.EventType.PLATFORM_ADMIN_LOGIN_SUCCESS, user=user
         )
@@ -364,3 +366,9 @@ class PlatformAdminPasswordLoginConfirmView(APIView):
             "access": str(refresh.access_token),
             "user": CurrentUserSerializer(user).data,
         })
+
+
+class StandardUserTokenObtainPairView(TokenObtainPairView):
+    serializer_class = __import__(
+        "apps.accounts.serializers", fromlist=["StandardUserTokenObtainPairSerializer"]
+    ).StandardUserTokenObtainPairSerializer
