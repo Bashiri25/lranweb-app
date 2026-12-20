@@ -1,7 +1,7 @@
 from django.urls import path
 from .views import (PlatformManagerMeView, CommissionRuleListCreateView,
                     SubscriptionPlanListCreateView, DiscountCodeListCreateView,
-                    DiscountCodeDetailView, CommercialAuditListView, CommissionChargeLedgerView,
+                    DiscountCodeDetailView, CommercialAuditListView, CommissionChargeLedgerView, CommissionAllocationReconcileView,
                     ManagerDecisionListCreateView, ManagerDecisionVoteView, ManagerDecisionFinalizeView,
                     ManagerEquityTransferRequestListCreateView, ManagerEquityTransferReviewView, ManagerEquityOpeningProposalListCreateView, ManagerEquityOpeningReviewView, EquityRegisterView, FinancialAccountListCreateView, FinancialTransactionListCreateView, FinancialTransactionReviewView, FinancialLedgerView, FinancialSummaryView, ManagerCommissionBalanceView, ManagerCommissionPayoutListCreateView, ManagerCommissionPayoutCancelView, EmployeeSalaryExpenseListCreateView, EmployeeSalaryExpenseReviewView)
 
@@ -9,6 +9,7 @@ urlpatterns = [
     path("managers/me/", PlatformManagerMeView.as_view(), name="platform-manager-me"),
     path("commissions/", CommissionRuleListCreateView.as_view(), name="commission-rules"),
     path("commission-ledger/", CommissionChargeLedgerView.as_view(), name="commission-charge-ledger"),
+    path("commission-ledger/reconcile/", CommissionAllocationReconcileView.as_view(), name="commission-allocation-reconcile"),
     path("subscription-plans/", SubscriptionPlanListCreateView.as_view(), name="subscription-plans"),
     path("discount-codes/", DiscountCodeListCreateView.as_view(), name="discount-codes"),
     path("discount-codes/<uuid:public_id>/", DiscountCodeDetailView.as_view(), name="discount-code-detail"),
