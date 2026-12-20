@@ -6,6 +6,7 @@ from apps.commercial.models import PlatformManagerAccount
 from .models import (
     SupportTicket, SupportTicketMessage, ModerationAuditLog,
     AccountSanction, AccountSanctionAppeal, AccountSanctionAuditLog,
+    ModerationStaffAccess, ModerationStaffAuditLog,
 )
 from apps.messaging.models import Conversation, Participant, Message
 from apps.notifications.models import Notification
@@ -659,6 +660,77 @@ class AccountSanctionWorkflowTests(APITestCase):
         )
         self.assertIsNotNone(SanctionAwareJWTAuthentication().authenticate(request))
         self.assertFalse(sanction.is_effective)
+
+    def test_moderation_staff_can_request_bounded_minute_sanction_but_cannot_approve(self):
+        staff = User.objects.create_user(username="moderation_staff_one", password="test-pass-123")
+        self.client.force_authenticate(self.manager_one_user)
+        grant = self.client.post(reverse("moderation-staff-access"), {
+            "user_id": str(staff.public_id), "can_request_sanctions": True,
+            "max_duration_minutes": 120,
+        }, format="json")
+        self.assertEqual(grant.status_code, 201, grant.data)
+        self.assertTrue(ModerationStaffAuditLog.objects.filter(
+            staff_user=staff, actor=self.manager_one_user, action="access_created"
+        ).exists())
+
+        self.client.force_authenticate(staff)
+        created = self.client.post(reverse("account-sanction-list-create"), {
+            "target_user_id": str(self.target.public_id),
+            "kind": AccountSanction.Kind.TEMPORARY, "duration_minutes": 45,
+            "reason": "شواهد اولیه از دریافت وجه و عدم تحویل کالا ثبت شده است.",
+        }, format="json")
+        self.assertEqual(created.status_code, 201, created.data)
+        sanction = AccountSanction.objects.get(public_id=created.data["public_id"])
+        self.assertEqual(sanction.status, AccountSanction.Status.PENDING)
+        self.assertAlmostEqual((sanction.expires_at - sanction.starts_at).total_seconds(), 2700, delta=2)
+        denied = self.client.post(reverse("account-sanction-review", kwargs={"public_id": sanction.public_id}),
+                                  {"decision": "approve"}, format="json")
+        self.assertEqual(denied.status_code, 403)
+
+        self.client.force_authenticate(self.manager_two_user)
+        approved = self.client.post(reverse("account-sanction-review", kwargs={"public_id": sanction.public_id}),
+                                    {"decision": "approve"}, format="json")
+        self.assertEqual(approved.status_code, 200, approved.data)
+        sanction.refresh_from_db()
+        self.assertEqual(sanction.status, AccountSanction.Status.ACTIVE)
+        self.assertAlmostEqual((sanction.expires_at - sanction.starts_at).total_seconds(), 2700, delta=2)
+
+    def test_moderation_staff_cannot_exceed_assigned_duration_or_request_permanent_ban(self):
+        staff = User.objects.create_user(username="moderation_staff_limited", password="test-pass-123")
+        ModerationStaffAccess.objects.create(user=staff, assigned_by=self.manager_one_user, max_duration_minutes=30)
+        self.client.force_authenticate(staff)
+        too_long = self.client.post(reverse("account-sanction-list-create"), {
+            "target_user_id": str(self.target.public_id), "kind": AccountSanction.Kind.TEMPORARY,
+            "duration_hours": 1,
+            "reason": "شواهد اولیه از رفتار فریبکارانه و آسیب به کاربران وجود دارد.",
+        }, format="json")
+        permanent = self.client.post(reverse("account-sanction-list-create"), {
+            "target_user_id": str(self.target.public_id), "kind": AccountSanction.Kind.PERMANENT,
+            "reason": "تخلف جدی و مستند برای بررسی مدیران.",
+        }, format="json")
+        self.assertEqual(too_long.status_code, 403)
+        self.assertEqual(permanent.status_code, 403)
+        self.assertEqual(AccountSanction.objects.count(), 0)
+
+    def test_only_platform_managers_can_grant_or_revoke_moderation_staff_access(self):
+        staff = User.objects.create_user(username="moderation_staff_revoked", password="test-pass-123")
+        self.client.force_authenticate(self.manager_one_user)
+        grant = self.client.post(reverse("moderation-staff-access"), {
+            "user_id": str(staff.public_id), "max_duration_minutes": 60,
+        }, format="json")
+        self.assertEqual(grant.status_code, 201)
+        access = ModerationStaffAccess.objects.get(user=staff)
+        self.client.force_authenticate(staff)
+        denied = self.client.post(reverse("moderation-staff-access"), {"user_id": str(self.target.public_id)}, format="json")
+        self.assertEqual(denied.status_code, 403)
+        self.client.force_authenticate(self.manager_two_user)
+        revoked = self.client.delete(reverse("moderation-staff-access-detail", kwargs={"public_id": access.public_id}))
+        self.assertEqual(revoked.status_code, 200)
+        access.refresh_from_db()
+        self.assertFalse(access.is_active)
+        self.assertTrue(ModerationStaffAuditLog.objects.filter(
+            staff_user=staff, actor=self.manager_two_user, action="access_revoked"
+        ).exists())
 
     def test_sanction_audit_log_rejects_queryset_mutations(self):
         sanction = AccountSanction.objects.create(
