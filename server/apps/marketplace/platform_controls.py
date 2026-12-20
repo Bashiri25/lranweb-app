@@ -71,7 +71,12 @@ def _validate_payload(category, action, payload):
         missing = [key for key in required if key not in payload]
         if missing:
             raise ValidationError({"payload": "فیلدهای لازم: " + ", ".join(missing)})
-        if int(payload["price_amount"]) < 0 or int(payload["duration_days"]) <= 0:
+        try:
+            price_amount = int(payload["price_amount"])
+            duration_days = int(payload["duration_days"])
+        except (TypeError, ValueError):
+            raise ValidationError({"payload": "قیمت و مدت اشتراک باید عدد صحیح باشند."})
+        if price_amount < 0 or duration_days <= 0:
             raise ValidationError({"payload": "قیمت نمی‌تواند منفی و مدت باید مثبت باشد."})
         _date(payload["effective_from"], "effective_from")
     elif category == PlatformChangeRequest.Category.PLATFORM_DISCOUNT:
@@ -149,9 +154,14 @@ def _apply_subscription(payload):
 
 def _apply_platform_discount(action, payload):
     if action == "create":
+        normalized_code = str(payload["code"]).strip().upper()
+        if StoreDiscountCode.objects.filter(
+            code=normalized_code, is_active=True, is_exhausted=False, deleted_at__isnull=True
+        ).exists():
+            raise ValidationError({"code": "این کد در حال حاضر رزرو شده است."})
         return StoreDiscountCode.objects.create(
             seller=None, issuer=StoreDiscountCode.Issuer.PLATFORM,
-            code=payload["code"], discount_type=payload["discount_type"],
+            code=normalized_code, discount_type=payload["discount_type"],
             value=int(payload["value"]),
             max_discount_amount=payload.get("max_discount_amount"),
             minimum_order_amount=int(payload.get("minimum_order_amount", 0)),
@@ -164,7 +174,7 @@ def _apply_platform_discount(action, payload):
         )
     try:
         code = StoreDiscountCode.objects.select_for_update().get(
-            pk=int(payload["discount_code_id"]), issuer=StoreDiscountCode.Issuer.PLATFORM
+            pk=int(payload["discount_code_id"]), issuer=StoreDiscountCode.Issuer.PLATFORM, deleted_at__isnull=True
         )
     except (StoreDiscountCode.DoesNotExist, TypeError, ValueError):
         raise ValidationError({"discount_code_id": "کد تخفیف پلتفرم پیدا نشد."})
@@ -178,6 +188,8 @@ def _apply_platform_discount(action, payload):
         "ends_at", "usage_limit", "per_user_limit", "applies_to_all_products",
     }
     updates = {key: value for key, value in payload.items() if key in allowed}
+    if not updates:
+        raise ValidationError({"payload": "هیچ فیلد قابل تغییری ارسال نشده است."})
     for key in ("starts_at", "ends_at"):
         if key in updates:
             updates[key] = _date(updates[key], key)
