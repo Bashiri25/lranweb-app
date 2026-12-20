@@ -4,7 +4,6 @@ from .views import (
     PhoneVerificationSendView, PhoneVerificationConfirmView, LoginOTPRequestView,
     LoginOTPConfirmView, LogoutView, LogoutAllView, SessionListView, SessionRevokeView,
     GoogleLoginView, GoogleIdentityLinkView,
-    GoogleLoginView, GoogleIdentityLinkView,
 )
 
 urlpatterns = [
@@ -15,8 +14,6 @@ urlpatterns = [
     path("phone/verify/", PhoneVerificationConfirmView.as_view(), name="phone-verify"),
     path("login/otp/request/", LoginOTPRequestView.as_view(), name="login-otp-request"),
     path("login/otp/confirm/", LoginOTPConfirmView.as_view(), name="login-otp-confirm"),
-    path("login/google/", GoogleLoginView.as_view(), name="google-login"),
-    path("login/google/link/", GoogleIdentityLinkView.as_view(), name="google-identity-link"),
     path("login/google/", GoogleLoginView.as_view(), name="google-login"),
     path("login/google/link/", GoogleIdentityLinkView.as_view(), name="google-identity-link"),
     path("logout/", LogoutView.as_view(), name="logout"),
