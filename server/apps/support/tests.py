@@ -732,6 +732,17 @@ class AccountSanctionWorkflowTests(APITestCase):
             staff_user=staff, actor=self.manager_two_user, action="access_revoked"
         ).exists())
 
+    def test_moderation_staff_audit_log_rejects_queryset_mutations(self):
+        staff = User.objects.create_user(username="moderation_audit_staff", password="test-pass-123")
+        event = ModerationStaffAuditLog.objects.create(
+            staff_user=staff, actor=self.manager_one_user, action="access_created",
+            metadata={"can_request_sanctions": True},
+        )
+        with self.assertRaises(ValueError):
+            ModerationStaffAuditLog.objects.filter(pk=event.pk).update(metadata={"tampered": True})
+        with self.assertRaises(ValueError):
+            ModerationStaffAuditLog.objects.filter(pk=event.pk).delete()
+
     def test_sanction_audit_log_rejects_queryset_mutations(self):
         sanction = AccountSanction.objects.create(
             target_user=self.target,
