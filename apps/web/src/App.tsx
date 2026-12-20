@@ -2,7 +2,8 @@ import { useState } from "react";
 import { useAuthStore } from "./auth/session";
 import { logoutCurrentSession } from "./auth/api";
 import { SecuritySessions } from "./security/SecuritySessions";
-import { Activity, Bell, BriefcaseBusiness, CalendarDays, ChevronDown, CircleHelp, Command, Compass, FolderKanban, Home, LayoutDashboard, LogOut, Menu, MessageCircle, Moon, Search, Settings, ShieldCheck, Sparkles, Sun, TrendingUp, Users, Wallet, X } from "lucide-react";
+import { NotificationCenter } from "./notifications/NotificationCenter";
+import { Activity, BriefcaseBusiness, CalendarDays, ChevronDown, CircleHelp, Command, Compass, FolderKanban, Home, LayoutDashboard, LogOut, Menu, MessageCircle, Moon, Search, Settings, ShieldCheck, Sparkles, Sun, TrendingUp, Users, Wallet, X } from "lucide-react";
 
 type Section = "overview" | "ideas" | "messages" | "groups" | "projects" | "finance" | "calendar" | "team" | "security";
 const groups: { title: string; items: { id: Section; label: string; icon: typeof Home }[] }[] = [
@@ -37,7 +38,7 @@ export default function App() {
     </aside>
     {sidebarOpen&&<button className="sidebar-scrim" aria-label="بستن منو" onClick={()=>setSidebarOpen(false)}/>}
     <main className="main-area">
-      <header className="topbar"><button className="icon-button mobile-menu" aria-label="باز کردن منو" onClick={()=>setSidebarOpen(true)}><Menu size={21}/></button><div className="breadcrumbs"><span>فضای کاری</span><span className="crumb-separator">/</span><strong>{titles[active]}</strong></div><div className="topbar-actions"><label className="global-search"><Search size={17}/><input value={query} onChange={e=>setQuery(e.target.value)} placeholder="جست‌وجو در بخش‌های مجاز..."/><kbd>⌘ K</kbd></label><button className="icon-button" aria-label="تغییر پوسته" onClick={()=>setDark(!dark)}>{dark?<Sun size={19}/>:<Moon size={19}/>}</button><button className="icon-button notification-button" aria-label="اعلان‌ها"><Bell size={19}/><i/></button><div className="top-avatar">م</div></div></header>
+      <header className="topbar"><button className="icon-button mobile-menu" aria-label="باز کردن منو" onClick={()=>setSidebarOpen(true)}><Menu size={21}/></button><div className="breadcrumbs"><span>فضای کاری</span><span className="crumb-separator">/</span><strong>{titles[active]}</strong></div><div className="topbar-actions"><label className="global-search"><Search size={17}/><input value={query} onChange={e=>setQuery(e.target.value)} placeholder="جست‌وجو در بخش‌های مجاز..."/><kbd>⌘ K</kbd></label><button className="icon-button" aria-label="تغییر پوسته" onClick={()=>setDark(!dark)}>{dark?<Sun size={19}/>:<Moon size={19}/>}</button><NotificationCenter/><div className="top-avatar">م</div></div></header>
       <div className="page-content">
         <div className="welcome-row"><div><p className="eyebrow">فضای کاری شما</p><h1>{active==="overview"?"خوش آمدید 👋":titles[active]}</h1><p className="page-subtitle">{active==="overview"?"همه چیزهایی که برای ادامه مسیر نیاز دارید، یک‌جا جمع شده‌اند.":"این بخش به‌تدریج به API اصلی پلتفرم متصل می‌شود."}</p></div><button className="primary-button" onClick={()=>setActive("ideas")}><Sparkles size={17}/> کشف فرصت‌ها</button></div>
         {active==="overview"?<>
