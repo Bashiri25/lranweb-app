@@ -4,7 +4,7 @@ import secrets
 from django.conf import settings
 
 
-_SCRIPT_TAG = re.compile(rb"<script(?=[\\s>])", re.IGNORECASE)
+_SCRIPT_TAG = re.compile(rb"<script(?=[\s>])", re.IGNORECASE)
 
 
 class SecurityHeadersMiddleware:
