@@ -100,6 +100,7 @@ CACHE_URL=redis://redis.internal:6379/1
 DJANGO_DEBUG=False
 DJANGO_SECURE_SSL_REDIRECT=True
 DJANGO_TRUST_X_FORWARDED_PROTO=True
+DJANGO_NUM_PROXIES=1  # فقط اگر دقیقاً یک reverse proxy مورداعتماد دارید
 ```
 در Docker Compose توسعه، سرویس Redis داخلی اضافه شده و backend از `redis://cache:6379/1` استفاده می‌کند. در استقرار واقعی، Redis باید احراز هویت/شبکه خصوصی، محدودیت دسترسی، مانیتورینگ و نسخه پشتیبان متناسب با نیاز داشته باشد.
 
@@ -107,6 +108,7 @@ DJANGO_TRUST_X_FORWARDED_PROTO=True
 فایل نمونه `deploy/nginx/ideafarin.conf.example` محدودیت تعداد درخواست و اتصال، محدودیت سخت‌تر مسیرهای احراز هویت، timeout و TLS را نشان می‌دهد. دامنه، گواهی TLS، اندازه مجاز upload و نرخ‌ها باید با بار واقعی و نیازهای محصول بازبینی شوند.
 - برای حملات حجمی و L3/L4، Nginx یا Django به‌تنهایی کافی نیستند؛ سرویس CDN/WAF و DDoS protection در لبه شبکه و نزد ارائه‌دهنده زیرساخت لازم است.
 - در صورت استفاده از CDN، فقط IPهای رسمی همان CDN را در تنظیمات trusted proxy وارد کنید و دسترسی مستقیم اینترنت به origin را با firewall ببندید. به هدرهای ارسالی کاربر مانند `X-Forwarded-For` بدون proxy قابل اعتماد تکیه نکنید.
+- مقدار `DJANGO_NUM_PROXIES` باید با تعداد proxyهای واقعاً مورداعتماد و زنجیره‌ای که هدر `X-Forwarded-For` را پاک‌سازی/تکمیل می‌کند هماهنگ باشد؛ مقدار اشتباه می‌تواند محدودیت IP را بی‌اثر یا باعث اشتراک IP همه کاربران کند.
 - Redis، PostgreSQL و پورت داخلی backend نباید مستقیماً از اینترنت قابل دسترس باشند.
 
 ### مقابله با دسته‌های حمله
