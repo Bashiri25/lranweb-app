@@ -27,6 +27,7 @@
         <a href="#investment-page" data-route="investment-page">سرمایه‌گذاری</a>
         <a href="#learning-page" data-route="learning-page">مرکز آموزش</a>
         <a href="#events-page" data-route="events-page">رویدادها و وبینارها</a>
+        <a href="#extensions-page" data-route="extensions-page">مرکز افزونه‌ها</a>
       </nav>
       <div class="side-label">فضای شخصی</div>
       <nav class="side-nav">
@@ -159,7 +160,31 @@
     </main>
   </div>
 
-  <div class="modal-backdrop" id="loginModal" hidden>
+  <section class="page-view" data-page="extensions-page" id="extensions-page">
+  <div class="page-heading"><div><span class="eyebrow">EXTENSION CENTER</span><h1>مرکز افزونه‌ها</h1><p>امکانات تأییدشده را کشف کن و از پنل مدیریت، چرخه بررسی افزونه‌ها را کنترل کن.</p></div><button type="button" class="btn btn-outline" id="refreshExtensions">به‌روزرسانی فهرست</button></div>
+  <div class="extension-intro panel-card"><div><span class="eyebrow">SAFE BY DESIGN</span><h2>افزونه‌ها با دسترسی محدود</h2><p>فقط افزونه‌های فعال نمایش داده می‌شوند. اطلاعات محرمانه تنظیمات و کد اجرایی افزونه از این بخش دریافت یا اجرا نمی‌شود.</p></div><div class="extension-intro-mark" aria-hidden="true">✧</div></div>
+  <div class="extension-toolbar"><label class="page-search">⌕ <input id="extensionSearch" type="search" placeholder="جست‌وجوی نام، ناشر یا توضیحات افزونه"></label><span id="extensionCount" class="extension-count">در حال آماده‌سازی فهرست…</span></div>
+  <div id="extensionPublicList" class="extension-grid" aria-live="polite"><p class="api-empty-state">برای دریافت افزونه‌های فعال، وارد حساب شو و فهرست را به‌روزرسانی کن.</p></div>
+  <section class="extension-admin panel-card" id="extensionAdminPanel" hidden>
+    <div class="section-heading"><div><span class="eyebrow">ADMINISTRATION</span><h2>مدیریت افزونه‌ها</h2><p>این بخش فقط برای مدیر کل در دسترس است.</p></div></div>
+    <form id="extensionCreateForm" class="extension-create-form">
+      <label>نام افزونه<input name="name" maxlength="120" required></label>
+      <label>شناسه یکتا (لاتین)<input name="slug" pattern="[a-z0-9]+(?:-[a-z0-9]+)*" maxlength="80" required></label>
+      <label>نسخه<input name="version" value="1.0.0" maxlength="32" required></label>
+      <label>ناشر<input name="publisher" maxlength="120"></label>
+      <label class="extension-wide">توضیحات<textarea name="description" rows="3" maxlength="2000"></textarea></label>
+      <fieldset class="extension-wide"><legend>دسترسی‌های درخواستی</legend>
+        <label><input type="checkbox" name="capabilities" value="read_profile"> مشاهده پروفایل</label>
+        <label><input type="checkbox" name="capabilities" value="read_public_ideas"> مشاهده ایده‌های عمومی</label>
+        <label><input type="checkbox" name="capabilities" value="send_notifications"> ارسال اعلان</label>
+        <label><input type="checkbox" name="capabilities" value="add_dashboard_widget"> افزودن ابزارک داشبورد</label>
+      </fieldset>
+      <button class="btn btn-glow" type="submit">ثبت پیش‌نویس افزونه</button><p id="extensionCreateMessage" class="form-message" role="status"></p>
+    </form>
+    <div class="extension-admin-list" id="extensionAdminList"><p class="api-empty-state">فهرست مدیریتی هنوز بارگذاری نشده است.</p></div>
+  </section>
+</section>
+<div class="modal-backdrop" id="loginModal" hidden>
     <section class="login-modal" role="dialog" aria-modal="true" aria-labelledby="loginTitle">
       <button type="button" class="modal-close" id="closeLogin" aria-label="بستن">×</button><h2 id="loginTitle">به ایده‌آفرین خوش آمدی</h2><p>برای ورود به فضای همکاری و فرصت‌ها وارد حساب خود شو.</p>
       <form id="loginForm"><label>نام کاربری<input name="username" autocomplete="username" required placeholder="نام کاربری"></label><label>رمز عبور<input name="password" type="password" autocomplete="current-password" required placeholder="رمز عبور"></label><button class="btn btn-glow btn-submit" type="submit">ورود به حساب</button><p class="form-message" id="loginMessage" role="status"></p></form>
@@ -178,5 +203,6 @@
   <script src="./app.js" defer></script>
   <script src="./auth-live.js" defer></script>
   <script src="./messaging-live.js" defer></script>
+  <script src="./extensions-live.js" defer></script>
 </body>
 </html>
