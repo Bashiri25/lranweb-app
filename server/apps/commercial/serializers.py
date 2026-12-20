@@ -188,3 +188,9 @@ class ManagerEquityTransferRequestSerializer(serializers.ModelSerializer):
         if not value:
             raise serializers.ValidationError("نام دریافت‌کننده الزامی است.")
         return value
+
+    def validate_recipient_identifier(self, value):
+        value = value.strip()
+        if not value:
+            raise serializers.ValidationError("شناسه یکتای سهام‌دار برای ثبت در دفتر سهام الزامی است.")
+        return value
