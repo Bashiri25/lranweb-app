@@ -1,12 +1,32 @@
 from datetime import timedelta
 from decimal import Decimal
 from django.contrib.auth import get_user_model
+from django.test import SimpleTestCase
 from django.utils import timezone
 from rest_framework.test import APITestCase
 from apps.marketplace.models import Order, OrderItem, Product, SellerProfile
 from .models import PlatformManagerAccount, CommissionRule, CommissionCharge, DiscountCode, SubscriptionPlan, CommercialAuditLog, ManagerEquityTransferRequest, ManagerEquityOpeningProposal, EquityHolder, EquityLedgerEntry, FinancialAccount, FinancialTransaction, FinancialLedgerEntry, ManagerCommissionAllocation, ManagerCommissionPayoutRequest, EmployeeSalaryExpense, EquityHolderCommissionAllocation, EmployeeSalaryExpenseAllocation
 
 User = get_user_model()
+
+
+class AuditRedactionTests(SimpleTestCase):
+    def test_audit_output_masks_nested_personal_and_financial_identifiers(self):
+        from apps.commercial.views import _redact_audit_value
+        source = {
+            "recipient_identifier": "NATIONAL-ID-SECRET",
+            "identifier": "PRIVATE-ID",
+            "bank_account": "BANK-SECRET",
+            "safe_status": "approved",
+            "nested": [{"email": "private@example.test", "amount": "1000"}],
+        }
+        redacted = _redact_audit_value(source)
+        self.assertEqual(redacted["recipient_identifier"], "[محافظت‌شده]")
+        self.assertEqual(redacted["identifier"], "[محافظت‌شده]")
+        self.assertEqual(redacted["bank_account"], "[محافظت‌شده]")
+        self.assertEqual(redacted["safe_status"], "approved")
+        self.assertEqual(redacted["nested"][0]["email"], "[محافظت‌شده]")
+        self.assertEqual(redacted["nested"][0]["amount"], "1000")
 
 
 class CommercialManagerAccessTests(APITestCase):
