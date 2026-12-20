@@ -2,6 +2,7 @@ from django.contrib.auth import get_user_model
 from django.test import TestCase
 from rest_framework.test import APIClient
 from apps.ideas.models import Idea
+from apps.notifications.models import Notification
 from .models import Team, TeamInvitation
 
 User = get_user_model()
@@ -58,3 +59,45 @@ class TeamInvitationPrivacyTests(TestCase):
             {"decision": "accept"}, format="json"
         )
         self.assertEqual(response.status_code, 200)
+        self.assertTrue(Notification.objects.filter(
+            recipient=self.owner,
+            actor=self.invited,
+            notification_type=Notification.Type.TEAM,
+            target_type="team_invitation",
+            target_id=str(self.invitation.public_id),
+        ).exists())
+
+    def test_creating_invitation_notifies_only_invited_user(self):
+        self.client.force_authenticate(self.owner)
+        response = self.client.post(self.url, {
+            "invited_user": self.other.id,
+            "message": "لطفاً به تیم ما بپیوند."
+        }, format="json")
+        self.assertEqual(response.status_code, 201)
+        invitation_id = response.data["public_id"]
+        self.assertTrue(Notification.objects.filter(
+            recipient=self.other,
+            actor=self.owner,
+            notification_type=Notification.Type.TEAM,
+            target_type="team_invitation",
+            target_id=invitation_id,
+        ).exists())
+        self.assertFalse(Notification.objects.filter(
+            recipient=self.invited,
+            target_id=invitation_id,
+        ).exists())
+
+    def test_declining_invitation_notifies_inviter(self):
+        self.client.force_authenticate(self.invited)
+        response = self.client.post(
+            f"/api/v1/teams/invitations/{self.invitation.public_id}/respond/",
+            {"decision": "decline"}, format="json"
+        )
+        self.assertEqual(response.status_code, 200)
+        self.assertTrue(Notification.objects.filter(
+            recipient=self.owner,
+            actor=self.invited,
+            target_type="team_invitation",
+            target_id=str(self.invitation.public_id),
+            title="پاسخ به دعوت‌نامه تیم",
+        ).exists())
