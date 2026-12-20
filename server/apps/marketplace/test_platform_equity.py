@@ -60,6 +60,18 @@ class PlatformEquityGovernanceTests(TestCase):
         self.assertEqual(PlatformEquityHolding.objects.get(user=self.first).shares, 6000)
         self.assertFalse(PlatformEquityHolding.objects.filter(user=self.recipient).exists())
 
+    def test_pending_transfers_reserve_available_shares(self):
+        self.initialize()
+        submit_platform_equity_transfer(
+            actor=self.first, target_user_id=self.recipient.pk, shares=4000
+        )
+        with self.assertRaises(ValidationError):
+            submit_platform_equity_transfer(
+                actor=self.first, target_user_id=self.recipient.pk, shares=3000
+            )
+        # The manager still owns 6,000 shares, but only 2,000 are unreserved.
+        self.assertEqual(PlatformEquityHolding.objects.get(user=self.first).shares, 6000)
+
     def test_insufficient_balance_is_rejected_before_request(self):
         self.initialize()
         with self.assertRaises(ValidationError):
