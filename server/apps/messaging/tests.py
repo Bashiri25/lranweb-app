@@ -142,3 +142,81 @@ class MessagePrivacyTests(APITestCase):
             notification_type=Notification.Type.MESSAGE,
             target_id=str(self.conversation.public_id),
         ).exists())
+
+    def test_rejoining_group_hides_messages_from_previous_membership(self):
+        group_conversation = Conversation.objects.create(
+            created_by=self.owner,
+            title="گروه آزمایشی",
+            conversation_type=Conversation.ConversationType.GROUP,
+        )
+        group = CommunityGroup.objects.create(
+            conversation=group_conversation,
+            created_by=self.owner,
+            is_active=True,
+        )
+        participant = Participant.objects.create(
+            conversation=group_conversation,
+            user=self.other,
+            is_active=True,
+        )
+        old_message = Message.objects.create(
+            conversation=group_conversation,
+            sender=self.owner,
+            body="پیام پیش از خروج",
+        )
+        participant.is_active = False
+        participant.save(update_fields=["is_active"])
+
+        self.client.force_authenticate(self.other)
+        response = self.client.post(
+            f"/api/v1/messaging/community/groups/{group_conversation.public_id}/join/",
+            {}, format="json"
+        )
+        self.assertEqual(response.status_code, 200)
+        participant.refresh_from_db()
+        self.assertGreater(participant.joined_at, old_message.created_at)
+
+        history = self.client.get(
+            f"/api/v1/messaging/conversations/{group_conversation.public_id}/messages/"
+        )
+        self.assertEqual(history.status_code, 200)
+        self.assertEqual(history.data["results"], [])
+
+        direct_edit = self.client.post(
+            f"/api/v1/messaging/messages/{old_message.public_id}/",
+            {"body": "تغییر غیرمجاز"},
+            format="json",
+        )
+        self.assertEqual(direct_edit.status_code, 404)
+
+    def test_conversation_list_reports_unread_count_and_read_endpoint_clears_it(self):
+        recipient = User.objects.create_user(username="unread-recipient", password="Strong-pass-928!")
+        Participant.objects.create(conversation=self.conversation, user=recipient)
+        Message.objects.create(
+            conversation=self.conversation,
+            sender=recipient,
+            body="پیام خوانده‌نشده",
+        )
+        self.client.force_authenticate(self.owner)
+
+        listing = self.client.get("/api/v1/messaging/conversations/")
+        self.assertEqual(listing.status_code, 200)
+        conversation_data = next(
+            item for item in listing.data["results"]
+            if item["public_id"] == str(self.conversation.public_id)
+        )
+        self.assertEqual(conversation_data["unread_count"], 1)
+
+        read = self.client.post(
+            f"/api/v1/messaging/conversations/{self.conversation.public_id}/read/",
+            {}, format="json"
+        )
+        self.assertEqual(read.status_code, 200)
+        self.assertEqual(read.data["unread_count"], 0)
+
+        refreshed = self.client.get("/api/v1/messaging/conversations/")
+        refreshed_data = next(
+            item for item in refreshed.data["results"]
+            if item["public_id"] == str(self.conversation.public_id)
+        )
+        self.assertEqual(refreshed_data["unread_count"], 0)
