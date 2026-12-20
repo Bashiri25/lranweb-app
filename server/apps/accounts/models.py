@@ -140,8 +140,8 @@ class PlatformAdminMessage(models.Model):
     class Meta:
         ordering = ["created_at"]
         indexes = [
-            models.Index(fields=["sender", "recipient", "created_at"]),
-            models.Index(fields=["recipient", "read_at"]),
+            models.Index(fields=["sender", "recipient", "created_at"], name="acc_padmin_msg_sender_idx"),
+            models.Index(fields=["recipient", "read_at"], name="acc_padmin_msg_recipient_idx"),
         ]
 
     def __str__(self):
