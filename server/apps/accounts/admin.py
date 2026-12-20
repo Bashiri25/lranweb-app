@@ -1,6 +1,6 @@
 from django.contrib import admin
 from django.contrib.auth.admin import UserAdmin
-from .models import User, UserConnection, SecurityAuditEvent
+from .models import User, UserConnection, SecurityAuditEvent, UserSession
 
 @admin.register(User)
 class CustomUserAdmin(UserAdmin):
@@ -29,6 +29,23 @@ class SecurityAuditEventAdmin(admin.ModelAdmin):
         "public_id", "user", "event_type", "success", "ip_address",
         "user_agent", "details", "created_at",
     )
+
+    def has_add_permission(self, request):
+        return False
+
+    def has_change_permission(self, request, obj=None):
+        return False
+
+    def has_delete_permission(self, request, obj=None):
+        return False
+
+
+@admin.register(UserSession)
+class UserSessionAdmin(admin.ModelAdmin):
+    list_display = ("user", "session_id", "device", "is_active", "created_at", "revoked_at")
+    list_filter = ("is_active", "created_at")
+    search_fields = ("user__username", "user__email", "session_id")
+    readonly_fields = ("session_id", "user", "device", "created_at", "revoked_at", "is_active")
 
     def has_add_permission(self, request):
         return False
