@@ -879,6 +879,21 @@ class UserRatingReportReviewView(APIView):
             action=UserRatingModerationAudit.Action.REPORT_REVIEWED,
             metadata={"outcome": outcome, "review_note": note.strip()},
         )
+        Notification.objects.create(
+            recipient=report.reporter, actor=request.user,
+            notification_type=Notification.Type.SYSTEM,
+            title="نتیجه بررسی گزارش نظر",
+            body=("گزارش شما تأیید شد و نظر مخفی شد." if outcome == "upheld" else "گزارش شما پس از بررسی تأیید نشد."),
+            target_type="rating_report", target_id=str(report.public_id),
+        )
+        if outcome == "upheld":
+            Notification.objects.create(
+                recipient=rating.author, actor=request.user,
+                notification_type=Notification.Type.SYSTEM,
+                title="مخفی‌شدن نظر شما",
+                body="نظر شما به دلیل نقض قوانین مخفی شد؛ در صورت اعتراض تا ۱۴ روز فرصت دارید.",
+                target_type="rating_report", target_id=str(report.public_id),
+            )
         return Response({"public_id": str(report.public_id), "status": report.status})
 
 
@@ -985,6 +1000,13 @@ class UserRatingReportAppealReviewView(APIView):
             report=report, actor=request.user,
             action=UserRatingModerationAudit.Action.APPEAL_REVIEWED,
             metadata={"appeal_public_id": str(appeal.public_id), "outcome": outcome, "review_note": note.strip()},
+        )
+        Notification.objects.create(
+            recipient=appeal.appellant, actor=request.user,
+            notification_type=Notification.Type.SYSTEM,
+            title="نتیجه بررسی اعتراض به نظر",
+            body=("اعتراض شما پذیرفته شد و مخفی‌سازی نظر لغو شد." if outcome == "overturned" else "پس از بررسی دوباره، تصمیم مخفی‌سازی تأیید شد."),
+            target_type="rating_report_appeal", target_id=str(appeal.public_id),
         )
         return Response({"public_id": str(appeal.public_id), "status": appeal.status})
 
