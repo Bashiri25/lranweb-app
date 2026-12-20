@@ -117,3 +117,26 @@ class OrderSerializer(serializers.ModelSerializer):
             }
             for redemption in order.discount_redemptions.select_related("discount_code", "discount_code__seller").all()
         ]
+
+
+class PublicStoreProductSerializer(serializers.ModelSerializer):
+    class Meta:
+        model = Product
+        fields = ["public_id", "title", "description", "category", "sku",
+                  "price_amount", "currency", "stock_quantity", "created_at"]
+        read_only_fields = fields
+
+
+class PublicStoreSerializer(serializers.ModelSerializer):
+    products = serializers.SerializerMethodField()
+
+    class Meta:
+        model = SellerProfile
+        fields = ["slug", "store_name", "description", "created_at", "products"]
+        read_only_fields = fields
+
+    def get_products(self, store):
+        products = store.products.filter(
+            status=Product.Status.ACTIVE, stock_quantity__gt=0
+        ).order_by("-created_at")
+        return PublicStoreProductSerializer(products, many=True).data
