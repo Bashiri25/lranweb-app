@@ -1,5 +1,5 @@
 from rest_framework import serializers
-from .models import Conversation, Participant, Message, CommunityGroup
+from .models import Conversation, Participant, Message
 
 class ParticipantSerializer(serializers.ModelSerializer):
     user_id = serializers.UUIDField(source="user.public_id", read_only=True)
