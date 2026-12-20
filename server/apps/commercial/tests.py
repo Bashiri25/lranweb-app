@@ -571,6 +571,14 @@ class ImmutableCommissionChargeTests(APITestCase):
         self.assertEqual(replay.rate_percent, "5.00")
         self.assertEqual(CommissionCharge.objects.count(), 3)
 
+        with self.assertRaises(Exception):
+            record_commission_charge(
+                scope=CommissionRule.Scope.IDEAS, category="startup",
+                target_type="idea_funding", target_reference="idea-fund-001",
+                base_amount=2_000_001, currency="IRR", assessed_at=timezone.now(),
+            )
+        self.assertEqual(CommissionCharge.objects.count(), 3)
+
     def test_existing_commission_charge_cannot_be_repriced_or_deleted(self):
         from .services import record_commission_charge
         charge = record_commission_charge(
