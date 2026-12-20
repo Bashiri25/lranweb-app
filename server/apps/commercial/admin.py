@@ -1,23 +1,23 @@
 from django.contrib import admin
 from .models import (PlatformManagerAccount, CommissionRule, SubscriptionPlan,
                      DiscountCode, DiscountRedemption, CommercialAuditLog, CommissionCharge,
-                     ManagerDecision, ManagerDecisionVote, ManagerEquityTransferRequest, ManagerEquityOpeningProposal, EquityHolder, EquityLedgerEntry, FinancialAccount, FinancialTransaction, FinancialLedgerEntry, ManagerCommissionAllocation, ManagerCommissionPayoutRequest, EmployeeSalaryExpense)
+                     ManagerDecision, ManagerDecisionVote, ManagerEquityTransferRequest, ManagerEquityOpeningProposal, EquityHolder, EquityLedgerEntry, FinancialAccount, FinancialTransaction, FinancialLedgerEntry, ManagerCommissionAllocation, ManagerCommissionPayoutRequest, EmployeeSalaryExpense, EquityHolderCommissionAllocation)
 
 
 @admin.register(PlatformManagerAccount)
 class PlatformManagerAccountAdmin(admin.ModelAdmin):
     list_display = ("slot", "user", "is_active", "voting_weight", "equity_percent", "created_at")
     list_filter = ("slot", "is_active")
-    readonly_fields = ("equity_percent",)
+    readonly_fields = tuple(field.name for field in PlatformManagerAccount._meta.fields)
 
     def has_add_permission(self, request):
-        return request.user.is_superuser and super().has_add_permission(request)
+        return False
 
     def has_change_permission(self, request, obj=None):
-        return request.user.is_superuser and super().has_change_permission(request, obj)
+        return False
 
     def has_delete_permission(self, request, obj=None):
-        return request.user.is_superuser and super().has_delete_permission(request, obj)
+        return False
 
 
 @admin.register(CommissionRule)
@@ -137,7 +137,10 @@ class FinancialAccountAdmin(admin.ModelAdmin):
     list_display = ("title", "code", "currency", "balance", "is_active", "updated_at")
     list_filter = ("currency", "is_active")
     search_fields = ("title", "code")
-    readonly_fields = ("public_id", "balance", "created_at", "updated_at")
+    readonly_fields = tuple(field.name for field in FinancialAccount._meta.fields)
+    def has_add_permission(self, request): return False
+    def has_change_permission(self, request, obj=None): return False
+    def has_delete_permission(self, request, obj=None): return False
 
 
 @admin.register(FinancialTransaction)
@@ -198,6 +201,15 @@ class EmployeeSalaryExpenseAdmin(admin.ModelAdmin):
     list_filter = ("status", "currency", "salary_period_start")
     search_fields = ("employee_name", "employee_reference", "payment_reference")
     readonly_fields = tuple(field.name for field in EmployeeSalaryExpense._meta.fields)
+    def has_add_permission(self, request): return False
+    def has_change_permission(self, request, obj=None): return False
+    def has_delete_permission(self, request, obj=None): return False
+
+
+@admin.register(EquityHolderCommissionAllocation)
+class EquityHolderCommissionAllocationAdmin(admin.ModelAdmin):
+    list_display = ("commission_charge", "holder", "share_percent", "amount", "currency", "created_at")
+    readonly_fields = tuple(field.name for field in EquityHolderCommissionAllocation._meta.fields)
     def has_add_permission(self, request): return False
     def has_change_permission(self, request, obj=None): return False
     def has_delete_permission(self, request, obj=None): return False
