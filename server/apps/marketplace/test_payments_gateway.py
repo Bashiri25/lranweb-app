@@ -3,6 +3,9 @@ import json
 from unittest.mock import patch
 
 from django.test import SimpleTestCase, override_settings
+from django.core.management import call_command
+from django.utils import timezone
+from datetime import timedelta
 from rest_framework.test import APITestCase
 
 from .gateway import GatewayError, ZarinpalGateway
@@ -202,3 +205,51 @@ class ZarinpalPaymentIntentIntegrationTests(APITestCase):
         self.assertEqual(payment.status, PaymentTransaction.Status.FAILED)
         product = Product.objects.get(title="کالای پرداخت")
         self.assertEqual(product.stock_quantity, 1)
+
+
+class ZarinpalReconciliationCommandTests(ZarinpalCallbackTests):
+    @override_settings(
+        ZARINPAL_MERCHANT_ID="12345678-1234-1234-1234-123456789012",
+        ZARINPAL_CALLBACK_URL="https://shop.example.com/api/v1/marketplace/payments/zarinpal/callback/",
+        ZARINPAL_SANDBOX=True,
+    )
+    @patch("apps.marketplace.gateway.ZarinpalGateway.verify_payment")
+    @patch("apps.marketplace.gateway.ZarinpalGateway.inquire_payment")
+    def test_expired_paid_payment_is_verified_and_captured(self, mocked_inquiry, mocked_verify):
+        mocked_inquiry.return_value = "PAID"
+        mocked_verify.return_value = {
+            "verified": True, "already_verified": False,
+            "provider_reference": "987654323",
+        }
+        Order.objects.filter(pk=self.order.pk).update(
+            payment_expires_at=timezone.now() - timedelta(minutes=2)
+        )
+        output = io.StringIO()
+        call_command("reconcile_zarinpal_payments", stdout=output)
+        self.order.refresh_from_db()
+        self.payment.refresh_from_db()
+        self.assertEqual(self.order.status, Order.Status.PAID)
+        self.assertEqual(self.payment.status, PaymentTransaction.Status.SUCCEEDED)
+        self.assertEqual(PaymentCapture.objects.filter(transaction=self.payment).count(), 1)
+        self.assertIn("captured: 1", output.getvalue())
+
+    @override_settings(
+        ZARINPAL_MERCHANT_ID="12345678-1234-1234-1234-123456789012",
+        ZARINPAL_CALLBACK_URL="https://shop.example.com/api/v1/marketplace/payments/zarinpal/callback/",
+        ZARINPAL_SANDBOX=True,
+    )
+    @patch("apps.marketplace.gateway.ZarinpalGateway.inquire_payment")
+    def test_expired_failed_payment_releases_reserved_stock(self, mocked_inquiry):
+        mocked_inquiry.return_value = "FAILED"
+        Order.objects.filter(pk=self.order.pk).update(
+            payment_expires_at=timezone.now() - timedelta(minutes=2)
+        )
+        output = io.StringIO()
+        call_command("reconcile_zarinpal_payments", stdout=output)
+        self.order.refresh_from_db()
+        self.payment.refresh_from_db()
+        product = Product.objects.get(title="محصول پرداخت")
+        self.assertEqual(self.order.status, Order.Status.CANCELLED)
+        self.assertEqual(self.payment.status, PaymentTransaction.Status.FAILED)
+        self.assertEqual(product.stock_quantity, 1)
+        self.assertIn("released: 1", output.getvalue())
