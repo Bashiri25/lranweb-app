@@ -30,6 +30,8 @@ from .serializers import (
 from .sms import send_verification_code
 from .device_tracking import record_login_device, register_login_session
 from apps.commercial.permissions import IsPlatformManager
+from apps.commercial.models import PlatformManagerAccount
+from apps.notifications.models import Notification
 
 User = get_user_model()
 
@@ -769,6 +771,18 @@ class UserRatingReportCreateView(APIView):
             action=UserRatingModerationAudit.Action.REPORTED,
             metadata={"rating_public_id": str(rating.public_id)},
         )
+        managers = PlatformManagerAccount.objects.filter(is_active=True).exclude(
+            user=request.user
+        ).select_related("user")
+        Notification.objects.bulk_create([
+            Notification(
+                recipient=manager.user, actor=request.user,
+                notification_type=Notification.Type.SYSTEM,
+                title="گزارش جدید درباره امتیاز کاربر",
+                body="یک نظر کاربری برای بررسی و تصمیم‌گیری گزارش شده است.",
+                target_type="rating_report", target_id=str(report.public_id),
+            ) for manager in managers
+        ])
         return Response({
             "public_id": str(report.public_id),
             "status": report.status,
@@ -865,6 +879,18 @@ class UserRatingReportAppealCreateView(APIView):
             action=UserRatingModerationAudit.Action.APPEALED,
             metadata={"appeal_public_id": str(appeal.public_id)},
         )
+        managers = PlatformManagerAccount.objects.filter(is_active=True).exclude(
+            user=request.user
+        ).select_related("user")
+        Notification.objects.bulk_create([
+            Notification(
+                recipient=manager.user, actor=request.user,
+                notification_type=Notification.Type.SYSTEM,
+                title="اعتراض جدید به تصمیم امتیاز کاربر",
+                body="یک اعتراض درباره مخفی‌سازی نظر برای بررسی ثبت شده است.",
+                target_type="rating_report_appeal", target_id=str(appeal.public_id),
+            ) for manager in managers
+        ])
         return Response({"public_id": str(appeal.public_id), "status": appeal.status}, status=201)
 
 
