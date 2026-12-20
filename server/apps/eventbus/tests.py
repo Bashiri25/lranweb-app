@@ -20,6 +20,44 @@ class OutboxEventTests(TestCase):
         self.assertEqual(first.pk, second.pk)
         self.assertEqual(OutboxEvent.objects.count(), 1)
 
+    def test_reusing_idempotency_key_with_different_payload_is_rejected(self):
+        record_event(
+            event_type="idea.created",
+            payload={"idea_id": "first"},
+            aggregate_type="idea",
+            aggregate_id="first",
+            idempotency_key="idea:event:1",
+        )
+        with self.assertRaises(ValueError):
+            record_event(
+                event_type="idea.created",
+                payload={"idea_id": "different"},
+                aggregate_type="idea",
+                aggregate_id="first",
+                idempotency_key="idea:event:1",
+            )
+        self.assertEqual(OutboxEvent.objects.count(), 1)
+
+    def test_reusing_idempotency_key_with_different_event_type_is_rejected(self):
+        record_event(
+            event_type="idea.created",
+            payload={"idea_id": "first"},
+            idempotency_key="idea:event:2",
+        )
+        with self.assertRaises(ValueError):
+            record_event(
+                event_type="idea.deleted",
+                payload={"idea_id": "first"},
+                idempotency_key="idea:event:2",
+            )
+
+    def test_event_rejects_unsafe_retry_limits_and_overlong_aggregate_ids(self):
+        with self.assertRaises(ValueError):
+            record_event(event_type="idea.created", max_attempts=0)
+        with self.assertRaises(ValueError):
+            record_event(event_type="idea.created", aggregate_id="x" * 81)
+        self.assertEqual(OutboxEvent.objects.count(), 0)
+
     def test_invalid_payload_is_rejected(self):
         with self.assertRaises(ValueError):
             record_event(event_type="idea.created", payload=["not", "an", "object"])
