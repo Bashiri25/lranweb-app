@@ -57,3 +57,34 @@ Images are used as decorative section backgrounds; the interface remains usable 
 - Kept only functional control symbols (for example close, save, menu, and notification affordances) where a photograph would make the control less clear.
 - Image delivery uses remote Unsplash image URLs; images are not bundled locally and require internet access.
 - Unsplash photo pages: [headphones](https://unsplash.com/photos/black-sony-headphones-resting-on-a-surface-LIoUyojwBjs), [laptop and headphones](https://unsplash.com/photos/black-wireless-headphones-beside-macbook-pro-FnR2U1lXsBQ), [headphone photography](https://unsplash.com/s/photos/headphone).
+
+## معماری ماژولار فرانت‌اند
+هسته ثبت ماژول در `module-registry.js` قرار دارد و با HTML/CSS/JavaScript فعلی، بدون نیاز به bundler، کار می‌کند.
+
+- هر ماژول شناسه یکتا، نسخه، مسیرها، مجوزهای لازم و feature flag دارد.
+- مسیر و پیوند منو از قرارداد ماژول ساخته می‌شود؛ محل منو با `data-module-nav` تعیین می‌شود.
+- ماژول می‌تواند از صفحه موجود استفاده کند یا با تابع `render` صفحه مستقل بسازد.
+- تابع `mount` فقط بار اول اجرا می‌شود و `onEnter` در هر ورود اجرا می‌شود.
+- `setContext` برای تزریق مجوزها و feature flagهای نشست معتبر است. کنترل مجوز رابط کاربری جایگزین مجوزسنجی بک‌اند نیست.
+- `setFeatureFlag` امکان روشن/خاموش کردن قابلیت‌ها را فراهم می‌کند.
+- ثبت ماژول در مرورگر به معنی اعتماد به کد یا مجوز اجرای افزونه ناشناس نیست.
+
+### نمونه ثبت ماژول جدید
+```javascript
+window.IdeafarinModules.register({
+  id: "analytics",
+  title: "تحلیل‌گر",
+  version: "1.0.0",
+  featureFlag: "analytics.enabled",
+  routes: [{
+    id: "analytics-page",
+    title: "گزارش‌های تحلیلی",
+    nav: { group: "primary", label: "تحلیل‌گر" },
+    render: ({ element }) => {
+      const heading = document.createElement("h1");
+      heading.textContent = "گزارش‌های تحلیلی";
+      element.append(heading);
+    }
+  }]
+});
+```
