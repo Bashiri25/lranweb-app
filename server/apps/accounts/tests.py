@@ -260,3 +260,79 @@ class AccountSessionMetadataTests(APITestCase):
         self.assertEqual(original.user_agent, "UpdatedBrowser/2.0")
         self.assertEqual(self.AccountSession.objects.filter(user=self.user).count(), 1)
         self.assertEqual(original.refresh_jti, self.AccountSession.objects.get(user=self.user).refresh_jti)
+
+
+from .models import PlatformAdministrator, PlatformAdminMessage
+
+
+class PlatformAdminPanelTests(APITestCase):
+    def setUp(self):
+        self.first = User.objects.create_user(username="founder-one-test", password="Strong-Password-928!")
+        self.second = User.objects.create_user(username="founder-two-test", password="Strong-Password-928!")
+        self.outsider = User.objects.create_user(username="ordinary-user-test", password="Strong-Password-928!")
+        self.first_admin = PlatformAdministrator.objects.create(
+            user=self.first, seat=PlatformAdministrator.Seat.FOUNDER_ONE,
+        )
+        self.second_admin = PlatformAdministrator.objects.create(
+            user=self.second, seat=PlatformAdministrator.Seat.FOUNDER_TWO,
+            profile_completed=True, position="مدیر مؤسس دوم",
+            avatar_url="https://cdn.example.test/founder-two.png",
+        )
+
+    def test_non_admin_cannot_discover_or_use_private_panel_api(self):
+        self.client.force_authenticate(self.outsider)
+        response = self.client.get("/api/v1/accounts/platform-admin/me/")
+        self.assertEqual(response.status_code, 404)
+        response = self.client.post("/api/v1/accounts/platform-admin/messages/", {
+            "body": "پیام غیرمجاز",
+        }, format="json")
+        self.assertEqual(response.status_code, 404)
+
+    def test_first_login_requires_profile_and_does_not_collect_equity(self):
+        self.client.force_authenticate(self.first)
+        response = self.client.get("/api/v1/accounts/platform-admin/me/")
+        self.assertEqual(response.status_code, 200)
+        self.assertTrue(response.data["profile_required"])
+        self.assertFalse(response.data["equity_module_enabled"])
+        self.assertNotIn("shares", response.data)
+        completed = self.client.patch("/api/v1/accounts/platform-admin/profile/", {
+            "display_name": "مدیر اول",
+            "position": "مدیر مؤسس",
+            "first_name": "مدیر",
+            "last_name": "اول",
+            "avatar_url": "https://cdn.example.test/founder-one.png",
+        }, format="json")
+        self.assertEqual(completed.status_code, 200)
+        self.assertFalse(completed.data["profile_required"])
+        self.first_admin.refresh_from_db()
+        self.assertTrue(self.first_admin.profile_completed)
+        self.assertEqual(self.first_admin.avatar_url, "https://cdn.example.test/founder-one.png")
+
+    def test_founders_can_message_each_other_with_profile_metadata(self):
+        self.client.force_authenticate(self.first)
+        sent = self.client.post("/api/v1/accounts/platform-admin/messages/", {
+            "body": "سلام، درباره برنامه امروز صحبت کنیم.",
+        }, format="json")
+        self.assertEqual(sent.status_code, 201)
+        self.assertEqual(sent.data["sender"]["seat"], PlatformAdministrator.Seat.FOUNDER_ONE)
+        self.assertEqual(sent.data["recipient"]["avatar_url"], "https://cdn.example.test/founder-two.png")
+
+        self.client.force_authenticate(self.second)
+        inbox = self.client.get("/api/v1/accounts/platform-admin/messages/")
+        self.assertEqual(inbox.status_code, 200)
+        self.assertEqual(len(inbox.data["messages"]), 1)
+        message = inbox.data["messages"][0]
+        self.assertEqual(message["sender"]["display_name"], "founder-one-test")
+        self.assertEqual(message["sender"]["position"], "مدیر مؤسس")
+        self.assertEqual(message["sender"]["avatar_url"], "https://cdn.example.test/founder-one.png")
+        stored = PlatformAdminMessage.objects.get(pk=sent.data["id"])
+        self.assertIsNotNone(stored.read_at)
+
+    def test_admin_profile_rejects_non_https_avatar(self):
+        self.client.force_authenticate(self.first)
+        response = self.client.patch("/api/v1/accounts/platform-admin/profile/", {
+            "display_name": "مدیر اول",
+            "position": "مدیر مؤسس",
+            "avatar_url": "http://unsafe.example.test/avatar.png",
+        }, format="json")
+        self.assertEqual(response.status_code, 400)
