@@ -83,7 +83,7 @@ class StoreDiscountCode(models.Model):
 
     class Meta:
         constraints = [
-            models.UniqueConstraint(fields=["code"], condition=models.Q(is_active=True, deleted_at__isnull=True), name="uniq_active_discount_code"),
+            models.UniqueConstraint(fields=["code"], condition=models.Q(is_active=True, is_exhausted=False, deleted_at__isnull=True), name="uniq_active_discount_code"),
             models.CheckConstraint(condition=models.Q(value__gt=0), name="store_discount_value_positive"),
             models.CheckConstraint(condition=models.Q(per_user_limit__gt=0), name="store_discount_per_user_positive"),
             models.CheckConstraint(condition=~models.Q(discount_type="percent") | models.Q(value__lte=100), name="discount_percent_max_100"),
