@@ -802,7 +802,7 @@ class FullOwnershipCommissionAllocationTests(APITestCase):
         charge = record_commission_charge(
             scope=CommissionRule.Scope.GENERAL, category="default",
             target_type="ownership-test", target_reference="ownership-split-001",
-            base_amount=100000, currency="IRR", rate_snapshot="10.00",
+            base_amount=100010, currency="IRR", rate_snapshot="10.00",
             amount_snapshot=10001,
         )
         manager_allocations = list(ManagerCommissionAllocation.objects.filter(commission_charge=charge))
