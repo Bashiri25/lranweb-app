@@ -252,6 +252,7 @@ class PaymentTransaction(models.Model):
     amount = models.PositiveBigIntegerField()
     currency = models.CharField(max_length=3, default="IRR")
     provider = models.CharField(max_length=40, default="unconfigured")
+    provider_authority = models.CharField(max_length=160, blank=True, db_index=True)
     status = models.CharField(max_length=12, choices=Status.choices, default=Status.CREATED)
     idempotency_key = models.CharField(max_length=100, unique=True)
     provider_reference = models.CharField(max_length=160, blank=True)
