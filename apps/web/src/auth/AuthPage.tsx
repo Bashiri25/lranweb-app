@@ -109,19 +109,22 @@ export function AuthPage() {
 }
 
 function readableError(error: unknown) {
+  if (error instanceof ApiRequestError && error.payload) {
+    const payload = error.payload as unknown as Record<string, unknown>;
+    for (const candidate of [payload.detail, payload.message, ...Object.values(payload)]) {
+      if (typeof candidate === "string") return candidate;
+      if (Array.isArray(candidate)) {
+        const first = candidate.find(item => typeof item === "string");
+        if (typeof first === "string") return first;
+      }
+    }
+  }
   if (error instanceof Error) {
-    const message = error.message;
-    if (message.includes("Failed to fetch")) return "ارتباط با سرور برقرار نشد. نشانی API و وضعیت سرور را بررسی کنید.";
-    try {
-      const parsed = JSON.parse(message) as Record<string, unknown>;
-      const first = Object.values(parsed).flatMap(value => Array.isArray(value) ? value : [value]).find(value => typeof value === "string");
-      if (typeof first === "string") return first;
-    } catch { /* پیام خطای عادی است */ }
-    return message || "در انجام درخواست مشکلی پیش آمد.";
+    if (error.message.includes("Failed to fetch")) return "ارتباط با سرور برقرار نشد. نشانی API و وضعیت سرور را بررسی کنید.";
+    return error.message || "در انجام درخواست مشکلی پیش آمد.";
   }
   return "در انجام درخواست مشکلی پیش آمد. دوباره تلاش کنید.";
 }
-
 
 export function PhoneVerificationPage() {
   const user = useAuthStore(state => state.user);
