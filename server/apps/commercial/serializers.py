@@ -339,7 +339,7 @@ class ManagerCommissionPayoutRequestSerializer(serializers.ModelSerializer):
 
     def validate_destination_iban(self, value):
         import re
-        value = re.sub(r"\\s+", "", value).upper()
+        value = re.sub(r"\s+", "", value).upper()
         if not re.fullmatch(r"[A-Z]{2}[0-9]{2}[A-Z0-9]{11,30}", value):
             raise serializers.ValidationError("شماره شبا/IBAN معتبر نیست.")
         return value
