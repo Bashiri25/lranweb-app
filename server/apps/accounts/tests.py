@@ -174,3 +174,41 @@ class SecurityEventHistoryTests(APITestCase):
     def test_anonymous_user_cannot_read_security_events(self):
         response = self.client.get("/api/v1/accounts/security/events/")
         self.assertEqual(response.status_code, 401)
+
+
+class PasswordLoginAuditTests(APITestCase):
+    def setUp(self):
+        from .models import SecurityAuditEvent
+        self.user = User.objects.create_user(
+            username="password-audit-user",
+            password="Correct-Strong-Password-928!",
+        )
+
+    def test_successful_password_login_is_audited(self):
+        from .models import SecurityAuditEvent
+        response = self.client.post("/api/v1/auth/token/", {
+            "username": "password-audit-user",
+            "password": "Correct-Strong-Password-928!",
+        }, format="json")
+        self.assertEqual(response.status_code, 200)
+        event = SecurityAuditEvent.objects.get(
+            user=self.user,
+            event_type=SecurityAuditEvent.EventType.PASSWORD_LOGIN,
+        )
+        self.assertTrue(event.success)
+
+    def test_failed_password_login_is_audited_without_raw_identifier(self):
+        from .models import SecurityAuditEvent
+        response = self.client.post("/api/v1/auth/token/", {
+            "username": "password-audit-user",
+            "password": "Wrong-Password-928!",
+        }, format="json")
+        self.assertEqual(response.status_code, 401)
+        event = SecurityAuditEvent.objects.get(
+            event_type=SecurityAuditEvent.EventType.LOGIN_FAILED,
+        )
+        self.assertFalse(event.success)
+        self.assertIsNone(event.user)
+        self.assertIn("identifier_fingerprint", event.details)
+        self.assertNotIn("password-audit-user", str(event.details))
+        self.assertNotIn("Wrong-Password-928!", str(event.details))
