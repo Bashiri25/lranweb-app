@@ -27,13 +27,13 @@ class SellerFinancialAllocationsView(APIView):
         if limit < 1 or limit > 100 or offset < 0:
             raise ValidationError({"pagination": "limit باید بین ۱ تا ۱۰۰ و offset نامنفی باشد."})
 
-        store_ids = list(
-            StoreMembership.objects.filter(
-                user=request.user,
-                is_active=True,
-                permissions__contains=["view_finances"],
-            ).values_list("seller_id", flat=True)
-        )
+        store_ids = [
+            membership.seller_id
+            for membership in StoreMembership.objects.filter(
+                user=request.user, is_active=True
+            ).only("seller_id", "permissions")
+            if "view_finances" in membership.permissions
+        ]
         scope = Q(seller__user=request.user)
         if store_ids:
             scope |= Q(seller_id__in=store_ids)
