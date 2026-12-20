@@ -352,7 +352,7 @@ class JoinCommunityGroupView(APIView):
             participant.save(update_fields=["is_active", "joined_at", "last_read_at"])
         return Response({
             "joined": True,
-            "already_member": was_active,
+            "already_member": (not created and was_active),
             "group_id": str(group.conversation.public_id),
         }, status=200)
 
