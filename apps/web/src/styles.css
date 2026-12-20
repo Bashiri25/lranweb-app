@@ -106,3 +106,25 @@ button:focus-visible,input:focus-visible,textarea:focus-visible{outline:2px soli
   .page-content{padding-inline:22px}
   .content-grid{grid-template-columns:1fr 1fr}
 }
+
+/* Dashboard overview refinement */
+.welcome-row{position:relative;align-items:center;padding:22px 24px;border:1px solid var(--border);border-radius:13px;background:var(--surface)}
+.welcome-row h1{font-size:23px;letter-spacing:-.35px}
+.welcome-row .eyebrow{color:var(--accent);font-weight:700}
+.welcome-row .primary-button{min-width:145px}
+.quick-grid{gap:11px}
+.metric-card{position:relative;min-height:130px;padding:16px 17px}
+.metric-top{gap:8px}
+.metric-card>strong{margin-top:17px;font-size:23px}
+.content-grid{gap:13px}
+.panel{padding:19px}
+.action-row{min-height:66px}
+.empty-state{min-height:195px}
+@media(max-width:760px){
+ .welcome-row{padding:17px 15px;border-radius:11px}
+ .welcome-row h1{font-size:20px}
+ .welcome-row .primary-button{width:100%}
+ .metric-card{min-height:116px;padding:12px}
+ .metric-card>strong{margin-top:14px;font-size:20px}
+ .panel{padding:14px}
+}
