@@ -736,13 +736,23 @@ class PlatformEquityTransferRequest(models.Model):
     def save(self, *args, **kwargs):
         if self.pk:
             original = PlatformEquityTransferRequest.objects.filter(pk=self.pk).values(
-                "from_holder_id", "to_holder_id", "shares", "requested_by_id", "created_at"
+                "from_holder_id", "to_holder_id", "shares", "requested_by_id", "created_at",
+                "status", "decided_by_id", "reviewed_at", "decision_note",
             ).first()
-            if original and any(
-                original[field] != getattr(self, field)
-                for field in ("from_holder_id", "to_holder_id", "shares", "requested_by_id", "created_at")
-            ):
-                raise RuntimeError("Platform equity transfer request details are immutable.")
+            if original:
+                immutable = ("from_holder_id", "to_holder_id", "shares", "requested_by_id", "created_at")
+                if any(original[field] != getattr(self, field) for field in immutable):
+                    raise RuntimeError("Platform equity transfer request details are immutable.")
+                if original["status"] != self.Status.PENDING:
+                    raise RuntimeError("A decided platform equity transfer cannot be rewritten.")
+                if self.status == self.Status.PENDING:
+                    if self.decided_by_id is not None or self.reviewed_at is not None or self.decision_note:
+                        raise RuntimeError("Pending transfers cannot contain decision metadata.")
+                elif self.status in {self.Status.APPROVED, self.Status.REJECTED}:
+                    if self.decided_by_id is None or self.reviewed_at is None:
+                        raise RuntimeError("A terminal transfer decision requires an actor and timestamp.")
+                else:
+                    raise RuntimeError("Invalid platform equity transfer state transition.")
         super().save(*args, **kwargs)
 
     def delete(self, *args, **kwargs):
