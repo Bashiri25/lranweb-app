@@ -64,6 +64,7 @@ class StoreDiscountCode(models.Model):
             models.UniqueConstraint(fields=["code"], name="uniq_store_discount_code"),
             models.CheckConstraint(condition=models.Q(value__gt=0), name="store_discount_value_positive"),
             models.CheckConstraint(condition=models.Q(per_user_limit__gt=0), name="store_discount_per_user_positive"),
+            models.CheckConstraint(condition=~models.Q(discount_type="percent") | models.Q(value__lte=100), name="discount_percent_max_100"),
         ]
         indexes = [models.Index(fields=["seller", "is_active", "starts_at", "ends_at"])]
 
