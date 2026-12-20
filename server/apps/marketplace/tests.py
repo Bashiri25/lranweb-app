@@ -521,9 +521,9 @@ class PlatformDiscountFundingTests(APITestCase):
    with transaction.atomic():
     StoreDiscountCode.objects.create(seller=self.store,code="PLATFORM10",
      discount_type="fixed",value=1000,starts_at=self.code.starts_at,ends_at=self.code.ends_at)
-  self.code.is_active=False
+  # Exhaustion alone releases the code name; the historical record remains intact.
   self.code.is_exhausted=True
-  self.code.save(update_fields=["is_active","is_exhausted"])
+  self.code.save(update_fields=["is_exhausted"])
   replacement=StoreDiscountCode.objects.create(seller=self.store,code="PLATFORM10",
    discount_type="fixed",value=1000,starts_at=self.code.starts_at,ends_at=self.code.ends_at)
   self.assertNotEqual(replacement.pk,self.code.pk)
