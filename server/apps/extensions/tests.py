@@ -45,6 +45,15 @@ class ExtensionRegistryTests(TestCase):
         }, format="json")
         self.assertEqual(response.status_code, 400)
 
+    def test_remote_entrypoints_are_rejected_until_a_sandboxed_loader_exists(self):
+        self.client.force_authenticate(self.admin)
+        response = self.client.post(self.url + "manage/", {
+            "slug": "remote-addon", "name": "Remote", "version": "1.0.0",
+            "manifest": {"api_version": "v1", "capabilities": [], "entrypoints": {"script": "https://evil.example/plugin.js"}},
+        }, format="json")
+        self.assertEqual(response.status_code, 400)
+        self.assertFalse(Extension.objects.filter(slug="remote-addon").exists())
+
     def test_invalid_capability_is_rejected(self):
         self.client.force_authenticate(self.admin)
         response = self.client.post(self.url + "manage/", {
