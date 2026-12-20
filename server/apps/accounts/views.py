@@ -21,7 +21,7 @@ from rest_framework.views import APIView
 from rest_framework_simplejwt.tokens import RefreshToken
 from rest_framework_simplejwt.exceptions import TokenError
 from rest_framework_simplejwt.token_blacklist.models import BlacklistedToken, OutstandingToken
-from .models import GoogleIdentity, LoginOTPAttemptState, PhoneVerification, SecurityAuditEvent, UserConnection, UserDevice, UserSession, phone_validator
+from .models import GoogleIdentity, LoginOTPAttemptState, PhoneVerification, SecurityAuditEvent, UserConnection, UserDevice, UserSession, UserRating, phone_validator
 from .audit import record_security_event
 from .serializers import (
     CurrentUserSerializer, RegistrationSerializer, SanctionAwareTokenObtainPairSerializer,
@@ -628,6 +628,91 @@ class UserConnectionDeleteView(APIView):
             raise NotFound("درخواست ارتباط پیدا نشد.")
         connection.delete()
         return Response(status=204)
+
+
+
+
+class UserRatingsView(APIView):
+    """Read public reputation after a minimum sample; create only with an accepted connection."""
+    permission_classes = [permissions.IsAuthenticated]
+
+    def get(self, request, public_id):
+        subject = User.objects.filter(public_id=public_id, is_active=True).first()
+        if subject is None:
+            raise NotFound("پروفایل پیدا نشد.")
+        visible = UserRating.objects.filter(subject=subject, is_hidden=False)
+        count = visible.count()
+        if count < 3:
+            return Response({
+                "rating": None, "count": count, "published": False,
+                "detail": "امتیاز و نظرها پس از ثبت حداقل ۳ تجربه معتبر نمایش داده می‌شوند."
+            })
+        from django.db.models import Avg
+        summary = visible.aggregate(average=Avg("score"))
+        reviews = visible.select_related("author").order_by("-created_at")[:50]
+        return Response({
+            "rating": round(float(summary["average"] or 0), 2),
+            "count": count,
+            "published": True,
+            "reviews": [{
+                "public_id": str(item.public_id),
+                "author": item.author.display_name or item.author.username,
+                "score": item.score,
+                "reason": item.reason,
+                "response": item.response,
+                "created_at": item.created_at,
+            } for item in reviews],
+        })
+
+    @transaction.atomic
+    def post(self, request, public_id):
+        subject = User.objects.select_for_update().filter(public_id=public_id, is_active=True).first()
+        if subject is None:
+            raise NotFound("پروفایل پیدا نشد.")
+        if subject.pk == request.user.pk:
+            raise serializers.ValidationError({"detail": "نمی‌توانید به خودتان امتیاز بدهید."})
+        try:
+            score = int(request.data.get("score"))
+        except (TypeError, ValueError):
+            raise serializers.ValidationError({"score": "امتیاز باید عددی بین ۱ تا ۵ باشد."})
+        if score < 1 or score > 5:
+            raise serializers.ValidationError({"score": "امتیاز باید بین ۱ تا ۵ باشد."})
+        reason = request.data.get("reason")
+        if not isinstance(reason, str) or not 20 <= len(reason.strip()) <= 1000:
+            raise serializers.ValidationError({"reason": "دلیل امتیازدهی را در ۲۰ تا ۱۰۰۰ نویسه توضیح دهید."})
+        connection = UserConnection.objects.filter(
+            status=UserConnection.Status.ACCEPTED
+        ).filter(
+            (models.Q(requester=request.user, recipient=subject) |
+             models.Q(requester=subject, recipient=request.user))
+        ).first()
+        if connection is None:
+            raise PermissionDenied("فقط پس از پذیرفته‌شدن ارتباط دوطرفه می‌توانید تجربه خود را ثبت کنید.")
+        if UserRating.objects.filter(author=request.user, subject=subject).exists():
+            raise serializers.ValidationError({"detail": "برای این شخص قبلاً امتیاز ثبت کرده‌اید."})
+        rating = UserRating.objects.create(
+            connection=connection, author=request.user, subject=subject,
+            score=score, reason=reason.strip(),
+        )
+        return Response({"public_id": str(rating.public_id), "detail": "تجربه شما ثبت شد."}, status=201)
+
+
+class UserRatingReplyView(APIView):
+    permission_classes = [permissions.IsAuthenticated]
+
+    def post(self, request, public_id):
+        reply = request.data.get("response")
+        if not isinstance(reply, str) or not 10 <= len(reply.strip()) <= 1000:
+            raise serializers.ValidationError({"response": "پاسخ باید بین ۱۰ تا ۱۰۰۰ نویسه باشد."})
+        rating = UserRating.objects.filter(public_id=public_id, subject=request.user, is_hidden=False).first()
+        if rating is None:
+            raise NotFound("نظر پیدا نشد.")
+        if rating.responded_at:
+            raise serializers.ValidationError({"detail": "برای این نظر قبلاً پاسخ ثبت شده است."})
+        rating.response = reply.strip()
+        rating.responded_at = timezone.now()
+        rating.save(update_fields=["response", "responded_at", "updated_at"])
+        return Response({"detail": "پاسخ شما ثبت شد."})
 
 
 class PublicProfileView(APIView):
