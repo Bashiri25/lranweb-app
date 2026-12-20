@@ -80,7 +80,8 @@ class ProductListCreateView(generics.ListCreateAPIView):
                 ) if {"view_products", "manage_products", "manage_inventory"} & set(membership.permissions)
             ]
             qs = Product.objects.select_related("seller", "seller__user").filter(
-                Q(status=Product.Status.ACTIVE, seller__is_active=True, stock_quantity__gt=0)
+                (Q(status=Product.Status.ACTIVE, seller__is_active=True, stock_quantity__gt=0)
+                   | Q(status=Product.Status.ACTIVE, seller__is_active=True, variants__is_active=True, variants__stock_quantity__gt=0))
                 | Q(seller__user=self.request.user)
                 | Q(seller_id__in=member_ids)
             )
