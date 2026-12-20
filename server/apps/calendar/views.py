@@ -254,12 +254,18 @@ class CalendarEventRespondView(APIView):
         if participant is None or participant.role == EventParticipant.Role.HOST:
             raise NotFound("دعوت‌نامه پیدا نشد.")
         if response_value == EventParticipant.Response.ACCEPTED:
-            if event.capacity is not None:
-                accepted_count = event.participants.filter(
-                    response=EventParticipant.Response.ACCEPTED
-                ).count()
-                if accepted_count >= event.capacity:
-                    raise ValidationError({"response": "ظرفیت رویداد تکمیل شده است."})
+            accepted_count = event.participants.filter(
+                response=EventParticipant.Response.ACCEPTED
+            ).count()
+            if event.capacity is not None and accepted_count >= event.capacity:
+                raise ValidationError({"response": "ظرفیت رویداد تکمیل شده است."})
+            reserved_resource_capacities = ResourceReservation.objects.filter(
+                event=event,
+                status=ResourceReservation.Status.RESERVED,
+                resource__capacity__isnull=False,
+            ).values_list("resource__capacity", flat=True)
+            if any(accepted_count >= capacity for capacity in reserved_resource_capacities):
+                raise ValidationError({"response": "ظرفیت اتاق یا منبع رزروشده تکمیل شده است."})
             conflict = find_schedule_conflict(
                 user=request.user,
                 starts_at=event.starts_at,
@@ -527,8 +533,14 @@ class CalendarEventResourceView(APIView):
         ).first()
         if resource is None:
             raise NotFound("منبع فعال پیدا نشد.")
-        if resource.capacity is not None and event.capacity is not None and resource.capacity < event.capacity:
-            raise ValidationError({"resource": "ظرفیت منبع از ظرفیت رویداد کمتر است."})
+        if resource.capacity is not None:
+            accepted_count = event.participants.filter(
+                response=EventParticipant.Response.ACCEPTED
+            ).count()
+            if accepted_count > resource.capacity:
+                raise ValidationError({"resource": "تعداد افراد پذیرفته‌شده از ظرفیت منبع بیشتر است."})
+            if event.capacity is not None and resource.capacity < event.capacity:
+                raise ValidationError({"resource": "ظرفیت منبع از ظرفیت رویداد کمتر است."})
         conflict = ResourceReservation.objects.filter(
             resource=resource,
             status=ResourceReservation.Status.RESERVED,
