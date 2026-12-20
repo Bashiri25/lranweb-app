@@ -3,11 +3,11 @@ import {
   ArrowLeft, ArrowUpRight, CalendarClock, CalendarDays, CheckCircle2,
   CircleDashed, Clock3, FileText, Filter, FolderKanban, HandCoins,
   Lightbulb, LockKeyhole, Search, ShieldCheck, Users, Wallet,
-  BriefcaseBusiness, ListTodo, UserRoundPlus, ClipboardList, Plus,
+  BriefcaseBusiness, ListTodo, UserRoundPlus, ClipboardList, Plus, Store, FileSignature, UserSearch, ShieldCheck as ShieldIcon, Package, ShoppingBag, FileCheck2,
 } from "lucide-react";
 import "./module-workspace.css";
 
-type ModuleSection = "ideas" | "projects" | "finance" | "calendar" | "team";
+type ModuleSection = "ideas" | "projects" | "finance" | "calendar" | "team" | "experts" | "marketplace" | "documents" | "agreements";
 type ModuleConfig = {
   icon: typeof Lightbulb;
   eyebrow: string;
@@ -103,6 +103,70 @@ const moduleDetails: Record<ModuleSection, ModuleConfig> = {
     ],
     stages: ["ثبت درخواست", "ارجاع به مدیر", "رسیدگی", "پاسخ و بایگانی"],
   },
+  experts: {
+    icon: UserSearch, eyebrow: "شبکه تخصص و مهارت",
+    description: "متخصصان، مشاوران و ارائه‌دهندگان خدمات را بر اساس حوزه مهارت، سوابق حرفه‌ای و نیاز پروژه پیدا کنید.",
+    status: "پیش‌نمایش رابط کاربری",
+    statusDetail: "ساختار کشف متخصص و خدمات آماده است؛ پروفایل‌ها و خدمات فقط پس از دریافت داده واقعی نمایش داده می‌شوند.",
+    emptyTitle: "متخصصی برای نمایش پیدا نشد",
+    emptyDescription: "با اتصال سرویس متخصصان، فهرست افراد تأییدشده، حوزه تخصص، شهر، خدمات و راه ارتباطی مجاز اینجا نمایش داده می‌شود.",
+    primaryLabel: "تکمیل پروفایل تخصصی", searchPlaceholder: "جست‌وجوی نام، مهارت یا حوزه تخصص...",
+    tabs: ["همه متخصصان", "تأییدشده‌ها", "خدمات", "درخواست‌های من"],
+    features: [
+      { icon: UserSearch, title: "جست‌وجوی تخصصی", description: "پیداکردن افراد بر اساس مهارت و حوزه فعالیت." },
+      { icon: ShieldIcon, title: "اعتبارسنجی", description: "تفکیک پروفایل‌های تأییدشده از سایر پروفایل‌ها." },
+      { icon: BriefcaseBusiness, title: "خدمات حرفه‌ای", description: "مشاهده خدمات، شرایط و درخواست‌های همکاری." },
+    ],
+    stages: ["تکمیل پروفایل", "بررسی و تأیید", "انتشار خدمات", "دریافت درخواست"],
+  },
+  marketplace: {
+    icon: Store, eyebrow: "بازار و تجارت",
+    description: "محصولات، فروشگاه‌ها، سفارش‌ها و پرداخت‌ها را در یک تجربه روشن و قابل اعتماد برای خریدار و فروشنده دنبال کنید.",
+    status: "پیش‌نمایش رابط کاربری",
+    statusDetail: "ساختار بازار و پنل فروشنده آماده مشاهده است؛ موجودی، قیمت و سفارش ساختگی در صفحه قرار نمی‌گیرد.",
+    emptyTitle: "هنوز محصولی برای نمایش نیست",
+    emptyDescription: "محصولات و فروشگاه‌های واقعی پس از دریافت پاسخ سرویس بازار نمایش داده می‌شوند؛ قیمت و وضعیت موجودی از منبع معتبر خوانده خواهد شد.",
+    primaryLabel: "مدیریت فروشگاه", searchPlaceholder: "جست‌وجوی محصول، فروشگاه یا سفارش...",
+    tabs: ["کشف محصولات", "فروشگاه‌های من", "سفارش‌های من", "پرداخت‌ها"],
+    features: [
+      { icon: Package, title: "مدیریت محصولات", description: "اطلاعات محصول، گونه‌ها، موجودی و انتشار." },
+      { icon: ShoppingBag, title: "سبد و سفارش", description: "مرور سبد خرید، پیگیری سفارش و لغو مجاز." },
+      { icon: Store, title: "پنل فروشنده", description: "مدیریت فروشگاه، اعضا، تخفیف‌ها و ارسال." },
+    ],
+    stages: ["انتخاب محصول", "ثبت سفارش", "پرداخت امن", "ارسال توسط فروشنده"],
+  },
+  documents: {
+    icon: FileText, eyebrow: "مدیریت اسناد",
+    description: "فایل‌ها و اسناد کاری را با دسترسی کنترل‌شده، سوابق روشن و امکان اشتراک‌گذاری با افراد مجاز سازمان‌دهی کنید.",
+    status: "پیش‌نمایش رابط کاربری",
+    statusDetail: "ساختار کتابخانه اسناد آماده است؛ فایل یا سابقه آزمایشی ساخته نمی‌شود.",
+    emptyTitle: "سندی برای نمایش وجود ندارد",
+    emptyDescription: "اسناد واقعی پس از اتصال سرویس و بررسی مجوزهای دسترسی در این کتابخانه فهرست می‌شوند.",
+    primaryLabel: "بارگذاری سند", searchPlaceholder: "جست‌وجوی نام سند یا مالک...",
+    tabs: ["همه اسناد", "اسناد من", "اشتراک‌گذاری‌شده", "دسترسی‌های من"],
+    features: [
+      { icon: FileText, title: "کتابخانه اسناد", description: "دسته‌بندی، جست‌وجو و مشاهده جزئیات فایل‌ها." },
+      { icon: LockKeyhole, title: "سطوح دسترسی", description: "اعطای دسترسی فقط به کاربران و نقش‌های مجاز." },
+      { icon: FileCheck2, title: "ردپای تغییرات", description: "پیگیری مالکیت، دسترسی‌ها و تاریخچه فعالیت." },
+    ],
+    stages: ["بارگذاری سند", "تعیین مالک", "اعطای دسترسی", "دریافت و بازبینی"],
+  },
+  agreements: {
+    icon: FileSignature, eyebrow: "توافق و تعهدات",
+    description: "توافق‌نامه‌ها را از قالب اولیه تا پاسخ طرفین و ثبت نتیجه در یک مسیر منظم و قابل پیگیری مدیریت کنید.",
+    status: "پیش‌نمایش رابط کاربری",
+    statusDetail: "ساختار توافق‌ها و قالب‌ها آماده است؛ متن حقوقی یا وضعیت ساختگی نمایش داده نمی‌شود.",
+    emptyTitle: "توافق‌نامه‌ای برای نمایش وجود ندارد",
+    emptyDescription: "قالب‌ها و توافق‌های واقعی بر اساس عضویت و سطح دسترسی شما از سرویس دریافت خواهند شد.",
+    primaryLabel: "ایجاد توافق‌نامه", searchPlaceholder: "جست‌وجوی عنوان یا طرف توافق...",
+    tabs: ["همه توافق‌ها", "نیازمند پاسخ من", "پیش‌نویس‌ها", "تکمیل‌شده‌ها"],
+    features: [
+      { icon: FileSignature, title: "قالب‌های توافق", description: "شروع از قالب‌های مصوب و قابل استفاده مجدد." },
+      { icon: Users, title: "پاسخ طرفین", description: "ثبت پذیرش یا رد از سوی اشخاص مجاز." },
+      { icon: FileCheck2, title: "سوابق و وضعیت", description: "پیگیری وضعیت هر توافق و تاریخچه پاسخ‌ها." },
+    ],
+    stages: ["انتخاب قالب", "تکمیل طرفین", "ارسال برای پاسخ", "ثبت نتیجه"],
+  },
 };
 
 function FeatureCard({ icon: Icon, title, description }: { icon: typeof Lightbulb; title: string; description: string }) {
@@ -131,7 +195,7 @@ export function ModuleWorkspace({ section, title, onBack }: { section: ModuleSec
 
     <section className="module-workbench">
       <div className="module-workbench__top">
-        <div><span className="module-eyebrow">مدیریت و پیگیری</span><h3>{section === "team" ? "مرکز تیم و درخواست‌ها" : section === "calendar" ? "برنامه‌ها و رویدادها" : section === "finance" ? "دفتر مالی پلتفرم" : section === "projects" ? "فضای پروژه‌ها" : "فهرست ایده‌ها"}</h3></div>
+        <div><span className="module-eyebrow">مدیریت و پیگیری</span><h3>{section === "team" ? "مرکز تیم و درخواست‌ها" : section === "calendar" ? "برنامه‌ها و رویدادها" : section === "finance" ? "دفتر مالی پلتفرم" : section === "projects" ? "فضای پروژه‌ها" : section === "experts" ? "مرکز متخصصان و خدمات" : section === "marketplace" ? "مرکز بازار و فروشگاه‌ها" : section === "documents" ? "کتابخانه اسناد" : section === "agreements" ? "مرکز توافق‌نامه‌ها" : "فهرست ایده‌ها"}</h3></div>
         <button type="button" className="module-create-button" disabled title={locked ? "پس از تکمیل تنظیمات سهام فعال می‌شود" : "پس از اتصال API فعال می‌شود"}><Plus size={16}/>{details.primaryLabel}</button>
       </div>
       <div className="module-toolbar">
@@ -143,7 +207,7 @@ export function ModuleWorkspace({ section, title, onBack }: { section: ModuleSec
       </div>
       {query && <div className="module-search-feedback">جست‌وجو فقط عنوان دسته‌ها را فیلتر می‌کند؛ برای جست‌وجوی داده‌ها باید سرویس این بخش متصل شود.</div>}
       <div className="module-records" aria-live="polite">
-        <div className="module-records__header"><span>{section === "team" ? "موضوع / عضو" : section === "calendar" ? "عنوان / زمان" : section === "finance" ? "شرح / شناسه" : section === "projects" ? "عنوان / مسئول" : "عنوان / مالک"}</span><span>وضعیت</span><span>آخرین تغییر</span><span>عملیات</span></div>
+        <div className="module-records__header"><span>{section === "team" ? "موضوع / عضو" : section === "calendar" ? "عنوان / زمان" : section === "finance" ? "شرح / شناسه" : section === "projects" ? "عنوان / مسئول" : section === "experts" ? "نام / تخصص" : section === "marketplace" ? "محصول / فروشگاه" : section === "documents" ? "نام سند / مالک" : section === "agreements" ? "عنوان / طرف توافق" : "عنوان / مالک"}</span><span>وضعیت</span><span>آخرین تغییر</span><span>عملیات</span></div>
         <div className="module-empty"><span className="module-empty__icon">{locked ? <LockKeyhole size={23}/> : <Icon size={23}/>}</span><strong>{locked ? "این بخش فعلاً غیرفعال است" : details.emptyTitle}</strong><p>{locked ? "پس از تکمیل و تأیید تنظیمات اولیه سهام، اطلاعات مجاز این بخش نمایش داده می‌شود." : details.emptyDescription}</p><small>{filteredTabs.length ? details.tabs[tab] : "موردی مطابق جست‌وجو پیدا نشد"}</small></div>
       </div>
       <div className="module-workbench__foot"><span><ShieldCheck size={14}/> نمایش داده‌ها بر اساس سطح دسترسی حساب انجام می‌شود.</span><span>۰ مورد</span></div>
