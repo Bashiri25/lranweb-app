@@ -148,3 +148,36 @@ class ModerationStaffAuditLogAdmin(admin.ModelAdmin):
 
     def has_delete_permission(self, request, obj=None):
         return False
+
+
+@admin.register(AccountUserReport)
+class AccountUserReportAdmin(admin.ModelAdmin):
+    list_display = ("target_user", "reporter", "category", "status", "reviewer", "created_at", "reviewed_at")
+    list_filter = ("category", "status", "created_at")
+    search_fields = ("reason", "target_user__username", "reporter__username")
+    readonly_fields = tuple(field.name for field in AccountUserReport._meta.fields)
+
+    def has_add_permission(self, request):
+        return False
+
+    def has_change_permission(self, request, obj=None):
+        return False
+
+    def has_delete_permission(self, request, obj=None):
+        return False
+
+
+@admin.register(AccountUserReportAuditLog)
+class AccountUserReportAuditLogAdmin(admin.ModelAdmin):
+    list_display = ("report", "actor", "action", "created_at")
+    list_filter = ("action", "created_at")
+    readonly_fields = tuple(field.name for field in AccountUserReportAuditLog._meta.fields)
+
+    def has_add_permission(self, request):
+        return False
+
+    def has_change_permission(self, request, obj=None):
+        return False
+
+    def has_delete_permission(self, request, obj=None):
+        return False
