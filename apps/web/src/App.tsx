@@ -1,4 +1,6 @@
 import { useState } from "react";
+import { useAuthStore } from "./auth/session";
+import { logoutCurrentSession } from "./auth/api";
 import { Activity, Bell, BriefcaseBusiness, CalendarDays, ChevronDown, CircleHelp, Command, Compass, FolderKanban, Home, LayoutDashboard, LogOut, Menu, MessageCircle, Moon, Search, Settings, ShieldCheck, Sparkles, Sun, TrendingUp, Users, Wallet, X } from "lucide-react";
 
 type Section = "overview" | "ideas" | "messages" | "groups" | "projects" | "finance" | "calendar" | "team" | "security";
@@ -29,7 +31,7 @@ export default function App() {
       <div className="brand"><div className="brand-mark"><Command size={21}/></div><div><strong>ایران‌وب</strong><span>فضای رشد و همکاری</span></div><button className="icon-button mobile-close" aria-label="بستن منو" onClick={()=>setSidebarOpen(false)}><X size={19}/></button></div>
       <button className="workspace-switch"><div className="workspace-avatar">ا</div><div className="workspace-copy"><strong>فضای کاری من</strong><span>فضای شخصی</span></div><ChevronDown size={16}/></button>
       <nav className="side-nav" aria-label="ناوبری اصلی">{groups.map(group=><div className="nav-group" key={group.title}><p className="nav-heading">{group.title}</p>{group.items.map(({id,label,icon:Icon})=><button key={id} className={active===id?"nav-link active":"nav-link"} onClick={()=>{setActive(id);setSidebarOpen(false);}}><Icon size={18} strokeWidth={1.8}/><span>{label}</span>{id==="messages"&&<span className="nav-count">۳</span>}</button>)}</div>)}</nav>
-      <div className="sidebar-bottom"><button className="nav-link"><CircleHelp size={18}/><span>راهنما و پشتیبانی</span></button><button className="nav-link"><Settings size={18}/><span>تنظیمات</span></button><div className="profile-mini"><div className="profile-avatar">م</div><div className="profile-copy"><strong>حساب کاربری</strong><span>عضو پلتفرم</span></div><button className="icon-button" aria-label="خروج"><LogOut size={17}/></button></div></div>
+      <div className="sidebar-bottom"><button className="nav-link"><CircleHelp size={18}/><span>راهنما و پشتیبانی</span></button><button className="nav-link"><Settings size={18}/><span>تنظیمات</span></button><div className="profile-mini"><div className="profile-avatar">م</div><div className="profile-copy"><strong>{user?.display_name || user?.username || "حساب کاربری"}</strong><span>{user?.phone_verified ? "شماره تأییدشده" : "عضو پلتفرم"}</span></div><button className="icon-button" aria-label="خروج" title="خروج از حساب" onClick={()=>void logoutCurrentSession()}><LogOut size={17}/></button></div></div>
     </aside>
     {sidebarOpen&&<button className="sidebar-scrim" aria-label="بستن منو" onClick={()=>setSidebarOpen(false)}/>}
     <main className="main-area">
