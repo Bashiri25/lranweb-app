@@ -1,5 +1,8 @@
 from django.urls import path
-from .views import SupportTicketListCreateView, SupportTicketDetailView, SupportTicketReplyView, SupportTicketManageView
+from .views import (
+    SupportTicketListCreateView, SupportTicketDetailView, SupportTicketReplyView,
+    SupportTicketManageView, ConversationReportCreateView, ModerationEvidenceView,
+)
 
 urlpatterns = [
     path("tickets/", SupportTicketListCreateView.as_view(), name="support-tickets"),
