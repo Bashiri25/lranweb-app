@@ -80,7 +80,7 @@ class PlatformEquityTransferListCreateView(APIView):
             "shares": item.shares,
             "status": item.status,
             "requested_by_id": item.requested_by_id,
-            "decided_by_id": item.approved_by_id,
+            "decided_by_id": item.decided_by_id,
             "note": item.note,
             "decision_note": item.decision_note,
             "created_at": item.created_at,
@@ -92,7 +92,7 @@ class PlatformEquityTransferListCreateView(APIView):
                 "created_at": decision.created_at,
             } for decision in item.decisions.all()],
         } for item in PlatformEquityTransferRequest.objects.select_related(
-            "from_holder", "to_holder", "requested_by", "approved_by"
+            "from_holder", "to_holder", "requested_by", "decided_by"
         ).prefetch_related("decisions")[:200]]
         return Response({"results": rows})
 
@@ -130,6 +130,6 @@ class PlatformEquityTransferDecisionView(APIView):
         return Response({
             "id": transfer.pk,
             "status": transfer.status,
-            "decided_by_id": transfer.approved_by_id,
+            "decided_by_id": transfer.decided_by_id,
             "reviewed_at": transfer.reviewed_at,
         })
