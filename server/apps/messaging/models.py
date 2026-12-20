@@ -24,6 +24,8 @@ class Participant(models.Model):
     user = models.ForeignKey(settings.AUTH_USER_MODEL, on_delete=models.CASCADE, related_name="private_conversations")
     joined_at = models.DateTimeField(auto_now_add=True)
     last_read_at = models.DateTimeField(null=True, blank=True)
+    # Snapshot of the group's history policy at the time this membership starts.
+    can_view_history = models.BooleanField(default=False)
     is_active = models.BooleanField(default=True)
     class Meta:
         constraints = [models.UniqueConstraint(fields=["conversation", "user"], name="unique_conversation_participant")]
