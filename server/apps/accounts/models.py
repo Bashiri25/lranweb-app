@@ -156,6 +156,32 @@ class UserConnection(models.Model):
         ]
 
 
+
+class UserRating(models.Model):
+    """A reasoned peer review, permitted only between mutually connected users."""
+    public_id = models.UUIDField(default=uuid.uuid4, unique=True, editable=False)
+    connection = models.ForeignKey(UserConnection, on_delete=models.PROTECT, related_name="ratings")
+    author = models.ForeignKey(User, on_delete=models.CASCADE, related_name="given_ratings")
+    subject = models.ForeignKey(User, on_delete=models.CASCADE, related_name="received_ratings")
+    score = models.PositiveSmallIntegerField()
+    reason = models.CharField(max_length=1000)
+    response = models.CharField(max_length=1000, blank=True)
+    responded_at = models.DateTimeField(null=True, blank=True)
+    is_hidden = models.BooleanField(default=False)
+    created_at = models.DateTimeField(auto_now_add=True)
+    updated_at = models.DateTimeField(auto_now=True)
+
+    class Meta:
+        ordering = ["-created_at"]
+        constraints = [
+            models.UniqueConstraint(fields=["author", "subject"], name="unique_user_peer_rating"),
+            models.CheckConstraint(condition=models.Q(score__gte=1, score__lte=5), name="user_rating_score_1_to_5"),
+            models.CheckConstraint(condition=~models.Q(author=models.F("subject")), name="user_rating_users_differ"),
+        ]
+        indexes = [models.Index(fields=["subject", "is_hidden", "-created_at"], name="user_rating_public_idx")]
+
+
+
 class GoogleIdentity(models.Model):
     """A verified Google subject linked to exactly one local account."""
     user = models.OneToOneField(
