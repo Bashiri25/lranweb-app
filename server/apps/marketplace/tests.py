@@ -1,6 +1,7 @@
 from django.contrib.auth import get_user_model
 from rest_framework.test import APITestCase
 from django.core.management import call_command
+from django.db import IntegrityError, transaction
 from io import StringIO
 from .models import (Order, PaymentTransaction, SellerProfile, Product, OrderItem,
     PaymentCapture, SellerPaymentAllocation, StoreDiscountCode, StoreDiscountRedemption)
@@ -450,3 +451,90 @@ class VerifiedPaymentAllocationTests(APITestCase):
   self.assertEqual(PaymentCapture.objects.filter(order=self.order).count(),0)
   self.order.refresh_from_db()
   self.assertEqual(self.order.status,Order.Status.PENDING)
+
+
+
+class PlatformDiscountFundingTests(APITestCase):
+ def setUp(self):
+  from datetime import timedelta
+  from django.utils import timezone
+  self.buyer=User.objects.create_user(username="platform-discount-buyer",password="Strong-Password-928!")
+  self.seller_user=User.objects.create_user(username="platform-discount-seller",password="Strong-Password-928!")
+  self.store=SellerProfile.objects.create(user=self.seller_user,store_name="فروشگاه با تخفیف پلتفرم",is_active=True)
+  self.product=Product.objects.create(seller=self.store,title="محصول مشمول",description="شرح",
+   category="عمومی",price_amount=100000,stock_quantity=5,status=Product.Status.ACTIVE)
+  now=timezone.now()
+  self.code=StoreDiscountCode.objects.create(
+   seller=None,issuer=StoreDiscountCode.Issuer.PLATFORM,code="PLATFORM10",
+   discount_type="fixed",value=10000,starts_at=now-timedelta(minutes=1),
+   ends_at=now+timedelta(days=2),usage_limit=5,applies_to_all_products=True
+  )
+
+ def test_platform_discount_keeps_seller_full_payable(self):
+  self.client.force_authenticate(self.buyer)
+  response=self.client.post("/api/v1/marketplace/orders/",{
+   "items":[{"product_id":str(self.product.public_id),"quantity":1}],
+   "discount_code":"PLATFORM10",
+   "shipping_name":"گیرنده","shipping_phone":"09120000000","shipping_address":"نشانی"
+  },format="json")
+  self.assertEqual(response.status_code,201)
+  order=Order.objects.get(public_id=response.data["public_id"])
+  self.assertEqual(order.subtotal_amount,100000)
+  self.assertEqual(order.discount_amount,10000)
+  self.assertEqual(order.total_amount,90000)
+  redemption=StoreDiscountRedemption.objects.get(order=order)
+  self.assertEqual(redemption.seller_allocations,{str(self.store.pk):10000})
+  payment=PaymentTransaction.objects.create(order=order,buyer=self.buyer,amount=90000,
+   currency="IRR",provider="test-gateway",status=PaymentTransaction.Status.PENDING,
+   idempotency_key="platform-discount-payment")
+  capture=record_verified_payment(payment.pk,provider="test-gateway",
+   provider_reference="platform-discount-ref",captured_amount=90000,currency="IRR")
+  allocation=capture.seller_allocations.get(seller=self.store)
+  self.assertEqual(allocation.subtotal_amount,100000)
+  self.assertEqual(allocation.discount_amount,0)
+  self.assertEqual(allocation.platform_discount_amount,10000)
+  self.assertEqual(allocation.seller_payable_amount,100000)
+  self.assertEqual(allocation.net_paid_amount,90000)
+
+ def test_platform_discount_spreads_across_multiple_stores(self):
+  second_user=User.objects.create_user(username="platform-discount-seller-two",password="Strong-Password-928!")
+  second_store=SellerProfile.objects.create(user=second_user,store_name="فروشگاه دوم",is_active=True)
+  second_product=Product.objects.create(seller=second_store,title="محصول دوم",description="شرح",
+   category="عمومی",price_amount=200000,stock_quantity=3,status=Product.Status.ACTIVE)
+  self.client.force_authenticate(self.buyer)
+  response=self.client.post("/api/v1/marketplace/orders/",{
+   "items":[
+    {"product_id":str(self.product.public_id),"quantity":1},
+    {"product_id":str(second_product.public_id),"quantity":1}
+   ],
+   "discount_code":"PLATFORM10",
+   "shipping_name":"گیرنده","shipping_phone":"09120000000","shipping_address":"نشانی"
+  },format="json")
+  self.assertEqual(response.status_code,201)
+  order=Order.objects.get(public_id=response.data["public_id"])
+  redemption=StoreDiscountRedemption.objects.get(order=order)
+  self.assertEqual(sum(redemption.seller_allocations.values()),10000)
+  self.assertEqual(set(redemption.seller_allocations.keys()),{str(self.store.pk),str(second_store.pk)})
+
+ def test_code_name_can_be_reused_after_exhaustion_or_soft_deletion(self):
+  with self.assertRaises(IntegrityError):
+   with transaction.atomic():
+    StoreDiscountCode.objects.create(seller=self.store,code="PLATFORM10",
+     discount_type="fixed",value=1000,starts_at=self.code.starts_at,ends_at=self.code.ends_at)
+  self.code.is_active=False
+  self.code.is_exhausted=True
+  self.code.save(update_fields=["is_active","is_exhausted"])
+  replacement=StoreDiscountCode.objects.create(seller=self.store,code="PLATFORM10",
+   discount_type="fixed",value=1000,starts_at=self.code.starts_at,ends_at=self.code.ends_at)
+  self.assertNotEqual(replacement.pk,self.code.pk)
+
+ def test_seller_cannot_create_or_edit_platform_issued_code_through_seller_api(self):
+  self.client.force_authenticate(self.seller_user)
+  response=self.client.post("/api/v1/marketplace/seller/discount-codes/",{
+   "code":"FORGED-PLATFORM","issuer":"platform","discount_type":"fixed","value":1000,
+   "starts_at":self.code.starts_at.isoformat(),"ends_at":self.code.ends_at.isoformat()
+  },format="json")
+  self.assertEqual(response.status_code,201)
+  created=StoreDiscountCode.objects.get(code="FORGED-PLATFORM")
+  self.assertEqual(created.issuer,StoreDiscountCode.Issuer.SELLER)
+  self.assertEqual(created.seller_id,self.store.pk)
