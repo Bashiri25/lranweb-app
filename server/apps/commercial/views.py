@@ -731,7 +731,6 @@ class ManagerCommissionPayoutListCreateView(generics.ListCreateAPIView):
             if amount > available:
                 raise ValidationError({"amount": f"موجودی قابل برداشت کافی نیست. موجودی قابل برداشت: {available} {currency}"})
             payout = serializer.save(manager=manager)
-        from .views import _audit
         _audit(request.user, "manager_commission_payout.requested", "manager_commission_payout",
                payout.public_id, {"amount": str(payout.amount), "currency": payout.currency, "status": payout.status})
         return Response(self.get_serializer(payout).data, status=201)
