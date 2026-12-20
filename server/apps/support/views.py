@@ -190,11 +190,25 @@ class ConversationReportCreateView(APIView):
             status__in=active_statuses,
         ).first()
         if existing:
+            additional_information_added = False
+            if reason != existing.description:
+                follow_up = "توضیح تکمیلی گزارش: " + reason
+                if not existing.messages.filter(sender=request.user, body=follow_up).exists():
+                    SupportTicketMessage.objects.create(
+                        ticket=existing, sender=request.user, body=follow_up
+                    )
+                    existing.last_message_at = timezone.now()
+                    existing.save(update_fields=["last_message_at", "updated_at"])
+                    _notify_managers(
+                        request.user, "توضیح تکمیلی برای گزارش تخلف", existing.subject, existing
+                    )
+                    additional_information_added = True
             return Response({
                 "ticket": SupportTicketSerializer(
                     existing, context={"request": request, "is_manager": False}
                 ).data,
                 "reused": True,
+                "additional_information_added": additional_information_added,
             }, status=200)
 
         subject = (
