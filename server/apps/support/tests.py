@@ -972,3 +972,25 @@ class AccountUserReportWorkflowTests(APITestCase):
         self.assertEqual(pending.status_code, 400)
         self.assertEqual(mismatched.status_code, 400)
         self.assertEqual(AccountSanction.objects.count(), 0)
+
+
+    def test_user_may_report_again_after_previous_case_is_closed(self):
+        AccountUserReport.objects.create(
+            reporter=self.reporter, target_user=self.target,
+            category=AccountUserReport.Category.OTHER,
+            reason="گزارش قبلی پس از بررسی به نتیجه نرسیده بود.",
+            status=AccountUserReport.Status.DISMISSED,
+        )
+        self.client.force_authenticate(self.reporter)
+        response = self.client.post(reverse("account-user-report-create"), {
+            "target_user_id": str(self.target.public_id),
+            "category": AccountUserReport.Category.SCAM,
+            "reason": "این بار شواهد جدیدی از دریافت وجه و عدم تحویل کالا دارم.",
+        }, format="json")
+        self.assertEqual(response.status_code, 201, response.data)
+        self.assertEqual(
+            AccountUserReport.objects.filter(
+                reporter=self.reporter, target_user=self.target
+            ).count(),
+            2,
+        )
