@@ -177,6 +177,7 @@ class FrontendSmokeTests(unittest.TestCase):
             self.assertIn(contract, source)
         self.assertIn('data-module-nav="primary"', self.html)
         self.assertIn('data-module-nav="secondary"', self.html)
+        self.assertNotIn('data-route="extensions-page"', self.html)
 
     def test_extensions_are_registered_as_a_frontend_module(self):
         extensions = (ROOT / "extensions-live.js").read_text(encoding="utf-8")
