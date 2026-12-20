@@ -76,6 +76,7 @@ python manage.py runserver
 ## گزارش و اعتراض به امتیاز کاربران
 - `POST /api/v1/accounts/ratings/<rating_public_id>/reports/` گزارش یک نظر با دلیل ۲۰ تا ۱۰۰۰ نویسه را ثبت می‌کند؛ هر حساب برای هر نظر فقط یک گزارش دارد.
 - `GET /api/v1/accounts/ratings/reports/` صف گزارش‌های در انتظار مدیران فعال را برمی‌گرداند؛ فیلتر وضعیت با `?status=pending|upheld|dismissed` ممکن است.
+- `GET /api/v1/accounts/ratings/reports/mine/` وضعیت گزارش‌هایی را که کاربر ثبت کرده یا به نظرهای مرتبط با خودش مربوط است نشان می‌دهد؛ هویت گزارش‌دهنده برای طرف‌های دیگر افشا نمی‌شود.
 - `PATCH /api/v1/accounts/ratings/reports/<report_public_id>/review/` فقط برای مدیر فعال است و با `outcome=upheld|dismissed` و دلیل تصمیم، گزارش را تعیین تکلیف می‌کند. گزارش تأییدشده نظر را مخفی می‌کند.
 - نویسنده یا صاحب پروفایل می‌تواند تا ۱۴ روز پس از تصمیم، یک‌بار به مخفی‌سازی اعتراض کند: `POST /api/v1/accounts/ratings/reports/<report_public_id>/appeal/`.
 - صف اعتراض‌ها: `GET /api/v1/accounts/ratings/report-appeals/`؛ بررسی مدیر: `PATCH /api/v1/accounts/ratings/report-appeals/<appeal_public_id>/review/` با `outcome=confirmed|overturned`.
