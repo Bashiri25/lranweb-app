@@ -261,12 +261,17 @@ class LoginOTPConfirmView(APIView):
 
         challenge.attempts += 1
         if not hmac.compare_digest(challenge.code_digest, _phone_digest(code)):
-            if challenge.attempts >= 5:
+            # Failed attempts are tracked per account, not per individual OTP.
+            state.failed_attempts += 1
+            if state.failed_attempts >= 5:
                 durations = (2, 5, 15, 30)
                 duration_minutes = durations[min(state.consecutive_lockouts, len(durations) - 1)]
+                state.failed_attempts = 0
                 state.consecutive_lockouts += 1
                 state.locked_until = now + timedelta(minutes=duration_minutes)
-                state.save(update_fields=["consecutive_lockouts", "locked_until", "updated_at"])
+                state.save(update_fields=[
+                    "failed_attempts", "consecutive_lockouts", "locked_until", "updated_at"
+                ])
                 challenge.consumed_at = now
                 challenge.save(update_fields=["attempts", "consumed_at"])
                 return Response({
@@ -274,14 +279,16 @@ class LoginOTPConfirmView(APIView):
                     "detail": f"۵ بار کد اشتباه وارد شد. برای امنیت حساب، تا {duration_minutes} دقیقه امکان دریافت کد جدید و ورود ندارید.",
                     "retry_after_seconds": duration_minutes * 60,
                 }, status=429, headers={"Retry-After": str(duration_minutes * 60)})
+            state.save(update_fields=["failed_attempts", "updated_at"])
             challenge.save(update_fields=["attempts"])
             return Response({"code": "کد ورود صحیح نیست."}, status=400)
 
         challenge.consumed_at = now
         challenge.save(update_fields=["attempts", "consumed_at"])
+        state.failed_attempts = 0
         state.consecutive_lockouts = 0
         state.locked_until = None
-        state.save(update_fields=["consecutive_lockouts", "locked_until", "updated_at"])
+        state.save(update_fields=["failed_attempts", "consecutive_lockouts", "locked_until", "updated_at"])
 
         refresh = RefreshToken.for_user(user)
         record_security_event(request, SecurityAuditEvent.EventType.OTP_LOGIN, user=user)
