@@ -60,6 +60,9 @@ def _validate_payload(category, action, payload):
             raise ValidationError({"category_key": "شناسه دسته‌بندی لازم است."})
         if scope == "seller" and not payload.get("seller_id"):
             raise ValidationError({"seller_id": "شناسه فروشگاه لازم است."})
+        basis = payload.get("commission_basis")
+        if basis not in (None, "seller_gross", "customer_paid"):
+            raise ValidationError({"commission_basis": "مبنای محاسبه پورسانت معتبر نیست."})
         _date(payload.get("effective_from"), "effective_from")
     elif category == PlatformChangeRequest.Category.SUBSCRIPTION:
         if action != "create":
@@ -120,7 +123,7 @@ def _apply_commission(payload):
         current.save(update_fields=["is_active", "effective_until"])
     return PlatformCommissionRule.objects.create(
         scope=scope, category_key=category_key, seller=seller,
-        rate_bps=int(payload["rate_bps"]), effective_from=effective_from,
+        rate_bps=int(payload["rate_bps"]), commission_basis=payload.get("commission_basis"), effective_from=effective_from,
         effective_until=_date(payload["effective_until"], "effective_until") if payload.get("effective_until") else None,
         version=version, is_active=True,
     )
