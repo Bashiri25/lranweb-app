@@ -165,3 +165,68 @@ class MeetingActionItem(models.Model):
     class Meta:
         ordering = ["due_at", "id"]
         indexes = [models.Index(fields=["assignee", "status", "due_at"], name="cal_action_assignee_idx")]
+
+
+
+class EventResource(models.Model):
+    class ResourceType(models.TextChoices):
+        ROOM = "room", "اتاق"
+        EQUIPMENT = "equipment", "تجهیزات"
+        OTHER = "other", "سایر"
+
+    public_id = models.UUIDField(default=uuid.uuid4, unique=True, editable=False)
+    name = models.CharField(max_length=160)
+    resource_type = models.CharField(max_length=16, choices=ResourceType.choices, default=ResourceType.ROOM)
+    description = models.TextField(blank=True, max_length=2000)
+    location = models.CharField(max_length=255, blank=True)
+    capacity = models.PositiveIntegerField(null=True, blank=True)
+    is_active = models.BooleanField(default=True)
+    created_by = models.ForeignKey(
+        settings.AUTH_USER_MODEL,
+        on_delete=models.PROTECT,
+        related_name="created_event_resources",
+    )
+    created_at = models.DateTimeField(auto_now_add=True)
+    updated_at = models.DateTimeField(auto_now=True)
+
+    class Meta:
+        ordering = ["resource_type", "name", "id"]
+        indexes = [
+            models.Index(fields=["is_active", "resource_type"], name="cal_resource_active_type_idx"),
+        ]
+
+    def __str__(self):
+        return self.name
+
+
+class ResourceReservation(models.Model):
+    class Status(models.TextChoices):
+        RESERVED = "reserved", "رزروشده"
+        CANCELLED = "cancelled", "لغوشده"
+
+    resource = models.ForeignKey(EventResource, on_delete=models.PROTECT, related_name="reservations")
+    event = models.ForeignKey(CalendarEvent, on_delete=models.CASCADE, related_name="resource_reservations")
+    booked_by = models.ForeignKey(
+        settings.AUTH_USER_MODEL,
+        on_delete=models.PROTECT,
+        related_name="calendar_resource_reservations",
+    )
+    starts_at = models.DateTimeField()
+    ends_at = models.DateTimeField()
+    status = models.CharField(max_length=12, choices=Status.choices, default=Status.RESERVED)
+    created_at = models.DateTimeField(auto_now_add=True)
+    cancelled_at = models.DateTimeField(null=True, blank=True)
+
+    class Meta:
+        ordering = ["starts_at", "id"]
+        constraints = [
+            models.UniqueConstraint(fields=["resource", "event"], name="cal_resource_event_unique"),
+            models.CheckConstraint(
+                condition=Q(ends_at__gt=F("starts_at")),
+                name="cal_resource_reservation_end_after_start",
+            ),
+        ]
+        indexes = [
+            models.Index(fields=["resource", "status", "starts_at", "ends_at"], name="cal_resource_booking_idx"),
+            models.Index(fields=["event", "status"], name="cal_event_resource_status_idx"),
+        ]
