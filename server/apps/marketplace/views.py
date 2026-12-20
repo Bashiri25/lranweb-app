@@ -12,6 +12,7 @@ from .services import release_unpaid_order, resolve_commission_rule
 from .models import PlatformChangeRequest, PlatformCommissionRule, PlatformSubscriptionPlan, PlatformAdminAccount, PlatformAdminGrant
 from .platform_controls import (submit_platform_change, decide_platform_change, cancel_platform_change,
     has_platform_permission, grant_platform_admin_permission, revoke_platform_admin_permission)
+from .permissions import PlatformAdminMFA
 from .serializers import SellerProfileSerializer, ProductSerializer, OrderSerializer, SellerOrderSerializer, PaymentTransactionSerializer, StoreDiscountCodeSerializer, PublicStoreSerializer
 
 class MySellerProfileView(generics.RetrieveUpdateAPIView):
@@ -406,7 +407,7 @@ class OrderCancelView(APIView):
 
 
 class PlatformChangeRequestListCreateView(APIView):
-    permission_classes = [permissions.IsAuthenticated]
+    permission_classes = [permissions.IsAuthenticated, PlatformAdminMFA]
 
     def get(self, request):
         category_permissions = {
@@ -448,7 +449,7 @@ class PlatformChangeRequestListCreateView(APIView):
 
 
 class PlatformChangeDecisionView(APIView):
-    permission_classes = [permissions.IsAuthenticated]
+    permission_classes = [permissions.IsAuthenticated, PlatformAdminMFA]
 
     def post(self, request, pk):
         change = decide_platform_change(
@@ -464,7 +465,7 @@ class PlatformChangeDecisionView(APIView):
 
 
 class PlatformChangeCancelView(APIView):
-    permission_classes = [permissions.IsAuthenticated]
+    permission_classes = [permissions.IsAuthenticated, PlatformAdminMFA]
 
     def post(self, request, pk):
         change = cancel_platform_change(
@@ -475,7 +476,7 @@ class PlatformChangeCancelView(APIView):
 
 
 class PlatformCommercialOverviewView(APIView):
-    permission_classes = [permissions.IsAuthenticated]
+    permission_classes = [permissions.IsAuthenticated, PlatformAdminMFA]
 
     def get(self, request):
         now = timezone.now()
@@ -510,7 +511,7 @@ class PlatformCommercialOverviewView(APIView):
 
 
 class PlatformAdminGrantListCreateView(APIView):
-    permission_classes = [permissions.IsAuthenticated]
+    permission_classes = [permissions.IsAuthenticated, PlatformAdminMFA]
 
     def _require_primary(self, user):
         if not PlatformAdminAccount.objects.filter(user=user, is_active=True).exists():
@@ -544,7 +545,7 @@ class PlatformAdminGrantListCreateView(APIView):
 
 
 class PlatformAdminGrantRevokeView(APIView):
-    permission_classes = [permissions.IsAuthenticated]
+    permission_classes = [permissions.IsAuthenticated, PlatformAdminMFA]
 
     def post(self, request, pk):
         grant = revoke_platform_admin_permission(
@@ -556,7 +557,7 @@ class PlatformAdminGrantRevokeView(APIView):
 
 
 class PlatformAdminSelfProfileView(APIView):
-    permission_classes = [permissions.IsAuthenticated]
+    permission_classes = [permissions.IsAuthenticated, PlatformAdminMFA]
 
     def get(self, request):
         account = PlatformAdminAccount.objects.filter(user=request.user, is_active=True).first()
