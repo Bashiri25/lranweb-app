@@ -311,6 +311,8 @@ class ManagerEquityTransferReviewView(APIView):
                 raise ValidationError("این درخواست قبلاً بررسی شده است.")
             if decision == "approve":
                 source = PlatformManagerAccount.objects.select_for_update().get(pk=transfer.from_manager_id)
+                if not transfer.recipient_holder_id:
+                    raise ValidationError("این درخواست قدیمی به پرونده سهام‌دار متصل نیست؛ درخواست جدید ثبت کنید.")
                 holder = EquityHolder.objects.select_for_update().get(pk=transfer.recipient_holder_id)
                 amount = transfer.equity_percent
                 if source.equity_percent < amount:
