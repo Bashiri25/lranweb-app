@@ -34,8 +34,8 @@ class PaymentCaptureAdmin(admin.ModelAdmin):
 
 @admin.register(SellerPaymentAllocation)
 class SellerPaymentAllocationAdmin(admin.ModelAdmin):
-    list_display = ("id", "capture", "seller", "subtotal_amount", "discount_amount", "platform_discount_amount", "seller_payable_amount", "net_paid_amount")
-    readonly_fields = ("capture", "seller", "subtotal_amount", "discount_amount", "platform_discount_amount", "seller_payable_amount", "net_paid_amount")
+    list_display = ("id", "capture", "seller", "subtotal_amount", "discount_amount", "platform_discount_amount", "seller_payable_amount", "commission_amount", "seller_receivable_amount", "commission_status", "net_paid_amount")
+    readonly_fields = ("capture", "seller", "subtotal_amount", "discount_amount", "platform_discount_amount", "seller_payable_amount", "commission_amount", "seller_receivable_amount", "commission_status", "net_paid_amount")
     def has_add_permission(self, request):
         return False
     def has_change_permission(self, request, obj=None):
