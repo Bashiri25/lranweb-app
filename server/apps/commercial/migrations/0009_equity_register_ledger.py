@@ -1,3 +1,4 @@
+from django.conf import settings
 from django.db import migrations, models
 import django.db.models.deletion
 import uuid
@@ -52,7 +53,7 @@ class Migration(migrations.Migration):
                 ("source_balance_before", models.DecimalField(blank=True, decimal_places=2, max_digits=5, null=True)),
                 ("source_balance_after", models.DecimalField(blank=True, decimal_places=2, max_digits=5, null=True)),
                 ("created_at", models.DateTimeField(auto_now_add=True)),
-                ("actor", models.ForeignKey(on_delete=django.db.models.deletion.PROTECT, related_name="equity_ledger_entries", to="auth.user")),
+                ("actor", models.ForeignKey(on_delete=django.db.models.deletion.PROTECT, related_name="equity_ledger_entries", to=settings.AUTH_USER_MODEL)),
                 ("holder", models.ForeignKey(on_delete=django.db.models.deletion.PROTECT, related_name="ledger_entries", to="commercial.equityholder")),
                 ("source_manager", models.ForeignKey(blank=True, null=True, on_delete=django.db.models.deletion.PROTECT, related_name="equity_ledger_entries", to="commercial.platformmanageraccount")),
                 ("transfer_request", models.OneToOneField(blank=True, null=True, on_delete=django.db.models.deletion.PROTECT, related_name="ledger_entry", to="commercial.managerequitytransferrequest")),
