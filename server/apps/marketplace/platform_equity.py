@@ -122,10 +122,10 @@ def decide_platform_equity_transfer(*, actor, request_id, decision, note=""):
         transfer.status = PlatformEquityTransferRequest.Status.REJECTED
         decision_code = "rejected"
 
-    transfer.approved_by = actor
+    transfer.decided_by = actor
     transfer.decision_note = str(note).strip()[:1000]
     transfer.reviewed_at = now
-    transfer.save(update_fields=["status", "approved_by", "decision_note", "reviewed_at"])
+    transfer.save(update_fields=["status", "decided_by", "decision_note", "reviewed_at"])
     PlatformEquityDecision.objects.create(
         request=transfer, actor=actor, decision=decision_code, note=transfer.decision_note
     )
