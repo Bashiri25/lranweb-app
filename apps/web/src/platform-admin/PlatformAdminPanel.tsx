@@ -80,7 +80,6 @@ const platformStatLabels = [
   ["pending_investment_proposals", "پیشنهادهای سرمایه‌گذاری در انتظار"],
   ["pending_agreements", "توافق‌های در انتظار"],
   ["active_documents", "اسناد فعال"],
-  ["ai_requests_total", "درخواست‌های هوش مصنوعی"],
   ["notifications_total", "اعلان‌های ثبت‌شده"],
 ] as const;
 
