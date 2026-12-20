@@ -58,6 +58,7 @@
     $("#sidebar")?.classList.remove("open");
     document.body.classList.remove("menu-open");
     if (push && location.hash !== "#" + route) history.pushState({route}, "", "#" + route);
+    window.dispatchEvent(new CustomEvent("ideafarin:route-changed", {detail:{route}}));
     window.scrollTo({top:0, behavior: window.matchMedia("(prefers-reduced-motion: reduce)").matches ? "auto" : "smooth"});
   }
 
