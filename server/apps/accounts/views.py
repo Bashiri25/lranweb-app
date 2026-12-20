@@ -664,3 +664,42 @@ class UserDeviceRevokeView(APIView):
             "detail": "دستگاه غیرفعال شد و نشست‌های تمدید مرتبط با آن باطل شدند.",
             "revoked_sessions": revoked_sessions,
         })
+
+
+class PasswordChangeView(APIView):
+    permission_classes = [permissions.IsAuthenticated]
+
+    @transaction.atomic
+    def post(self, request):
+        old_password = request.data.get("old_password")
+        new_password = request.data.get("new_password")
+        if not isinstance(old_password, str) or not isinstance(new_password, str):
+            raise ValidationError({"detail": "رمز فعلی و رمز جدید الزامی هستند."})
+        user = User.objects.select_for_update().get(pk=request.user.pk)
+        if not user.check_password(old_password):
+            raise ValidationError({"old_password": "رمز عبور فعلی صحیح نیست."})
+        try:
+            password_validation.validate_password(new_password, user=user)
+        except DjangoValidationError as exc:
+            raise ValidationError({"new_password": list(exc.messages)})
+
+        user.set_password(new_password)
+        user.save(update_fields=["password"])
+        for outstanding in OutstandingToken.objects.filter(user=user):
+            BlacklistedToken.objects.get_or_create(token=outstanding)
+        UserDevice.objects.filter(user=user, is_active=True).update(is_active=False)
+
+        record_security_event(
+            request, SecurityAuditEvent.EventType.PASSWORD_CHANGED,
+            user=user, details={"revoked_all_sessions": True},
+        )
+        from apps.notifications.models import Notification
+        Notification.objects.create(
+            recipient=user,
+            notification_type=Notification.Type.SYSTEM,
+            title="رمز عبور تغییر کرد",
+            body="رمز عبور حساب شما تغییر کرد و همه نشست‌ها و دستگاه‌های ثبت‌شده قبلی غیرفعال شدند. اگر این کار را شما انجام نداده‌اید، فوراً با پشتیبانی تماس بگیرید.",
+            target_type="security_password",
+            target_id=str(user.public_id),
+        )
+        return Response({"detail": "رمز عبور تغییر کرد؛ برای ورود دوباره از رمز جدید استفاده کنید."})
