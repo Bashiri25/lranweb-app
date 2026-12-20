@@ -98,7 +98,22 @@ class SupportTicketMessage(models.Model):
 
 
 
+class ModerationAuditQuerySet(models.QuerySet):
+    def update(self, **kwargs):
+        raise ValueError("Moderation audit records are append-only.")
+
+    def delete(self):
+        raise ValueError("Moderation audit records cannot be deleted.")
+
+    def bulk_update(self, objs, fields, batch_size=None):
+        raise ValueError("Moderation audit records are append-only.")
+
+    def bulk_create(self, objs, **kwargs):
+        raise ValueError("Create moderation audit records individually for actor attribution.")
+
+
 class ModerationAuditLog(models.Model):
+    objects = ModerationAuditQuerySet.as_manager()
     class Action(models.TextChoices):
         EVIDENCE_VIEWED = "evidence_viewed", "مشاهده مستندات پرونده"
         DECISION_RECORDED = "decision_recorded", "ثبت رأی داوری"
