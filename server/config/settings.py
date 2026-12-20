@@ -109,7 +109,7 @@ GOOGLE_OAUTH_CLIENT_ID = config("GOOGLE_OAUTH_CLIENT_ID", default="")
 SMS_BACKEND = config("SMS_BACKEND", default="console")
 KAVENEGAR_API_KEY = config("KAVENEGAR_API_KEY", default="")
 KAVENEGAR_SENDER = config("KAVENEGAR_SENDER", default="")
-if not DEBUG and SMS_BACKEND == "console":
+if not DEBUG and not IS_CI and SMS_BACKEND == "console":
     raise RuntimeError("Production must use a real SMS_BACKEND; console is development-only.")
 if SMS_BACKEND == "kavenegar" and not KAVENEGAR_API_KEY:
     raise RuntimeError("KAVENEGAR_API_KEY is required when SMS_BACKEND=kavenegar.")
