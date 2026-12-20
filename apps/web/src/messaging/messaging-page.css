@@ -49,3 +49,14 @@
 @media(max-width:900px){.messaging-page{grid-template-columns:285px minmax(0,1fr);height:calc(100dvh - 130px)}.messaging-chat-top{padding:0 14px}.messaging-chat-tools button{width:30px}}
 @media(max-width:680px){.messaging-page{height:calc(100dvh - 150px);min-height:450px;display:block;position:relative;border-radius:11px}.messaging-sidebar{height:100%;width:100%;border:0}.messaging-conversation{display:none;height:100%;width:100%}.messaging-page.is-chat-open .messaging-sidebar{display:none}.messaging-page.is-chat-open .messaging-conversation{display:flex}.messaging-back{display:grid;place-items:center;width:32px;height:32px}.messaging-chat-tools button{width:29px}.messaging-chat-canvas h2{font-size:16px}.messaging-composer{margin:0 9px;padding:7px}.messaging-composer-tools button{width:29px}.messaging-composer-note{font-size:8px}.messaging-sidebar-head{padding:17px 15px 13px}.messaging-search{margin:0 12px}.messaging-tabs{padding:12px}}
 @media(prefers-reduced-motion:reduce){.messaging-page *{transition:none!important;animation:none!important}}
+
+
+/* Messaging workspace */
+.messaging-page{border-color:var(--border);border-radius:12px;background:var(--surface)}
+.messaging-sidebar{background:var(--surface)}.messaging-sidebar-head{padding:18px 18px 15px}
+.messaging-round-btn,.messaging-back,.messaging-chat-tools button{border-radius:8px}
+.messaging-search{border-radius:8px;background:var(--soft)}
+.messaging-tabs{gap:3px}.messaging-tabs button{border-radius:7px}
+.messaging-conversation{background:var(--surface)}.messaging-chat-top{border-bottom-color:var(--border)}
+.messaging-list-empty{padding-inline:18px}.messaging-empty-icon{border-radius:11px}
+@media(max-width:760px){.messaging-page{height:calc(100dvh - 128px);min-height:480px;border-radius:10px}.messaging-sidebar{min-width:0}.messaging-chat-top{padding-inline:12px}}
