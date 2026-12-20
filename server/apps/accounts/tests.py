@@ -33,6 +33,26 @@ class GoogleLoginTests(APITestCase):
         self.assertEqual(user.google_identity.subject, "google-subject-001")
 
     @patch("apps.accounts.views._verify_google_id_token")
+    def test_google_login_uses_previously_linked_account(self, verify):
+        user = User.objects.create_user(
+            username="google-existing-user", email="linked-google@example.com",
+            password="Strong-Password-928!",
+        )
+        GoogleIdentity.objects.create(
+            user=user, subject="google-subject-linked", email="linked-google@example.com"
+        )
+        verify.return_value = {
+            "sub": "google-subject-linked", "email": "linked-google@example.com",
+            "email_verified": True, "name": "Linked User",
+        }
+        response = self.client.post("/api/v1/accounts/login/google/", {
+            "id_token": "verified-google-token",
+        }, format="json")
+        self.assertEqual(response.status_code, 200, response.data)
+        self.assertEqual(User.objects.count(), 1)
+        self.assertIn("access", response.data)
+
+    @patch("apps.accounts.views._verify_google_id_token")
     def test_google_login_does_not_silently_link_existing_password_account(self, verify):
         existing = User.objects.create_user(
             username="existing-password-user", email="existing@example.com",
