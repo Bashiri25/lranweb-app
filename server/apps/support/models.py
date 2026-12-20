@@ -55,8 +55,6 @@ class SupportTicket(models.Model):
             ("no_violation", "تخلفی احراز نشد"),
             ("warning", "اخطار"),
             ("content_removed", "حذف محتوا"),
-            ("temporary_restriction", "محدودیت موقت"),
-            ("permanent_ban", "مسدودسازی دائمی"),
             ("referred", "ارجاع برای بررسی بیشتر"),
         ],
         blank=True, default="",
