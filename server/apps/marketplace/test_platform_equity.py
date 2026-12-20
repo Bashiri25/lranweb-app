@@ -148,3 +148,16 @@ class PlatformEquityGovernanceTests(TestCase):
     def test_non_primary_user_cannot_initialize_or_transfer(self):
         with self.assertRaises(PermissionDenied):
             initialize_platform_equity(actor=self.recipient, total_shares=10000, first_shares=6000, second_shares=4000)
+
+    def test_decided_equity_transfer_cannot_be_rewritten(self):
+        self.initialize()
+        transfer = submit_platform_equity_transfer(
+            actor=self.first, target_user_id=self.recipient.pk, shares=250
+        )
+        decided = decide_platform_equity_transfer(
+            actor=self.second, request_id=transfer.pk, decision="approved",
+            note="تأیید اولیه",
+        )
+        decided.decision_note = "تغییر غیرمجاز سابقه"
+        with self.assertRaisesRegex(RuntimeError, "cannot be rewritten"):
+            decided.save()
