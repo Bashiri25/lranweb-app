@@ -1,6 +1,6 @@
 from django.contrib.auth import get_user_model
 from django.db import transaction
-from django.db.models import Case, When, Value, IntegerField, Q
+from django.db.models import Case, When, Value, IntegerField, Q, Count
 from django.utils import timezone
 from datetime import timedelta
 from uuid import UUID
@@ -848,7 +848,7 @@ class AccountUserReportCreateView(APIView):
             reporter=request.user, target_user=target
         ).exists():
             raise ValidationError({
-                "target_user_id": "قبلاً درباره این حساب گزارش ثبت کرده‌اید؛ برای تکمیل اطلاعات از پرونده قبلی استفاده کنید."
+                "target_user_id": "قبلاً درباره این حساب گزارش ثبت کرده‌اید."
             })
 
         report = AccountUserReport.objects.create(
@@ -916,34 +916,49 @@ class AccountUserReportModerationQueueView(APIView):
         if not 1 <= limit <= 100 or not 0 <= offset <= 10000:
             raise ValidationError({"pagination": "limit باید ۱ تا ۱۰۰ و offset باید ۰ تا ۱۰۰۰۰ باشد."})
 
+        now = timezone.now()
         queryset = AccountUserReport.objects.filter(status=status).select_related(
             "reporter", "target_user", "reviewer"
+        ).annotate(
+            target_pending_reports=Count(
+                "target_user__account_user_reports_received",
+                filter=Q(target_user__account_user_reports_received__status=AccountUserReport.Status.PENDING),
+                distinct=True,
+            ),
+            target_confirmed_reports=Count(
+                "target_user__account_user_reports_received",
+                filter=Q(target_user__account_user_reports_received__status=AccountUserReport.Status.CONFIRMED),
+                distinct=True,
+            ),
+            target_sent_connections=Count(
+                "target_user__sent_connection_requests",
+                filter=Q(target_user__sent_connection_requests__status=UserConnection.Status.ACCEPTED),
+                distinct=True,
+            ),
+            target_received_connections=Count(
+                "target_user__received_connection_requests",
+                filter=Q(target_user__received_connection_requests__status=UserConnection.Status.ACCEPTED),
+                distinct=True,
+            ),
+            target_visible_ratings=Count(
+                "target_user__received_ratings",
+                filter=Q(target_user__received_ratings__is_hidden=False),
+                distinct=True,
+            ),
+            target_recent_failed_otp=Count(
+                "target_user__security_events",
+                filter=Q(
+                    target_user__security_events__event_type=SecurityAuditEvent.EventType.OTP_LOGIN_FAILED,
+                    target_user__security_events__created_at__gte=now - timedelta(days=30),
+                ),
+                distinct=True,
+            ),
         ).order_by("created_at", "pk")
         total = queryset.count()
         rows = list(queryset[offset:offset + limit])
-        now = timezone.now()
         results = []
         for row in rows:
             target = row.target_user
-            connection_count = UserConnection.objects.filter(
-                status=UserConnection.Status.ACCEPTED
-            ).filter(
-                Q(requester=target) | Q(recipient=target)
-            ).count()
-            visible_rating_count = UserRating.objects.filter(
-                subject=target, is_hidden=False
-            ).count()
-            pending_report_count = AccountUserReport.objects.filter(
-                target_user=target, status=AccountUserReport.Status.PENDING
-            ).count()
-            confirmed_report_count = AccountUserReport.objects.filter(
-                target_user=target, status=AccountUserReport.Status.CONFIRMED
-            ).count()
-            recent_failed_otp_count = SecurityAuditEvent.objects.filter(
-                user=target,
-                event_type=SecurityAuditEvent.EventType.OTP_LOGIN_FAILED,
-                created_at__gte=now - timedelta(days=30),
-            ).count()
             results.append({
                 "public_id": str(row.public_id),
                 "reporter": {
@@ -965,11 +980,11 @@ class AccountUserReportModerationQueueView(APIView):
                 "review_note": row.review_note,
                 "created_at": row.created_at,
                 "risk_indicators": {
-                    "pending_reports_about_account": pending_report_count,
-                    "previous_confirmed_reports": confirmed_report_count,
-                    "accepted_connections": connection_count,
-                    "visible_peer_ratings": visible_rating_count,
-                    "failed_otp_attempts_last_30_days": recent_failed_otp_count,
+                    "pending_reports_about_account": row.target_pending_reports,
+                    "previous_confirmed_reports": row.target_confirmed_reports,
+                    "accepted_connections": row.target_sent_connections + row.target_received_connections,
+                    "visible_peer_ratings": row.target_visible_ratings,
+                    "failed_otp_attempts_last_30_days": row.target_recent_failed_otp,
                     "warning": "این شاخص‌ها صرفاً سرنخ بررسی‌اند و به‌تنهایی اثبات تخلف یا جعلی‌بودن حساب نیستند.",
                 },
             })
