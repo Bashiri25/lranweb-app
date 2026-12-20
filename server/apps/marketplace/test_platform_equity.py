@@ -1,6 +1,9 @@
 from django.contrib.auth import get_user_model
 from django.test import TestCase
 from rest_framework.exceptions import PermissionDenied, ValidationError
+from rest_framework.test import APIClient
+
+from apps.notifications.models import Notification
 
 from .models import (
     PlatformAdminAccount, PlatformEquityConfiguration,
@@ -21,6 +24,8 @@ class PlatformEquityGovernanceTests(TestCase):
         self.recipient = User.objects.create_user(username="equity-recipient", password="Strong-Password-928!")
         PlatformAdminAccount.objects.create(user=self.first, slot=PlatformAdminAccount.Slot.FIRST, display_name="مدیر اول")
         PlatformAdminAccount.objects.create(user=self.second, slot=PlatformAdminAccount.Slot.SECOND, display_name="مدیر دوم")
+
+        self.client = APIClient()
 
     def initialize(self):
         return initialize_platform_equity(actor=self.first, total_shares=10000, first_shares=6000, second_shares=4000)
@@ -59,6 +64,33 @@ class PlatformEquityGovernanceTests(TestCase):
         decide_platform_equity_transfer(actor=self.second, request_id=transfer.pk, decision="rejected")
         self.assertEqual(PlatformEquityHolding.objects.get(user=self.first).shares, 6000)
         self.assertFalse(PlatformEquityHolding.objects.filter(user=self.recipient).exists())
+
+    def test_transfer_api_notifies_other_admin_and_requester(self):
+        self.initialize()
+        self.client.force_authenticate(self.first, token={"platform_admin_mfa": True})
+        created = self.client.post(
+            "/api/v1/marketplace/platform-admin/equity/transfers/",
+            {"target_user_id": self.recipient.pk, "shares": 500, "note": "آزمایش اعلان"},
+            format="json",
+        )
+        self.assertEqual(created.status_code, 201)
+        transfer_id = created.data["id"]
+        self.assertTrue(Notification.objects.filter(
+            recipient=self.second, target_type="platform_equity_transfer",
+            target_id=str(transfer_id),
+        ).exists())
+
+        self.client.force_authenticate(self.second, token={"platform_admin_mfa": True})
+        decided = self.client.post(
+            f"/api/v1/marketplace/platform-admin/equity/transfers/{transfer_id}/decision/",
+            {"decision": "approved", "note": "تأیید شد"},
+            format="json",
+        )
+        self.assertEqual(decided.status_code, 200)
+        self.assertTrue(Notification.objects.filter(
+            recipient=self.first, target_type="platform_equity_transfer",
+            target_id=str(transfer_id),
+        ).exists())
 
     def test_pending_transfers_reserve_available_shares(self):
         self.initialize()
