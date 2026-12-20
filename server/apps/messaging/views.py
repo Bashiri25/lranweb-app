@@ -3,6 +3,7 @@ from django.db import transaction
 from django.db.models import Q, Max
 from django.utils import timezone
 from rest_framework import generics, permissions
+from rest_framework.throttling import ScopedRateThrottle
 from rest_framework.exceptions import NotFound, ValidationError, PermissionDenied
 from rest_framework.response import Response
 from rest_framework.views import APIView
@@ -12,6 +13,9 @@ from .serializers import ConversationSerializer, MessageSerializer
 User = get_user_model()
 
 class UserSearchView(APIView):
+    throttle_classes = [ScopedRateThrottle]
+    throttle_scope = "user_search"
+
     """جست‌وجوی محدود کاربران برای انتخاب عضو در گفتگوها و گروه‌ها."""
     permission_classes = [permissions.IsAuthenticated]
 
@@ -277,6 +281,9 @@ class ServiceRequestConversationView(APIView):
 
 
 class CreateCommunityGroupView(APIView):
+    throttle_classes = [ScopedRateThrottle]
+    throttle_scope = "community_group_create"
+
     """کاربران می‌توانند گروه عمومی تازه بسازند."""
     permission_classes = [permissions.IsAuthenticated]
 
@@ -447,6 +454,9 @@ class PersonalizedCommunitySuggestionsView(APIView):
 
 
 class CommunityGroupInvitationListCreateView(APIView):
+    throttle_classes = [ScopedRateThrottle]
+    throttle_scope = "community_group_invite"
+
     """مدیریت دعوت اعضا توسط مالک گروه و مشاهده دعوت‌های دریافتی."""
     permission_classes = [permissions.IsAuthenticated]
 
@@ -567,6 +577,9 @@ class CommunityGroupInvitationRespondView(APIView):
 
 
 class CommunityGroupJoinRequestListCreateView(APIView):
+    throttle_classes = [ScopedRateThrottle]
+    throttle_scope = "community_group_join_request"
+
     """ثبت درخواست عضویت و مشاهده درخواست‌ها توسط مالک گروه."""
     permission_classes = [permissions.IsAuthenticated]
 
