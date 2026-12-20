@@ -12,7 +12,7 @@ from .models import (
 
 
 @transaction.atomic
-def release_unpaid_order(order_id, *, now=None):
+def release_unpaid_order(order_id, *, now=None, allow_before_deadline=False):
     """
     Atomically release stock and discount reservations for an unpaid order.
     Returns True only when this call performs the cancellation.
@@ -26,7 +26,7 @@ def release_unpaid_order(order_id, *, now=None):
     if order.status != Order.Status.PENDING:
         return False
 
-    if order.payment_expires_at > now:
+    if not allow_before_deadline and order.payment_expires_at > now:
         return False
 
     payments = PaymentTransaction.objects.select_for_update().filter(order=order)
