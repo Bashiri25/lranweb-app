@@ -1,6 +1,7 @@
 from datetime import timedelta
 from unittest.mock import patch
 from django.contrib.auth import get_user_model
+from django.core.cache import cache
 from django.db import models
 from django.core import mail
 from django.test import override_settings, RequestFactory
@@ -977,6 +978,27 @@ class KavenegarSMSGatewayTests(APITestCase):
 
 
 class PeerRatingTests(APITestCase):
+    def test_bulk_rating_submission_is_rate_limited(self):
+        cache.clear()
+        author = User.objects.create_user(username="rating-throttle-author", password="Strong-Password-928!")
+        self.client.force_authenticate(author)
+        for index in range(11):
+            subject = User.objects.create_user(
+                username=f"rating-throttle-subject-{index}",
+                password="Strong-Password-928!",
+            )
+            UserConnection.objects.create(
+                requester=author, recipient=subject,
+                status=UserConnection.Status.ACCEPTED,
+            )
+            response = self.client.post(
+                f"/api/v1/accounts/profiles/{subject.public_id}/ratings/",
+                {"score": 5, "reason": "همکاری خوب و مسئولیت‌پذیری در انجام تعهدات."},
+                format="json",
+            )
+            self.assertEqual(response.status_code, 201 if index < 10 else 429, response.data)
+        cache.clear()
+
     def setUp(self):
         self.author = User.objects.create_user(username="rating-author", password="Strong-Password-928!")
         self.subject = User.objects.create_user(username="rating-subject", password="Strong-Password-928!")
