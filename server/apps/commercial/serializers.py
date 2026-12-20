@@ -263,6 +263,8 @@ class FinancialTransactionSerializer(serializers.ModelSerializer):
             raise serializers.ValidationError({"external_reference": "شماره پیگیری بانکی یا شناسه سند مالی الزامی است."})
         if len(reference) > 160:
             raise serializers.ValidationError({"external_reference": "شناسه مرجع بیش از حد مجاز است."})
+        if account and FinancialTransaction.objects.filter(account=account, external_reference=reference).exclude(pk=getattr(self.instance, "pk", None)).exists():
+            raise serializers.ValidationError({"external_reference": "این شناسه مرجع قبلاً برای همین حساب ثبت شده است."})
         attrs["external_reference"] = reference
         return attrs
 
