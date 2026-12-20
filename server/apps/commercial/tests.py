@@ -593,6 +593,67 @@ class ImmutableCommissionChargeTests(APITestCase):
             charge.save()
 
 
+class CommissionAllocationRecoveryTests(APITestCase):
+    def setUp(self):
+        self.manager_one_user = User.objects.create_user(username="allocation-manager-one", password="StrongPass123!")
+        self.manager_two_user = User.objects.create_user(username="allocation-manager-two", password="StrongPass123!")
+        self.manager_one = PlatformManagerAccount.objects.create(
+            user=self.manager_one_user, slot=PlatformManagerAccount.Slot.FIRST,
+            equity_percent=Decimal("60.00"),
+        )
+        self.manager_two = PlatformManagerAccount.objects.create(
+            user=self.manager_two_user, slot=PlatformManagerAccount.Slot.SECOND,
+            equity_percent=Decimal("30.00"),
+        )
+
+    def test_commission_is_recorded_when_ownership_is_incomplete_then_allocated_after_repair(self):
+        from apps.commercial.services import record_commission_charge, retry_pending_commission_allocations
+        charge = record_commission_charge(
+            scope=CommissionRule.Scope.GENERAL, category="default",
+            target_type="allocation-recovery", target_reference="ownership-incomplete-001",
+            base_amount=100000, currency="IRR", rate_snapshot="10.00",
+            amount_snapshot=10000,
+        )
+        self.assertEqual(charge.allocation_status, CommissionCharge.AllocationStatus.BLOCKED)
+        self.assertEqual(charge.commission_amount, 10000)
+        self.assertFalse(ManagerCommissionAllocation.objects.filter(commission_charge=charge).exists())
+
+        self.manager_two.equity_percent = Decimal("40.00")
+        self.manager_two.save(update_fields=["equity_percent", "updated_at"])
+        result = retry_pending_commission_allocations()
+        charge.refresh_from_db()
+
+        self.assertEqual(result, {"checked": 1, "allocated": 1, "blocked": 0})
+        self.assertEqual(charge.allocation_status, CommissionCharge.AllocationStatus.ALLOCATED)
+        self.assertEqual(
+            sum(ManagerCommissionAllocation.objects.filter(
+                commission_charge=charge
+            ).values_list("amount", flat=True)),
+            Decimal("10000.00"),
+        )
+
+    def test_replaying_blocked_charge_retries_allocation_without_duplicate_charge(self):
+        from apps.commercial.services import record_commission_charge
+        kwargs = dict(
+            scope=CommissionRule.Scope.GENERAL, category="default",
+            target_type="allocation-replay", target_reference="ownership-replay-001",
+            base_amount=100000, currency="IRR", rate_snapshot="10.00",
+            amount_snapshot=10000,
+        )
+        first = record_commission_charge(**kwargs)
+        self.manager_two.equity_percent = Decimal("40.00")
+        self.manager_two.save(update_fields=["equity_percent", "updated_at"])
+        second = record_commission_charge(**kwargs)
+        self.assertEqual(first.pk, second.pk)
+        self.assertEqual(CommissionCharge.objects.filter(
+            target_type="allocation-replay", target_reference="ownership-replay-001"
+        ).count(), 1)
+        self.assertEqual(second.allocation_status, CommissionCharge.AllocationStatus.ALLOCATED)
+        self.assertEqual(ManagerCommissionAllocation.objects.filter(
+            commission_charge=second
+        ).count(), 2)
+
+
 class CommissionLedgerApiTests(APITestCase):
     def setUp(self):
         self.manager = User.objects.create_user(username="ledger-manager", password="StrongPass123!")
