@@ -786,6 +786,8 @@ class PasswordChangeSecurityTests(APITestCase):
         )
         refresh = RefreshToken.for_user(self.user)
         refresh["device_id"] = str(device.device_id)
+        refresh["session_version"] = self.user.auth_token_version
+        access_str = str(refresh.access_token)
         outstanding = OutstandingToken.objects.get(jti=refresh["jti"])
         outstanding.token = str(refresh)
         outstanding.save(update_fields=["token"])
@@ -799,6 +801,7 @@ class PasswordChangeSecurityTests(APITestCase):
         self.user.refresh_from_db()
         device.refresh_from_db()
         self.assertTrue(self.user.check_password("New-Strong-Password-731!"))
+        self.assertEqual(self.user.auth_token_version, 2)
         self.assertFalse(device.is_active)
         self.assertTrue(BlacklistedToken.objects.filter(token=outstanding).exists())
         self.assertTrue(Notification.objects.filter(
@@ -807,6 +810,10 @@ class PasswordChangeSecurityTests(APITestCase):
         self.assertTrue(SecurityAuditEvent.objects.filter(
             user=self.user, event_type=SecurityAuditEvent.EventType.PASSWORD_CHANGED
         ).exists())
+        self.client.force_authenticate(user=None)
+        self.client.credentials(HTTP_AUTHORIZATION=f"Bearer {access_str}")
+        old_access_response = self.client.get("/api/v1/accounts/me/")
+        self.assertEqual(old_access_response.status_code, 401)
 
     def test_password_change_rejects_incorrect_current_password(self):
         self.client.force_authenticate(self.user)
