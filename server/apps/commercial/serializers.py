@@ -212,6 +212,8 @@ class ManagerEquityTransferRequestSerializer(serializers.ModelSerializer):
         amount = attrs.get("consideration_amount")
         if amount is not None and amount < 0:
             raise serializers.ValidationError({"consideration_amount": "ارزش معامله نمی‌تواند منفی باشد."})
+        if attrs.get("transfer_kind") == "sale" and (amount is None or amount <= 0):
+            raise serializers.ValidationError({"consideration_amount": "برای فروش سهام، مبلغ معامله باید مشخص و بیشتر از صفر باشد."})
         attrs["consideration_currency"] = attrs.get("consideration_currency", "IRR").upper()
         return attrs
 
