@@ -54,3 +54,10 @@
 .theme-dark .security-session-card__icon{background:var(--soft);color:var(--accent)}
 .theme-dark .security-event__status.success,.theme-dark .security-event__status.failed{background:var(--soft);color:var(--muted)}
 @media(max-width:640px){.security-sessions{gap:12px}.security-events{padding:14px}}
+
+
+/* Security and active sessions */
+.security-sessions{gap:15px}.security-sessions__intro{padding-bottom:3px}
+.security-sessions__card,.security-sessions__panel,.security-sessions__event{border-radius:11px;box-shadow:none}
+.security-sessions button{transition:background-color .16s ease,border-color .16s ease,color .16s ease}
+@media(max-width:680px){.security-sessions{gap:12px}.security-sessions__intro{align-items:flex-start;flex-direction:column}.security-sessions__intro>*{max-width:100%}}
