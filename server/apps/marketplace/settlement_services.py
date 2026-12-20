@@ -98,9 +98,20 @@ def confirm_payment_success(payment, provider_reference, *, verified=False):
         provider=payment.provider, provider_reference=reference
     ).exclude(pk=payment.pk).exists():
         raise ValidationError("شناسه پیگیری درگاه قبلاً برای پرداخت دیگری ثبت شده است.")
+    if PaymentTransaction.objects.select_for_update().filter(
+        order=order, status=PaymentTransaction.Status.PENDING
+    ).exclude(pk=payment.pk).exists():
+        raise ValidationError("برای این سفارش بیش از یک پرداخت در انتظار نتیجه وجود دارد؛ ابتدا باید وضعیت درگاه تطبیق داده شود.")
     if order.status != Order.Status.PENDING or payment.amount != order.total_amount or payment.currency != order.currency:
         raise ValidationError("مبلغ، واحد پول یا وضعیت سفارش با پرداخت تطابق ندارد.")
 
+    PaymentTransaction.objects.filter(
+        order=order, status=PaymentTransaction.Status.CREATED
+    ).exclude(pk=payment.pk).update(
+        status=PaymentTransaction.Status.EXPIRED,
+        failure_reason="تلاش پرداخت دیگری برای این سفارش با موفقیت تأیید شد.",
+        updated_at=timezone.now(),
+    )
     payment.status = PaymentTransaction.Status.SUCCEEDED
     payment.provider_reference = reference
     payment.failure_reason = ""
