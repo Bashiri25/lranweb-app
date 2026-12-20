@@ -15,6 +15,29 @@ from .audit import record_security_event
 User = get_user_model()
 
 
+class SecurityAuditImmutabilityTests(APITestCase):
+    def test_security_audit_events_cannot_be_updated_or_deleted(self):
+        user = User.objects.create_user(username="audit-immutable-user", password="Strong-Password-928!")
+        event = SecurityAuditEvent.objects.create(
+            user=user,
+            event_type=SecurityAuditEvent.EventType.GOOGLE_LOGIN,
+            success=True,
+            details={"provider": "google"},
+        )
+        with self.assertRaises(ValueError):
+            event.save()
+        with self.assertRaises(ValueError):
+            event.delete()
+        with self.assertRaises(ValueError):
+            SecurityAuditEvent.objects.filter(pk=event.pk).update(success=False)
+        with self.assertRaises(ValueError):
+            SecurityAuditEvent.objects.filter(pk=event.pk).delete()
+        with self.assertRaises(ValueError):
+            SecurityAuditEvent.objects.bulk_create([
+                SecurityAuditEvent(user=user, event_type=SecurityAuditEvent.EventType.LOGOUT)
+            ])
+
+
 class GoogleLoginTests(APITestCase):
     @patch("apps.accounts.views._verify_google_id_token")
     def test_google_login_creates_account_and_returns_jwt_tokens(self, verify):
