@@ -630,3 +630,45 @@ class AccountSanctionWorkflowTests(APITestCase):
         }, format="json")
         self.assertEqual(response.status_code, 400)
         self.assertEqual(AccountSanction.objects.count(), 0)
+
+    def test_expired_temporary_sanction_no_longer_blocks_jwt_access(self):
+        from datetime import timedelta
+        from rest_framework.test import APIRequestFactory
+        from rest_framework_simplejwt.tokens import RefreshToken
+        from apps.accounts.authentication import SanctionAwareJWTAuthentication
+
+        now = timezone.now()
+        sanction = AccountSanction.objects.create(
+            target_user=self.target,
+            kind=AccountSanction.Kind.TEMPORARY,
+            status=AccountSanction.Status.ACTIVE,
+            reason="محدودیت آزمایشی منقضی‌شده برای بررسی انقضای خودکار.",
+            starts_at=now - timedelta(days=3),
+            expires_at=now - timedelta(days=1),
+            requested_by=self.manager_one_user,
+            approved_by=self.manager_two_user,
+            approved_at=now - timedelta(days=3),
+        )
+        token = str(RefreshToken.for_user(self.target).access_token)
+        request = APIRequestFactory().get(
+            "/api/v1/accounts/me/", HTTP_AUTHORIZATION=f"Bearer {token}"
+        )
+        self.assertIsNotNone(SanctionAwareJWTAuthentication().authenticate(request))
+        self.assertFalse(sanction.is_effective)
+
+    def test_sanction_audit_log_rejects_queryset_mutations(self):
+        sanction = AccountSanction.objects.create(
+            target_user=self.target,
+            kind=AccountSanction.Kind.PERMANENT,
+            status=AccountSanction.Status.PENDING,
+            reason="درخواست ثبت‌شده برای آزمایش غیرقابل‌تغییر بودن سابقه.",
+            starts_at=timezone.now(),
+            requested_by=self.manager_one_user,
+        )
+        audit = AccountSanctionAuditLog.objects.create(
+            sanction=sanction, actor=self.manager_one_user, action="requested"
+        )
+        with self.assertRaises(ValueError):
+            AccountSanctionAuditLog.objects.filter(pk=audit.pk).update(metadata={"tampered": True})
+        with self.assertRaises(ValueError):
+            AccountSanctionAuditLog.objects.filter(pk=audit.pk).delete()
