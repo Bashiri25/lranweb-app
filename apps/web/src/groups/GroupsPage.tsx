@@ -329,7 +329,7 @@ export function GroupsPage() {
             ><span/></button>
           </div>}
           <div className="group-card__actions">
-            {group.is_owner && <Button variant="secondary" size="sm" leadingIcon={<UserCog size={15}/>} onClick={() => void openManagerPanel(group)} disabled={workingId !== null}>مدیریت مدیران</Button>}
+            {group.can_manage && <Button variant="secondary" size="sm" leadingIcon={<UserCog size={15}/>} onClick={() => void openManagerPanel(group)} disabled={workingId !== null}>مدیریت اعضا</Button>}
             {group.can_manage && <Button variant="secondary" size="sm" leadingIcon={<ClipboardList size={15}/>} onClick={() => void openRequests(group)} disabled={workingId !== null}>درخواست‌ها</Button>}
             <Button
               variant="secondary"
