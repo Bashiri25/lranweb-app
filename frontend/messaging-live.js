@@ -149,6 +149,55 @@
       if(isGroup(activeConversation))await loadGroupManagement();
     }catch(error){status(error.message);}
   }
+  function createReportForm(conversationId,messageId=null){
+    const form=node("form","");
+    form.className="message-report-form";
+    const categoryLabel=node("label","دسته‌بندی گزارش");
+    const category=document.createElement("select");
+    category.name="category";
+    [
+      ["harassment","آزار و مزاحمت"],["spam","هرزنامه و تبلیغات ناخواسته"],
+      ["scam","کلاهبرداری"],["threat","تهدید"],["privacy","نقض حریم خصوصی"],
+      ["inappropriate","محتوای نامناسب"],["impersonation","جعل هویت"],["other","سایر موارد"]
+    ].forEach(([value,label])=>{
+      const option=node("option",label);option.value=value;category.append(option);
+    });
+    categoryLabel.append(category);
+    const reasonLabel=node("label","شرح دلیل گزارش");
+    const reason=document.createElement("textarea");
+    reason.name="reason";reason.minLength=10;reason.maxLength=3000;
+    reason.required=true;reason.rows=3;reason.placeholder="توضیح بده چه اتفاقی افتاده است…";
+    reasonLabel.append(reason);
+    const submit=node("button","ارسال گزارش");
+    submit.type="submit";submit.className="btn btn-outline";
+    const cancel=node("button","انصراف");
+    cancel.type="button";cancel.className="btn btn-outline";
+    cancel.addEventListener("click",()=>form.remove());
+    const actions=node("div","");actions.className="message-report-actions";
+    actions.append(cancel,submit);
+    form.append(categoryLabel,reasonLabel,actions);
+    form.addEventListener("submit",async event=>{
+      event.preventDefault();submit.disabled=true;
+      try{
+        const payload={
+          conversation_id:conversationId,
+          category:category.value,
+          reason:reason.value
+        };
+        if(messageId)payload.message_id=messageId;
+        const result=await api(
+          "/api/v1/support/reports/conversations/",
+          {method:"POST",body:JSON.stringify(payload)}
+        );
+        status(result.reused
+          ?"این گزارش قبلاً ثبت شده و در حال بررسی است."
+          :"گزارش با موفقیت برای بررسی مدیران ارسال شد.");
+        form.remove();
+      }catch(error){status(error.message);submit.disabled=false;}
+    });
+    return form;
+  }
+
   function renderMessages(items){
     const root=$("#liveChatMessages");root.replaceChildren();
     if(!items.length){root.append(node("p","هنوز پیامی در این گفتگو نیست.","muted"));return;}
