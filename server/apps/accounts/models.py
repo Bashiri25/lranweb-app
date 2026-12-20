@@ -66,6 +66,7 @@ class LoginOTPAttemptState(models.Model):
     user = models.OneToOneField(
         User, on_delete=models.CASCADE, related_name="login_otp_attempt_state"
     )
+    failed_attempts = models.PositiveSmallIntegerField(default=0)
     consecutive_lockouts = models.PositiveSmallIntegerField(default=0)
     locked_until = models.DateTimeField(null=True, blank=True)
     updated_at = models.DateTimeField(auto_now=True)
