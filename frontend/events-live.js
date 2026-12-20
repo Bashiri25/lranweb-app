@@ -55,6 +55,7 @@
   $("#eventOpsFilter")?.addEventListener("change",load);
   $("#eventOpsLimit")?.addEventListener("change",load);
   window.addEventListener("hashchange",activate);
+  window.addEventListener("ideafarin:route-changed",activate);
   window.addEventListener("ideafarin:authenticated",activate);
   document.addEventListener("visibilitychange",()=>{if(!document.hidden)activate();});
   activate();
