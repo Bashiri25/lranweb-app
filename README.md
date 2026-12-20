@@ -72,6 +72,16 @@ python manage.py runserver
 - صاحب پروفایل می‌تواند یک‌بار به هر نظر پاسخ بدهد: `POST /api/v1/accounts/ratings/<rating_public_id>/reply/`.
 - حذف ارتباطی که سابقه امتیاز دارد ممنوع است تا سابقه ارزیابی حفظ شود. نظرهای نامناسب از طریق مدیریت سامانه قابل مخفی‌سازی‌اند.
 
+
+## گزارش و اعتراض به امتیاز کاربران
+- `POST /api/v1/accounts/ratings/<rating_public_id>/reports/` گزارش یک نظر با دلیل ۲۰ تا ۱۰۰۰ نویسه را ثبت می‌کند؛ هر حساب برای هر نظر فقط یک گزارش دارد.
+- `GET /api/v1/accounts/ratings/reports/` صف گزارش‌های در انتظار مدیران فعال را برمی‌گرداند؛ فیلتر وضعیت با `?status=pending|upheld|dismissed` ممکن است.
+- `PATCH /api/v1/accounts/ratings/reports/<report_public_id>/review/` فقط برای مدیر فعال است و با `outcome=upheld|dismissed` و دلیل تصمیم، گزارش را تعیین تکلیف می‌کند. گزارش تأییدشده نظر را مخفی می‌کند.
+- نویسنده یا صاحب پروفایل می‌تواند تا ۱۴ روز پس از تصمیم، یک‌بار به مخفی‌سازی اعتراض کند: `POST /api/v1/accounts/ratings/reports/<report_public_id>/appeal/`.
+- صف اعتراض‌ها: `GET /api/v1/accounts/ratings/report-appeals/`؛ بررسی مدیر: `PATCH /api/v1/accounts/ratings/report-appeals/<appeal_public_id>/review/` با `outcome=confirmed|overturned`.
+- اگر اعتراض پذیرفته شود، گزارش مربوط نقض و نظر در صورت نداشتن گزارش تأییدشده دیگری دوباره منتشر می‌شود. تمام مراحل در گزارش ممیزی فقط‌افزودنی ثبت می‌شوند.
+
+
 ## راه‌اندازی پیامک
 - در توسعه محلی `SMS_BACKEND=console` فقط backend توسعه است و پیامک واقعی ارسال نمی‌کند.
 - برای ارسال واقعی `SMS_BACKEND=kavenegar`، مقدار `KAVENEGAR_API_KEY` و در صورت نیاز `KAVENEGAR_SENDER` را در متغیرهای محیطی سرور قرار بده.
