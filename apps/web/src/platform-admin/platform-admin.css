@@ -334,3 +334,24 @@
     scroll-behavior:auto!important;transition:none!important;animation:none!important;
   }
 }
+
+
+/* Platform administration: restrained enterprise visual language */
+.platform-admin-screen{background:#f5f6f8;color:#202b3b;padding:clamp(14px,2.5vw,28px)}
+.platform-admin-state,.platform-admin-profile-setup{border-color:#e5e9ef;border-radius:15px;box-shadow:0 8px 28px rgba(20,35,55,.045)}
+.platform-admin-state h1,.platform-admin-profile-setup h1,.platform-admin-brand strong{color:#202b3b}
+.platform-admin-lock{border-radius:12px;background:#eef2f7;color:#315b8b}
+.platform-admin-state-actions button,.platform-admin-primary{border-radius:8px;background:#315b8b}
+.platform-admin-state-actions .is-muted{background:#f1f3f6;color:#4b5563}
+.platform-admin-eyebrow{color:#315b8b}
+.platform-admin-seat{border-radius:7px;background:#eef2f7;color:#315b8b}
+.platform-admin-form-grid input,.platform-admin-form-grid textarea{border-color:#e2e7ed;border-radius:8px}
+.platform-admin-form-grid input:focus,.platform-admin-form-grid textarea:focus{border-color:#8da6c2;box-shadow:0 0 0 3px #315b8b12}
+.platform-admin-shell{background:#f5f6f8;color:#202b3b}
+.platform-admin-sidebar{background:#fff;border-color:#e6e9ee;padding:20px 15px}
+.platform-admin-brand>span{border-radius:10px;background:#243d5c}
+.platform-admin-identity{border-color:#e6e9ee;border-radius:10px;background:#f8f9fb}
+.platform-admin-nav button,.platform-admin-sidebar-bottom button{border-radius:8px;transition:background .16s,color .16s}
+.platform-admin-nav button.is-active{background:#eef2f7;color:#315b8b}
+@media(max-width:800px){.platform-admin-screen{padding:12px}.platform-admin-shell{min-height:100svh}.platform-admin-sidebar{width:230px;flex-basis:230px}.platform-admin-profile-setup{padding:22px}}
+@media(max-width:560px){.platform-admin-form-grid{grid-template-columns:1fr}.platform-admin-form-grid .is-wide{grid-column:auto}.platform-admin-state,.platform-admin-profile-setup{padding:20px;border-radius:12px}}
