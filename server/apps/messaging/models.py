@@ -101,11 +101,15 @@ class CommunityGroupModerationLog(models.Model):
         REMOVE = "remove", "حذف از گروه"
         BAN = "ban", "مسدودسازی"
         UNBAN = "unban", "رفع مسدودسازی"
+        MANAGER_ADD = "manager_add", "تعیین مدیر"
+        MANAGER_REMOVE = "manager_remove", "لغو مدیریت"
+        REQUEST_APPROVE = "request_approve", "تأیید درخواست عضویت"
+        REQUEST_REJECT = "request_reject", "رد درخواست عضویت"
 
     group = models.ForeignKey("CommunityGroup", on_delete=models.CASCADE, related_name="moderation_logs")
     actor = models.ForeignKey(settings.AUTH_USER_MODEL, on_delete=models.PROTECT, related_name="community_group_moderation_actions")
     target = models.ForeignKey(settings.AUTH_USER_MODEL, on_delete=models.PROTECT, related_name="community_group_moderation_events")
-    action = models.CharField(max_length=12, choices=Action.choices)
+    action = models.CharField(max_length=20, choices=Action.choices)
     reason = models.CharField(max_length=500, blank=True, default="")
     created_at = models.DateTimeField(auto_now_add=True)
     class Meta:
