@@ -304,3 +304,36 @@ class CommissionRateVersionIsolationTests(APITestCase):
   self.assertEqual(charge.rate_percent,item.commission_rate)
   self.assertEqual(charge.commission_amount,item.commission_amount)
   self.assertEqual(charge.rule_id,item.commission_rule_id)
+
+
+class PaymentIntentSingleActiveAttemptTests(APITestCase):
+    def setUp(self):
+        from .models import PaymentTransaction
+        self.PaymentTransaction = PaymentTransaction
+        self.buyer = User.objects.create_user(username="payment-intent-buyer", password="StrongPass123!")
+        self.order = Order.objects.create(
+            buyer=self.buyer, status=Order.Status.PENDING,
+            total_amount=25000, subtotal_amount=25000, currency="IRR",
+            shipping_name="گیرنده", shipping_phone="09120000000",
+            shipping_address="نشانی آزمایشی",
+        )
+        self.client.force_authenticate(self.buyer)
+
+    def test_new_idempotency_key_reuses_existing_active_payment_attempt(self):
+        first = self.client.post(
+            f"/api/v1/marketplace/orders/{self.order.public_id}/payment-intent/",
+            {"idempotency_key": "payment-attempt-first"}, format="json",
+        )
+        self.assertEqual(first.status_code, 201, first.data)
+        second = self.client.post(
+            f"/api/v1/marketplace/orders/{self.order.public_id}/payment-intent/",
+            {"idempotency_key": "payment-attempt-second"}, format="json",
+        )
+        self.assertEqual(second.status_code, 200, second.data)
+        self.assertTrue(second.data["reused"])
+        self.assertEqual(
+            first.data["payment"]["public_id"],
+            second.data["payment"]["public_id"],
+        )
+        self.assertEqual(self.PaymentTransaction.objects.filter(order=self.order).count(), 1)
+
