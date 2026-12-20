@@ -1,7 +1,7 @@
 from django.contrib import admin
 from .models import (
     SupportTicket, SupportTicketMessage, ModerationAuditLog,
-    AccountSanction, AccountSanctionAppeal, AccountSanctionAuditLog,
+    AccountSanction, AccountSanctionAppeal, AccountSanctionAuditLog, ModerationStaffAccess,
 )
 
 
@@ -105,6 +105,23 @@ class AccountSanctionAuditLogAdmin(admin.ModelAdmin):
     list_filter = ("action", "created_at")
     search_fields = ("actor__username",)
     readonly_fields = tuple(field.name for field in AccountSanctionAuditLog._meta.fields)
+
+    def has_add_permission(self, request):
+        return False
+
+    def has_change_permission(self, request, obj=None):
+        return False
+
+    def has_delete_permission(self, request, obj=None):
+        return False
+
+
+@admin.register(ModerationStaffAccess)
+class ModerationStaffAccessAdmin(admin.ModelAdmin):
+    list_display = ("user", "is_active", "can_request_sanctions", "max_duration_minutes", "assigned_by", "created_at")
+    list_filter = ("is_active", "can_request_sanctions")
+    search_fields = ("user__username", "user__display_name")
+    readonly_fields = tuple(field.name for field in ModerationStaffAccess._meta.fields)
 
     def has_add_permission(self, request):
         return False
