@@ -187,3 +187,120 @@ class ModerationAppeal(models.Model):
 
     def __str__(self):
         return f"اعتراض به پرونده {self.ticket.public_id}"
+
+
+class AccountSanction(models.Model):
+    class Kind(models.TextChoices):
+        TEMPORARY = "temporary", "محدودیت موقت"
+        PERMANENT = "permanent", "مسدودسازی دائمی"
+
+    class Status(models.TextChoices):
+        PENDING = "pending", "در انتظار تأیید مدیر دوم"
+        ACTIVE = "active", "اعمال‌شده"
+        REJECTED = "rejected", "ردشده"
+        REVOKED = "revoked", "لغوشده پس از اعتراض"
+
+    public_id = models.UUIDField(default=uuid.uuid4, unique=True, editable=False)
+    target_user = models.ForeignKey(
+        settings.AUTH_USER_MODEL, on_delete=models.PROTECT,
+        related_name="account_sanctions",
+    )
+    kind = models.CharField(max_length=12, choices=Kind.choices)
+    status = models.CharField(max_length=12, choices=Status.choices, default=Status.PENDING)
+    reason = models.TextField(max_length=3000)
+    starts_at = models.DateTimeField(null=True, blank=True)
+    expires_at = models.DateTimeField(null=True, blank=True)
+    requested_by = models.ForeignKey(
+        settings.AUTH_USER_MODEL, on_delete=models.PROTECT,
+        related_name="account_sanctions_requested",
+    )
+    approved_by = models.ForeignKey(
+        settings.AUTH_USER_MODEL, on_delete=models.PROTECT, null=True, blank=True,
+        related_name="account_sanctions_approved",
+    )
+    approved_at = models.DateTimeField(null=True, blank=True)
+    revoked_by = models.ForeignKey(
+        settings.AUTH_USER_MODEL, on_delete=models.PROTECT, null=True, blank=True,
+        related_name="account_sanctions_revoked",
+    )
+    revoked_at = models.DateTimeField(null=True, blank=True)
+    created_at = models.DateTimeField(auto_now_add=True)
+    updated_at = models.DateTimeField(auto_now=True)
+
+    class Meta:
+        ordering = ["-created_at"]
+        indexes = [
+            models.Index(fields=["target_user", "status"], name="account_sanction_user_idx"),
+            models.Index(fields=["status", "created_at"], name="account_sanction_queue_idx"),
+        ]
+
+    @property
+    def is_effective(self):
+        from django.utils import timezone
+        now = timezone.now()
+        return (
+            self.status == self.Status.ACTIVE
+            and self.starts_at is not None
+            and self.starts_at <= now
+            and (self.expires_at is None or self.expires_at > now)
+        )
+
+
+class AccountSanctionAppeal(models.Model):
+    class Status(models.TextChoices):
+        PENDING = "pending", "در انتظار رسیدگی"
+        UPHELD = "upheld", "محدودیت تأیید شد"
+        OVERTURNED = "overturned", "محدودیت لغو شد"
+
+    public_id = models.UUIDField(default=uuid.uuid4, unique=True, editable=False)
+    sanction = models.OneToOneField(
+        AccountSanction, on_delete=models.PROTECT, related_name="appeal"
+    )
+    appellant = models.ForeignKey(
+        settings.AUTH_USER_MODEL, on_delete=models.PROTECT,
+        related_name="account_sanction_appeals",
+    )
+    body = models.TextField(max_length=3000)
+    status = models.CharField(max_length=12, choices=Status.choices, default=Status.PENDING)
+    reviewer = models.ForeignKey(
+        settings.AUTH_USER_MODEL, on_delete=models.PROTECT, null=True, blank=True,
+        related_name="account_sanction_appeals_reviewed",
+    )
+    review_note = models.TextField(max_length=3000, blank=True, default="")
+    reviewed_at = models.DateTimeField(null=True, blank=True)
+    created_at = models.DateTimeField(auto_now_add=True)
+    updated_at = models.DateTimeField(auto_now=True)
+
+    class Meta:
+        ordering = ["created_at", "pk"]
+        indexes = [
+            models.Index(fields=["status", "created_at"], name="sanction_appeal_queue_idx"),
+        ]
+
+
+class AccountSanctionAuditLog(models.Model):
+    public_id = models.UUIDField(default=uuid.uuid4, unique=True, editable=False)
+    sanction = models.ForeignKey(
+        AccountSanction, on_delete=models.PROTECT, related_name="audit_logs"
+    )
+    actor = models.ForeignKey(
+        settings.AUTH_USER_MODEL, on_delete=models.PROTECT,
+        related_name="account_sanction_audit_actions",
+    )
+    action = models.CharField(max_length=32)
+    metadata = models.JSONField(default=dict, blank=True)
+    created_at = models.DateTimeField(auto_now_add=True)
+
+    class Meta:
+        ordering = ["-created_at", "-pk"]
+        indexes = [
+            models.Index(fields=["sanction", "-created_at"], name="sanction_audit_case_idx"),
+        ]
+
+    def save(self, *args, **kwargs):
+        if self.pk:
+            raise ValueError("Account sanction audit records are append-only.")
+        super().save(*args, **kwargs)
+
+    def delete(self, *args, **kwargs):
+        raise ValueError("Account sanction audit records cannot be deleted.")
