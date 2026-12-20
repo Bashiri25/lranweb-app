@@ -13,28 +13,58 @@ class MySellerProfileView(generics.RetrieveUpdateAPIView):
     serializer_class = SellerProfileSerializer
     permission_classes = [permissions.IsAuthenticated]
     def get_object(self):
-        profile, _ = SellerProfile.objects.get_or_create(
-            user=self.request.user,
-            defaults={"store_name": self.request.user.display_name or self.request.user.username}
-        )
+        profile = SellerProfile.objects.filter(user=self.request.user).order_by("id").first()
+        if profile is None:
+            profile = SellerProfile.objects.create(
+                user=self.request.user,
+                store_name=self.request.user.display_name or self.request.user.username,
+            )
         return profile
+
+
+class MySellerStoresView(generics.ListCreateAPIView):
+    serializer_class = SellerProfileSerializer
+    permission_classes = [permissions.IsAuthenticated]
+
+    def get_queryset(self):
+        return SellerProfile.objects.filter(user=self.request.user).order_by("id")
+
+    def perform_create(self, serializer):
+        serializer.save(user=self.request.user)
 
 class ProductListCreateView(generics.ListCreateAPIView):
     serializer_class = ProductSerializer
     permission_classes = [permissions.IsAuthenticatedOrReadOnly]
     def get_queryset(self):
-        qs = Product.objects.select_related("seller", "seller__user").filter(status=Product.Status.ACTIVE, seller__is_active=True, stock_quantity__gt=0)
+        qs = Product.objects.select_related("seller", "seller__user").filter(
+            Q(status=Product.Status.ACTIVE, seller__is_active=True, stock_quantity__gt=0)
+        )
         if self.request.user.is_authenticated:
-            qs = qs | Product.objects.filter(seller__user=self.request.user)
+            qs = Product.objects.select_related("seller", "seller__user").filter(
+                Q(status=Product.Status.ACTIVE, seller__is_active=True, stock_quantity__gt=0)
+                | Q(seller__user=self.request.user)
+            )
         category, q = self.request.query_params.get("category"), self.request.query_params.get("q")
         if category: qs = qs.filter(category__iexact=category)
         if q: qs = qs.filter(Q(title__icontains=q) | Q(description__icontains=q))
         return qs.distinct()
     def perform_create(self, serializer):
-        seller, _ = SellerProfile.objects.get_or_create(
-            user=self.request.user,
-            defaults={"store_name": self.request.user.display_name or self.request.user.username}
-        )
+        store_id = serializer.validated_data.pop("target_store_id", None)
+        stores = SellerProfile.objects.filter(user=self.request.user).order_by("id")
+        if store_id is not None:
+            seller = stores.filter(pk=store_id).first()
+            if seller is None:
+                raise PermissionDenied("این فروشگاه متعلق به حساب شما نیست.")
+        else:
+            count = stores.count()
+            if count > 1:
+                raise ValidationError({"target_store_id": "برای ساخت محصول، فروشگاه موردنظر را مشخص کنید."})
+            seller = stores.first()
+            if seller is None:
+                seller = SellerProfile.objects.create(
+                    user=self.request.user,
+                    store_name=self.request.user.display_name or self.request.user.username,
+                )
         serializer.save(seller=seller)
 
 class ProductDetailView(generics.RetrieveUpdateDestroyAPIView):
@@ -72,21 +102,25 @@ class StoreDiscountCodeListCreateView(generics.ListCreateAPIView):
     def get_queryset(self):
         return StoreDiscountCode.objects.filter(
             seller__user=self.request.user
-        ).prefetch_related("products").order_by("-created_at")
-
-    def perform_create(self, serializer):
-        seller = SellerProfile.objects.filter(user=self.request.user, is_active=True).first()
-        if seller is None:
-            raise PermissionDenied("برای ساخت کد تخفیف، فروشگاه باید فعال باشد.")
-        serializer.save(seller=seller)
+        ).select_related("seller").prefetch_related("products").order_by("-created_at")
 
     def create(self, request, *args, **kwargs):
         serializer = self.get_serializer(data=request.data)
         serializer.is_valid(raise_exception=True)
         products = serializer.validated_data.get("products", [])
-        seller = SellerProfile.objects.filter(user=request.user, is_active=True).first()
-        if seller is None:
-            raise PermissionDenied("فروشگاه فعال پیدا نشد.")
+        store_id = serializer.validated_data.pop("target_store_id", None)
+        stores = SellerProfile.objects.filter(user=request.user, is_active=True).order_by("id")
+        if store_id is not None:
+            seller = stores.filter(pk=store_id).first()
+            if seller is None:
+                raise PermissionDenied("فروشگاه فعال متعلق به حساب شما پیدا نشد.")
+        else:
+            count = stores.count()
+            if count > 1:
+                raise ValidationError({"target_store_id": "برای ساخت کد تخفیف، فروشگاه موردنظر را مشخص کنید."})
+            seller = stores.first()
+            if seller is None:
+                raise PermissionDenied("برای ساخت کد تخفیف، فروشگاه فعال لازم است.")
         if any(product.seller_id != seller.id for product in products):
             raise PermissionDenied("فقط محصولات همین فروشگاه را می‌توان به کد تخفیف متصل کرد.")
         serializer.save(seller=seller)
@@ -101,7 +135,7 @@ class StoreDiscountCodeDetailView(generics.RetrieveUpdateDestroyAPIView):
     def get_queryset(self):
         return StoreDiscountCode.objects.filter(
             seller__user=self.request.user
-        ).prefetch_related("products")
+        ).select_related("seller").prefetch_related("products")
 
     def perform_update(self, serializer):
         products = serializer.validated_data.get("products")
