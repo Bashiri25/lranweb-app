@@ -40,11 +40,6 @@ class PlatformEquityOverviewView(APIView):
             PlatformEquityHolding.objects.select_related("user").order_by("-shares", "user_id")
             .values("user_id", "user__username", "user__display_name", "shares", "updated_at")
         )
-        record_security_event(
-            request, SecurityAuditEvent.EventType.EQUITY_INITIALIZED,
-            details={"target_type": "platform_equity_configuration", "target_id": configuration.pk,
-                     "total_shares": configuration.total_shares},
-        )
         return Response({
             "initialized": True,
             "total_shares": configuration.total_shares,
@@ -68,6 +63,11 @@ class PlatformEquityInitializeView(APIView):
             total_shares=request.data.get("total_shares"),
             first_shares=request.data.get("first_shares"),
             second_shares=request.data.get("second_shares"),
+        )
+        record_security_event(
+            request, SecurityAuditEvent.EventType.EQUITY_INITIALIZED,
+            details={"target_type": "platform_equity_configuration", "target_id": configuration.pk,
+                     "total_shares": configuration.total_shares},
         )
         return Response({
             "initialized": True,
