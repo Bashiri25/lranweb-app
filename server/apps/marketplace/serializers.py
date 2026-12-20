@@ -37,9 +37,13 @@ class ProductSerializer(serializers.ModelSerializer):
 
 
 class OrderItemSerializer(serializers.ModelSerializer):
+    variant_public_id = serializers.UUIDField(source="variant.public_id", read_only=True, allow_null=True)
+    variant_title = serializers.CharField(source="variant.title", read_only=True, allow_null=True)
+
     class Meta:
         model = OrderItem
-        fields = ["product", "product_title", "unit_price", "quantity", "line_total"]
+        fields = ["product", "product_title", "variant_public_id", "variant_title",
+                  "unit_price", "quantity", "line_total"]
         read_only_fields = fields
 
 class SellerOrderSerializer(serializers.ModelSerializer):
