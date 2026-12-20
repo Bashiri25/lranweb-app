@@ -540,6 +540,14 @@ class ModerationAppealReviewView(APIView):
                 "decision", "decision_note", "decided_by", "decided_at", "updated_at"
             ])
 
+        if outcome == AccountSanctionAppeal.Status.UPHELD:
+            Notification.objects.create(
+                recipient=appeal.appellant, actor=request.user,
+                notification_type=Notification.Type.SYSTEM,
+                title="نتیجه رسیدگی به اعتراض محدودیت حساب",
+                body=note.strip()[:500],
+                target_type="account_sanction", target_id=str(sanction.public_id),
+            )
         appeal.status = outcome
         appeal.reviewer = request.user
         appeal.review_note = note.strip()
@@ -887,7 +895,7 @@ class AccountSanctionAppealListCreateView(APIView):
         if _is_manager(request.user):
             rows = AccountSanctionAppeal.objects.filter(
                 status=AccountSanctionAppeal.Status.PENDING
-            ).select_related("sanction", "sanction__target_user", "sanction__requested_by")[:100]
+            ).select_related("appellant", "sanction", "sanction__target_user", "sanction__requested_by")[:100]
             return Response({"results": [{
                 "public_id": str(row.public_id),
                 "sanction_id": str(row.sanction.public_id),
