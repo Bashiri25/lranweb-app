@@ -13,8 +13,9 @@ from .serializers import PlatformManagerAccountSerializer, CommissionRuleSeriali
 
 def _redact_audit_value(value):
     """Remove credentials and personal/financial identifiers from audit API output."""
-    sensitive = ("password", "token", "secret", "iban", "card_number", "account_number",
-                 "phone", "email", "national_id", "identity_number", "authorization")
+    sensitive = ("password", "token", "secret", "iban", "bank_account", "card_number", "account_number",
+                 "phone", "email", "national_id", "national_identifier", "identity_number",
+                 "recipient_identifier", "identifier", "authorization")
     if isinstance(value, dict):
         return {
             key: ("[محافظت‌شده]" if any(part in str(key).lower() for part in sensitive)
