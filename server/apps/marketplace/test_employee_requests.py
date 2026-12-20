@@ -62,7 +62,7 @@ class PlatformEmployeeRequestTests(TestCase):
         self.client.force_authenticate(self.other)
         denied = self.client.post(
             f"{self.list_url}{item.public_id}/decision/",
-            {"decision": "approved"}, format="json
+            {"decision": "approved"}, format="json"
         )
         self.assertEqual(denied.status_code, 403)
 
