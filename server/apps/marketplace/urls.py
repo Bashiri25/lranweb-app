@@ -4,10 +4,12 @@ from .views import (
     ProductPublishView, OrderCreateView, MyOrdersView, SellerOrdersView,
     OrderPaymentIntentView, MyPaymentTransactionsView, OrderCancelView,
     StoreDiscountCodeListCreateView, StoreDiscountCodeDetailView,
-    PlatformChangeRequestListCreateView, PlatformChangeDecisionView, PlatformChangeCancelView, PlatformCommercialOverviewView,
+    PlatformChangeRequestListCreateView, PlatformChangeDecisionView, PlatformChangeCancelView, PlatformCommercialOverviewView, PlatformAdminGrantListCreateView, PlatformAdminGrantRevokeView,
 )
 
 urlpatterns = [
+    path("platform-admin/access-grants/", PlatformAdminGrantListCreateView.as_view(), name="platform-admin-grants"),
+    path("platform-admin/access-grants/<int:pk>/revoke/", PlatformAdminGrantRevokeView.as_view(), name="platform-admin-grant-revoke"),
     path("platform-admin/overview/", PlatformCommercialOverviewView.as_view(), name="platform-commercial-overview"),
     path("platform-admin/change-requests/", PlatformChangeRequestListCreateView.as_view(), name="platform-change-request-list-create"),
     path("platform-admin/change-requests/<int:pk>/decision/", PlatformChangeDecisionView.as_view(), name="platform-change-request-decision"),
