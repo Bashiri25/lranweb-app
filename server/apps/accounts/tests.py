@@ -15,6 +15,42 @@ from .audit import record_security_event
 User = get_user_model()
 
 
+class SessionOwnershipSecurityTests(APITestCase):
+    def setUp(self):
+        self.user = User.objects.create_user(username="session-owner", password="Strong-Password-928!")
+        self.other = User.objects.create_user(username="session-other", password="Strong-Password-928!")
+
+    def test_user_cannot_revoke_another_users_session(self):
+        foreign_refresh = RefreshToken.for_user(self.other)
+        self.client.force_authenticate(self.user)
+        response = self.client.post(
+            f"/api/v1/accounts/sessions/{foreign_refresh['jti']}/revoke/", {}, format="json"
+        )
+        self.assertEqual(response.status_code, 404)
+        self.assertFalse(BlacklistedToken.objects.filter(token__jti=foreign_refresh["jti"]).exists())
+
+    def test_revoked_session_is_not_listed_or_relogged_as_revoked(self):
+        refresh = RefreshToken.for_user(self.user)
+        self.client.force_authenticate(self.user)
+        first = self.client.post(
+            f"/api/v1/accounts/sessions/{refresh['jti']}/revoke/", {}, format="json"
+        )
+        self.assertEqual(first.status_code, 200)
+        event_count = SecurityAuditEvent.objects.filter(
+            user=self.user, event_type=SecurityAuditEvent.EventType.SESSION_REVOKED
+        ).count()
+        second = self.client.post(
+            f"/api/v1/accounts/sessions/{refresh['jti']}/revoke/", {}, format="json"
+        )
+        self.assertEqual(second.status_code, 404)
+        self.assertEqual(SecurityAuditEvent.objects.filter(
+            user=self.user, event_type=SecurityAuditEvent.EventType.SESSION_REVOKED
+        ).count(), event_count)
+        listing = self.client.get("/api/v1/accounts/sessions/")
+        self.assertEqual(listing.status_code, 200)
+        self.assertEqual(listing.data["sessions"], [])
+
+
 class SecurityAuditImmutabilityTests(APITestCase):
     def test_security_audit_events_cannot_be_updated_or_deleted(self):
         user = User.objects.create_user(username="audit-immutable-user", password="Strong-Password-928!")
