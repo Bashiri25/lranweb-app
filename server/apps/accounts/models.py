@@ -239,7 +239,23 @@ class UserRatingReportAppeal(models.Model):
         ]
 
 
+class UserRatingModerationAuditQuerySet(models.QuerySet):
+    def update(self, **kwargs):
+        raise ValueError("Rating moderation audit records are immutable.")
+
+    def delete(self):
+        raise ValueError("Rating moderation audit records cannot be deleted.")
+
+    def bulk_update(self, objs, fields, batch_size=None):
+        raise ValueError("Rating moderation audit records are immutable.")
+
+    def bulk_create(self, objs, **kwargs):
+        raise ValueError("Create rating moderation audit records individually.")
+
+
 class UserRatingModerationAudit(models.Model):
+    objects = UserRatingModerationAuditQuerySet.as_manager()
+
     class Action(models.TextChoices):
         REPORTED = "reported", "گزارش ثبت شد"
         REPORT_REVIEWED = "report_reviewed", "گزارش بررسی شد"
