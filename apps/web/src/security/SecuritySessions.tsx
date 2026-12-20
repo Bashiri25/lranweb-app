@@ -9,6 +9,9 @@ interface SessionRecord {
   jti: string;
   created_at: string;
   expires_at: string;
+  ip_address?: string | null;
+  user_agent?: string;
+  last_refreshed_at?: string | null;
 }
 interface SessionResponse { sessions: SessionRecord[]; }
 interface SecurityEventRecord {
@@ -32,6 +35,20 @@ function readJti(token: string | null): string | null {
   } catch {
     return null;
   }
+}
+
+function describeDevice(userAgent?: string) {
+  if (!userAgent) return "دستگاه نامشخص";
+  const browser = /Edg\//.test(userAgent) ? "Microsoft Edge" :
+    /Firefox\//.test(userAgent) ? "Firefox" :
+    /Chrome\//.test(userAgent) ? "Chrome" :
+    /Safari\//.test(userAgent) ? "Safari" : "مرورگر دیگر";
+  const platform = /Android/.test(userAgent) ? "Android" :
+    /iPhone|iPad|iPod/.test(userAgent) ? "iOS" :
+    /Windows/.test(userAgent) ? "Windows" :
+    /Mac OS/.test(userAgent) ? "macOS" :
+    /Linux/.test(userAgent) ? "Linux" : "سیستم‌عامل نامشخص";
+  return browser + " · " + platform;
 }
 
 function formatDate(value: string) {
@@ -110,7 +127,7 @@ export function SecuritySessions() {
       <Button variant="secondary" onClick={()=>void loadSessions()} disabled={loading}><RefreshCw size={16}/> تازه‌سازی</Button>
     </div>
 
-    <Notice tone="info">این فهرست نشست‌های مبتنی بر توکن تمدید را نشان می‌دهد؛ در نسخه فعلی، اطلاعات دستگاه و نشانی IP ثبت یا نمایش داده نمی‌شود.</Notice>
+    <Notice tone="info">اطلاعات دستگاه از User-Agent مرورگر و IP از اتصال ثبت می‌شود؛ این اطلاعات ممکن است دقیق نباشند و پشت پراکسی، IP پراکسی نمایش داده شود.</Notice>
     {error && <Notice tone="danger">{error}</Notice>}
     {notice && <Notice tone="success">{notice}</Notice>}
 
@@ -130,6 +147,9 @@ export function SecuritySessions() {
               <div className="security-session-card__title"><strong>{isCurrent ? "نشست فعلی شما" : "نشست حساب کاربری"}</strong>{isCurrent && <Badge tone="success" dot>این دستگاه</Badge>}</div>
               <span><Clock3 size={14}/> ایجاد: {formatDate(session.created_at)}</span>
               <span><Clock3 size={14}/> انقضا: {formatDate(session.expires_at)}</span>
+              <span><Laptop size={14}/> {describeDevice(session.user_agent)}</span>
+              {session.ip_address && <span>IP: {session.ip_address}</span>}
+              {session.last_refreshed_at && <span><Clock3 size={14}/> آخرین تمدید نشست: {formatDate(session.last_refreshed_at)}</span>}
             </div>
             <Button size="sm" variant={isCurrent ? "secondary" : "danger"} loading={busyJti === session.jti} disabled={allBusy} onClick={()=>void revoke(session.jti)}>{isCurrent ? <><LogOut size={15}/> خروج</> : <><XCircle size={15}/> لغو نشست</>}</Button>
           </article>;
