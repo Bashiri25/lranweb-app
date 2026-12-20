@@ -1,4 +1,5 @@
 from django.core.management.base import BaseCommand
+from django.utils import timezone
 
 from apps.marketplace.gateway import GatewayError, ZarinpalGateway
 from apps.marketplace.models import Order, PaymentTransaction
@@ -21,7 +22,7 @@ class Command(BaseCommand):
             return
 
         batch_size = max(1, min(int(options["batch_size"]), 500))
-        now = __import__("django.utils.timezone", fromlist=["now"]).now()
+        now = timezone.now()
         payments = list(
             PaymentTransaction.objects.filter(
                 provider=ZarinpalGateway.PROVIDER,
