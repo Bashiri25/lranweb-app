@@ -151,7 +151,9 @@ class SyncCityCommunityView(APIView):
             )
             if not participant.is_active:
                 participant.is_active = True
-                participant.save(update_fields=["is_active"])
+                participant.joined_at = timezone.now()
+                participant.last_read_at = None
+                participant.save(update_fields=["is_active", "joined_at", "last_read_at"])
                 created = True
             if created:
                 joined += 1
@@ -342,12 +344,15 @@ class JoinCommunityGroupView(APIView):
             user=request.user,
             defaults={"is_active": True},
         )
-        if not participant.is_active:
+        was_active = participant.is_active
+        if not was_active:
             participant.is_active = True
-            participant.save(update_fields=["is_active"])
+            participant.joined_at = timezone.now()
+            participant.last_read_at = None
+            participant.save(update_fields=["is_active", "joined_at", "last_read_at"])
         return Response({
             "joined": True,
-            "already_member": not created,
+            "already_member": was_active,
             "group_id": str(group.conversation.public_id),
         }, status=200)
 
