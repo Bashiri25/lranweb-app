@@ -1,3 +1,15 @@
+from rest_framework_simplejwt.serializers import TokenObtainPairSerializer
+
+
+class SanctionAwareTokenObtainPairSerializer(TokenObtainPairSerializer):
+    """Issue a session token; SanctionAwareJWTAuthentication restricts sanctioned sessions.
+
+    Keeping token issuance available lets a sanctioned user reach the appeal endpoint,
+    while the authentication class blocks every other protected API route.
+    """
+    pass
+
+
 from django.contrib.auth import password_validation
 from django.core.exceptions import ValidationError as DjangoValidationError
 from rest_framework import serializers
