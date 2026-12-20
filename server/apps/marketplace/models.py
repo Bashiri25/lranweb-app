@@ -37,6 +37,44 @@ class Product(models.Model):
         indexes = [models.Index(fields=["status", "category", "-created_at"])]
     def __str__(self): return self.title
 
+
+class StoreDiscountCode(models.Model):
+    class DiscountType(models.TextChoices):
+        PERCENT = "percent", "درصدی"
+        FIXED = "fixed", "مبلغ ثابت"
+
+    seller = models.ForeignKey(SellerProfile, on_delete=models.PROTECT, related_name="discount_codes")
+    code = models.CharField(max_length=40)
+    discount_type = models.CharField(max_length=10, choices=DiscountType.choices)
+    value = models.PositiveBigIntegerField()
+    max_discount_amount = models.PositiveBigIntegerField(null=True, blank=True)
+    minimum_order_amount = models.PositiveBigIntegerField(default=0)
+    starts_at = models.DateTimeField()
+    ends_at = models.DateTimeField()
+    usage_limit = models.PositiveIntegerField(null=True, blank=True)
+    per_user_limit = models.PositiveIntegerField(default=1)
+    usage_count = models.PositiveIntegerField(default=0)
+    applies_to_all_products = models.BooleanField(default=True)
+    products = models.ManyToManyField(Product, blank=True, related_name="store_discount_codes")
+    is_active = models.BooleanField(default=True)
+    created_at = models.DateTimeField(auto_now_add=True)
+
+    class Meta:
+        constraints = [
+            models.UniqueConstraint(fields=["seller", "code"], name="uniq_store_discount_code"),
+            models.CheckConstraint(condition=models.Q(value__gt=0), name="store_discount_value_positive"),
+            models.CheckConstraint(condition=models.Q(per_user_limit__gt=0), name="store_discount_per_user_positive"),
+        ]
+        indexes = [models.Index(fields=["seller", "is_active", "starts_at", "ends_at"])]
+
+    def save(self, *args, **kwargs):
+        self.code = self.code.strip().upper()
+        super().save(*args, **kwargs)
+
+    def __str__(self):
+        return f"{self.seller.store_name}: {self.code}"
+
+
 class Order(models.Model):
     class Status(models.TextChoices):
         PENDING = "pending", "در انتظار پرداخت"
@@ -50,6 +88,9 @@ class Order(models.Model):
     buyer = models.ForeignKey(settings.AUTH_USER_MODEL, on_delete=models.PROTECT, related_name="market_orders")
     status = models.CharField(max_length=12, choices=Status.choices, default=Status.PENDING)
     total_amount = models.PositiveBigIntegerField(default=0)
+    subtotal_amount = models.PositiveBigIntegerField(default=0)
+    discount_amount = models.PositiveBigIntegerField(default=0)
+    discount_code = models.ForeignKey("StoreDiscountCode", null=True, blank=True, on_delete=models.PROTECT, related_name="orders")
     currency = models.CharField(max_length=3, default="IRR")
     shipping_name = models.CharField(max_length=120)
     shipping_phone = models.CharField(max_length=20)
@@ -58,6 +99,21 @@ class Order(models.Model):
     created_at = models.DateTimeField(auto_now_add=True)
     updated_at = models.DateTimeField(auto_now=True)
     def __str__(self): return str(self.public_id)
+
+
+class StoreDiscountRedemption(models.Model):
+    discount_code = models.ForeignKey(StoreDiscountCode, on_delete=models.PROTECT, related_name="redemptions")
+    user = models.ForeignKey(settings.AUTH_USER_MODEL, on_delete=models.PROTECT, related_name="store_discount_redemptions")
+    order = models.ForeignKey(Order, on_delete=models.PROTECT, related_name="discount_redemptions")
+    discount_amount = models.PositiveBigIntegerField()
+    created_at = models.DateTimeField(auto_now_add=True)
+
+    class Meta:
+        constraints = [
+            models.UniqueConstraint(fields=["discount_code", "order"], name="uniq_discount_order_redemption"),
+        ]
+        indexes = [models.Index(fields=["discount_code", "user"])]
+
 
 class OrderItem(models.Model):
     order = models.ForeignKey(Order, on_delete=models.CASCADE, related_name="items")
