@@ -1,6 +1,7 @@
 import hashlib
 import hmac
 import secrets
+import uuid
 from datetime import timedelta
 from django.conf import settings
 from django.contrib.auth import get_user_model, password_validation
@@ -13,14 +14,14 @@ from django.utils.encoding import force_bytes, force_str
 from django.utils.http import urlsafe_base64_encode, urlsafe_base64_decode
 from rest_framework import generics, permissions, serializers
 from rest_framework.response import Response
-from rest_framework.exceptions import NotFound, ValidationError
+from rest_framework.exceptions import APIException, NotFound, PermissionDenied, ValidationError
 from rest_framework.throttling import AnonRateThrottle, UserRateThrottle
 from rest_framework_simplejwt.views import TokenObtainPairView, TokenRefreshView
 from rest_framework.views import APIView
 from rest_framework_simplejwt.tokens import RefreshToken
 from rest_framework_simplejwt.exceptions import TokenError
 from rest_framework_simplejwt.token_blacklist.models import BlacklistedToken, OutstandingToken
-from .models import LoginOTPAttemptState, PhoneVerification, SecurityAuditEvent, UserConnection, phone_validator
+from .models import GoogleIdentity, LoginOTPAttemptState, PhoneVerification, SecurityAuditEvent, UserConnection, phone_validator
 from .audit import record_security_event
 from .serializers import CurrentUserSerializer, RegistrationSerializer, SanctionAwareTokenObtainPairSerializer
 from .sms import send_verification_code
@@ -58,6 +59,94 @@ class LoginOTPRequestThrottle(AnonRateThrottle):
     scope = "login_otp_request"
 class LoginOTPVerifyThrottle(AnonRateThrottle):
     scope = "login_otp_verify"
+
+class GoogleLoginThrottle(AnonRateThrottle):
+    scope = "google_login"
+
+
+def _verify_google_id_token(raw_token):
+    client_id = getattr(settings, "GOOGLE_OAUTH_CLIENT_ID", "")
+    if not client_id:
+        raise APIException("ورود با گوگل هنوز در تنظیمات سرور فعال نشده است.")
+    if not isinstance(raw_token, str) or not raw_token or len(raw_token) > 8192:
+        raise ValidationError({"id_token": "توکن گوگل معتبر نیست."})
+    try:
+        from google.auth.transport.requests import Request as GoogleRequest
+        from google.oauth2 import id_token
+        claims = id_token.verify_oauth2_token(raw_token, GoogleRequest(), audience=client_id)
+    except Exception:
+        raise ValidationError({"id_token": "اعتبار توکن گوگل تأیید نشد؛ دوباره تلاش کنید."})
+    if claims.get("iss") not in ("accounts.google.com", "https://accounts.google.com"):
+        raise ValidationError({"id_token": "صادرکننده توکن گوگل معتبر نیست."})
+    if claims.get("email_verified") is not True:
+        raise ValidationError({"id_token": "ایمیل حساب گوگل باید تأییدشده باشد."})
+    subject, email = claims.get("sub"), claims.get("email")
+    if not isinstance(subject, str) or not subject or not isinstance(email, str) or not email:
+        raise ValidationError({"id_token": "اطلاعات هویتی حساب گوگل کامل نیست."})
+    return claims
+
+
+def _issue_user_tokens(user):
+    refresh = RefreshToken.for_user(user)
+    return {"refresh": str(refresh), "access": str(refresh.access_token)}
+
+
+class GoogleLoginView(APIView):
+    permission_classes = [permissions.AllowAny]
+    throttle_classes = [GoogleLoginThrottle]
+
+    @transaction.atomic
+    def post(self, request):
+        claims = _verify_google_id_token(request.data.get("id_token"))
+        identity = GoogleIdentity.objects.select_for_update().select_related("user").filter(
+            subject=claims["sub"]
+        ).first()
+        if identity:
+            user = identity.user
+            if not user.is_active:
+                raise PermissionDenied("این حساب غیرفعال است.")
+            identity.email = claims["email"].lower()
+            identity.save(update_fields=["email"])
+        else:
+            # Never silently attach Google to an existing password account by email.
+            # The owner must first authenticate locally and use the explicit link endpoint.
+            if User.objects.filter(email__iexact=claims["email"]).exists():
+                raise ValidationError({
+                    "detail": "برای اتصال گوگل به حساب فعلی، ابتدا با رمز عبور یا کد پیامکی وارد شوید و سپس اتصال گوگل را انجام دهید."
+                })
+            user = User.objects.create_user(
+                username=f"google_{uuid.uuid4().hex}",
+                email=claims["email"].lower(),
+                display_name=str(claims.get("name", ""))[:120],
+            )
+            user.set_unusable_password()
+            user.save(update_fields=["password"])
+            GoogleIdentity.objects.create(
+                user=user, subject=claims["sub"], email=claims["email"].lower()
+            )
+        return Response(_issue_user_tokens(user))
+
+
+class GoogleIdentityLinkView(APIView):
+    permission_classes = [permissions.IsAuthenticated]
+    throttle_classes = [GoogleLoginThrottle]
+
+    @transaction.atomic
+    def post(self, request):
+        claims = _verify_google_id_token(request.data.get("id_token"))
+        if not request.user.email or request.user.email.casefold() != claims["email"].casefold():
+            raise ValidationError({"email": "ایمیل تأییدشده گوگل باید با ایمیل حساب فعلی یکسان باشد."})
+        existing = GoogleIdentity.objects.select_for_update().filter(subject=claims["sub"]).first()
+        if existing and existing.user_id != request.user.pk:
+            raise ValidationError({"id_token": "این حساب گوگل قبلاً به حساب دیگری متصل شده است."})
+        identity, created = GoogleIdentity.objects.get_or_create(
+            user=request.user,
+            defaults={"subject": claims["sub"], "email": claims["email"].lower()},
+        )
+        if not created and identity.subject != claims["sub"]:
+            raise ValidationError({"id_token": "برای این حساب، یک حساب گوگل دیگر متصل است."})
+        return Response({"connected": True, "created": created})
+
 
 def _phone_digest(code):
     return hmac.new(settings.SECRET_KEY.encode(), code.encode(), hashlib.sha256).hexdigest()
