@@ -191,28 +191,28 @@
 <section class="page-view" data-page="events-page" id="events-page"><div class="page-heading"><div><span class="eyebrow">EVENTS & MEETUPS</span><h1>رویدادها و وبینارها</h1><p>در رویدادهای تخصصی شرکت کن و شبکه ارتباطی خود را گسترش بده.</p></div><button type="button" class="btn btn-glow" data-action="primary">کاوش بیشتر</button></div><div class="events-calendar panel-card"><div class="section-heading"><div><span class="eyebrow">COMMUNITY EVENTS</span><h2>تقویم رویدادها</h2><p>کارگاه‌ها، وبینارها و نشست‌های شبکه‌سازی.</p></div><button type="button" class="btn btn-outline">نمای ماهانه</button></div><article class="event-card"><div class="event-date"><b>۲۸</b><span>آذر</span></div><div><h3>کارگاه اعتبارسنجی ایده</h3><p>آنلاین · ساعت ۱۸:۰۰ · ظرفیت محدود</p></div><button type="button" class="btn btn-outline">جزئیات</button></article><article class="event-card"><div class="event-date event-date-alt"><b>۰۳</b><span>دی</span></div><div><h3>شبکه‌سازی سازندگان محصول</h3><p>آنلاین · ساعت ۱۷:۳۰</p></div><button type="button" class="btn btn-outline">جزئیات</button></article><article class="event-card"><div class="event-date"><b>۱۰</b><span>دی</span></div><div><h3>نشست فرصت‌های سرمایه‌گذاری</h3><p>حضوری و آنلاین · ساعت ۱۶:۰۰</p></div><button type="button" class="btn btn-outline">جزئیات</button></article></div>
 </section>
 
-<section class="page-view" data-page="notifications-page" id="notifications-page"><div class="page-heading"><div><span class="eyebrow">YOUR UPDATES</span><h1>اعلان‌ها</h1><p>رویدادها و فعالیت‌های مرتبط با حساب خودت را دنبال کن.</p></div></div><div class="panel-card notification-panel" id="notificationsList" aria-live="polite"></div>  <section class="notification-ops-panel panel-card" id="eventOpsPanel" hidden aria-labelledby="eventOpsTitle">
+<section class="page-view" data-page="notifications-page" id="notifications-page"><div class="page-heading"><div><span class="eyebrow">YOUR UPDATES</span><h1>اعلان‌ها</h1><p>رویدادها و فعالیت‌های مرتبط با حساب خودت را دنبال کن.</p></div></div><div class="panel-card notification-panel" id="notificationsList" aria-live="polite"></div>  <section class="notification-ops-panel panel-card" id="notificationOpsPanel" hidden aria-labelledby="notificationOpsTitle">
     <div class="section-heading">
-      <div><span class="eyebrow">SYSTEM OPERATIONS</span><h2 id="eventOpsTitle">نظارت بر فعالیت‌های سیستمی</h2><p>این بخش فقط برای مدیران فعال پلتفرم نمایش داده می‌شود.</p></div>
+      <div><span class="eyebrow">SYSTEM OPERATIONS</span><h2 id="notificationOpsTitle">نظارت بر فعالیت‌های سیستمی</h2><p>این بخش فقط برای مدیران فعال پلتفرم نمایش داده می‌شود.</p></div>
       <button type="button" class="btn btn-outline" id="refreshEventOps">به‌روزرسانی</button>
     </div>
-    <p id="eventOpsStatus" class="notification-ops-status" role="status" aria-live="polite">در حال دریافت وضعیت…</p>
-    <div class="notification-ops-stats" id="eventOpsStats"></div>
+    <p id="notificationOpsStatus" class="notification-ops-status" role="status" aria-live="polite">در حال دریافت وضعیت…</p>
+    <div class="notification-ops-stats" id="notificationOpsStats"></div>
     <div class="notification-ops-toolbar">
       <label>وضعیت فعالیت
-        <select id="eventOpsFilter">
+        <select id="notificationOpsFilter">
           <option value="all">همه</option><option value="pending">در انتظار</option>
           <option value="processing">در حال پردازش</option><option value="failed">شکست‌خورده</option>
           <option value="processed">پردازش‌شده</option>
         </select>
       </label>
       <label>تعداد نمایش
-        <select id="eventOpsLimit"><option value="20">۲۰</option><option value="50" selected>۵۰</option><option value="100">۱۰۰</option></select>
+        <select id="notificationOpsLimit"><option value="20">۲۰</option><option value="50" selected>۵۰</option><option value="100">۱۰۰</option></select>
       </label>
     </div>
     <div class="notification-ops-table-wrap">
       <table class="notification-ops-table"><thead><tr><th>نوع فعالیت</th><th>وضعیت</th><th>تلاش</th><th>زمان ثبت</th><th>آخرین وضعیت</th></tr></thead>
-      <tbody id="eventOpsRows"><tr><td colspan="5">هنوز داده‌ای دریافت نشده است.</td></tr></tbody></table>
+      <tbody id="notificationOpsRows"><tr><td colspan="5">هنوز داده‌ای دریافت نشده است.</td></tr></tbody></table>
     </div>
     <p class="notification-ops-footnote">این صفحه فقط برای نظارت است؛ payload محرمانه، متن خطا، توکن اجاره یا امکان اجرای دستی عملیات را نمایش نمی‌دهد.</p>
   </section>
@@ -299,6 +299,6 @@
   <script src="./messaging-live.js" defer></script>
   <script src="./moderation-live.js" defer></script>
   <script src="./extensions-live.js" defer></script>
-  <script src="./events-live.js" defer></script>
+  <script src="./notifications-ops-live.js" defer></script>
 </body>
 </html>
