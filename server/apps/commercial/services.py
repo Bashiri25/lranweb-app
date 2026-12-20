@@ -337,6 +337,11 @@ def finalize_manager_commission_payout(payout, *, succeeded, provider_reference=
         reference = str(provider_reference or "").strip()
         if not reference or len(reference) > 160:
             raise ValidationError({"provider_reference": "شناسه پیگیری معتبر بانک الزامی است."})
+        reused = ManagerCommissionPayoutRequest.objects.filter(
+            provider_reference=reference,
+        ).exclude(pk=row.pk).exists()
+        if reused:
+            raise ValidationError({"provider_reference": "این شناسه پیگیری قبلاً برای درخواست برداشت دیگری ثبت شده است."})
         row.status = ManagerCommissionPayoutRequest.Status.PAID
         row.provider_reference = reference
         row.failure_reason = ""
