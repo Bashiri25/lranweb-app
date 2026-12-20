@@ -6,6 +6,7 @@ from .views import (
     CalendarEventListCreateView,
     CalendarEventParticipantsView,
     CalendarEventRespondView,
+    MeetingMinutesView,
 )
 
 urlpatterns = [
@@ -14,4 +15,5 @@ urlpatterns = [
     path("events/<uuid:public_id>/invite/", CalendarEventInviteView.as_view(), name="calendar-event-invite"),
     path("events/<uuid:public_id>/respond/", CalendarEventRespondView.as_view(), name="calendar-event-respond"),
     path("events/<uuid:public_id>/participants/", CalendarEventParticipantsView.as_view(), name="calendar-event-participants"),
+    path("events/<uuid:public_id>/minutes/", MeetingMinutesView.as_view(), name="calendar-event-minutes"),
 ]
