@@ -31,7 +31,9 @@ class OutboxEventTests(TestCase):
         event.refresh_from_db()
         self.assertEqual(event.attempts, 1)
         self.assertIsNotNone(event.locked_until)
-        self.assertTrue(acknowledge_event(event.public_id))
+        self.assertIsNotNone(event.lease_token)
+        lease_token = claimed[0].lease_token
+        self.assertTrue(acknowledge_event(event.public_id, lease_token=lease_token))
         event.refresh_from_db()
         self.assertIsNotNone(event.processed_at)
         self.assertIsNone(event.locked_until)
@@ -43,13 +45,15 @@ class OutboxEventTests(TestCase):
 
     def test_retry_uses_backoff_and_eventually_fails(self):
         event, _ = record_event(event_type="payment.settled")
-        OutboxEvent.objects.filter(pk=event.pk).update(attempts=1, max_attempts=2)
-        self.assertTrue(retry_event(event.public_id, error="temporary failure"))
+        OutboxEvent.objects.filter(pk=event.pk).update(max_attempts=2)
+        first_claim = claim_events()[0]
+        self.assertTrue(retry_event(event.public_id, lease_token=first_claim.lease_token, error="temporary failure"))
         event.refresh_from_db()
         self.assertIsNone(event.failed_at)
         self.assertGreater(event.available_at, timezone.now())
-        OutboxEvent.objects.filter(pk=event.pk).update(attempts=2)
-        self.assertTrue(retry_event(event.public_id, error="still failing"))
+        OutboxEvent.objects.filter(pk=event.pk).update(available_at=timezone.now())
+        second_claim = claim_events()[0]
+        self.assertTrue(retry_event(event.public_id, lease_token=second_claim.lease_token, error="still failing"))
         event.refresh_from_db()
         self.assertIsNotNone(event.failed_at)
         self.assertEqual(event.last_error, "still failing")
