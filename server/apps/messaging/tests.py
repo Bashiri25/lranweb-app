@@ -1,7 +1,7 @@
 from django.contrib.auth import get_user_model
 from rest_framework.test import APITestCase
 
-from .models import CommunityGroup, CommunityGroupManager, Conversation, Message, Participant
+from .models import CommunityGroup, CommunityGroupManager, CommunityGroupJoinRequest, Conversation, Message, Participant
 from apps.notifications.models import Notification
 
 User = get_user_model()
@@ -61,6 +61,78 @@ class CommunityGroupTests(APITestCase):
         member_response = self.client.get("/api/v1/messaging/community/groups/")
         member_item = next(item for item in member_response.data if item["public_id"] == str(conversation.public_id))
         self.assertFalse(member_item["can_manage"])
+
+    def test_group_join_request_requires_manager_approval(self):
+        conversation = Conversation.objects.create(
+            created_by=self.owner, title="گروه نیازمند تأیید",
+            conversation_type=Conversation.ConversationType.GROUP,
+        )
+        group = CommunityGroup.objects.create(
+            conversation=conversation, created_by=self.owner,
+            is_active=True, requires_approval=True,
+        )
+        self.client.force_authenticate(self.member)
+        submitted = self.client.post(
+            f"/api/v1/messaging/community/groups/{conversation.public_id}/join/",
+            {"message": "مایلم به این گروه بپیوندم."}, format="json",
+        )
+        self.assertEqual(submitted.status_code, 202)
+        self.assertTrue(submitted.data["request_pending"])
+        self.assertFalse(Participant.objects.filter(
+            conversation=conversation, user=self.member, is_active=True
+        ).exists())
+
+        request_url = f"/api/v1/messaging/community/groups/{conversation.public_id}/join-requests/"
+        self.client.force_authenticate(self.member)
+        forbidden = self.client.get(request_url)
+        self.assertEqual(forbidden.status_code, 404)
+
+        self.client.force_authenticate(self.owner)
+        pending = self.client.get(request_url)
+        self.assertEqual(pending.status_code, 200)
+        self.assertEqual(len(pending.data), 1)
+        request_id = pending.data[0]["public_id"]
+
+        approved = self.client.post(
+            request_url + request_id + "/decision/",
+            {"action": "approve"}, format="json",
+        )
+        self.assertEqual(approved.status_code, 200)
+        self.assertEqual(approved.data["status"], CommunityGroupJoinRequest.Status.APPROVED)
+        self.assertTrue(Participant.objects.filter(
+            conversation=conversation, user=self.member, is_active=True
+        ).exists())
+        self.assertTrue(Notification.objects.filter(
+            recipient=self.member, target_type="community_group",
+            target_id=str(conversation.public_id), title="درخواست عضویت تأیید شد",
+        ).exists())
+
+    def test_group_join_request_can_be_rejected_and_does_not_add_member(self):
+        conversation = Conversation.objects.create(
+            created_by=self.owner, title="گروه بررسی درخواست",
+            conversation_type=Conversation.ConversationType.GROUP,
+        )
+        CommunityGroup.objects.create(
+            conversation=conversation, created_by=self.owner,
+            is_active=True, requires_approval=True,
+        )
+        self.client.force_authenticate(self.member)
+        submitted = self.client.post(
+            f"/api/v1/messaging/community/groups/{conversation.public_id}/join/",
+            {}, format="json",
+        )
+        request_url = f"/api/v1/messaging/community/groups/{conversation.public_id}/join-requests/"
+        self.client.force_authenticate(self.owner)
+        pending = self.client.get(request_url)
+        rejected = self.client.post(
+            request_url + pending.data[0]["public_id"] + "/decision/",
+            {"action": "reject"}, format="json",
+        )
+        self.assertEqual(rejected.status_code, 200)
+        self.assertEqual(rejected.data["status"], CommunityGroupJoinRequest.Status.REJECTED)
+        self.assertFalse(Participant.objects.filter(
+            conversation=conversation, user=self.member, is_active=True
+        ).exists())
 
     def test_inactive_group_cannot_be_joined(self):
         conversation = Conversation.objects.create(
