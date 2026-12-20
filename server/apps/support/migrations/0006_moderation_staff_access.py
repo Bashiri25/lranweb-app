@@ -12,6 +12,24 @@ class Migration(migrations.Migration):
 
     operations = [
         migrations.CreateModel(
+            name="ModerationStaffAuditLog",
+            fields=[
+                ("id", models.BigAutoField(auto_created=True, primary_key=True, serialize=False, verbose_name="ID")),
+                ("public_id", models.UUIDField(default=uuid.uuid4, editable=False, unique=True)),
+                ("action", models.CharField(max_length=24)),
+                ("metadata", models.JSONField(blank=True, default=dict)),
+                ("created_at", models.DateTimeField(auto_now_add=True)),
+                ("actor", models.ForeignKey(on_delete=django.db.models.deletion.PROTECT, related_name="moderation_staff_audit_actions", to=settings.AUTH_USER_MODEL)),
+                ("staff_user", models.ForeignKey(on_delete=django.db.models.deletion.PROTECT, related_name="moderation_staff_audit_events", to=settings.AUTH_USER_MODEL)),
+            ],
+            options={"ordering": ["-created_at", "-pk"]},
+        ),
+        migrations.AddIndex(
+            model_name="moderationstaffauditlog",
+            index=models.Index(fields=["staff_user", "-created_at"], name="mod_staff_audit_user_idx"),
+        ),
+
+        migrations.CreateModel(
             name="ModerationStaffAccess",
             fields=[
                 ("id", models.BigAutoField(auto_created=True, primary_key=True, serialize=False, verbose_name="ID")),
