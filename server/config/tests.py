@@ -20,19 +20,20 @@ class SecurityHeadersMiddlewareTests(SimpleTestCase):
     @override_settings(DEBUG=False)
     def test_production_csp_upgrades_insecure_requests(self):
         request = RequestFactory().get("/api/v1/health/")
-        middleware = SecurityHeadersMiddleware(lambda request: __import__(
-            "django.http", fromlist=["HttpResponse"]
-        ).HttpResponse("ok"))
+        middleware = SecurityHeadersMiddleware(lambda request: HttpResponse("ok"))
         response = middleware(request)
         self.assertIn("upgrade-insecure-requests", response["Content-Security-Policy"])
 
     def test_inline_scripts_receive_nonce_matching_csp(self):
         request = RequestFactory().get("/admin/")
         middleware = SecurityHeadersMiddleware(
-            lambda request: HttpResponse("<html><script type='text/javascript'>alert('x')</script></html>")
+            lambda request: HttpResponse(
+                "<html><script type='text/javascript'>alert('x')</script></html>"
+            )
         )
         response = middleware(request)
         nonce = request.csp_nonce
         self.assertIn(f"nonce-{nonce}", response["Content-Security-Policy"])
         self.assertIn(f'<script nonce="{nonce}" type=', response.content.decode())
-        self.assertNotIn("'unsafe-inline'", response["Content-Security-Policy"].split("script-src", 1)[1])
+        script_policy = response["Content-Security-Policy"].split("script-src", 1)[1]
+        self.assertNotIn("'unsafe-inline'", script_policy)
