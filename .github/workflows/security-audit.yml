@@ -5,6 +5,7 @@ on:
     branches:
       - main
       - feat/community-group-membership-workflows
+      - feat/calendar-events-api
   pull_request:
     branches:
       - main
