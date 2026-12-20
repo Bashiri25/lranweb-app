@@ -4,6 +4,7 @@ from rest_framework.exceptions import PermissionDenied, ValidationError
 from rest_framework.test import APIClient
 
 from apps.notifications.models import Notification
+from apps.accounts.models import SecurityAuditEvent
 
 from .models import (
     PlatformAdminAccount, PlatformEquityConfiguration,
@@ -90,6 +91,14 @@ class PlatformEquityGovernanceTests(TestCase):
         self.assertTrue(Notification.objects.filter(
             recipient=self.first, target_type="platform_equity_transfer",
             target_id=str(transfer_id),
+        ).exists())
+        self.assertTrue(SecurityAuditEvent.objects.filter(
+            user=self.first, event_type=SecurityAuditEvent.EventType.EQUITY_TRANSFER_CREATED,
+            details__target_id=transfer_id,
+        ).exists())
+        self.assertTrue(SecurityAuditEvent.objects.filter(
+            user=self.second, event_type=SecurityAuditEvent.EventType.EQUITY_TRANSFER_DECIDED,
+            details__target_id=transfer_id, details__decision="approved",
         ).exists())
 
     def test_pending_transfers_reserve_available_shares(self):
