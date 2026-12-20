@@ -1,5 +1,6 @@
 from django.urls import path
 from .store_access import StoreMembersView, StoreMemberDetailView
+from .finance import SellerFinancialAllocationsView
 from .inventory import StoreInventoryView
 from .variants import StoreProductVariantsView, StoreProductVariantDetailView
 from .cart import ShoppingCartView, ShoppingCartItemView
@@ -28,6 +29,7 @@ urlpatterns = [
     path("platform-admin/change-requests/<int:pk>/cancel/", PlatformChangeCancelView.as_view(), name="platform-change-request-cancel"),
     path("seller/discount-codes/", StoreDiscountCodeListCreateView.as_view(), name="store-discount-code-list-create"),
     path("seller/discount-codes/<int:pk>/", StoreDiscountCodeDetailView.as_view(), name="store-discount-code-detail"),
+    path("seller/finance/allocations/", SellerFinancialAllocationsView.as_view(), name="seller-financial-allocations"),
     path("seller/me/", MySellerProfileView.as_view(), name="seller-profile"),
     path("seller/stores/", MySellerStoresView.as_view(), name="seller-store-list-create"),
     path("seller/stores/<int:pk>/", MySellerStoreDetailView.as_view(), name="seller-store-detail"),
