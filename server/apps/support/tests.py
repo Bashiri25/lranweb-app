@@ -4,6 +4,7 @@ from rest_framework.test import APITestCase
 from apps.commercial.models import PlatformManagerAccount
 from .models import SupportTicket, SupportTicketMessage, ModerationAuditLog
 from apps.messaging.models import Conversation, Participant, Message
+from apps.notifications.models import Notification
 
 User = get_user_model()
 
@@ -92,6 +93,7 @@ class ModerationReportTests(APITestCase):
         self.assertEqual(evidence.data["reported_message_snapshot"]["body"], "متن پیام مورد گزارش")
         self.assertEqual(evidence.data["messages"][0]["body"], "متن پیام بعد از ویرایش")
         self.assertTrue(evidence.data["messages"][0]["is_reported_message"])
+        self.assertEqual(len(evidence.data["participants"]), 2)
         self.assertEqual(
             ModerationAuditLog.objects.filter(
                 ticket=ticket, actor=self.manager_user,
@@ -167,6 +169,16 @@ class ModerationReportTests(APITestCase):
             ).count(),
             1,
         )
+        self.assertTrue(Notification.objects.filter(
+            recipient=self.reporter, target_type="support_ticket",
+            target_id=str(ticket.public_id), title="نتیجه بررسی گزارش شما",
+        ).exists())
+        self.client.force_authenticate(self.reporter)
+        detail = self.client.get(
+            reverse("support-ticket-detail", kwargs={"public_id": ticket_id})
+        )
+        self.assertEqual(detail.status_code, 200)
+        self.assertEqual(detail.data["moderation_result"]["decision"], "warning")
 
     def test_manager_can_assign_case_to_another_active_manager_with_audit(self):
         second_user = User.objects.create_user(username="moderation_manager_two", password="test-pass-123")
