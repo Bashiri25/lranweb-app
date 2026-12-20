@@ -102,3 +102,11 @@ export async function logoutAllSessions() {
   await api.post<MessageResponse>("accounts/logout-all/", {});
   useAuthStore.getState().clearSession();
 }
+
+export async function requestPasswordReset(email: string) {
+  return api.post<MessageResponse>("accounts/password/reset/", { email });
+}
+
+export async function confirmPasswordReset(uid: string, token: string, new_password: string) {
+  return api.post<MessageResponse>("accounts/password/reset/confirm/", { uid, token, new_password });
+}
