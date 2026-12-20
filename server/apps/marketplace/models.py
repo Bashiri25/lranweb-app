@@ -186,6 +186,14 @@ class PaymentCapture(models.Model):
     verified_at = models.DateTimeField()
     created_at = models.DateTimeField(auto_now_add=True)
 
+    def save(self, *args, **kwargs):
+        if self.pk and PaymentCapture.objects.filter(pk=self.pk).exists():
+            raise RuntimeError("Payment captures are append-only.")
+        super().save(*args, **kwargs)
+
+    def delete(self, *args, **kwargs):
+        raise RuntimeError("Payment captures cannot be deleted.")
+
     class Meta:
         constraints = [
             models.UniqueConstraint(
@@ -203,6 +211,14 @@ class SellerPaymentAllocation(models.Model):
     subtotal_amount = models.PositiveBigIntegerField()
     discount_amount = models.PositiveBigIntegerField(default=0)
     net_paid_amount = models.PositiveBigIntegerField()
+
+    def save(self, *args, **kwargs):
+        if self.pk and SellerPaymentAllocation.objects.filter(pk=self.pk).exists():
+            raise RuntimeError("Seller payment allocations are append-only.")
+        super().save(*args, **kwargs)
+
+    def delete(self, *args, **kwargs):
+        raise RuntimeError("Seller payment allocations cannot be deleted.")
 
     class Meta:
         constraints = [
