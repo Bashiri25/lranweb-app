@@ -49,3 +49,14 @@
 @media(max-width:900px){.module-layout{grid-template-columns:minmax(0,1fr) minmax(220px,.7fr)}.module-hero{min-height:160px;padding:22px}.module-hero__visual{flex-basis:88px;width:88px;height:88px}}
 @media(max-width:760px){.module-workspace{gap:12px}.module-heading{align-items:flex-start;flex-direction:column}.module-heading h2{font-size:19px}.module-status{max-width:100%}.module-hero{min-height:0;padding:19px}.module-hero__copy h3{font-size:14px;line-height:1.95}.module-hero__visual{flex-basis:64px;width:64px;height:64px;border-radius:12px}.module-hero__visual-inner{width:42px;height:42px}.module-hero__visual-inner svg{width:22px;height:22px}.module-layout{grid-template-columns:1fr;gap:12px}.module-main-column,.module-side-column{gap:12px}.module-panel{padding:15px}.module-feature-grid{grid-template-columns:1fr}.module-feature{padding:12px 0}.module-empty{min-height:150px}.module-assurance{padding:16px}}
 @media(max-width:430px){.module-hero__visual{display:none}.module-heading__icon{width:39px;height:39px}.module-heading h2{font-size:18px}}
+
+
+/* Module workspaces */
+.module-workspace{gap:14px}.module-heading__icon{width:42px;height:42px;border-radius:10px}
+.module-heading h2{font-size:20px;letter-spacing:-.25px}.module-status{border-radius:7px;background:var(--soft)}
+.module-hero{min-height:164px;padding:24px 26px;border-radius:12px;background:var(--surface)}
+.module-hero__visual{width:96px;height:96px;flex-basis:96px;border-radius:13px}
+.module-layout{gap:13px}.module-panel{padding:18px;border-radius:11px}
+.module-feature{padding:12px 0}.module-feature__icon{border-radius:8px}
+@media(max-width:900px){.module-layout{grid-template-columns:minmax(0,1fr) minmax(220px,.72fr)}}
+@media(max-width:700px){.module-heading{align-items:flex-start;flex-direction:column}.module-status{max-width:100%}.module-hero{min-height:0;padding:19px}.module-hero__visual{width:68px;height:68px;flex-basis:68px}.module-hero__visual-inner{width:44px;height:44px}.module-layout{grid-template-columns:1fr}.module-panel{padding:15px}.module-feature-grid{grid-template-columns:1fr}}
