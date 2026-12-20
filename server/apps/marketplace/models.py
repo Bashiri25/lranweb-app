@@ -398,7 +398,7 @@ class PlatformChangeRequest(models.Model):
     payload = models.JSONField()
     status = models.CharField(max_length=12, choices=Status.choices, default=Status.PENDING, db_index=True)
     requested_by = models.ForeignKey(settings.AUTH_USER_MODEL, on_delete=models.PROTECT, related_name="platform_change_requests")
-    approved_by = models.ForeignKey(settings.AUTH_USER_MODEL, null=True, blank=True, on_delete=models.PROTECT, related_name="approved_platform_change_requests")
+    decided_by = models.ForeignKey(settings.AUTH_USER_MODEL, null=True, blank=True, on_delete=models.PROTECT, related_name="approved_platform_change_requests")
     rejection_reason = models.TextField(blank=True)
     requested_at = models.DateTimeField(auto_now_add=True)
     reviewed_at = models.DateTimeField(null=True, blank=True)
@@ -422,7 +422,7 @@ class PlatformChangeRequest(models.Model):
     class Meta:
         ordering = ["-requested_at"]
         constraints = [
-            models.CheckConstraint(condition=models.Q(approved_by__isnull=True) | ~models.Q(approved_by=models.F("requested_by")), name="platform_change_two_distinct_admins"),
+            models.CheckConstraint(condition=models.Q(decided_by__isnull=True) | ~models.Q(decided_by=models.F("requested_by")), name="platform_change_two_distinct_admins"),
         ]
         indexes = [models.Index(fields=["category", "status", "requested_at"])]
         permissions = [
@@ -714,9 +714,9 @@ class PlatformEquityTransferRequest(models.Model):
         settings.AUTH_USER_MODEL, on_delete=models.PROTECT,
         related_name="platform_equity_transfer_requests"
     )
-    approved_by = models.ForeignKey(
+    decided_by = models.ForeignKey(
         settings.AUTH_USER_MODEL, null=True, blank=True, on_delete=models.PROTECT,
-        related_name="platform_equity_transfer_approvals"
+        related_name="platform_equity_transfer_decisions"
     )
     status = models.CharField(max_length=12, choices=Status.choices, default=Status.PENDING)
     note = models.CharField(max_length=500, blank=True)
@@ -728,7 +728,7 @@ class PlatformEquityTransferRequest(models.Model):
         ordering = ["-created_at"]
         constraints = [
             models.CheckConstraint(condition=~models.Q(from_holder=models.F("to_holder")), name="platform_equity_transfer_distinct_holders"),
-            models.CheckConstraint(condition=models.Q(approved_by__isnull=True) | ~models.Q(approved_by=models.F("requested_by")), name="platform_equity_transfer_two_admins"),
+            models.CheckConstraint(condition=models.Q(decided_by__isnull=True) | ~models.Q(decided_by=models.F("requested_by")), name="platform_equity_transfer_two_admins"),
             models.CheckConstraint(condition=models.Q(shares__gt=0), name="platform_equity_transfer_positive_shares"),
         ]
         indexes = [models.Index(fields=["status", "-created_at"], name="platform_equity_transfer_status_idx")]
