@@ -36,3 +36,19 @@ class SecurityAuditTests(TestCase):
                 raise_on_error=True,
             )
         create_event.assert_called_once()
+
+    def test_security_audit_events_are_append_only(self):
+        user = get_user_model().objects.create_user(
+            username="immutable-audit-user", password="Strong-Password-928!"
+        )
+        request = APIRequestFactory().post("/api/v1/accounts/logout/")
+        request.user = user
+        record_security_event(
+            request, SecurityAuditEvent.EventType.LOGOUT, user=user
+        )
+        event = SecurityAuditEvent.objects.get(user=user)
+        event.success = False
+        with self.assertRaisesRegex(RuntimeError, "append-only"):
+            event.save()
+        with self.assertRaisesRegex(RuntimeError, "cannot be deleted"):
+            event.delete()
