@@ -138,7 +138,7 @@ Workflow مستقل `.github/workflows/security-audit.yml` در push، pull requ
 
 ### مواردی که پیش از انتشار عمومی باید انجام و تأیید شوند
 1. استقرار پشت CDN/WAF دارای DDoS protection و بستن مستقیم origin.
-2. استفاده از Gunicorn/Uvicorn و Nginx؛ هرگز از Django runserver برای production استفاده نشود.
+2. تصویر production در `server/Dockerfile` با Gunicorn، کاربر غیر root و image چندمرحله‌ای ساخته می‌شود؛ Compose فعلی فقط توسعه است و عمداً `runserver` را override می‌کند. در production پورت backend را عمومی نکنید و فقط Nginx/WAF به آن دسترسی داشته باشد.
 3. Redis و PostgreSQL خصوصی، firewall، حداقل دسترسی و مدیریت secretها.
 4. اسکن dependency و کد، تست نفوذ مجاز، بررسی فایل‌های upload، و مانیتورینگ هشدارهای امنیتی.
 5. پشتیبان‌گیری رمزگذاری‌شده و immutable و تمرین بازیابی.
