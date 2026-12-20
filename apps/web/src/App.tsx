@@ -42,6 +42,7 @@ export default function App() {
   const [sidebarOpen, setSidebarOpen] = useState(false);
   const [query, setQuery] = useState("");
   const initials = (user?.display_name || user?.username || "م").trim().slice(0, 1);
+  const uiPreview = import.meta.env.DEV && new URLSearchParams(window.location.search).get("ui-preview") === "1";
   const normalizedQuery = query.trim().toLocaleLowerCase("fa");
   const visibleGroups = normalizedQuery
     ? groups.map(group => ({ ...group, items: group.items.filter(item => item.label.toLocaleLowerCase("fa").includes(normalizedQuery)) })).filter(group => group.items.length > 0)
@@ -65,6 +66,7 @@ export default function App() {
         <div className="topbar-actions"><label className="global-search"><Search size={17}/><input value={query} onChange={e=>setQuery(e.target.value)} placeholder="جست‌وجوی بخش‌ها..."/><kbd>⌘ K</kbd></label><button className="icon-button" aria-label="تغییر پوسته" onClick={()=>setDark(!dark)}>{dark?<Sun size={19}/>:<Moon size={19}/>}</button><NotificationCenter/><div className="top-avatar">{initials}</div></div>
       </header>
       <div className="page-content">
+        {uiPreview && <div className="ui-preview-banner"><ShieldCheck size={16}/><span><strong>پیش‌نمایش طراحی</strong> — این حالت فقط در محیط توسعه فعال است؛ داده‌ها واقعی نیستند و عملیات سروری انجام نمی‌شود.</span></div>}
         <section className="page-intro"><div className="page-intro__copy"><span className="page-intro__eyebrow"><span/> فضای کاری شما</span><h1>{active==="overview"?"از ایده تا اجرا، در یک فضای منظم":titles[active]}</h1><p>{active==="overview"?"ایده‌ها، همکاری‌ها و مسیر پیشرفت خود را از یک نقطه مدیریت کنید.":"ابزارهای موردنیاز این بخش در یک فضای یکپارچه و امن گردآوری شده‌اند."}</p></div>{active==="overview"&&<div className="page-intro__actions"><span className="page-intro__date">ایران‌وب <b>·</b> فضای همکاری</span><button className="primary-button" onClick={()=>navigate("ideas")}><Sparkles size={17}/> کشف فرصت‌ها</button></div>}</section>
         {active==="overview"?<>
           <section className="quick-grid" aria-label="خلاصه وضعیت">
