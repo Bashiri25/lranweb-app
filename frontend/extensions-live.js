@@ -140,6 +140,7 @@
     }catch(error){if(message)message.textContent=error.message;}
     finally{if(button)button.disabled=false;}
   });
+  window.IdeafarinModules?.register({id:"extensions",title:"مرکز افزونه‌ها",version:"1.0.0",featureFlag:"extensions.center",routes:[{id:"extensions-page",title:"مرکز افزونه‌ها",elementId:"extensions-page",nav:{group:"primary",label:"مرکز افزونه‌ها"}}]});
   const activate=()=>{if(location.hash==="#extensions-page")loadExtensions();};
   root.addEventListener("click",event=>{
     const link=event.target.closest('[data-route="extensions-page"]');
