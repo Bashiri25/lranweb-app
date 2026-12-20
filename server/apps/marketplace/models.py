@@ -154,6 +154,18 @@ class OrderItem(models.Model):
     unit_price = models.PositiveBigIntegerField()
     quantity = models.PositiveIntegerField()
     line_total = models.PositiveBigIntegerField()
+    commission_rate_bps = models.PositiveIntegerField(null=True, blank=True)
+    commission_rule_version = models.PositiveIntegerField(null=True, blank=True)
+    commission_basis = models.CharField(max_length=20, null=True, blank=True, choices=[
+        ("seller_gross", "مبلغ اصلی فروشنده"),
+        ("customer_paid", "مبلغ پرداختی مشتری"),
+    ])
+    commission_amount = models.PositiveBigIntegerField(null=True, blank=True)
+    commission_status = models.CharField(max_length=20, default="awaiting_basis", choices=[
+        ("awaiting_rule", "در انتظار نرخ"),
+        ("awaiting_basis", "در انتظار تعیین مبنای پورسانت"),
+        ("calculated", "محاسبه‌شده"),
+    ])
     class Meta:
         constraints = [models.CheckConstraint(condition=models.Q(quantity__gt=0), name="order_item_quantity_positive")]
 
@@ -249,6 +261,7 @@ class PlatformCommissionRule(models.Model):
     category_key = models.CharField(max_length=120, blank=True)
     seller = models.ForeignKey(SellerProfile, null=True, blank=True, on_delete=models.PROTECT, related_name="commission_rules")
     rate_bps = models.PositiveIntegerField()
+    commission_basis = models.CharField(max_length=20, null=True, blank=True, choices=[("seller_gross", "مبلغ اصلی فروشنده"), ("customer_paid", "مبلغ پرداختی مشتری")])
     effective_from = models.DateTimeField(db_index=True)
     effective_until = models.DateTimeField(null=True, blank=True)
     is_active = models.BooleanField(default=True)
