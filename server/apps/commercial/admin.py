@@ -1,7 +1,7 @@
 from django.contrib import admin
 from .models import (PlatformManagerAccount, CommissionRule, SubscriptionPlan,
                      DiscountCode, DiscountRedemption, CommercialAuditLog, CommissionCharge,
-                     ManagerDecision, ManagerDecisionVote, ManagerEquityTransferRequest, ManagerEquityOpeningProposal, EquityHolder, EquityLedgerEntry, FinancialAccount, FinancialTransaction, FinancialLedgerEntry)
+                     ManagerDecision, ManagerDecisionVote, ManagerEquityTransferRequest, ManagerEquityOpeningProposal, EquityHolder, EquityLedgerEntry, FinancialAccount, FinancialTransaction, FinancialLedgerEntry, ManagerCommissionAllocation, ManagerCommissionPayoutRequest)
 
 
 @admin.register(PlatformManagerAccount)
@@ -168,6 +168,25 @@ class ManagerEquityOpeningProposalAdmin(admin.ModelAdmin):
     list_filter = ("status", "created_at")
     search_fields = ("reason", "review_note")
     readonly_fields = tuple(field.name for field in ManagerEquityOpeningProposal._meta.fields)
+    def has_add_permission(self, request): return False
+    def has_change_permission(self, request, obj=None): return False
+    def has_delete_permission(self, request, obj=None): return False
+
+
+@admin.register(ManagerCommissionAllocation)
+class ManagerCommissionAllocationAdmin(admin.ModelAdmin):
+    list_display = ("commission_charge", "manager", "share_percent", "amount", "currency", "created_at")
+    readonly_fields = tuple(field.name for field in ManagerCommissionAllocation._meta.fields)
+    def has_add_permission(self, request): return False
+    def has_change_permission(self, request, obj=None): return False
+    def has_delete_permission(self, request, obj=None): return False
+
+
+@admin.register(ManagerCommissionPayoutRequest)
+class ManagerCommissionPayoutRequestAdmin(admin.ModelAdmin):
+    list_display = ("public_id", "manager", "amount", "currency", "status", "created_at", "processed_at")
+    list_filter = ("status", "currency", "created_at")
+    readonly_fields = tuple(field.name for field in ManagerCommissionPayoutRequest._meta.fields)
     def has_add_permission(self, request): return False
     def has_change_permission(self, request, obj=None): return False
     def has_delete_permission(self, request, obj=None): return False
