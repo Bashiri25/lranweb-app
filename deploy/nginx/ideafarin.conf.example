@@ -1,6 +1,7 @@
 # نمونه تنظیمات Nginx برای قرارگرفتن جلوی بک‌اند
 # پیش‌نیاز: TLS certificate معتبر و اصلاح دامنه/مسیر گواهی‌ها پیش از فعال‌سازی.
-# این فایل را بدون بازبینی در سرور عملیاتی کپی نکنید.
+# این فایل را داخل بلوک http در nginx.conf include کنید و بدون بازبینی در production فعال نکنید.
+# اگر CDN/WAF جلوتر از Nginx است، real_ip_header و set_real_ip_from را فقط با CIDRهای رسمی همان سرویس تنظیم کنید.
 
 limit_req_zone $binary_remote_addr zone=api_per_ip:20m rate=10r/s;
 limit_req_zone $binary_remote_addr zone=auth_per_ip:10m rate=5r/m;
