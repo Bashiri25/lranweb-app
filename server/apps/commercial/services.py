@@ -178,6 +178,46 @@ def allocate_commission_to_managers(charge):
 
 
 @transaction.atomic
+def allocate_salary_expense_to_owners(expense):
+    """Snapshot an approved payroll expense against ownership at approval time."""
+    from .models import (
+        PlatformManagerAccount, EquityHolder, EmployeeSalaryExpenseAllocation,
+    )
+    existing = EmployeeSalaryExpenseAllocation.objects.filter(expense=expense).exists()
+    if existing:
+        return
+    managers = list(PlatformManagerAccount.objects.select_for_update().filter(
+        equity_percent__gt=0
+    ).order_by("pk"))
+    holders = list(EquityHolder.objects.select_for_update().filter(
+        equity_percent__gt=0
+    ).order_by("pk"))
+    owners = [("manager", owner) for owner in managers] + [("holder", owner) for owner in holders]
+    total_percent = sum((owner.equity_percent for _, owner in owners), Decimal("0"))
+    if total_percent != Decimal("100.00"):
+        raise ValidationError(
+            f"تخصیص حقوق متوقف شد؛ مجموع مالکیت باید دقیقاً ۱۰۰٪ باشد (اکنون {total_percent}٪ است)."
+        )
+    remaining = Decimal(expense.amount).quantize(Decimal("0.01"))
+    for index, (owner_type, owner) in enumerate(owners):
+        amount = remaining if index == len(owners) - 1 else (
+            Decimal(expense.amount) * owner.equity_percent / Decimal("100")
+        ).quantize(Decimal("0.01"), rounding=ROUND_HALF_UP)
+        amount = min(amount, remaining)
+        EmployeeSalaryExpenseAllocation.objects.create(
+            expense=expense,
+            manager=owner if owner_type == "manager" else None,
+            holder=owner if owner_type == "holder" else None,
+            share_percent=owner.equity_percent,
+            amount=amount,
+            currency=expense.currency,
+        )
+        remaining -= amount
+    if remaining != Decimal("0.00"):
+        raise ValidationError("تخصیص هزینه حقوق کامل نشد؛ عملیات لغو شد.")
+
+
+@transaction.atomic
 def finalize_manager_commission_payout(payout, *, succeeded, provider_reference="", failure_reason="", verified=False):
     """Finalize a payout only from a trusted bank/provider adapter callback."""
     from .models import ManagerCommissionPayoutRequest
