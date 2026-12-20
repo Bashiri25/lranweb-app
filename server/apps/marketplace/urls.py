@@ -4,9 +4,13 @@ from .views import (
     ProductPublishView, OrderCreateView, MyOrdersView, SellerOrdersView,
     OrderPaymentIntentView, MyPaymentTransactionsView, OrderCancelView,
     StoreDiscountCodeListCreateView, StoreDiscountCodeDetailView,
+    PlatformChangeRequestListCreateView, PlatformChangeDecisionView, PlatformChangeCancelView,
 )
 
 urlpatterns = [
+    path("platform-admin/change-requests/", PlatformChangeRequestListCreateView.as_view(), name="platform-change-request-list-create"),
+    path("platform-admin/change-requests/<int:pk>/decision/", PlatformChangeDecisionView.as_view(), name="platform-change-request-decision"),
+    path("platform-admin/change-requests/<int:pk>/cancel/", PlatformChangeCancelView.as_view(), name="platform-change-request-cancel"),
     path("seller/discount-codes/", StoreDiscountCodeListCreateView.as_view(), name="store-discount-code-list-create"),
     path("seller/discount-codes/<int:pk>/", StoreDiscountCodeDetailView.as_view(), name="store-discount-code-detail"),
     path("seller/me/", MySellerProfileView.as_view(), name="seller-profile"),
