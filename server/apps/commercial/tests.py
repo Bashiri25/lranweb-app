@@ -123,6 +123,58 @@ class CommercialManagerAccessTests(APITestCase):
         self.assertEqual(services.data["results"][0]["rate_percent"], "12.00")
 
 
+    def test_approved_equity_transfer_updates_both_balances_and_writes_immutable_ledger(self):
+        manager_account = PlatformManagerAccount.objects.get(user=self.manager_one)
+        manager_account.equity_percent = Decimal("25.00")
+        manager_account.save(update_fields=["equity_percent", "updated_at"])
+        url = "/api/v1/commercial/manager-equity-transfers/"
+        self.client.force_authenticate(self.manager_one)
+        created = self.client.post(url, {
+            "recipient_name": "سهام‌دار آزمایشی",
+            "recipient_identifier": "shareholder-test-77",
+            "equity_percent": "7.50",
+            "reason": "واگذاری بخشی از سهام",
+        }, format="json")
+        self.assertEqual(created.status_code, 201, created.data)
+        transfer_id = created.data["public_id"]
+        holder = EquityHolder.objects.get(identifier="shareholder-test-77")
+        self.assertEqual(holder.equity_percent, Decimal("0.00"))
+        self.client.force_authenticate(self.manager_two)
+        approved = self.client.post(f"{url}{transfer_id}/review/", {
+            "decision": "approve", "review_note": "تأیید شد"
+        }, format="json")
+        self.assertEqual(approved.status_code, 200, approved.data)
+        manager_account.refresh_from_db()
+        holder.refresh_from_db()
+        self.assertEqual(manager_account.equity_percent, Decimal("17.50"))
+        self.assertEqual(holder.equity_percent, Decimal("7.50"))
+        entry = EquityLedgerEntry.objects.get(transfer_request__public_id=transfer_id)
+        self.assertEqual(entry.amount_percent, Decimal("7.50"))
+        self.assertEqual(entry.source_balance_before, Decimal("25.00"))
+        self.assertEqual(entry.source_balance_after, Decimal("17.50"))
+        self.assertEqual(entry.balance_before, Decimal("0.00"))
+        self.assertEqual(entry.balance_after, Decimal("7.50"))
+        with self.assertRaises(ValueError):
+            entry.delete()
+
+    def test_pending_equity_transfers_reserve_available_shares(self):
+        account = PlatformManagerAccount.objects.get(user=self.manager_one)
+        account.equity_percent = Decimal("10.00")
+        account.save(update_fields=["equity_percent", "updated_at"])
+        self.client.force_authenticate(self.manager_one)
+        url = "/api/v1/commercial/manager-equity-transfers/"
+        payload = {
+            "recipient_name": "سهام‌دار اول", "recipient_identifier": "holder-a",
+            "equity_percent": "7.00",
+        }
+        first = self.client.post(url, payload, format="json")
+        self.assertEqual(first.status_code, 201, first.data)
+        payload["recipient_name"] = "سهام‌دار دوم"
+        payload["recipient_identifier"] = "holder-b"
+        payload["equity_percent"] = "4.00"
+        second = self.client.post(url, payload, format="json")
+        self.assertEqual(second.status_code, 400)
+
 class MarketplaceCommercialCheckoutTests(APITestCase):
     def setUp(self):
         self.manager = User.objects.create_user(username="checkout-manager", password="StrongPass123!")
