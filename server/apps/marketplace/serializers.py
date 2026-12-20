@@ -19,6 +19,8 @@ class ProductSerializer(serializers.ModelSerializer):
         read_only_fields = ["public_id", "seller_id", "store_id", "store_name", "status", "created_at", "updated_at"]
 
     def validate(self, attrs):
+        if "stock_quantity" in self.initial_data:
+            raise serializers.ValidationError({"stock_quantity": "موجودی اولیه و تغییرات آن باید از مسیر گردش موجودی ثبت شوند."})
         if self.instance is not None and "target_store_id" in attrs:
             raise serializers.ValidationError({"target_store_id": "انتقال محصول بین فروشگاه‌ها از این مسیر مجاز نیست."})
         if self.instance is not None and "stock_quantity" in attrs:
