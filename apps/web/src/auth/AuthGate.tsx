@@ -4,7 +4,7 @@ import { useAuthStore } from "./session";
 import { AuthPage, PhoneVerificationPage } from "./AuthPage";
 import { PasswordResetPage } from "./PasswordResetPage";
 import App from "../App";
-import { PlatformAdminGate } from "../platform-admin/PlatformAdminGate";
+import { PlatformAdminGate, PlatformAdminPreview } from "../platform-admin/PlatformAdminGate";
 
 export function AuthGate() {
   const accessToken = useAuthStore(state => state.accessToken);
@@ -14,9 +14,11 @@ export function AuthGate() {
   const resetParams = new URLSearchParams(window.location.search);
   const hasResetLink = resetParams.has("uid") && resetParams.has("token");
   const uiPreview = import.meta.env.DEV && resetParams.get("ui-preview") === "1";
+  const adminPreview = import.meta.env.DEV && resetParams.get("ui-preview") === "admin";
 
   // A password-reset link must remain usable even if another account is signed in.
   if (hasResetLink) return <PasswordResetPage />;
+  if (adminPreview) return <PlatformAdminPreview />;
   if (uiPreview) return <App />;
   if (isPrivateAdminPath) return <PlatformAdminGate />;
   if (!accessToken) return <AuthPage />;
