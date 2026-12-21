@@ -194,6 +194,7 @@ class NextReactSmokeTests(unittest.TestCase):
         self.assertIn('role="button" tabIndex={0}', notifications)
         self.assertIn('aria-label={"خواندن اعلان: "+item.title}', notifications)
         self.assertIn('e.key==="Enter"||e.key===" "', notifications)
+        self.assertIn(".notification-item:focus-visible{outline:2px solid", self.styles)
 
     def test_notification_preferences_are_persisted_locally(self):
         settings = (SRC / "pages" / "SettingsPage.js").read_text(encoding="utf-8")
