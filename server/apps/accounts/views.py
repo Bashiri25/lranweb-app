@@ -46,12 +46,8 @@ class PlatformAdminLoginVerifyThrottle(AnonRateThrottle):
     scope = "platform_admin_login_verify"
 
 def _is_platform_admin_user(user):
-    if not user:
-        return False
-    return (
-        PlatformAdminAccount.objects.filter(user=user, is_active=True).exists()
-        or PlatformAdminGrant.objects.filter(user=user, revoked_at__isnull=True).exists()
-    )
+    """Use the canonical marketplace helper as the single admin identity source."""
+    return _marketplace_is_platform_admin_user(user)
 
 def _phone_digest(code):
     return hmac.new(settings.SECRET_KEY.encode(), code.encode(), hashlib.sha256).hexdigest()
