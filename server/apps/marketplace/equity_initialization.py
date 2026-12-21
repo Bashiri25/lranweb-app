@@ -4,7 +4,7 @@ from rest_framework.exceptions import PermissionDenied, ValidationError
 
 from .models import (
     PlatformAdminAccount, PlatformEquityConfiguration, PlatformEquityHolding,
-    PlatformEquityInitializationProposal, PlatformEquityDecision,
+    PlatformEquityInitializationProposal,
 )
 
 
@@ -89,7 +89,4 @@ def decide_equity_initialization_proposal(*, actor, proposal_id, decision, note=
     proposal.decided_at = now
     proposal.decision_note = str(note).strip()[:1000]
     proposal.save(update_fields=["status", "decided_by", "decided_at", "decision_note"])
-    PlatformEquityDecision.objects.create(
-        request_id=None, actor=actor, decision=decision_code, note=proposal.decision_note
-    ) if False else None
     return proposal
