@@ -122,3 +122,29 @@ class DocumentGrantExpiryValidationTests(TestCase):
             "expires_at": "2030-01-01T10:00:00+03:30"
         }, format="json")
         self.assertEqual(response.status_code, 201)
+
+
+@override_settings(PRIVATE_DOCUMENT_MAX_UPLOAD_BYTES=5, MEDIA_ROOT=tempfile.gettempdir())
+class PrivateDocumentUploadLimitTests(TestCase):
+    def setUp(self):
+        self.owner = User.objects.create_user(username="upload-limit-owner", password="StrongPass123!")
+        self.client = APIClient()
+        self.client.force_authenticate(self.owner)
+
+    def test_rejects_file_larger_than_configured_limit(self):
+        response = self.client.post(
+            "/api/v1/documents/",
+            {"title": "Too large", "file": SimpleUploadedFile("large.txt", b"123456")},
+            format="multipart",
+        )
+        self.assertEqual(response.status_code, 400)
+        self.assertFalse(SecureDocument.objects.filter(owner=self.owner, title="Too large").exists())
+
+    def test_accepts_file_at_configured_limit(self):
+        response = self.client.post(
+            "/api/v1/documents/",
+            {"title": "Within limit", "file": SimpleUploadedFile("small.txt", b"12345")},
+            format="multipart",
+        )
+        self.assertEqual(response.status_code, 201)
+        self.assertTrue(SecureDocument.objects.filter(owner=self.owner, title="Within limit").exists())
