@@ -6,7 +6,7 @@ from rest_framework import generics, permissions
 from rest_framework.exceptions import NotFound, ValidationError, PermissionDenied
 from rest_framework.response import Response
 from rest_framework.views import APIView
-from .models import Conversation, Participant, Message, CommunityGroup, CommunityGroupManager, CommunityGroupJoinRequest
+from .models import Conversation, Participant, Message, CommunityGroup, CommunityGroupManager, CommunityGroupJoinRequest, CommunityGroupBan, CommunityGroupModerationLog
 from apps.teams.models import Team, TeamMembership
 from .serializers import ConversationSerializer, MessageSerializer
 from apps.notifications.models import Notification
@@ -460,6 +460,10 @@ class JoinCommunityGroupView(APIView):
         ).select_related("conversation").first()
         if not group:
             raise NotFound("گروه پیدا نشد.")
+        if CommunityGroupBan.objects.filter(
+            group=group, user=request.user, revoked_at__isnull=True
+        ).exists():
+            raise NotFound("گروه پیدا نشد.")
         participant = Participant.objects.filter(
             conversation=group.conversation, user=request.user
         ).first()
@@ -574,6 +578,10 @@ class CommunityGroupJoinRequestsView(APIView):
         ).select_related("user").first()
         if join_request is None:
             raise NotFound("درخواست در انتظار بررسی پیدا نشد.")
+        if CommunityGroupBan.objects.filter(
+            group=group, user=join_request.user, revoked_at__isnull=True
+        ).exists():
+            raise NotFound("درخواست در انتظار بررسی پیدا نشد.")
         now = timezone.now()
         join_request.status = (
             CommunityGroupJoinRequest.Status.APPROVED
@@ -583,6 +591,14 @@ class CommunityGroupJoinRequestsView(APIView):
         join_request.reviewed_at = now
         join_request.reviewed_by = request.user
         join_request.save(update_fields=["status", "reviewed_at", "reviewed_by"])
+        CommunityGroupModerationLog.objects.create(
+            group=group, actor=request.user, target=join_request.user,
+            action=(
+                CommunityGroupModerationLog.Action.REQUEST_APPROVE
+                if action == "approve"
+                else CommunityGroupModerationLog.Action.REQUEST_REJECT
+            ),
+        )
         if action == "approve":
             participant, created = Participant.objects.get_or_create(
                 conversation=group.conversation,
@@ -616,27 +632,172 @@ class CommunityGroupJoinRequestsView(APIView):
 
 
 class CommunityGroupMembersView(APIView):
-    """فهرست اعضای فعال فقط برای مالک گروه، جهت مدیریت نقش‌ها."""
+    """فهرست اعضا و کاربران مسدودشده فقط برای مالک یا مدیر فعال."""
     permission_classes = [permissions.IsAuthenticated]
 
     def get(self, request, public_id):
         group = CommunityGroup.objects.filter(
             conversation__public_id=public_id, is_active=True
         ).select_related("conversation").first()
-        if group is None or group.created_by_id != request.user.id:
+        if group is None or not (
+            group.created_by_id == request.user.id or (
+                CommunityGroupManager.objects.filter(group=group, user=request.user).exists()
+                and Participant.objects.filter(
+                    conversation=group.conversation, user=request.user, is_active=True
+                ).exists()
+            )
+        ):
             raise NotFound("گروه پیدا نشد.")
         manager_ids = set(
             CommunityGroupManager.objects.filter(group=group).values_list("user_id", flat=True)
         )
-        participants = Participant.objects.filter(
+        banned_ids = set(CommunityGroupBan.objects.filter(
+            group=group, revoked_at__isnull=True
+        ).values_list("user_id", flat=True))
+        participants = list(Participant.objects.filter(
             conversation=group.conversation, is_active=True
-        ).select_related("user").order_by("joined_at")
-        return Response([{
+        ).select_related("user").order_by("joined_at"))
+        results = [{
             "user_public_id": str(item.user.public_id),
             "display_name": item.user.display_name or item.user.username,
             "is_owner": item.user_id == group.created_by_id,
             "is_manager": item.user_id in manager_ids,
-        } for item in participants])
+            "is_active": True,
+            "is_banned": item.user_id in banned_ids,
+            "can_moderate": (
+                item.user_id != request.user.id
+                and item.user_id != group.created_by_id
+                and (group.created_by_id == request.user.id or item.user_id not in manager_ids)
+            ),
+        } for item in participants]
+        active_ids = {item.user_id for item in participants}
+        banned_users = User.objects.filter(
+            id__in=banned_ids - active_ids, is_active=True
+        )
+        results.extend([{
+            "user_public_id": str(user.public_id),
+            "display_name": user.display_name or user.username,
+            "is_owner": False,
+            "is_manager": False,
+            "is_active": False,
+            "is_banned": True,
+            "can_moderate": user.id != request.user.id,
+        } for user in banned_users])
+        return Response(results)
+
+
+class CommunityGroupModerationView(APIView):
+    """مالک و مدیران فعال می‌توانند اعضای عادی را حذف یا مسدود کنند."""
+    permission_classes = [permissions.IsAuthenticated]
+
+    def _managed_group(self, public_id, user):
+        group = CommunityGroup.objects.filter(
+            conversation__public_id=public_id, is_active=True
+        ).select_related("conversation").first()
+        if group is None or not (
+            group.created_by_id == user.id or (
+                CommunityGroupManager.objects.filter(group=group, user=user).exists()
+                and Participant.objects.filter(
+                    conversation=group.conversation, user=user, is_active=True
+                ).exists()
+            )
+        ):
+            raise NotFound("گروه پیدا نشد.")
+        return group
+
+    def get(self, request, public_id):
+        group = self._managed_group(public_id, request.user)
+        logs = CommunityGroupModerationLog.objects.filter(
+            group=group
+        ).select_related("actor", "target")[:100]
+        return Response([{
+            "action": item.action,
+            "action_label": item.get_action_display(),
+            "actor_name": item.actor.display_name or item.actor.username,
+            "target_name": item.target.display_name or item.target.username,
+            "reason": item.reason,
+            "created_at": item.created_at,
+        } for item in logs])
+
+    @transaction.atomic
+    def post(self, request, public_id):
+        group = self._managed_group(public_id, request.user)
+        target_public_id = request.data.get("user_public_id")
+        action = request.data.get("action")
+        reason = str(request.data.get("reason", "")).strip()[:500]
+        if action not in ["remove", "ban", "unban"]:
+            raise ValidationError({"action": "عملیات معتبر نیست."})
+        target = User.objects.filter(public_id=target_public_id, is_active=True).first()
+        if target is None or target.id == group.created_by_id or target.id == request.user.id:
+            raise NotFound("عضو موردنظر پیدا نشد.")
+        target_is_manager = CommunityGroupManager.objects.filter(group=group, user=target).exists()
+        actor_is_owner = group.created_by_id == request.user.id
+        if target_is_manager and not actor_is_owner:
+            raise NotFound("عضو موردنظر پیدا نشد.")
+
+        participant = Participant.objects.filter(
+            conversation=group.conversation, user=target
+        ).first()
+        active_ban = CommunityGroupBan.objects.filter(
+            group=group, user=target, revoked_at__isnull=True
+        ).first()
+
+        if action == "remove":
+            if participant is None or not participant.is_active:
+                raise NotFound("عضو فعالی با این شناسه پیدا نشد.")
+            participant.is_active = False
+            participant.save(update_fields=["is_active"])
+            if actor_is_owner and target_is_manager:
+                CommunityGroupModerationLog.objects.create(
+                    group=group, actor=request.user, target=target,
+                    action=CommunityGroupModerationLog.Action.MANAGER_REMOVE,
+                    reason="نقش مدیریتی همراه با حذف عضویت لغو شد.",
+                )
+                CommunityGroupManager.objects.filter(group=group, user=target).delete()
+        elif action == "ban":
+            if active_ban:
+                raise ValidationError("این کاربر از قبل در گروه مسدود است.")
+            pending_request = CommunityGroupJoinRequest.objects.filter(
+                group=group, user=target, status=CommunityGroupJoinRequest.Status.PENDING
+            ).exists()
+            if not (participant and participant.is_active) and not pending_request:
+                raise NotFound("عضو یا درخواست‌دهنده فعالی با این شناسه پیدا نشد.")
+            CommunityGroupBan.objects.create(
+                group=group, user=target, banned_by=request.user, reason=reason
+            )
+            if participant and participant.is_active:
+                participant.is_active = False
+                participant.save(update_fields=["is_active"])
+            if actor_is_owner and target_is_manager:
+                CommunityGroupModerationLog.objects.create(
+                    group=group, actor=request.user, target=target,
+                    action=CommunityGroupModerationLog.Action.MANAGER_REMOVE,
+                    reason="نقش مدیریتی همراه با مسدودسازی لغو شد.",
+                )
+                CommunityGroupManager.objects.filter(group=group, user=target).delete()
+            CommunityGroupJoinRequest.objects.filter(
+                group=group, user=target, status=CommunityGroupJoinRequest.Status.PENDING
+            ).update(
+                status=CommunityGroupJoinRequest.Status.REJECTED,
+                reviewed_at=timezone.now(), reviewed_by=request.user,
+            )
+        else:
+            if active_ban is None:
+                raise NotFound("مسدودسازی فعالی برای این کاربر وجود ندارد.")
+            active_ban.revoked_at = timezone.now()
+            active_ban.revoked_by = request.user
+            active_ban.save(update_fields=["revoked_at", "revoked_by"])
+
+        CommunityGroupModerationLog.objects.create(
+            group=group, actor=request.user, target=target, action=action, reason=reason
+        )
+        create_user_notification(
+            recipient=target, actor=request.user, notification_type=Notification.Type.SYSTEM,
+            title="وضعیت عضویت گروه تغییر کرد",
+            body=f"دسترسی شما به گروه «{group.conversation.title[:100]}» تغییر کرده است.",
+            target_type="community_group", target_id=str(group.conversation.public_id),
+        )
+        return Response({"detail": "اقدام مدیریتی ثبت شد.", "action": action})
 
 
 class CommunityGroupManagersView(APIView):
@@ -678,6 +839,11 @@ class CommunityGroupManagersView(APIView):
         manager, created = CommunityGroupManager.objects.get_or_create(
             group=group, user=member, defaults={"assigned_by": request.user}
         )
+        if created:
+            CommunityGroupModerationLog.objects.create(
+                group=group, actor=request.user, target=member,
+                action=CommunityGroupModerationLog.Action.MANAGER_ADD,
+            )
         return Response({
             "user_public_id": str(member.public_id),
             "display_name": member.display_name or member.username,
@@ -693,6 +859,10 @@ class CommunityGroupManagersView(APIView):
         ).first()
         if manager is None:
             raise NotFound("مدیر موردنظر پیدا نشد.")
+        CommunityGroupModerationLog.objects.create(
+            group=group, actor=request.user, target=manager.user,
+            action=CommunityGroupModerationLog.Action.MANAGER_REMOVE,
+        )
         manager.delete()
         return Response({"detail": "دسترسی مدیریتی عضو لغو شد."}, status=200)
 
