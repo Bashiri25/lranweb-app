@@ -15,6 +15,7 @@ class NextReactSmokeTests(unittest.TestCase):
         cls.package = json.loads((ROOT / "package.json").read_text(encoding="utf-8"))
         cls.app_source = (SRC / "App.js").read_text(encoding="utf-8")
         cls.workspace_pages = (SRC / "pages" / "WorkspacePages.js").read_text(encoding="utf-8")
+        cls.messenger_page = (SRC / "pages" / "MessengerPage.js").read_text(encoding="utf-8")
         cls.styles = (SRC / "styles.css").read_text(encoding="utf-8")
         cls.layout = (APP / "layout.js").read_text(encoding="utf-8")
         cls.bridge = (APP / "legacy-app.js").read_text(encoding="utf-8")
@@ -63,18 +64,19 @@ class NextReactSmokeTests(unittest.TestCase):
         self.assertIn("from './pages/WorkspacePages.js'", self.app_source)
         self.assertIn("app-footer", self.app_source)
         self.assertIn("export function MarketplacePage()", self.workspace_pages)
-        self.assertIn("export function MessengerPage()", self.workspace_pages)
+        self.assertIn("import { MessengerPage } from './pages/MessengerPage.js'", self.app_source)
+        self.assertIn("export function MessengerPage()", self.messenger_page)
         self.assertTrue((SRC / "components" / "Sidebar.js").is_file())
         self.assertTrue((SRC / "components" / "Header.js").is_file())
         self.assertTrue((SRC / "config" / "navigation.js").is_file())
 
     def test_private_chat_does_not_seed_fake_conversations(self):
-        start = self.workspace_pages.find("export function MessengerPage()")
+        start = self.messenger_page.find("export function MessengerPage()")
         self.assertGreaterEqual(start, 0)
-        chat = self.workspace_pages[start:]
+        chat = self.messenger_page[start:]
         self.assertNotIn("data-conversation-id", chat)
         self.assertNotIn("نمونه گفت‌وگو", chat)
-        self.assertIn("const demoConversations = [];", self.workspace_pages)
+        self.assertIn("const demoConversations = [];", self.messenger_page)
         self.assertIn("useState(null)", chat)
 
     def test_global_styles_are_balanced_and_rtl_ready(self):
