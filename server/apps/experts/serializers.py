@@ -27,3 +27,12 @@ class ServiceRequestSerializer(serializers.ModelSerializer):
         model = ServiceRequest
         fields = ["public_id", "listing", "customer", "message", "budget_amount", "status", "created_at"]
         read_only_fields = ["public_id", "customer", "status", "created_at"]
+
+from rest_framework import serializers
+from .models import ExpertProfile, ServiceListing, ServiceRequest
+
+
+class ExpertDirectoryQuerySerializer(serializers.Serializer):
+    skill = serializers.CharField(required=False, allow_blank=True, max_length=80)
+    city = serializers.CharField(required=False, allow_blank=True, max_length=100)
+    q = serializers.CharField(required=False, allow_blank=True, max_length=120)
