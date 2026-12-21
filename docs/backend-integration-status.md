@@ -67,12 +67,13 @@ PR #2 adds another migration named `0002_usersession` depending directly on `000
 Further code-review issues mean the session feature is not ready to port as a unit:
 
 - `config/urls.py` on main still exposes `StandardUserTokenObtainPairView` and the stock `TokenRefreshView`; PR #2's session token views are not wired into those public routes.
-- The session token serializer creates the session in `get_token()`, before the rest of token validation completes; failed authentication can leave orphan session rows.
+- Review correction: in SimpleJWT's standard obtain serializer, `get_token()` is called after successful credential authentication, so the earlier concern that failed password authentication necessarily leaves orphan sessions is not established and is removed from this report.
 - The refresh serializer performs `QuerySet.update()` for the rotated JTI and does not update `last_seen_at`; session lifecycle/audit semantics need explicit handling.
+- The PR #2 account-view snapshot does not include the current main branch's platform-admin second-factor login flow. Before porting, its successful second-factor token issuance must also be bound to a server-side session; otherwise one authentication route could bypass the session model.
 - Per-session revocation and logout paths need race-safe row locking and consistent refresh-token blacklist behavior.
 - PR #2 changes OTP and password-reset behavior alongside token issuance; the code requires integration tests for every login/refresh/logout path before activation.
 
-No session model, migration, endpoint, or token behavior has been ported in this iteration. This is intentional: shipping a partially wired session mechanism could create a false sense of revocation while access tokens remain valid.
+No session model, migration, endpoint, or token behavior has been ported in this iteration. The PR #2 code is a review reference only; its account views cannot replace the current main views wholesale. This is intentional: shipping a partially wired session mechanism could create a false sense of revocation while access tokens remain valid.
 
 ## Not included
 
