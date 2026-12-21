@@ -40,7 +40,7 @@ export function MessengerPage(){
      <span className="messenger-chat-main"><span className="messenger-chat-title"><b>{chat.name}</b>{chat.pinned&&<Pin size={12}/>}</span><span className="messenger-chat-preview">{chat.type==='گروه'&&<small>{chat.messages[chat.messages.length-1]?.from==='من'?'شما':chat.messages[chat.messages.length-1]?.from+':'}</small>}{chat.preview}</span></span>
      <span className="messenger-chat-meta"><time>{chat.time}</time>{chat.unread>0&&<i>{chat.unread}</i>}</span>
     </button>)}
-    {visible.length===0&&<div className="messenger-list-empty"><SearchX size={22}/><b>گفتگویی پیدا نشد</b><span>عبارت جست‌وجو یا فیلتر را تغییر بده.</span></div>}
+    {visible.length===0&&<div className="messenger-list-empty">{chats.length===0?<><MessageCircle size={22}/><b>هنوز گفت‌وگویی ندارید</b><span>گفت‌وگوهای مجاز پس از عضویت و دریافت دسترسی اینجا نمایش داده می‌شوند.</span></>:<><SearchX size={22}/><b>گفتگویی پیدا نشد</b><span>عبارت جست‌وجو یا فیلتر را تغییر بده.</span></>}</div>}
    </div>
    <div className="messenger-list-foot"><span className="secure-dot"/> گفتگوهای خصوصی فقط برای اعضای مجاز قابل مشاهده‌اند.</div>
   </aside>
