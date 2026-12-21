@@ -839,3 +839,58 @@ class PlatformEquityInitializationProposal(models.Model):
 
     def delete(self, *args, **kwargs):
         raise RuntimeError("Equity initialization proposals cannot be deleted.")
+
+
+
+class PlatformEquityLedgerEntry(models.Model):
+    """Immutable, append-only balance history for the platform equity register."""
+    class EntryType(models.TextChoices):
+        INITIAL_ALLOCATION = "initial_allocation", "تخصیص اولیه"
+        TRANSFER_OUT = "transfer_out", "انتقال خروجی"
+        TRANSFER_IN = "transfer_in", "انتقال ورودی"
+
+    holder = models.ForeignKey(
+        settings.AUTH_USER_MODEL, on_delete=models.PROTECT,
+        related_name="platform_equity_ledger_entries",
+    )
+    actor = models.ForeignKey(
+        settings.AUTH_USER_MODEL, on_delete=models.PROTECT,
+        related_name="performed_platform_equity_ledger_entries",
+    )
+    transfer = models.ForeignKey(
+        PlatformEquityTransferRequest, null=True, blank=True,
+        on_delete=models.PROTECT, related_name="ledger_entries",
+    )
+    entry_type = models.CharField(max_length=24, choices=EntryType.choices)
+    shares_delta = models.BigIntegerField()
+    balance_before = models.PositiveBigIntegerField()
+    balance_after = models.PositiveBigIntegerField()
+    note = models.CharField(max_length=500, blank=True)
+    created_at = models.DateTimeField(auto_now_add=True)
+
+    class Meta:
+        ordering = ["created_at", "pk"]
+        indexes = [
+            models.Index(fields=["holder", "-created_at"], name="equity_ledger_holder_date_idx"),
+            models.Index(fields=["transfer"], name="equity_ledger_transfer_idx"),
+        ]
+        constraints = [
+            models.CheckConstraint(
+                condition=models.Q(balance_after=models.F("balance_before") + models.F("shares_delta")),
+                name="equity_ledger_balance_reconciles",
+            ),
+            models.CheckConstraint(
+                condition=~models.Q(shares_delta=0),
+                name="equity_ledger_nonzero_delta",
+            ),
+        ]
+
+    def save(self, *args, **kwargs):
+        if self.pk and type(self).objects.filter(pk=self.pk).exists():
+            raise RuntimeError("Platform equity ledger entries are immutable.")
+        if self.balance_before + self.shares_delta != self.balance_after or self.balance_after < 0:
+            raise ValueError("Platform equity ledger entry does not reconcile.")
+        super().save(*args, **kwargs)
+
+    def delete(self, *args, **kwargs):
+        raise RuntimeError("Platform equity ledger entries cannot be deleted.")
