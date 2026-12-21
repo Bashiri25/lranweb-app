@@ -7,6 +7,7 @@ class Notification(models.Model):
         SYSTEM = "system", "سیستمی"
         IDEA = "idea", "ایده"
         TEAM = "team", "تیم"
+        MESSAGE = "message", "پیام"
         SERVICE = "service", "خدمات"
         ORDER = "order", "سفارش"
     public_id = models.UUIDField(default=uuid.uuid4, unique=True, editable=False)
