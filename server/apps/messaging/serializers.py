@@ -61,10 +61,10 @@ class ConversationSerializer(serializers.ModelSerializer):
         participant = self._current_participant(obj)
         if participant is None:
             return None
-        message = obj.messages.filter(
-            deleted_at__isnull=True,
-            created_at__gte=participant.joined_at,
-        ).order_by("-created_at").first()
+        messages = obj.messages.filter(deleted_at__isnull=True)
+        if not participant.can_view_history:
+            messages = messages.filter(created_at__gte=participant.joined_at)
+        message = messages.order_by("-created_at").first()
         return MessageSerializer(message).data if message else None
 
     def get_unread_count(self, obj):
