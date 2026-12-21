@@ -332,3 +332,69 @@ class PlatformAdminIdentityHelperTests(APITestCase):
             is_active=False,
         )
         self.assertFalse(_is_platform_admin_user(admin))
+
+
+@override_settings(SMS_BACKEND="console", DEBUG=True)
+class OTPSingleUseAndAttemptLockingTests(APITestCase):
+    def setUp(self):
+        self.user = User.objects.create_user(
+            username="otp-single-use-user",
+            password="Strong-Password-928!",
+            phone_number="+989121234567",
+            phone_verified=True,
+        )
+
+    def test_login_otp_is_consumed_and_cannot_be_reused(self):
+        code = "135790"
+        challenge = PhoneVerification.objects.create(
+            user=self.user,
+            phone_number=self.user.phone_number,
+            purpose="login",
+            code_digest=_phone_digest(code),
+            expires_at=timezone.now() + timedelta(minutes=3),
+        )
+        payload = {"phone_number": self.user.phone_number, "code": code}
+        first = self.client.post("/api/v1/accounts/login/otp/confirm/", payload, format="json")
+        self.assertEqual(first.status_code, 200)
+        challenge.refresh_from_db()
+        self.assertIsNotNone(challenge.consumed_at)
+
+        second = self.client.post("/api/v1/accounts/login/otp/confirm/", payload, format="json")
+        self.assertEqual(second.status_code, 400)
+
+    def test_failed_login_otp_attempt_is_committed(self):
+        challenge = PhoneVerification.objects.create(
+            user=self.user,
+            phone_number=self.user.phone_number,
+            purpose="login",
+            code_digest=_phone_digest("135790"),
+            expires_at=timezone.now() + timedelta(minutes=3),
+        )
+        response = self.client.post(
+            "/api/v1/accounts/login/otp/confirm/",
+            {"phone_number": self.user.phone_number, "code": "000000"},
+            format="json",
+        )
+        self.assertEqual(response.status_code, 400)
+        challenge.refresh_from_db()
+        self.assertEqual(challenge.attempts, 1)
+        self.assertIsNone(challenge.consumed_at)
+
+    def test_phone_verification_code_is_consumed_and_cannot_be_reused(self):
+        self.client.force_authenticate(self.user)
+        code = "246802"
+        challenge = PhoneVerification.objects.create(
+            user=self.user,
+            phone_number=self.user.phone_number,
+            purpose="verification",
+            code_digest=_phone_digest(code),
+            expires_at=timezone.now() + timedelta(minutes=3),
+        )
+        payload = {"code": code}
+        first = self.client.post("/api/v1/accounts/phone/verify/", payload, format="json")
+        self.assertEqual(first.status_code, 200)
+        challenge.refresh_from_db()
+        self.assertIsNotNone(challenge.consumed_at)
+
+        second = self.client.post("/api/v1/accounts/phone/verify/", payload, format="json")
+        self.assertEqual(second.status_code, 400)
