@@ -232,7 +232,7 @@ class OrderCreateView(APIView):
                 cart, _ = ShoppingCart.objects.get_or_create(user=request.user)
                 cart = ShoppingCart.objects.select_for_update().get(pk=cart.pk)
                 cart_rows = list(
-                    CartItem.objects.select_for_update().filter(cart=cart)
+                    CartItem.objects.select_for_update(of=("self",)).filter(cart=cart)
                     .select_related("product", "variant").order_by("pk")
                 )
                 if not cart_rows or len(cart_rows) > 30:
