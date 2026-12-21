@@ -1,5 +1,5 @@
 import { useState } from "react";
-import { Search, Users, SlidersHorizontal, Code2, Palette, BriefcaseBusiness, ChartNoAxesCombined, ShieldCheck, RotateCcw, UserRoundSearch } from "lucide-react";
+import { Search, Users, SlidersHorizontal, Code2, Palette, BriefcaseBusiness, BarChart3, ShieldCheck, RotateCcw, UserRoundSearch } from "lucide-react";
 const fields=["همه حوزه‌ها","برنامه‌نویسی و فناوری","طراحی و تجربه کاربری","کسب‌وکار و مدیریت","بازاریابی و فروش","مالی و تحلیل داده"];
 const modes=["همه شیوه‌ها","حضوری","دورکاری","ترکیبی"];
 export default function TeamPage(){
