@@ -52,6 +52,27 @@ This change does not configure a reverse-proxy trust header. That must only be a
 - The PR's own description says all existing tokens without a session ID will be rejected after deployment; this is a breaking re-login event and needs a planned deployment window.
 - The PR itself states its tests have not been run and malware scanning/quarantine is still a deployment requirement.
 
+## Session security review: additional blockers found in PR #2
+
+The current `main` account migration graph already contains:
+
+- `0001_initial`
+- `0002_securityauditevent`
+- `0003_user_auto_join_city_groups_user_city`
+- `0004_user_allow_personalized_recommendations`
+
+PR #2 adds another migration named `0002_usersession` depending directly on `0001_initial`. This creates a conflicting migration graph (two leaf branches from 0001, with later migrations depending on a different 0002); its migration also re-adds three User fields already introduced by main's 0003/0004. It cannot be copied as-is. A safe port would need a new migration after current `0004` that creates only `UserSession`, followed by a full migration graph check.
+
+Further code-review issues mean the session feature is not ready to port as a unit:
+
+- `config/urls.py` on main still exposes `StandardUserTokenObtainPairView` and the stock `TokenRefreshView`; PR #2's session token views are not wired into those public routes.
+- The session token serializer creates the session in `get_token()`, before the rest of token validation completes; failed authentication can leave orphan session rows.
+- The refresh serializer performs `QuerySet.update()` for the rotated JTI and does not update `last_seen_at`; session lifecycle/audit semantics need explicit handling.
+- Per-session revocation and logout paths need race-safe row locking and consistent refresh-token blacklist behavior.
+- PR #2 changes OTP and password-reset behavior alongside token issuance; the code requires integration tests for every login/refresh/logout path before activation.
+
+No session model, migration, endpoint, or token behavior has been ported in this iteration. This is intentional: shipping a partially wired session mechanism could create a false sense of revocation while access tokens remain valid.
+
 ## Not included
 
 No other PR has been merged into this branch. The selected backend-only changes from PR #38 and the test-only change from PR #3 were applied selectively. In particular, the dependent chains for security defaults, messaging, group workflows, platform admin, equity governance, calendar and broad platform foundations remain separate.
