@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { Bell, Check, Clock3, Eye, KeyRound, Laptop, LockKeyhole, LogOut, Mail, MonitorSmartphone, ShieldCheck, Smartphone, SlidersHorizontal } from "lucide-react";
 
 const initialPreferences=[["پیام‌های جدید","هنگام دریافت پیام در گپ‌ها",true],["فعالیت پروژه‌ها","تغییر وظایف و وضعیت پروژه‌های عضو",true],["درخواست‌های همکاری","دعوت‌ها و درخواست‌های مرتبط با حساب",true],["خبرنامه و اطلاع‌رسانی","خبرها و مطالب تازهٔ پلتفرم",false]];
@@ -9,11 +9,25 @@ export default function SettingsPage(){
  const [loginAlerts,setLoginAlerts]=useState(true);
  const [sessionsExpanded,setSessionsExpanded]=useState(false);
  const [notice,setNotice]=useState("");
+ const [storageReady,setStorageReady]=useState(false);
+ const [preferencesSaved,setPreferencesSaved]=useState(false);
+ useEffect(()=>{
+  try{
+   const raw=window.localStorage.getItem("ideafarin-notification-preferences");
+   if(raw){const stored=JSON.parse(raw);if(Array.isArray(stored)){setPreferences(initialPreferences.map(([title,desc,enabled])=>{const match=stored.find(item=>item&&item.title===title);return [title,desc,typeof match?.enabled==="boolean"?match.enabled:enabled]}));setPreferencesSaved(true);}}
+  }catch{setNotice("تنظیمات ذخیره‌شده در این دستگاه قابل خواندن نیستند.");}
+  setStorageReady(true);
+ },[]);
+ useEffect(()=>{
+  if(!storageReady)return;
+  try{window.localStorage.setItem("ideafarin-notification-preferences",JSON.stringify(preferences.map(([title,,enabled])=>({title,enabled}))));setPreferencesSaved(true);}
+  catch{setPreferencesSaved(false);setNotice("ذخیره خودکار تنظیم اعلان‌ها در این دستگاه ممکن نشد.");}
+ },[preferences,storageReady]);
  const tabs=[["security","امنیت حساب",ShieldCheck],["notifications","اعلان‌ها",Bell],["sessions","نشست‌ها",MonitorSmartphone],["privacy","حریم خصوصی",Eye]];
  const changeTab=value=>{setTab(value);setNotice("")};
  return <div className="settings-page">
   <section className="settings-hero"><div><span className="settings-kicker">تنظیمات حساب <i/></span><h1>کنترل حساب، با خیال آسوده.</h1><p>تنظیمات امنیت، اعلان‌ها و حریم خصوصی را مرور و مدیریت کنید.</p></div><span className="settings-hero-icon"><ShieldCheck size={29}/></span></section>
-  <div className="settings-local-note"><LockKeyhole size={16}/><span><b>پیش‌نمایش فرانت‌اند:</b> انتخاب‌ها فقط در همین صفحه نگه داشته می‌شوند؛ هیچ تنظیم امنیتی یا نشست واقعی تغییر نمی‌کند.</span></div>
+  <div className="settings-local-note"><LockKeyhole size={16}/><span><b>پیش‌نمایش فرانت‌اند:</b> ترجیحات اعلان‌ها روی همین دستگاه ذخیره می‌شوند؛ تنظیمات امنیتی و نشست‌ها هنوز به سرویس واقعی متصل نیستند.</span></div>
   <div className="settings-layout"><nav className="settings-tabs" aria-label="بخش‌های تنظیمات">{tabs.map(([id,label,Icon])=><button key={id} className={tab===id?"active":""} onClick={()=>changeTab(id)}><Icon size={17}/>{label}<span>‹</span></button>)}</nav>
    <main className="settings-content">
     {tab==="security"&&<section className="settings-panel"><div className="settings-panel-heading"><span className="settings-panel-icon"><KeyRound size={19}/></span><div><h2>امنیت و ورود</h2><p>روش‌های محافظت از حساب و هشدارهای ورود</p></div></div>
