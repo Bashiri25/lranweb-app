@@ -8,7 +8,7 @@ from apps.accounts.models import SecurityAuditEvent
 
 from .models import (
     PlatformAdminAccount, PlatformEquityConfiguration, PlatformEquityHolding,
-    PlatformEquityTransferRequest,
+    PlatformEquityTransferRequest, PlatformEquityLedgerEntry,
 )
 from .permissions import PlatformAdminMFA
 from .platform_equity import submit_platform_equity_transfer, decide_platform_equity_transfer
@@ -100,3 +100,61 @@ class PlatformEquityTransferDecisionView(APIView):
                      "shares": transfer.shares, "decision": transfer.status})
         return Response({"id": transfer.pk, "status": transfer.status,
                          "decided_by_id": transfer.decided_by_id, "reviewed_at": transfer.reviewed_at})
+
+
+
+class PlatformEquityLedgerHistoryView(APIView):
+    """Read-only ledger history and balance reconciliation for the two primary admins."""
+    permission_classes = [permissions.IsAuthenticated, PlatformAdminMFA]
+
+    def get(self, request):
+        if not PlatformAdminAccount.objects.filter(user=request.user, is_active=True).exists():
+            raise PermissionDenied("فقط دو مدیر اصلی اجازه مشاهده تاریخچه دفتر سهام را دارند.")
+        config = PlatformEquityConfiguration.objects.filter(singleton_key="platform").first()
+        if config is None:
+            return Response({"initialized": False, "reconciled": False, "entries": []})
+        entries = PlatformEquityLedgerEntry.objects.select_related(
+            "holder", "actor", "transfer"
+        ).order_by("-created_at", "-pk")
+        holder_id = request.query_params.get("holder_id")
+        if holder_id:
+            try:
+                holder_id = int(holder_id)
+            except (TypeError, ValueError):
+                raise ValidationError({"holder_id": "شناسه دارنده سهام معتبر نیست."})
+            entries = entries.filter(holder_id=holder_id)
+        total_balance = sum(PlatformEquityHolding.objects.values_list("shares", flat=True))
+        discrepancies = []
+        for holding in PlatformEquityHolding.objects.select_related("user").all():
+            ledger_balance = sum(PlatformEquityLedgerEntry.objects.filter(
+                holder_id=holding.user_id
+            ).values_list("shares_delta", flat=True))
+            if ledger_balance != holding.shares:
+                discrepancies.append({
+                    "holder_id": holding.user_id,
+                    "ledger_balance": ledger_balance,
+                    "current_balance": holding.shares,
+                })
+        return Response({
+            "initialized": True,
+            "total_shares": config.total_shares,
+            "current_total": total_balance,
+            "total_reconciled": total_balance == config.total_shares,
+            "holder_balances_reconciled": not discrepancies,
+            "reconciled": total_balance == config.total_shares and not discrepancies,
+            "discrepancies": discrepancies,
+            "entries": [{
+                "id": item.pk,
+                "holder_id": item.holder_id,
+                "holder": item.holder.get_username(),
+                "actor_id": item.actor_id,
+                "actor": item.actor.get_username(),
+                "transfer_id": item.transfer_id,
+                "entry_type": item.entry_type,
+                "shares_delta": item.shares_delta,
+                "balance_before": item.balance_before,
+                "balance_after": item.balance_after,
+                "note": item.note,
+                "created_at": item.created_at,
+            } for item in entries[:200]],
+        })
