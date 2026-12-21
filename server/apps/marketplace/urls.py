@@ -3,6 +3,7 @@ from .store_access import StoreMembersView, StoreMemberDetailView
 from .inventory import StoreInventoryView
 from .variants import StoreProductVariantsView, StoreProductVariantDetailView
 from .cart import ShoppingCartView, ShoppingCartItemView
+from .equity_initialization_views import PlatformEquityInitializationProposalView, PlatformEquityInitializationDecisionView
 from .views import (
     MySellerProfileView, MySellerStoresView, MySellerStoreDetailView, PublicStoreDetailView, ProductListCreateView, ProductDetailView,
     ProductPublishView, OrderCreateView, MyOrdersView, SellerOrdersView,
@@ -12,6 +13,8 @@ from .views import (
 )
 
 urlpatterns = [
+    path("platform-admin/equity/initialization-proposals/", PlatformEquityInitializationProposalView.as_view(), name="platform-equity-initialization-proposals"),
+    path("platform-admin/equity/initialization-proposals/<int:pk>/decision/", PlatformEquityInitializationDecisionView.as_view(), name="platform-equity-initialization-decision"),
     path("platform-admin/profile/", PlatformAdminSelfProfileView.as_view(), name="platform-admin-profile"),
     path("platform-admin/access-grants/", PlatformAdminGrantListCreateView.as_view(), name="platform-admin-grants"),
     path("platform-admin/access-grants/<int:pk>/revoke/", PlatformAdminGrantRevokeView.as_view(), name="platform-admin-grant-revoke"),
