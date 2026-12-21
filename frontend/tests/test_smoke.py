@@ -173,6 +173,15 @@ class NextReactSmokeTests(unittest.TestCase):
         self.assertIn(".experts-category-grid,.events-type-grid{grid-template-columns:repeat(2,minmax(0,1fr))", self.styles)
         self.assertIn(".community-empty,.experts-empty,.events-empty{border-radius:14px", self.styles)
 
+    def test_tablet_shell_keeps_sidebar_navigation_visible(self):
+        tablet_start = self.styles.index("/* Tablet shell: keep primary navigation visible")
+        tablet_styles = self.styles[tablet_start:]
+        self.assertIn("@media(min-width:561px) and (max-width:800px)", tablet_styles)
+        self.assertIn(".sidebar{position:sticky;right:auto;top:0;width:auto;height:100dvh", tablet_styles)
+        self.assertIn(".app-shell{grid-template-columns:208px minmax(0,1fr)", tablet_styles)
+        self.assertIn("@media(min-width:561px){\\n .mobile-bottom-nav{display:none!important}", tablet_styles)
+        self.assertIn(":where(a,button,input,select,textarea,[tabindex]):focus-visible", tablet_styles)
+
     def test_legacy_javascript_has_valid_syntax(self):
         result = subprocess.run(
             ["node", "--check", str(ROOT / "app.js")],
