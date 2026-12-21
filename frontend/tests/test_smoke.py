@@ -189,6 +189,18 @@ class NextReactSmokeTests(unittest.TestCase):
         self.assertIn("<BarChart3 size={18}/>", team_page)
         self.assertNotIn("<ChartNoAxesCombined", team_page)
 
+    def test_community_ideas_and_market_filters_are_accessible(self):
+        community = (self.frontend / "src/pages/CommunityPage.js").read_text()
+        ideas = (self.frontend / "src/pages/IdeasPage.js").read_text()
+        market = (self.frontend / "src/pages/MarketLandingPage.js").read_text()
+        self.assertIn("aria-pressed={activeTab===\"discussions\"}", community)
+        self.assertIn("aria-pressed={topic===x}", community)
+        self.assertIn("aria-pressed={category===x}", ideas)
+        self.assertIn("aria-pressed={category===name}", market)
+        self.assertIn(".community-tabs button:focus-visible", self.styles)
+        self.assertIn(".ideas-category-row button:focus-visible", self.styles)
+        self.assertIn(".market-category-card:focus-visible", self.styles)
+
     def test_expert_and_event_category_selection_is_accessible(self):
         experts = (self.frontend / "src/pages/ExpertsPage.js").read_text()
         events = (self.frontend / "src/pages/EventsPage.js").read_text()
