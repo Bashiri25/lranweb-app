@@ -16,14 +16,17 @@ export function MessengerPage(){
  const [mobileChat,setMobileChat]=useState(false);
  const [details,setDetails]=useState(false);
  const [newChat,setNewChat]=useState(false);
- const [attachment,setAttachment]=useState(false);\n const [selectedFile,setSelectedFile]=useState(null);\n const fileInput=useRef(null);
+ const [attachment,setAttachment]=useState(false);
+ const [selectedFile,setSelectedFile]=useState(null);
+ const fileInput=useRef(null);
  const [emojiOpen,setEmojiOpen]=useState(false);
  const active=chats.find(x=>x.id===activeId);
  const visible=chats.filter(x=>(filter==='همه'||(filter==='خوانده‌نشده'&&x.unread>0)||(filter==='گروه‌ها'&&x.type==='گروه'))&&x.name.includes(query.trim()));
  const send=()=>{
   const text=draft.trim(); if((!text&&!selectedFile)||!active)return;
   setChats(prev=>prev.map(chat=>chat.id===activeId?{...chat,preview:text,time:'اکنون',messages:[...chat.messages,{id:Date.now(),from:'من',mine:true,text,attachment:selectedFile?.name||null,time:'اکنون',read:false}]}:chat));
-  setDraft('');\n  setSelectedFile(null);
+  setDraft('');
+  setSelectedFile(null);
  };
  const chooseChat=(id)=>{setActiveId(id);setMobileChat(true);setChats(prev=>prev.map(x=>x.id===id?{...x,unread:0}:x));};
  return <div className={'messenger-shell'+(mobileChat?' mobile-chat-open':'')}>
@@ -56,7 +59,8 @@ export function MessengerPage(){
      <div className="messenger-bubble">{msg.text&&<p>{msg.text}</p>}{msg.attachment&&<div className="messenger-file-chip"><Paperclip size={14}/><span>{msg.attachment}</span></div>}<span className="messenger-message-time">{msg.time}{msg.mine&&(msg.read?<CheckCheck size={14}/>:<Check size={14}/>)}</span></div>
     </div>)}
    </div>
-   {attachment&&<div className="messenger-attachment-menu"><button onClick={()=>{fileInput.current?.click();setAttachment(false);}}><ImageIcon size={17}/> انتخاب تصویر یا ویدئو</button><button onClick={()=>{fileInput.current?.click();setAttachment(false);}}><Paperclip size={17}/> انتخاب سند و فایل</button><button onClick={()=>setAttachment(false)}><Mic size={17}/> پیام صوتی (بعداً)</button></div>}\n   <input ref={fileInput} type="file" hidden onChange={e=>setSelectedFile(e.target.files?.[0]||null)}/>
+   {attachment&&<div className="messenger-attachment-menu"><button onClick={()=>{fileInput.current?.click();setAttachment(false);}}><ImageIcon size={17}/> انتخاب تصویر یا ویدئو</button><button onClick={()=>{fileInput.current?.click();setAttachment(false);}}><Paperclip size={17}/> انتخاب سند و فایل</button><button onClick={()=>setAttachment(false)}><Mic size={17}/> پیام صوتی (بعداً)</button></div>}
+   <input ref={fileInput} type="file" hidden onChange={e=>setSelectedFile(e.target.files?.[0]||null)}/>
    <form className="messenger-composer" onSubmit={e=>{e.preventDefault();send();}}>
     <button type="button" title="پیوست" onClick={()=>setAttachment(!attachment)}><Paperclip size={19}/></button>
     <input value={draft} onChange={e=>setDraft(e.target.value)} placeholder="پیامت را بنویس..."/>{selectedFile&&<span className="messenger-selected-file" title={selectedFile.name}><Paperclip size={12}/>{selectedFile.name}<button type="button" onClick={()=>setSelectedFile(null)}><X size={12}/></button></span>}
