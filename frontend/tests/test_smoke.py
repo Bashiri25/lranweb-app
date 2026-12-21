@@ -118,6 +118,20 @@ class NextReactSmokeTests(unittest.TestCase):
         self.assertIn('هنوز فعالیتی برای نمایش وجود ندارد', self.dashboard_page)
         self.assertNotIn('عدد ساختگی', self.dashboard_page)
 
+
+    def test_trust_page_is_routed_and_has_responsive_verification_content(self):
+        trust_page = (SRC / "pages" / "TrustPage.js").read_text(encoding="utf-8")
+        self.assertIn('import TrustPage from "./pages/TrustPage.js"', self.app_source)
+        self.assertIn('<Route path="/trust" element={<TrustPage/>}/>', self.app_source)
+        self.assertIn('<NavLink to="/trust">اعتبار و نمادها</NavLink>', self.app_source)
+        self.assertIn("trust-hero", trust_page)
+        self.assertIn("trust-status", trust_page)
+        self.assertIn("trust-verification", trust_page)
+        self.assertIn("trust-grid", self.styles)
+        self.assertIn("@media(max-width:650px)", self.styles)
+        self.assertIn("هنوز نماد تأییدشده‌ای ثبت نشده", trust_page)
+        self.assertNotIn("نماد اعتماد الکترونیکی", trust_page)
+
     def test_legacy_javascript_has_valid_syntax(self):
         result = subprocess.run(
             ["node", "--check", str(ROOT / "app.js")],
