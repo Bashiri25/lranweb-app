@@ -809,3 +809,72 @@ class CommunityGroupModerationTests(APITestCase):
             "user_public_id": str(self.target.public_id), "action": "ban",
         }, format="json")
         self.assertEqual(denied.status_code, 404)
+
+
+
+class MessageEditHistoryTests(APITestCase):
+    def setUp(self):
+        self.owner = User.objects.create_user(
+            username="edit-history-owner", password="Strong-pass-928!"
+        )
+        self.member = User.objects.create_user(
+            username="edit-history-member", password="Strong-pass-928!"
+        )
+        self.outsider = User.objects.create_user(
+            username="edit-history-outsider", password="Strong-pass-928!"
+        )
+        self.conversation = Conversation.objects.create(
+            created_by=self.owner,
+            title="تاریخچه ویرایش پیام",
+            conversation_type=Conversation.ConversationType.GROUP,
+        )
+        Participant.objects.create(conversation=self.conversation, user=self.owner)
+        Participant.objects.create(conversation=self.conversation, user=self.member)
+        self.message = Message.objects.create(
+            conversation=self.conversation, sender=self.owner, body="نسخه اول"
+        )
+        self.detail_url = f"/api/v1/messaging/messages/{self.message.public_id}/"
+        self.history_url = self.detail_url + "edit-history/"
+
+    def test_edit_preserves_previous_body_and_history_is_visible_to_members(self):
+        self.client.force_authenticate(self.owner)
+        response = self.client.post(
+            self.detail_url, {"body": "نسخه دوم"}, format="json"
+        )
+        self.assertEqual(response.status_code, 200)
+        self.message.refresh_from_db()
+        self.assertEqual(self.message.body, "نسخه دوم")
+        self.assertEqual(self.message.edit_history.count(), 1)
+        self.assertEqual(self.message.edit_history.first().previous_body, "نسخه اول")
+
+        self.client.force_authenticate(self.member)
+        history = self.client.get(self.history_url)
+        self.assertEqual(history.status_code, 200)
+        self.assertEqual(len(history.data), 1)
+        self.assertEqual(history.data[0]["previous_body"], "نسخه اول")
+
+    def test_unchanged_message_does_not_create_history_entry(self):
+        self.client.force_authenticate(self.owner)
+        response = self.client.post(
+            self.detail_url, {"body": "نسخه اول"}, format="json"
+        )
+        self.assertEqual(response.status_code, 200)
+        self.assertEqual(self.message.edit_history.count(), 0)
+
+    def test_non_member_cannot_read_message_edit_history(self):
+        self.client.force_authenticate(self.outsider)
+        response = self.client.get(self.history_url)
+        self.assertEqual(response.status_code, 404)
+
+    def test_edit_history_is_append_only(self):
+        from django.core.exceptions import ValidationError
+        from apps.messaging.models import MessageEdit
+
+        entry = MessageEdit.objects.create(
+            message=self.message, editor=self.owner, previous_body="نسخه پیشین"
+        )
+        entry.previous_body = "دستکاری"
+        with self.assertRaises(ValidationError):
+            entry.save()
+        with self.assertRaises(ValidationError):
+            entry.delete()
