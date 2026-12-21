@@ -189,6 +189,13 @@ class NextReactSmokeTests(unittest.TestCase):
         self.assertIn("<BarChart3 size={18}/>", team_page)
         self.assertNotIn("<ChartNoAxesCombined", team_page)
 
+    def test_notification_preferences_are_persisted_locally(self):
+        settings = (SRC / "pages" / "SettingsPage.js").read_text(encoding="utf-8")
+        self.assertIn('localStorage.getItem("ideafarin-notification-preferences")', settings)
+        self.assertIn('localStorage.setItem("ideafarin-notification-preferences"', settings)
+        self.assertIn("ترجیحات اعلان‌ها روی همین دستگاه ذخیره شده‌اند", settings)
+        self.assertIn("useEffect", settings)
+
     def test_profile_draft_can_be_saved_and_restored_on_device(self):
         profile = (SRC / "pages" / "ProfilePage.js").read_text(encoding="utf-8")
         self.assertIn('localStorage.setItem("ideafarin-profile-draft"', profile)
