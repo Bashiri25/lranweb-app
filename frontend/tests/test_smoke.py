@@ -165,6 +165,14 @@ class NextReactSmokeTests(unittest.TestCase):
         self.assertIn(".workspace-project-toolbar>div{flex-wrap:nowrap;overflow-x:auto", self.styles)
         self.assertIn(".workspace-task-panel label input{margin-top:4px;flex:none}", self.styles)
 
+    def test_community_experts_and_events_mobile_layouts(self):
+        self.assertIn(".community-topic-filters{display:flex;gap:7px;overflow-x:auto", self.styles)
+        self.assertIn(".community-composer{width:100%;max-height:88dvh;overflow:auto", self.styles)
+        self.assertIn(".experts-filter-grid,.events-filter-grid{grid-template-columns:1fr 1fr", self.styles)
+        self.assertIn(".experts-filter-bottom>button,.events-filter-action>button{width:100%;min-height:41px", self.styles)
+        self.assertIn(".experts-category-grid,.events-type-grid{grid-template-columns:repeat(2,minmax(0,1fr))", self.styles)
+        self.assertIn(".community-empty,.experts-empty,.events-empty{border-radius:14px", self.styles)
+
     def test_legacy_javascript_has_valid_syntax(self):
         result = subprocess.run(
             ["node", "--check", str(ROOT / "app.js")],
