@@ -4,6 +4,7 @@ from rest_framework.response import Response
 from rest_framework.views import APIView
 
 from apps.accounts.audit import record_security_event
+from apps.accounts.models import SecurityAuditEvent
 
 from .models import (
     PlatformAdminAccount, PlatformEquityConfiguration,
@@ -55,7 +56,7 @@ class PlatformEquityInitializationProposalView(APIView):
             note=request.data.get("note", ""),
         )
         record_security_event(
-            request, "equity_initialization_proposed",
+            request, SecurityAuditEvent.EventType.EQUITY_INITIALIZATION_PROPOSED,
             details={"target_type": "equity_initialization_proposal", "target_id": proposal.pk,
                      "total_shares": proposal.total_shares},
         )
@@ -74,7 +75,7 @@ class PlatformEquityInitializationDecisionView(APIView):
             decision=request.data["decision"], note=request.data.get("note", ""),
         )
         record_security_event(
-            request, "equity_initialization_decided",
+            request, SecurityAuditEvent.EventType.EQUITY_INITIALIZATION_DECIDED,
             details={"target_type": "equity_initialization_proposal", "target_id": proposal.pk,
                      "decision": proposal.status},
         )
