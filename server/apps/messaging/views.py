@@ -1,6 +1,6 @@
 from django.contrib.auth import get_user_model
 from django.db import transaction
-from django.db.models import Q, Max
+from django.db.models import Q, Max, Exists, OuterRef
 from django.utils import timezone
 from rest_framework import generics, permissions
 from rest_framework.exceptions import NotFound, ValidationError, PermissionDenied
@@ -32,7 +32,31 @@ class ConversationListCreateView(generics.ListCreateAPIView):
     serializer_class = ConversationSerializer
     permission_classes = [permissions.IsAuthenticated]
     def get_queryset(self):
-        return Conversation.objects.filter(participants__user=self.request.user, participants__is_active=True).distinct().prefetch_related("participants__user")
+        from apps.teams.models import Team, TeamMembership
+
+        user = self.request.user
+        team_owner = Team.objects.filter(
+            public_id=OuterRef("context_public_id"), owner=user
+        )
+        team_member = TeamMembership.objects.filter(
+            team__public_id=OuterRef("context_public_id"), user=user
+        )
+        return (
+            Conversation.objects.filter(
+                participants__user=user, participants__is_active=True
+            )
+            .annotate(
+                _is_current_team_owner=Exists(team_owner),
+                _is_current_team_member=Exists(team_member),
+            )
+            .filter(
+                ~Q(conversation_type=Conversation.ConversationType.TEAM)
+                | Q(_is_current_team_owner=True)
+                | Q(_is_current_team_member=True)
+            )
+            .distinct()
+            .prefetch_related("participants__user")
+        )
     @transaction.atomic
     def create(self, request, *args, **kwargs):
         ids = request.data.get("participant_ids", [])
