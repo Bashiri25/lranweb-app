@@ -24,6 +24,7 @@ class Participant(models.Model):
     user = models.ForeignKey(settings.AUTH_USER_MODEL, on_delete=models.CASCADE, related_name="private_conversations")
     joined_at = models.DateTimeField(auto_now_add=True)
     last_read_at = models.DateTimeField(null=True, blank=True)
+    can_view_history = models.BooleanField(default=False)
     is_active = models.BooleanField(default=True)
     class Meta:
         constraints = [models.UniqueConstraint(fields=["conversation", "user"], name="unique_conversation_participant")]
@@ -52,6 +53,7 @@ class CommunityGroup(models.Model):
     conversation = models.OneToOneField(Conversation, on_delete=models.CASCADE, related_name="community_group")
     created_by = models.ForeignKey(settings.AUTH_USER_MODEL, on_delete=models.PROTECT, null=True, blank=True, related_name="created_community_groups")
     description = models.TextField(blank=True, default="")
+    show_previous_messages_to_new_members = models.BooleanField(default=False)
     group_type = models.CharField(max_length=24, choices=GroupType.choices, default=GroupType.CITY)
     city = models.CharField(max_length=100, blank=True, default="")
     is_active = models.BooleanField(default=True)
