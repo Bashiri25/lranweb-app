@@ -173,3 +173,33 @@ No other PR has been merged into this branch. The selected backend-only changes 
 - به‌دلیل شکست CI، عدم تطابق گردش مقداردهی اولیه و نیاز به بررسی دقیق فایل‌های تغییرکرده خارج از محدوده سهام (مالی فروشنده، مجوز سفارش‌ها، URL اپ AI و audit)، انتقال کل PR #29 متوقف است.
 - مسیر اصلاح: نگه‌داشتن منطق انتقال سهام به‌عنوان پایه؛ طراحی مدل/سرویس «پیشنهاد مقداردهی اولیه» با وضعیت pending و تصمیم مدیر دوم؛ قفل و محدودیت یکتای پایگاه داده برای جلوگیری از چند پیشنهاد/مقداردهی هم‌زمان؛ ایجاد موجودی‌ها فقط در تراکنش تأیید؛ تست رد خودتأییدی، رد پیشنهاد، تأیید توسط مدیر دوم، تلاش هم‌زمان، مقداردهی دوباره و عدم اعطای نقش مدیریتی به دارنده سهام.
 - تا رفع این موارد، PR #29 فقط مرجع کد است و وارد شاخه integration نمی‌شود.
+
+## Unified staging branch update — 22 December 2026
+
+The dedicated staging branch is now integration/backend-unified, based on integration/backend-consolidated and ultimately on the current main. The staging PR is #57. Main has not been changed.
+
+### Selectively included backend work
+
+- PR #48: configurable private-document upload size limit (25 MiB default) and API tests.
+- PR #55: current team membership is required for team-conversation listing, message read/write/delete and read-state; owner-only member removal revokes the conversation participant in the same transaction; legitimate rejoining restores participant activity.
+- PR #56: account login uses the canonical platform-admin identity helper; regression tests cover ordinary, active-admin and inactive-admin accounts.
+- PR #42: two-primary-admin equity initialization proposal/approval, transfers, immutable ledger and reconciliation. The proposing admin cannot approve their own proposal; equity ownership does not grant admin permissions. Strict integer parsing was added so fractional JSON numbers and booleans cannot be silently truncated into share counts.
+- PR #52 was not merged as-is because its branch carried the stale broken platform-admin helper. Its OTP changes were ported selectively onto the canonical helper version: row-locked verification, atomic single-use challenge consumption, and persisted failed-attempt counters. Regression tests now cover OTP reuse and failed-attempt persistence.
+- Production settings were tightened selectively: wildcard hosts are rejected, HTTPS redirect requires explicit trusted HTTPS origins, and HSTS preload requires a one-year policy with includeSubDomains. HSTS includeSubDomains remains off by default.
+
+### Explicitly excluded or deferred
+
+- PR #2 server-side session/JWT implementation: its migration conflicts with the current accounts migration graph and it does not cover every current login path; no partial session implementation was imported.
+- PR #4 and PR #8: large, stale/diverged branches with overlapping changes and frontend files; they require app-by-app backend extraction and migration reconciliation, not direct merge.
+- PR #9 calendar: depends on the broad PR #8 base and reports failed checks; deferred until its backend dependencies are extracted and validated.
+- PR #29 equity implementation: superseded by PR #42's proposal/second-admin approval flow, which matches the product rule.
+- PR #47 production defaults: only the safe validation portions were ported; its default enabling of HSTS includeSubDomains was deliberately not copied.
+- PR #49/#50 admin-helper duplicates and PR #51/#53 team-membership duplicates: superseded by #56 and #55 respectively.
+- PR #43 query validation overlaps the selected validation already in this branch.
+- Notification, group-moderation, employee-request, and broad admin-panel chains remain deferred until their base dependencies and tests are independently reviewed.
+
+### Verification status
+
+- No GitHub Actions run has yet provided a completed test result for the current unified head. Recent backend workflow jobs report failure with zero executed steps; job logs are unavailable, so this is not evidence of a code-level test failure or success.
+- This environment cannot reach GitHub to clone the repository for local Django execution. Therefore Django checks, PostgreSQL migration checks, full backend tests and concurrency tests remain unverified.
+- The unified PR remains Draft and must not be merged to main until the full workflow actually executes and passes, the migration graph is clean, and the security-sensitive paths receive final review.
