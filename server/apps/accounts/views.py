@@ -24,7 +24,7 @@ from .models import PhoneVerification, SecurityAuditEvent, phone_validator
 from .audit import record_security_event
 from .serializers import CurrentUserSerializer, RegistrationSerializer, StandardUserTokenObtainPairSerializer
 from .sms import send_verification_code
-from apps.marketplace.platform_controls import is_platform_admin_user as _is_platform_admin_user
+from apps.marketplace.platform_controls import is_platform_admin_user as _marketplace_is_platform_admin_user
 
 User = get_user_model()
 
@@ -46,12 +46,9 @@ class PlatformAdminLoginVerifyThrottle(AnonRateThrottle):
     scope = "platform_admin_login_verify"
 
 def _is_platform_admin_user(user):
-    if not user:
-        return False
-    return (
-        PlatformAdminAccount.objects.filter(user=user, is_active=True).exists()
-        or PlatformAdminGrant.objects.filter(user=user, revoked_at__isnull=True).exists()
-    )
+    # Delegate to the canonical marketplace helper; avoid duplicated model
+    # queries and undefined model names in this module.
+    return _marketplace_is_platform_admin_user(user)
 
 def _phone_digest(code):
     return hmac.new(settings.SECRET_KEY.encode(), code.encode(), hashlib.sha256).hexdigest()
