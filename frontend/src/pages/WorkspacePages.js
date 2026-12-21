@@ -1,14 +1,36 @@
 import { NavLink } from "react-router-dom";
 import { useState } from "react";
 import {
-  Activity, ArrowLeft, Bell, Bookmark, BriefcaseBusiness, Building2, CalendarDays,
-  ChevronLeft, CircleHelp, Compass, GraduationCap, LayoutDashboard, Lightbulb,
-  MessageCircle, Search, Settings2, ShieldCheck, ShoppingBag, Users, WalletCards,
-  X, Filter, Grid2X2, List, ArrowUpDown, Store, PackageSearch, BadgeCheck,
-  CircleDollarSign, FileText, Info, ChevronDown, Plus, UsersRound, KeyRound, Boxes,
-  ClipboardList, UserPlus, LockKeyhole, ArrowLeftRight, Building, Send, Paperclip,
-  Smile, Mic, MoreVertical, Phone, Video, CheckCheck, Check, Pin, MessageSquarePlus,
-  Image as ImageIcon, SearchX, PanelRightClose, PanelRightOpen, Users2
+  Activity,
+  Bookmark,
+  BriefcaseBusiness,
+  ChevronLeft,
+  LayoutDashboard,
+  Search,
+  ShieldCheck,
+  ShoppingBag,
+  WalletCards,
+  X,
+  Filter,
+  Grid2X2,
+  List,
+  ArrowUpDown,
+  Store,
+  PackageSearch,
+  BadgeCheck,
+  CircleDollarSign,
+  FileText,
+  Info,
+  ChevronDown,
+  Plus,
+  UsersRound,
+  KeyRound,
+  Boxes,
+  ClipboardList,
+  UserPlus,
+  LockKeyhole,
+  ArrowLeftRight,
+  Building
 } from "lucide-react";
 
 export function MarketplacePage(){
