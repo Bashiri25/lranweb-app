@@ -71,6 +71,8 @@ class NextReactSmokeTests(unittest.TestCase):
         chat = self.app_source[start:end if end >= 0 else None]
         self.assertNotIn("data-conversation-id", chat)
         self.assertNotIn("نمونه گفت‌وگو", chat)
+        self.assertIn("const demoConversations = [];", self.app_source)
+        self.assertIn("useState(null)", chat)
 
     def test_global_styles_are_balanced_and_rtl_ready(self):
         self.assertEqual(self.styles.count("{"), self.styles.count("}"))
