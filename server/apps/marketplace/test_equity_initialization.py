@@ -84,3 +84,27 @@ class EquityInitializationApprovalTests(APITestCase):
             submit_equity_initialization_proposal(
                 actor=self.second, total_shares=10000, first_shares=5000, second_shares=5000
             )
+
+
+    def test_rejects_fractional_share_counts_instead_of_truncating(self):
+        with self.assertRaises(ValidationError):
+            submit_equity_initialization_proposal(
+                actor=self.first, total_shares=10000.5,
+                first_shares=6000, second_shares=4000,
+            )
+
+    def test_rejects_boolean_share_counts(self):
+        with self.assertRaises(ValidationError):
+            submit_equity_initialization_proposal(
+                actor=self.first, total_shares=True,
+                first_shares=6000, second_shares=4000,
+            )
+
+    def test_accepts_digit_strings_without_float_coercion(self):
+        proposal = submit_equity_initialization_proposal(
+            actor=self.first, total_shares="10000",
+            first_shares="6000", second_shares="4000",
+        )
+        self.assertEqual(proposal.total_shares, 10000)
+        self.assertEqual(proposal.first_shares, 6000)
+        self.assertEqual(proposal.second_shares, 4000)
