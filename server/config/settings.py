@@ -103,3 +103,24 @@ CSRF_COOKIE_HTTPONLY = True
 ZARINPAL_MERCHANT_ID = config("ZARINPAL_MERCHANT_ID", default="")
 ZARINPAL_CALLBACK_URL = config("ZARINPAL_CALLBACK_URL", default="")
 ZARINPAL_SANDBOX = config("ZARINPAL_SANDBOX", default=False, cast=bool)
+
+# Production transport and browser security.
+# Development remains convenient; production fails closed unless explicitly configured.
+SECURE_SSL_REDIRECT = config("DJANGO_SECURE_SSL_REDIRECT", default=not DEBUG, cast=bool)
+SESSION_COOKIE_SECURE = config("DJANGO_SESSION_COOKIE_SECURE", default=not DEBUG, cast=bool)
+CSRF_COOKIE_SECURE = config("DJANGO_CSRF_COOKIE_SECURE", default=not DEBUG, cast=bool)
+SECURE_HSTS_SECONDS = config(
+    "DJANGO_SECURE_HSTS_SECONDS", default=(31536000 if not DEBUG else 0), cast=int
+)
+SECURE_HSTS_INCLUDE_SUBDOMAINS = config(
+    "DJANGO_SECURE_HSTS_INCLUDE_SUBDOMAINS", default=not DEBUG, cast=bool
+)
+SECURE_HSTS_PRELOAD = config("DJANGO_SECURE_HSTS_PRELOAD", default=False, cast=bool)
+
+if not DEBUG:
+    if not ALLOWED_HOSTS or "*" in ALLOWED_HOSTS:
+        raise RuntimeError("Set explicit DJANGO_ALLOWED_HOSTS values when DEBUG=False.")
+    if SECURE_SSL_REDIRECT and not CSRF_TRUSTED_ORIGINS:
+        raise RuntimeError("Set DJANGO_CSRF_TRUSTED_ORIGINS to HTTPS origins when SSL redirect is enabled.")
+    if SECURE_HSTS_PRELOAD and (SECURE_HSTS_SECONDS < 31536000 or not SECURE_HSTS_INCLUDE_SUBDOMAINS):
+        raise RuntimeError("HSTS preload requires at least one year and includeSubDomains.")
