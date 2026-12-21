@@ -1,3 +1,38 @@
+# وضعیت فعلی یکپارچه‌سازی بک‌اند — ۲۲ دسامبر ۲۰۲۶
+
+> این بخش مرجع وضعیت فعلی است. بخش‌های تاریخی پایین‌تر، یادداشت‌های ممیزی مراحل قبلی‌اند و ممکن است نام شاخه/PR آن زمان را نشان دهند؛ آن‌ها را به‌عنوان وضعیت لحظه‌ای شاخه تلقی نکنید.
+
+- شاخهٔ جاری: `integration/backend-unified`
+- PR جاری: [#57](https://github.com/Bashiri25/lranweb-app/pull/57) — باز، Draft، ادغام‌نشده
+- آخرین head هنگام این به‌روزرسانی: `b519abae7122eb0a2ad34b602ae92451f7483bf6`
+- مقایسه با `main`: شاخه ۱۴۰ commit جلو و ۲ commit عقب است؛ تاریخچه diverged است و قبل از هر ادغام باید دو commit جدید main بازرسی و تغییرات به‌صورت کنترل‌شده همگام شوند.
+- main در این مرحله تغییر نکرده است.
+- آخرین head در GitHub Actions هنوز run قابل انتسابی در پاسخ API نشان نداده و combined status نیز check ثبت‌شده‌ای ندارد؛ بنابراین آخرین head تست‌شده/سبز نیست.
+- آخرین CI موفقی که در سوابق قبلی ثبت شده مربوط به commit قدیمی‌تر است و اعتبار آن به head فعلی منتقل نمی‌شود.
+- ZIP شاخه: [دریافت سورس کامل شاخه](https://github.com/Bashiri25/lranweb-app/archive/refs/heads/integration/backend-unified.zip)
+
+## تغییرات استقرار موجود در شاخه
+- `docker-compose.production.yml`: PostgreSQL، Django/Gunicorn، worker انقضای سفارش و Caddy.
+- `Caddyfile`: reverse proxy و HTTPS.
+- `server/config/settings.py`: تنظیمات fail-closed پایه، secure cookies، HTTPS redirect، HSTS و WhiteNoise.
+- `server/requirements.txt`: وابستگی‌های Django/DRF/PostgreSQL/Gunicorn/WhiteNoise.
+- راهنمای اجرا: `docs/backend-production-deployment.md`.
+
+## مانع‌های پیش از تحویل production
+1. اجرای CI کامل روی head نهایی و رفع خطاها.
+2. همگام‌سازی کنترل‌شده با دو commit عقب‌ماندهٔ main، سپس اجرای دوبارهٔ تست‌ها.
+3. اجرای واقعی `docker compose config`، build، migrations و smoke test در محیطی با Docker.
+4. بازبینی امنیتی کنترل دسترسی، نشست و ابطال فوری access token، OTP و مدیریت اسناد.
+5. پرداخت/تسویه واقعی، KYC، امضای الکترونیکی، اسکن بدافزار، backup/restore، مانیتورینگ و تست بار هنوز تأیید production ندارند.
+6. فرانت‌اند در این بسته نیست؛ این تحویل فقط بک‌اند است.
+
+## نکتهٔ مهم درباره Migrationهای messaging
+- `0012_message_edit_history.py` مدل MessageEdit را می‌سازد.
+- `0013_align_community_group_join_request.py` حالت Migration درخواست عضویت را با مدل فعلی هماهنگ می‌کند.
+- این دو فایل جایگزین تست واقعی Migration graph نیستند؛ اجرای `makemigrations --check --dry-run` و `migrate --plan` روی آخرین head ضروری است.
+
+---
+
 # Backend integration status
 
 ## Integration branch
