@@ -192,6 +192,7 @@ class NextReactSmokeTests(unittest.TestCase):
     def test_notification_items_support_keyboard_interaction(self):
         notifications = (SRC / "pages" / "NotificationsPage.js").read_text(encoding="utf-8")
         self.assertIn('role="button" tabIndex={0}', notifications)
+        self.assertIn("aria-pressed={filter===id}", notifications)
         self.assertIn('aria-label={"خواندن اعلان: "+item.title}', notifications)
         self.assertIn('e.key==="Enter"||e.key===" "', notifications)
         self.assertIn(".notification-item:focus-visible{outline:2px solid", self.styles)
