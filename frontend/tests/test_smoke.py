@@ -189,6 +189,15 @@ class NextReactSmokeTests(unittest.TestCase):
         self.assertIn("<BarChart3 size={18}/>", team_page)
         self.assertNotIn("<ChartNoAxesCombined", team_page)
 
+    def test_profile_draft_can_be_saved_and_restored_on_device(self):
+        profile = (SRC / "pages" / "ProfilePage.js").read_text(encoding="utf-8")
+        self.assertIn('localStorage.setItem("ideafarin-profile-draft"', profile)
+        self.assertIn('localStorage.getItem("ideafarin-profile-draft")', profile)
+        self.assertIn('localStorage.removeItem("ideafarin-profile-draft")', profile)
+        self.assertIn("ذخیره روی این دستگاه", profile)
+        self.assertIn("بازیابی پیش‌نویس ذخیره‌شده", profile)
+        self.assertIn("فقط روی همین دستگاه", profile)
+
     def test_legacy_javascript_has_valid_syntax(self):
         result = subprocess.run(
             ["node", "--check", str(ROOT / "app.js")],
