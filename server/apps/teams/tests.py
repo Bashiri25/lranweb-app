@@ -158,3 +158,16 @@ class TeamMemberRemovalTests(TestCase):
         self.assertIn(response.status_code, (200, 201))
         self.participant.refresh_from_db()
         self.assertTrue(self.participant.is_active)
+
+    def test_invitation_cannot_be_accepted_twice(self):
+        self.client.force_authenticate(self.invited)
+        url = f"/api/v1/teams/invitations/{self.invitation.public_id}/respond/"
+        first = self.client.post(url, {"decision": "accept"}, format="json")
+        self.assertEqual(first.status_code, 200)
+        second = self.client.post(url, {"decision": "accept"}, format="json")
+        self.assertEqual(second.status_code, 400)
+        from .models import TeamMembership
+        self.assertEqual(
+            TeamMembership.objects.filter(team=self.team, user=self.invited).count(),
+            1,
+        )
