@@ -157,6 +157,14 @@ class NextReactSmokeTests(unittest.TestCase):
         self.assertIn(".settings-tabs button:focus-visible", self.styles)
         self.assertIn(".mobile-bottom-link:focus-visible", self.styles)
 
+    def test_mobile_ideas_market_and_workspace_layouts_stay_compact_and_scrollable(self):
+        self.assertIn(".ideas-category-row{scroll-snap-type:x proximity;overscroll-behavior-x:contain}", self.styles)
+        self.assertIn(".market-active-categories{display:flex;gap:7px;overflow-x:auto", self.styles)
+        self.assertIn(".market-product-grid{grid-template-columns:repeat(2,minmax(0,1fr))", self.styles)
+        self.assertIn(".workspace-overview-grid{grid-template-columns:repeat(2,minmax(0,1fr))", self.styles)
+        self.assertIn(".workspace-project-toolbar>div{flex-wrap:nowrap;overflow-x:auto", self.styles)
+        self.assertIn(".workspace-task-panel label input{margin-top:4px;flex:none}", self.styles)
+
     def test_legacy_javascript_has_valid_syntax(self):
         result = subprocess.run(
             ["node", "--check", str(ROOT / "app.js")],
