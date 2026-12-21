@@ -669,30 +669,3 @@ button:focus-visible,a:focus-visible,input:focus-visible{outline:3px solid #3159
 .trust-footnote svg{flex:none;color:#9a9ac2}
 @media(max-width:900px){.trust-hero{padding:27px}.trust-hero-art{flex-basis:165px}.trust-grid{gap:10px}.trust-card{padding:16px}}
 @media(max-width:650px){.trust-page{gap:15px;padding-bottom:20px}.trust-hero{min-height:0;padding:22px 19px;border-radius:17px}.trust-hero-copy{max-width:100%}.trust-eyebrow{font-size:10px}.trust-hero h1{margin:13px 0 7px;font-size:21px}.trust-hero p{font-size:12px;line-height:2}.trust-hero-art{display:none}.trust-status{align-items:flex-start;flex-wrap:wrap;gap:11px;padding:15px;border-radius:13px}.trust-status-icon{width:38px;height:38px}.trust-status>div{flex:1;min-width:0}.trust-status strong{font-size:12px}.trust-status p{font-size:11px;line-height:1.9}.trust-status-label{margin:0 49px 0 0;font-size:9px}.trust-section-heading{align-items:flex-start;flex-direction:column;gap:5px}.trust-section-heading h2{font-size:17px}.trust-section-heading>small{font-size:10px}.trust-grid{grid-template-columns:1fr;gap:10px}.trust-card{min-height:0;padding:16px;border-radius:14px}.trust-card-top{gap:10px}.trust-card-icon{width:40px;height:40px}.trust-card h3{margin:12px 0 5px;font-size:14px}.trust-card p{margin-bottom:12px;font-size:11px;line-height:1.9}.trust-card-status{padding-top:10px;font-size:10px}.trust-verification{align-items:flex-start;gap:11px;padding:15px;border-radius:13px}.trust-verification-icon{width:38px;height:38px}.trust-verification h3{font-size:12px}.trust-verification p{font-size:11px;line-height:1.9}.trust-verification-mark{display:none}.trust-footnote{margin:0;font-size:9px;line-height:1.9}}
-
-
-/* Keep the site footer available on small screens above the fixed mobile navigation. */
-@media(max-width:560px){
- .app-footer{
-  display:grid!important;
-  grid-template-columns:minmax(0,1fr);
-  gap:12px;
-  margin-top:22px;
-  padding:17px 3px calc(86px + env(safe-area-inset-bottom));
- }
- .app-footer>p{font-size:9px;line-height:1.9}
- .footer-links{
-  grid-column:1;
-  gap:11px 16px;
-  padding:12px 0;
- }
- .footer-links a{font-size:9px}
- .footer-bottom{
-  grid-column:1;
-  align-items:flex-start;
-  flex-direction:column;
-  gap:7px;
-  font-size:8px;
-  line-height:1.8;
- }
-}
