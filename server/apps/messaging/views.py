@@ -75,19 +75,35 @@ class ConversationListCreateView(generics.ListCreateAPIView):
 class MessageListCreateView(generics.ListCreateAPIView):
     serializer_class = MessageSerializer
     permission_classes = [permissions.IsAuthenticated]
-    def get_conversation(self):
+
+    def get_participant(self):
         try:
-            conversation = Conversation.objects.get(public_id=self.kwargs["public_id"])
-            if not _has_current_conversation_access(conversation, self.request.user):
-                raise NotFound("گفتگو پیدا نشد.")
-            return conversation
-        except Conversation.DoesNotExist:
+            participant = Participant.objects.select_related("conversation").get(
+                conversation__public_id=self.kwargs["public_id"],
+                user=self.request.user,
+                is_active=True,
+            )
+        except Participant.DoesNotExist:
             raise NotFound("گفتگو پیدا نشد.")
+        if not _has_current_conversation_access(participant.conversation, self.request.user):
+            raise NotFound("گفتگو پیدا نشد.")
+        return participant
+
+    def get_conversation(self):
+        return self.get_participant().conversation
+
     def get_queryset(self):
-        return Message.objects.filter(conversation=self.get_conversation(), deleted_at__isnull=True).select_related("sender")
+        participant = self.get_participant()
+        return Message.objects.filter(
+            conversation=participant.conversation,
+            created_at__gte=participant.joined_at,
+            deleted_at__isnull=True,
+        ).select_related("sender")
+
     @transaction.atomic
     def perform_create(self, serializer):
-        conversation = self.get_conversation()
+        participant = self.get_participant()
+        conversation = participant.conversation
         body = serializer.validated_data["body"].strip()
         if not body:
             raise ValidationError({"body": "متن پیام نمی‌تواند خالی باشد."})
@@ -111,9 +127,9 @@ class MessageListCreateView(generics.ListCreateAPIView):
                 )
 
         conversation_title = conversation.title.strip() or "گفتگوی خصوصی"
-        for participant in recipients:
+        for recipient in recipients:
             create_user_notification(
-                recipient=participant.user,
+                recipient=recipient.user,
                 actor=self.request.user,
                 notification_type=Notification.Type.MESSAGE,
                 title="پیام جدید",
@@ -127,7 +143,14 @@ class MessageDetailView(APIView):
     def post(self, request, public_id):
         try: message = Message.objects.select_related("conversation").get(public_id=public_id, deleted_at__isnull=True)
         except Message.DoesNotExist: raise NotFound("پیام پیدا نشد.")
-        if not _has_current_conversation_access(message.conversation, request.user):
+        participant = Participant.objects.filter(
+            conversation=message.conversation, user=request.user, is_active=True
+        ).first()
+        if (
+            participant is None
+            or message.created_at < participant.joined_at
+            or not _has_current_conversation_access(message.conversation, request.user)
+        ):
             raise NotFound("پیام پیدا نشد.")
         if message.sender_id != request.user.id: raise PermissionDenied("فقط فرستنده می‌تواند پیام را ویرایش کند.")
         body = str(request.data.get("body", "")).strip()
@@ -139,7 +162,14 @@ class MessageDetailView(APIView):
     def delete(self, request, public_id):
         try: message = Message.objects.select_related("conversation").get(public_id=public_id, deleted_at__isnull=True)
         except Message.DoesNotExist: raise NotFound("پیام پیدا نشد.")
-        if not _has_current_conversation_access(message.conversation, request.user):
+        participant = Participant.objects.filter(
+            conversation=message.conversation, user=request.user, is_active=True
+        ).first()
+        if (
+            participant is None
+            or message.created_at < participant.joined_at
+            or not _has_current_conversation_access(message.conversation, request.user)
+        ):
             raise NotFound("پیام پیدا نشد.")
         if message.sender_id != request.user.id: raise PermissionDenied("فقط فرستنده می‌تواند پیام را حذف کند.")
         message.deleted_at = timezone.now()
@@ -159,7 +189,11 @@ class ConversationReadView(APIView):
             raise NotFound("گفتگو پیدا نشد.")
         participant.last_read_at = timezone.now()
         participant.save(update_fields=["last_read_at"])
-        return Response({"detail": "گفتگو خوانده‌شده علامت خورد."})
+        return Response({
+            "detail": "گفتگو خوانده‌شده علامت خورد.",
+            "unread_count": 0,
+            "last_read_at": participant.last_read_at,
+        })
 
 
 class SyncCityCommunityView(APIView):
@@ -184,7 +218,9 @@ class SyncCityCommunityView(APIView):
             )
             if not participant.is_active:
                 participant.is_active = True
-                participant.save(update_fields=["is_active"])
+                participant.joined_at = timezone.now()
+                participant.last_read_at = None
+                participant.save(update_fields=["is_active", "joined_at", "last_read_at"])
                 created = True
             if created:
                 joined += 1
@@ -378,12 +414,15 @@ class JoinCommunityGroupView(APIView):
             user=request.user,
             defaults={"is_active": True},
         )
-        if not participant.is_active:
+        was_active = participant.is_active
+        if not was_active:
             participant.is_active = True
-            participant.save(update_fields=["is_active"])
+            participant.joined_at = timezone.now()
+            participant.last_read_at = None
+            participant.save(update_fields=["is_active", "joined_at", "last_read_at"])
         return Response({
             "joined": True,
-            "already_member": not created,
+            "already_member": (not created and was_active),
             "group_id": str(group.conversation.public_id),
         }, status=200)
 
