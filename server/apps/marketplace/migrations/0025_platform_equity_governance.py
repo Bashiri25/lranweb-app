@@ -50,7 +50,7 @@ class Migration(migrations.Migration):
             ],
             options={
                 "ordering": ["-created_at"],
-                "indexes": [models.Index(fields=["status", "-created_at"], name="platform_equity_transfer_status_idx")],
+                "indexes": [models.Index(fields=["status", "-created_at"], name="eq_transfer_status_idx")],
             },
         ),
         migrations.AddConstraint(
