@@ -156,3 +156,11 @@ class TeamConversationMembershipAccessTests(APITestCase):
             {"body": "Unauthorized edit"}, format="json"
         )
         self.assertEqual(response.status_code, 404)
+
+    def test_removed_team_member_cannot_see_team_conversation_in_list(self):
+        TeamMembership.objects.filter(team=self.team, user=self.member).delete()
+        self.client.force_authenticate(self.member)
+        response = self.client.get("/api/v1/messaging/conversations/")
+        self.assertEqual(response.status_code, 200)
+        returned_ids = [item["public_id"] for item in response.data["results"]]
+        self.assertNotIn(str(self.conversation.public_id), returned_ids)
