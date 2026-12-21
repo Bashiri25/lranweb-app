@@ -39,7 +39,7 @@ export default function SettingsPage(){
     </section>}
     {tab==="notifications"&&<section className="settings-panel"><div className="settings-panel-heading"><span className="settings-panel-icon violet"><Bell size={19}/></span><div><h2>تنظیم اعلان‌ها</h2><p>انتخاب کنید چه نوع رویدادهایی برای شما مهم‌اند.</p></div></div>
       {preferences.map(([title,desc,enabled],index)=><div className="settings-row" key={title}><div className="settings-row-icon"><Mail size={17}/></div><div className="settings-row-copy"><b>{title}</b><small>{desc}</small></div><button className={"settings-switch"+(enabled?" on":"")} role="switch" aria-checked={enabled} onClick={()=>setPreferences(v=>v.map((item,i)=>i===index?[item[0],item[1],!item[2]]:item))}><i/></button></div>)}
-      <div className="settings-info-banner"><Clock3 size={16}/> تنظیمات این بخش هنوز به سامانهٔ ارسال اعلان متصل نیستند.</div>
+      <div className="settings-info-banner"><Check size={16}/> {preferencesSaved?"ترجیحات اعلان‌ها روی همین دستگاه ذخیره شده‌اند.":"در حال آماده‌سازی ذخیره‌سازی محلی ترجیحات..."}</div>
     </section>}
     {tab==="sessions"&&<section className="settings-panel"><div className="settings-panel-heading"><span className="settings-panel-icon blue"><MonitorSmartphone size={19}/></span><div><h2>دستگاه‌ها و نشست‌ها</h2><p>مدیریت دستگاه‌هایی که به حساب شما دسترسی دارند.</p></div></div>
       <div className="settings-empty"><span><Laptop size={24}/></span><b>اطلاعات نشست‌ها در دسترس نیست</b><p>برای نمایش دستگاه‌های فعال و خروج از نشست‌های دیگر، اتصال به سرویس احراز هویت و مدیریت نشست لازم است.</p></div>
