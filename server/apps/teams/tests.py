@@ -109,7 +109,7 @@ class TeamMemberRemovalTests(TestCase):
         TeamMembership.objects.create(team=self.team, user=self.member)
         self.client.force_authenticate(self.member)
         response = self.client.post(
-            f"/api/v1/messaging/teams/{self.team.public_id}/conversation/", {}, format="json"
+            f"/api/v1/messaging/conversations/team/{self.team.public_id}/", {}, format="json"
         )
         # Route is verified separately in messaging URL configuration.
         self.assertIn(response.status_code, (200, 201))
