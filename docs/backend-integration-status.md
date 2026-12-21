@@ -200,6 +200,17 @@ The dedicated staging branch is now integration/backend-unified, based on integr
 
 ### Verification status
 
-- No GitHub Actions run has yet provided a completed test result for the current unified head. Recent backend workflow jobs report failure with zero executed steps; job logs are unavailable, so this is not evidence of a code-level test failure or success.
-- This environment cannot reach GitHub to clone the repository for local Django execution. Therefore Django checks, PostgreSQL migration checks, full backend tests and concurrency tests remain unverified.
-- The unified PR remains Draft and must not be merged to main until the full workflow actually executes and passes, the migration graph is clean, and the security-sensitive paths receive final review.
+- GitHub Actions run 1539 completed successfully on the current unified head.
+- PostgreSQL migration application passed, Django system checks passed, and all 192 backend tests passed.
+- The test suite covers the selected account/OTP, platform-admin identity, team membership revocation, private document upload limits, marketplace/cart/discount, and two-admin equity workflows.
+- This is a successful CI milestone, not a complete production security certification. Concurrency stress testing, dependency/security scanning, deployment configuration review and the deferred feature chains remain outstanding.
+- PR #57 remains Draft while the remaining backend branches and dependency chains are reviewed. Do not merge to main until the complete requested backend scope has been reconciled and the final CI run passes.
+
+ 
+### Migration repairs made during CI
+
+- Connected the payment-capture migration to the PaymentTransaction creation migration so the model exists before its foreign key is added.
+- Resolved overlapping marketplace migration branches by making the commission-allocation migration depend on the seller-payable backfill and removing duplicate AddField operations.
+- Added a merge migration for the four marketplace index renames required by the current Django version.
+- Disabled the redundant SlugField pattern index while retaining the unique slug index, avoiding a PostgreSQL duplicate-index creation failure.
+- Shortened the platform equity transfer index name to stay within Django's 30-character limit.
