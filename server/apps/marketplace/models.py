@@ -9,7 +9,7 @@ class SellerProfile(models.Model):
         INDIVIDUAL = "individual", "شخص حقیقی"
         BUSINESS = "business", "کسب‌وکار"
     user = models.ForeignKey(settings.AUTH_USER_MODEL, on_delete=models.PROTECT, related_name="seller_profiles")
-    slug = models.SlugField(max_length=180, unique=True, blank=True, allow_unicode=True)
+    slug = models.SlugField(max_length=180, unique=True, blank=True, allow_unicode=True, db_index=False)
     seller_type = models.CharField(max_length=12, choices=SellerType.choices, default=SellerType.INDIVIDUAL)
     store_name = models.CharField(max_length=160)
     description = models.TextField(blank=True)
