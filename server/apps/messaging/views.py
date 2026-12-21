@@ -6,7 +6,7 @@ from rest_framework import generics, permissions
 from rest_framework.exceptions import NotFound, ValidationError, PermissionDenied
 from rest_framework.response import Response
 from rest_framework.views import APIView
-from .models import Conversation, Participant, Message, CommunityGroup, CommunityGroupManager, CommunityGroupJoinRequest, CommunityGroupBan, CommunityGroupModerationLog
+from .models import Conversation, Participant, Message, CommunityGroup, CommunityGroupManager, CommunityGroupJoinRequest, CommunityGroupBan, CommunityGroupModerationLog, MessageEdit
 from apps.teams.models import Team, TeamMembership
 from .serializers import ConversationSerializer, MessageSerializer
 from apps.notifications.models import Notification
@@ -142,9 +142,14 @@ class MessageListCreateView(generics.ListCreateAPIView):
 
 class MessageDetailView(APIView):
     permission_classes = [permissions.IsAuthenticated]
+
+    @transaction.atomic
     def post(self, request, public_id):
-        try: message = Message.objects.select_related("conversation").get(public_id=public_id, deleted_at__isnull=True)
-        except Message.DoesNotExist: raise NotFound("پیام پیدا نشد.")
+        message = Message.objects.select_for_update().select_related("conversation").filter(
+            public_id=public_id, deleted_at__isnull=True
+        ).first()
+        if message is None:
+            raise NotFound("پیام پیدا نشد.")
         participant = Participant.objects.filter(
             conversation=message.conversation, user=request.user, is_active=True
         ).first()
@@ -154,13 +159,21 @@ class MessageDetailView(APIView):
             or not _has_current_conversation_access(message.conversation, request.user)
         ):
             raise NotFound("پیام پیدا نشد.")
-        if message.sender_id != request.user.id: raise PermissionDenied("فقط فرستنده می‌تواند پیام را ویرایش کند.")
+        if message.sender_id != request.user.id:
+            raise PermissionDenied("فقط فرستنده می‌تواند پیام را ویرایش کند.")
         body = str(request.data.get("body", "")).strip()
-        if not body or len(body) > 5000: raise ValidationError({"body": "متن پیام باید بین ۱ تا ۵۰۰۰ نویسه باشد."})
-        message.body = body
-        message.edited_at = timezone.now()
-        message.save(update_fields=["body", "edited_at"])
-        return Response(MessageSerializer(message).data)
+        if not body or len(body) > 5000:
+            raise ValidationError({"body": "متن پیام باید بین ۱ تا ۵۰۰۰ نویسه باشد."})
+        if body != message.body:
+            MessageEdit.objects.create(
+                message=message,
+                editor=request.user,
+                previous_body=message.body,
+            )
+            message.body = body
+            message.edited_at = timezone.now()
+            message.save(update_fields=["body", "edited_at"])
+        return Response(MessageSerializer(message, context={"request": request}).data)
     def delete(self, request, public_id):
         try: message = Message.objects.select_related("conversation").get(public_id=public_id, deleted_at__isnull=True)
         except Message.DoesNotExist: raise NotFound("پیام پیدا نشد.")
@@ -177,6 +190,39 @@ class MessageDetailView(APIView):
         message.deleted_at = timezone.now()
         message.save(update_fields=["deleted_at"])
         return Response(status=204)
+
+class MessageEditHistoryView(APIView):
+    """تاریخچه ویرایش پیام فقط برای اعضای مجاز و دارای دسترسی به همان پیام."""
+    permission_classes = [permissions.IsAuthenticated]
+
+    def get(self, request, public_id):
+        message = Message.objects.select_related("conversation").filter(
+            public_id=public_id, deleted_at__isnull=True
+        ).first()
+        if message is None:
+            raise NotFound("پیام پیدا نشد.")
+        participant = Participant.objects.filter(
+            conversation=message.conversation, user=request.user, is_active=True
+        ).first()
+        if (
+            participant is None
+            or not _has_current_conversation_access(message.conversation, request.user)
+            or (
+                not participant.can_view_history
+                and message.created_at < participant.joined_at
+            )
+        ):
+            raise NotFound("پیام پیدا نشد.")
+        history = MessageEdit.objects.filter(
+            message=message
+        ).select_related("editor").order_by("-edited_at", "-pk")
+        return Response([{
+            "editor_id": str(item.editor.public_id),
+            "editor_name": item.editor.display_name or item.editor.username,
+            "previous_body": item.previous_body,
+            "edited_at": item.edited_at,
+        } for item in history])
+
 
 class ConversationReadView(APIView):
     permission_classes = [permissions.IsAuthenticated]
