@@ -3,7 +3,7 @@ import { useState } from "react";
 import {
   Activity, ArrowLeft, Bell, Bookmark, BriefcaseBusiness, Building2, CalendarDays,
   ChevronLeft, CircleHelp, Compass, GraduationCap, LayoutDashboard, Lightbulb,
-  MessageCircle, Search, Settings2, ShieldCheck, ShoppingBag, Sparkles, Users,
+  MessageCircle, Search, Settings2, ShieldCheck, ShoppingBag, Users,
   WalletCards, X, Filter, Grid2X2, List, ArrowUpDown, Store, PackageSearch,
   BadgeCheck, CircleDollarSign, FileText, Info, ChevronDown, Plus, UsersRound,
   KeyRound, Boxes, ClipboardList, UserPlus, LockKeyhole, ArrowLeftRight, Building,
