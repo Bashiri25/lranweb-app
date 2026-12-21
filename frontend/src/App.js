@@ -3,7 +3,8 @@ import { useState } from 'react';
 import Sidebar from './components/Sidebar.js';
 import Header from './components/Header.js';
 import { primary } from './config/navigation.js';
-import { MarketplacePage, StoreDirectoryPage, ProductComparisonPage, MyStoresPage, InvestmentPage, MessengerPage } from './pages/WorkspacePages.js';
+import { MarketplacePage, StoreDirectoryPage, ProductComparisonPage, MyStoresPage, InvestmentPage } from './pages/WorkspacePages.js';
+import { MessengerPage } from './pages/MessengerPage.js';
 import {
   Activity, ArrowLeft, Bell, Bookmark, BriefcaseBusiness, Building2, CalendarDays,
   ChevronLeft, CircleHelp, Compass, GraduationCap, LayoutDashboard, Lightbulb,
