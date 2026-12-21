@@ -1,3 +1,4 @@
+from django.db import transaction
 from django.db.models import Q, Count
 from django.utils import timezone
 from rest_framework import generics, permissions
@@ -91,3 +92,39 @@ class InvitationRespondView(APIView):
         else:
             raise ValidationError({"decision": "مقدار accept یا decline مجاز است."})
         return Response(InvitationSerializer(invitation).data)
+
+
+class TeamMemberRemovalView(APIView):
+    """Remove a team member and revoke access to the team's private conversation."""
+    permission_classes = [permissions.IsAuthenticated]
+
+    @transaction.atomic
+    def delete(self, request, team_id, member_public_id):
+        team = Team.objects.select_for_update().filter(public_id=team_id).first()
+        if team is None:
+            raise NotFound("تیم پیدا نشد.")
+        if team.owner_id != request.user.id:
+            raise PermissionDenied("فقط مالک تیم می‌تواند عضو را حذف کند.")
+
+        from django.contrib.auth import get_user_model
+        from apps.messaging.models import Conversation, Participant
+
+        member = get_user_model().objects.filter(public_id=member_public_id).first()
+        if member is None or member.id == team.owner_id:
+            raise NotFound("عضو تیم پیدا نشد.")
+
+        membership = TeamMembership.objects.select_for_update().filter(
+            team=team, user=member
+        ).first()
+        if membership is None:
+            raise NotFound("عضو تیم پیدا نشد.")
+
+        membership.delete()
+        Participant.objects.filter(
+            conversation__conversation_type=Conversation.ConversationType.TEAM,
+            conversation__context_public_id=team.public_id,
+            user=member,
+            is_active=True,
+        ).update(is_active=False)
+
+        return Response({"detail": "عضویت کاربر در تیم لغو شد."}, status=200)
