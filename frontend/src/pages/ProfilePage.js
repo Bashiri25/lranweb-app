@@ -1,4 +1,4 @@
-import { useMemo, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import { BriefcaseBusiness, Check, Eye, EyeOff, Plus, Save, ShieldCheck, Sparkles, Trash2, UserRound, X } from "lucide-react";
 
 const emptyExperience={title:"",organization:"",description:""};
@@ -12,6 +12,34 @@ export default function ProfilePage(){
  const [visibility,setVisibility]=useState("private");
  const [contactVisible,setContactVisible]=useState(false);
  const [saved,setSaved]=useState(false);
+ const [localDraftAvailable,setLocalDraftAvailable]=useState(false);
+ const [storageNotice,setStorageNotice]=useState("");
+ useEffect(()=>{
+  try{setLocalDraftAvailable(Boolean(window.localStorage.getItem("ideafarin-profile-draft")));}
+  catch{setStorageNotice("ذخیره‌سازی محلی در این مرورگر در دسترس نیست.");}
+ },[]);
+ const saveToDevice=()=>{
+  try{
+   window.localStorage.setItem("ideafarin-profile-draft",JSON.stringify({details,skills,experiences,visibility,contactVisible,savedAt:new Date().toISOString()}));
+   setLocalDraftAvailable(true);setSaved(true);setStorageNotice("پیش‌نویس فقط روی همین دستگاه ذخیره شد.");
+  }catch{setStorageNotice("ذخیره‌سازی انجام نشد؛ فضای مرورگر یا مجوز ذخیره‌سازی را بررسی کنید.");}
+ };
+ const restoreFromDevice=()=>{
+  try{
+   const raw=window.localStorage.getItem("ideafarin-profile-draft");if(!raw)return;
+   const draft=JSON.parse(raw);
+   if(!draft||typeof draft!=="object")throw new Error("invalid draft");
+   setDetails({...{name:"",headline:"",bio:"",city:""},...(draft.details||{})});
+   setSkills(Array.isArray(draft.skills)?draft.skills:[]);
+   setExperiences(Array.isArray(draft.experiences)?draft.experiences:[]);
+   setVisibility(["private","members","public"].includes(draft.visibility)?draft.visibility:"private");
+   setContactVisible(Boolean(draft.contactVisible));setSaved(true);setStorageNotice("پیش‌نویس ذخیره‌شده از همین دستگاه بازیابی شد.");
+  }catch{setStorageNotice("پیش‌نویس ذخیره‌شده قابل بازیابی نیست.");}
+ };
+ const clearDeviceDraft=()=>{
+  try{window.localStorage.removeItem("ideafarin-profile-draft");setLocalDraftAvailable(false);setStorageNotice("پیش‌نویس ذخیره‌شده از این دستگاه پاک شد.");}
+  catch{setStorageNotice("پاک‌کردن پیش‌نویس انجام نشد.");}
+ };
  const completed=useMemo(()=>Object.values(details).filter(v=>v.trim()).length+skills.length+(experiences.length?1:0),[details,skills,experiences]);
  const update=(key,value)=>{setDetails(v=>({...v,[key]:value}));setSaved(false)};
  const addSkill=()=>{const value=skillInput.trim();if(value&&!skills.some(s=>s.toLowerCase()===value.toLowerCase())){setSkills(v=>[...v,value]);setSkillInput("");setSaved(false)}};
@@ -28,7 +56,7 @@ export default function ProfilePage(){
    </section>
   </main><aside className="profile-side-column"><section className="profile-card profile-status-card"><div className="profile-card-heading"><span className="profile-card-icon"><ShieldCheck size={18}/></span><div><h2>وضعیت تکمیل اطلاعات</h2><p>بر اساس فیلدهای همین پیش‌نویس</p></div></div><div className="profile-status-number">{completed}<small> مورد دارای اطلاعات</small></div><div className="profile-status-track"><i style={{width:Math.min(100,completed/7*100)+"%"}}/></div><small className="profile-status-caption">این شاخص فقط وضعیت فرم فعلی را نشان می‌دهد و وضعیت حساب ثبت‌شده نیست.</small></section>
    <section className="profile-card"><div className="profile-card-heading"><span className="profile-card-icon violet"><Eye size={18}/></span><div><h2>حریم خصوصی</h2><p>تنظیمات نمایشی محلی</p></div></div><label className="profile-setting-row"><span><b>نمایش پروفایل</b><small>وضعیت انتخابی در این پیش‌نمایش</small></span><select value={visibility} onChange={e=>{setVisibility(e.target.value);setSaved(false)}}><option value="private">خصوصی</option><option value="members">فقط اعضا</option><option value="public">عمومی</option></select></label><label className="profile-setting-row"><span><b>نمایش راه تماس</b><small>اطلاعات تماس در این صفحه دریافت نمی‌شود.</small></span><input type="checkbox" checked={contactVisible} onChange={e=>{setContactVisible(e.target.checked);setSaved(false)}}/></label><div className="profile-privacy-note"><EyeOff size={15}/> این گزینه‌ها هنوز روی دسترسی واقعی سایر کاربران اثری ندارند.</div></section>
-   <section className="profile-save-card"><div><Save size={17}/><b>پیش‌نویس شما</b></div><p>{saved?"تغییرات این صفحه در وضعیت محلی ثبت شدند.":"پس از تکمیل اطلاعات، می‌توانید وضعیت پیش‌نویس را بررسی کنید."}</p><button onClick={()=>setSaved(true)}><Check size={15}/> {saved?"پیش‌نویس بررسی شد":"ثبت وضعیت پیش‌نویس"}</button></section>
+   <section className="profile-save-card"><div><Save size={17}/><b>پیش‌نویس شما</b></div><p>{saved?"وضعیت پیش‌نویس به‌روز است.":"اطلاعات را در حافظهٔ همین دستگاه نگه دارید تا بعداً بازیابی کنید."}</p><button onClick={saveToDevice}><Save size={15}/> ذخیره روی این دستگاه</button>{localDraftAvailable&&<><button className="profile-restore-button" onClick={restoreFromDevice}><Check size={15}/> بازیابی پیش‌نویس ذخیره‌شده</button><button className="profile-clear-button" onClick={clearDeviceDraft}><Trash2 size={14}/> حذف پیش‌نویس دستگاه</button></>}{storageNotice&&<small className="profile-storage-notice" role="status">{storageNotice}</small>}</section>
   </aside></div>
  </div>;
 }
