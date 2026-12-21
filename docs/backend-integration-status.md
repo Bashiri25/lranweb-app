@@ -4,7 +4,7 @@
 
 - Branch: `integration/backend-consolidated`
 - Starting point: PR #38 head `a922174c9195dcc516f5b964483295be10897c2c`
-- Current integration commit: `24a9a07fb805ca4bc9edd6d4cc3b9ea9a7139a9d`
+- Current integration commit: `ee44ad706c46fc1362e1ac2bf86dcf8d5cd4f58c`
 - Base lineage: PR #38 is directly based on `main`; no unrelated frontend branch was included.
 
 ## Included in this integration slice
@@ -29,6 +29,7 @@ PR #3 is directly based on `main` and changes only `server/apps/accounts/tests.p
 - Adds regression coverage that logout blacklists the refresh token but does not deactivate/delete the account or its ideas, conversations, participants and messages.
 - Adds a test that OTP login after logout returns the same existing account rather than creating a duplicate.
 - No production account behavior was changed by this slice; it adds tests only.
+- The source PR branch was behind current `main` and lacked later platform-admin authentication regression tests. Its test additions were therefore ported onto the current `main` version instead of replacing the file wholesale; the existing tests were preserved.
 
 ## Not included
 
