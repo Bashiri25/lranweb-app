@@ -22,9 +22,17 @@ Follow-up cleanup in this branch:
 - Explicitly enables whitespace trimming on all three query fields.
 - Preserves the existing serializer and API behavior outside query normalization.
 
+## Second included slice: account data retention regression tests (PR #3)
+
+PR #3 is directly based on `main` and changes only `server/apps/accounts/tests.py`.
+
+- Adds regression coverage that logout blacklists the refresh token but does not deactivate/delete the account or its ideas, conversations, participants and messages.
+- Adds a test that OTP login after logout returns the same existing account rather than creating a duplicate.
+- No production account behavior was changed by this slice; it adds tests only.
+
 ## Not included
 
-No other PR has been merged or cherry-picked into this branch yet. In particular, the dependent chains for security defaults, messaging, group workflows, platform admin, equity governance, calendar and broad platform foundations remain separate.
+No other PR has been merged into this branch. The selected backend-only changes from PR #38 and the test-only change from PR #3 were applied selectively. In particular, the dependent chains for security defaults, messaging, group workflows, platform admin, equity governance, calendar and broad platform foundations remain separate.
 
 ## Verification status
 
