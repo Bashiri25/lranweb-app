@@ -65,3 +65,27 @@ class CommunityGroup(models.Model):
 
     def __str__(self):
         return self.conversation.title or self.get_group_type_display()
+
+
+class CommunityGroupManager(models.Model):
+    """کاربران دارای اختیار مدیریتی در یک گروه عمومی."""
+    group = models.ForeignKey(
+        CommunityGroup, on_delete=models.CASCADE, related_name="managers"
+    )
+    user = models.ForeignKey(
+        settings.AUTH_USER_MODEL, on_delete=models.CASCADE,
+        related_name="managed_community_groups",
+    )
+    assigned_by = models.ForeignKey(
+        settings.AUTH_USER_MODEL, on_delete=models.PROTECT,
+        related_name="community_group_manager_assignments",
+    )
+    created_at = models.DateTimeField(auto_now_add=True)
+
+    class Meta:
+        constraints = [
+            models.UniqueConstraint(
+                fields=["group", "user"],
+                name="unique_community_group_manager",
+            )
+        ]
