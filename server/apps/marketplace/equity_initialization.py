@@ -25,21 +25,34 @@ def _require_primary_admin(actor):
         raise PermissionDenied("این عملیات فقط برای دو مدیر اصلی پلتفرم مجاز است.")
 
 
+def _share_count(value, field, *, allow_zero=False):
+    if isinstance(value, bool):
+        raise ValidationError({field: "تعداد سهام باید عدد صحیح باشد."})
+    if isinstance(value, int):
+        parsed = value
+    elif isinstance(value, str) and value.strip().isdecimal():
+        parsed = int(value.strip())
+    else:
+        raise ValidationError({field: "تعداد سهام باید عدد صحیح باشد."})
+    minimum = 0 if allow_zero else 1
+    if parsed < minimum:
+        raise ValidationError({field: "تعداد سهام نامعتبر است."})
+    return parsed
+
+
 @transaction.atomic
 def submit_equity_initialization_proposal(*, actor, total_shares, first_shares, second_shares, note=""):
     admins = _primary_admins_for_update()
     _require_primary_admin(actor)
     if PlatformEquityConfiguration.objects.select_for_update().filter(singleton_key="platform").exists():
         raise ValidationError("دفتر سهام قبلاً مقداردهی شده است.")
-    try:
-        values = (total_shares, first_shares, second_shares)
-        if any(isinstance(value, bool) for value in values):
-            raise ValueError
-        total, first, second = (int(value) for value in values)
-    except (TypeError, ValueError):
-        raise ValidationError({"shares": "تعداد سهام باید عدد صحیح باشد."})
-    if total <= 0 or first < 0 or second < 0 or first + second != total:
-        raise ValidationError({"shares": "تعداد سهام نامعتبر است و مجموع سهم دو مدیر باید برابر کل سهام باشد."})
+
+    total = _share_count(total_shares, "total_shares")
+    first = _share_count(first_shares, "first_shares", allow_zero=True)
+    second = _share_count(second_shares, "second_shares", allow_zero=True)
+    if first + second != total:
+        raise ValidationError({"shares": "مجموع سهم دو مدیر باید دقیقاً برابر کل سهام باشد."})
+
     if PlatformEquityInitializationProposal.objects.select_for_update().filter(
         status=PlatformEquityInitializationProposal.Status.PENDING
     ).exists():
@@ -91,10 +104,8 @@ def decide_equity_initialization_proposal(*, actor, proposal_id, decision, note=
         if total != configuration.total_shares:
             raise ValidationError("مجموع سهام با تعداد کل سهام برابر نیست.")
         proposal.status = PlatformEquityInitializationProposal.Status.APPROVED
-        decision_code = "approved"
     else:
         proposal.status = PlatformEquityInitializationProposal.Status.REJECTED
-        decision_code = "rejected"
     proposal.decided_by = actor
     proposal.decided_at = now
     proposal.decision_note = str(note).strip()[:1000]
