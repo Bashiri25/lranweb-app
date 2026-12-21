@@ -84,3 +84,23 @@ class SecurityAuditEvent(models.Model):
         ordering = ["-created_at"]
         indexes = [models.Index(fields=["user", "-created_at"]),
                    models.Index(fields=["event_type", "-created_at"])]
+
+
+class UserSession(models.Model):
+    """A revocable, server-side session shared by access and refresh tokens."""
+    id = models.UUIDField(primary_key=True, default=uuid.uuid4, editable=False)
+    user = models.ForeignKey(User, on_delete=models.CASCADE, related_name="active_sessions")
+    refresh_jti = models.CharField(max_length=255, blank=True, db_index=True)
+    ip_address = models.GenericIPAddressField(null=True, blank=True)
+    user_agent = models.CharField(max_length=512, blank=True)
+    created_at = models.DateTimeField(auto_now_add=True)
+    last_seen_at = models.DateTimeField(null=True, blank=True)
+    expires_at = models.DateTimeField()
+    revoked_at = models.DateTimeField(null=True, blank=True)
+
+    class Meta:
+        ordering = ["-created_at"]
+        indexes = [
+            models.Index(fields=["user", "revoked_at"], name="accounts_us_user_revoke_idx"),
+            models.Index(fields=["user", "-created_at"], name="accounts_us_user_created_idx"),
+        ]
