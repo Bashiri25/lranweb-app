@@ -16,6 +16,7 @@ class NextReactSmokeTests(unittest.TestCase):
         cls.app_source = (SRC / "App.js").read_text(encoding="utf-8")
         cls.workspace_pages = (SRC / "pages" / "WorkspacePages.js").read_text(encoding="utf-8")
         cls.messenger_page = (SRC / "pages" / "MessengerPage.js").read_text(encoding="utf-8")
+        cls.dashboard_page = (SRC / "pages" / "DashboardPage.js").read_text(encoding="utf-8")
         cls.api_client = (SRC / "services" / "api.js").read_text(encoding="utf-8")
         cls.styles = (SRC / "styles.css").read_text(encoding="utf-8")
         cls.layout = (APP / "layout.js").read_text(encoding="utf-8")
@@ -64,6 +65,12 @@ class NextReactSmokeTests(unittest.TestCase):
         self.assertIn("import Header from './components/Header.js'", self.app_source)
         self.assertIn("from './pages/WorkspacePages.js'", self.app_source)
         self.assertIn("app-footer", self.app_source)
+        self.assertIn("import DashboardPage from './pages/DashboardPage.js'", self.app_source)
+        self.assertIn("element={<DashboardPage/>}", self.app_source)
+        self.assertIn("dashboard-hero", self.dashboard_page)
+        self.assertIn("dashboard-journey-grid", self.dashboard_page)
+        self.assertIn("dashboard-activity-panel", self.dashboard_page)
+        self.assertTrue((SRC / "pages" / "DashboardPage.js").is_file())
         self.assertIn("export function MarketplacePage()", self.workspace_pages)
         self.assertIn("import { MessengerPage } from './pages/MessengerPage.js'", self.app_source)
         self.assertIn("export function MessengerPage()", self.messenger_page)
@@ -99,8 +106,10 @@ class NextReactSmokeTests(unittest.TestCase):
         self.assertNotIn('"/messages"', self.api_client)
 
     def test_dashboard_does_not_claim_fake_member_metrics(self):
-        self.assertIn("['ایده‌های دنبال‌شده','—',Lightbulb]", self.app_source)
-        self.assertIn("پس از اتصال حساب", self.app_source)
+        self.assertIn('label: "ایده‌های دنبال‌شده"', self.dashboard_page)
+        self.assertIn('پس از اتصال حساب', self.dashboard_page)
+        self.assertIn('هنوز فعالیتی برای نمایش وجود ندارد', self.dashboard_page)
+        self.assertNotIn('عدد ساختگی', self.dashboard_page)
 
     def test_legacy_javascript_has_valid_syntax(self):
         result = subprocess.run(
