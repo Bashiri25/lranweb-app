@@ -231,3 +231,40 @@ class PlatformAdminAuthenticationTests(APITestCase):
         self.assertEqual(response.status_code, 200)
         access = AccessToken(response.data["access"])
         self.assertIs(access.get("platform_admin_mfa"), True)
+
+
+class PlatformAdminIdentityHelperTests(APITestCase):
+    def test_ordinary_user_is_not_a_platform_admin(self):
+        from .views import _is_platform_admin_user
+        user = User.objects.create_user(
+            username="ordinary-helper-user",
+            password="Strong-Password-928!",
+        )
+        self.assertFalse(_is_platform_admin_user(user))
+
+    def test_active_primary_admin_uses_canonical_identity_helper(self):
+        from .views import _is_platform_admin_user
+        admin = User.objects.create_user(
+            username="helper-primary-admin",
+            password="Strong-Password-928!",
+        )
+        PlatformAdminAccount.objects.create(
+            user=admin,
+            slot=PlatformAdminAccount.Slot.FIRST,
+            display_name="مدیر اصلی",
+        )
+        self.assertTrue(_is_platform_admin_user(admin))
+
+    def test_inactive_primary_admin_is_not_recognized(self):
+        from .views import _is_platform_admin_user
+        admin = User.objects.create_user(
+            username="helper-inactive-admin",
+            password="Strong-Password-928!",
+        )
+        PlatformAdminAccount.objects.create(
+            user=admin,
+            slot=PlatformAdminAccount.Slot.FIRST,
+            display_name="مدیر غیرفعال",
+            is_active=False,
+        )
+        self.assertFalse(_is_platform_admin_user(admin))
