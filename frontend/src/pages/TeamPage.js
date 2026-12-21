@@ -23,6 +23,6 @@ export default function TeamPage(){
   <section className="team-results"><div className="team-results-heading"><div><h2>افراد پیشنهادی</h2><p>اعضایی که امکان همکاری با آن‌ها برای حساب شما فراهم است.</p></div><span>۰ عضو</span></div>
    <div className="team-empty"><span><UserRoundSearch size={29}/></span><b>هنوز عضوی برای نمایش وجود ندارد</b><p>پس از اتصال سرویس اعضا و دریافت اطلاعات مجاز، افراد متناسب با معیارهای شما در این بخش نمایش داده می‌شوند.</p><small>هیچ پروفایل یا نتیجهٔ ساختگی در این صفحه نمایش داده نمی‌شود.</small></div>
   </section>
-  <section className="team-guidance"><div className="team-guidance-icon"><BriefcaseBusiness size={19}/></div><div><b>پیش از شروع همکاری، نیاز پروژه را روشن کنید</b><p>شرح مسئولیت، مهارت‌های ضروری، زمان موردنیاز و شیوهٔ ارتباط را مشخص کنید تا انتخاب هم‌تیمی دقیق‌تر باشد.</p></div><span><Code2 size={18}/><Palette size={18}/><ChartNoAxesCombined size={18}/></span></section>
+  <section className="team-guidance"><div className="team-guidance-icon"><BriefcaseBusiness size={19}/></div><div><b>پیش از شروع همکاری، نیاز پروژه را روشن کنید</b><p>شرح مسئولیت، مهارت‌های ضروری، زمان موردنیاز و شیوهٔ ارتباط را مشخص کنید تا انتخاب هم‌تیمی دقیق‌تر باشد.</p></div><span><Code2 size={18}/><Palette size={18}/><BarChart3 size={18}/></span></section>
  </div>;
 }
