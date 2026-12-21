@@ -16,6 +16,7 @@ class NextReactSmokeTests(unittest.TestCase):
         cls.app_source = (SRC / "App.js").read_text(encoding="utf-8")
         cls.workspace_pages = (SRC / "pages" / "WorkspacePages.js").read_text(encoding="utf-8")
         cls.messenger_page = (SRC / "pages" / "MessengerPage.js").read_text(encoding="utf-8")
+        cls.api_client = (SRC / "services" / "api.js").read_text(encoding="utf-8")
         cls.styles = (SRC / "styles.css").read_text(encoding="utf-8")
         cls.layout = (APP / "layout.js").read_text(encoding="utf-8")
         cls.bridge = (APP / "legacy-app.js").read_text(encoding="utf-8")
@@ -89,6 +90,17 @@ class NextReactSmokeTests(unittest.TestCase):
         self.assertFalse((ROOT / "tsconfig.json").exists())
         self.assertFalse((ROOT / "vite.config.js").exists())
         self.assertFalse((ROOT / "vite.config.ts").exists())
+
+    def test_api_client_is_configurable_and_defines_no_product_endpoints(self):
+        self.assertIn("createApiClient", self.api_client)
+        self.assertIn("NEXT_PUBLIC_API_BASE_URL", self.api_client)
+        self.assertIn("API_NOT_CONFIGURED", self.api_client)
+        self.assertNotIn('"/users"', self.api_client)
+        self.assertNotIn('"/messages"', self.api_client)
+
+    def test_dashboard_does_not_claim_fake_member_metrics(self):
+        self.assertIn("['ایده‌های دنبال‌شده','—',Lightbulb]", self.app_source)
+        self.assertIn("پس از اتصال حساب", self.app_source)
 
     def test_legacy_javascript_has_valid_syntax(self):
         result = subprocess.run(
