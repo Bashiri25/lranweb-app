@@ -10,7 +10,7 @@ python -m venv .venv
 # Linux/macOS: source .venv/bin/activate
 pip install -r requirements.txt
 copy .env.example .env
-python manage.py makemigrations accounts ideas teams experts marketplace workspace notifications documents messaging ai_gateway investments legal
+python manage.py makemigrations accounts ideas teams experts marketplace workspace notifications documents messaging investments legal
 python manage.py migrate
 python manage.py createsuperuser
 python manage.py runserver
@@ -22,9 +22,6 @@ python manage.py runserver
 2. از ریشه مخزن اجرا کن: `docker compose up --build`.
 3. API روی `http://localhost:8000` در دسترس است.
 این Compose مخصوص توسعه محلی است؛ برای سرور عمومی باید DEBUG خاموش، رمزهای قوی، HTTPS، سرور WSGI/ASGI مناسب، storage خصوصی و تنظیمات production اضافه شود. در اجرای اولیه Compose، migrationها ساخته و اعمال می‌شوند؛ پس از تثبیت مدل‌ها باید migrationهای نسخه‌بندی‌شده در Git نگهداری شوند.
-
-## محدودسازی درخواست AI
-درگاه AI فعلاً به ۵ درخواست در دقیقه برای هر کاربر محدود شده است. این محدودیت جایگزین سقف هزینه، بودجه ماهانه یا کنترل توکن نیست؛ آن‌ها هنوز باید پیاده‌سازی شوند.
 
 ## API
 - `/api/v1/health/` سلامت سرویس
@@ -38,12 +35,11 @@ python manage.py runserver
 - `/api/v1/notifications/` اعلان‌ها
 - `/api/v1/documents/` اسناد و دسترسی‌ها
 - `/api/v1/messaging/` پیام‌رسان خصوصی مستقل
-- `/api/v1/ai/` درگاه هوش مصنوعی
 - `/api/v1/investments/` پیشنهاد سرمایه‌گذاری و ثبت داخلی سهام
 - `/api/v1/agreements/` توافق‌نامه‌ها و گردش پاسخ
 
 ## هشدارهای مهم
-ماژول سهام فقط دفتر ثبت داخلی است و مالکیت حقوقی ایجاد نمی‌کند. توافق‌نامه‌ها فعلاً گردش تأیید داخل پلتفرم‌اند، نه امضای دیجیتال معتبر. پردازش ابری محتوای محرمانه در AI مسدود است؛ اطلاعات حساس هم بدون رضایت صریح ارسال نمی‌شود. پرداخت واقعی، تسویه، احراز هویت حقوقی، ذخیره‌سازی خصوصی فایل و امضای الکترونیکی معتبر هنوز نیازمند پیاده‌سازی و بررسی تخصصی‌اند. شبکه اجتماعی موجود دست‌نخورده باقی می‌ماند. ماژول‌ها پیش از انتشار عمومی نیازمند migrationهای نسخه‌بندی‌شده، تست خودکار و بازبینی امنیتی هستند. هرگز `.env` یا کلیدهای واقعی را در Git ثبت نکن.
+ماژول سهام فقط دفتر ثبت داخلی است و مالکیت حقوقی ایجاد نمی‌کند. توافق‌نامه‌ها فعلاً گردش تأیید داخل پلتفرم‌اند، نه امضای دیجیتال معتبر. پردازش ابری محتوای محرمانه در AI مسدود است؛ اطلاعات حساس هم بدون رضایت صریح ارسال نمی‌شود. قابلیت‌های هوش مصنوعی فعلاً از نسخه فعلی حذف شده‌اند و API فعالی برای آن ارائه نمی‌شود. پرداخت واقعی، تسویه، احراز هویت حقوقی، ذخیره‌سازی خصوصی فایل و امضای الکترونیکی معتبر هنوز نیازمند پیاده‌سازی و بررسی تخصصی‌اند. شبکه اجتماعی موجود دست‌نخورده باقی می‌ماند. ماژول‌ها پیش از انتشار عمومی نیازمند migrationهای نسخه‌بندی‌شده، تست خودکار و بازبینی امنیتی هستند. هرگز `.env` یا کلیدهای واقعی را در Git ثبت نکن.
 
 
 ## Investment module notes

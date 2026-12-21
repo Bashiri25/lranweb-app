@@ -15,7 +15,6 @@ urlpatterns = [
     path("api/v1/notifications/", include("apps.notifications.urls")),
     path("api/v1/documents/", include("apps.documents.urls")),
     path("api/v1/messaging/", include("apps.messaging.urls")),
-    path("api/v1/ai/", include("apps.ai_gateway.urls")),
     path("api/v1/investments/", include("apps.investments.urls")),
     path("api/v1/agreements/", include("apps.legal.urls")),
     path("api/v1/auth/token/", StandardUserTokenObtainPairView.as_view(), name="token_obtain_pair"),
