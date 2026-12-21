@@ -14,6 +14,7 @@ class NextReactSmokeTests(unittest.TestCase):
     def setUpClass(cls):
         cls.package = json.loads((ROOT / "package.json").read_text(encoding="utf-8"))
         cls.app_source = (SRC / "App.js").read_text(encoding="utf-8")
+        cls.workspace_pages = (SRC / "pages" / "WorkspacePages.js").read_text(encoding="utf-8")
         cls.styles = (SRC / "styles.css").read_text(encoding="utf-8")
         cls.layout = (APP / "layout.js").read_text(encoding="utf-8")
         cls.bridge = (APP / "legacy-app.js").read_text(encoding="utf-8")
@@ -59,19 +60,21 @@ class NextReactSmokeTests(unittest.TestCase):
             self.assertIn(route, self.app_source)
         self.assertIn("import Sidebar from './components/Sidebar.js'", self.app_source)
         self.assertIn("import Header from './components/Header.js'", self.app_source)
+        self.assertIn("from './pages/WorkspacePages.js'", self.app_source)
         self.assertIn("app-footer", self.app_source)
+        self.assertIn("export function MarketplacePage()", self.workspace_pages)
+        self.assertIn("export function MessengerPage()", self.workspace_pages)
         self.assertTrue((SRC / "components" / "Sidebar.js").is_file())
         self.assertTrue((SRC / "components" / "Header.js").is_file())
         self.assertTrue((SRC / "config" / "navigation.js").is_file())
 
     def test_private_chat_does_not_seed_fake_conversations(self):
-        start = self.app_source.find("function MessengerPage()")
-        end = self.app_source.find("function GenericPage(", start)
+        start = self.workspace_pages.find("export function MessengerPage()")
         self.assertGreaterEqual(start, 0)
-        chat = self.app_source[start:end if end >= 0 else None]
+        chat = self.workspace_pages[start:]
         self.assertNotIn("data-conversation-id", chat)
         self.assertNotIn("نمونه گفت‌وگو", chat)
-        self.assertIn("const demoConversations = [];", self.app_source)
+        self.assertIn("const demoConversations = [];", self.workspace_pages)
         self.assertIn("useState(null)", chat)
 
     def test_global_styles_are_balanced_and_rtl_ready(self):
