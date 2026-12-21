@@ -183,6 +183,12 @@ class NextReactSmokeTests(unittest.TestCase):
         self.assertIn(".mobile-bottom-nav{display:none!important}", tablet_styles)
         self.assertIn(":where(a,button,input,select,textarea,[tabindex]):focus-visible", tablet_styles)
 
+    def test_team_page_uses_an_imported_chart_icon(self):
+        team_page = (SRC / "pages" / "TeamPage.js").read_text(encoding="utf-8")
+        self.assertIn("BarChart3", team_page.split("from \"lucide-react\"")[0])
+        self.assertIn("<BarChart3 size={18}/>", team_page)
+        self.assertNotIn("<ChartNoAxesCombined", team_page)
+
     def test_legacy_javascript_has_valid_syntax(self):
         result = subprocess.run(
             ["node", "--check", str(ROOT / "app.js")],
