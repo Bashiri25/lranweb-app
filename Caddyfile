@@ -1,4 +1,5 @@
 {$DOMAIN} {
+	tls {$ACME_EMAIL}
 	encode zstd gzip
 
 	@static path /static/*
