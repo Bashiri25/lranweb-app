@@ -179,3 +179,29 @@ class CommunityGroupModerationLog(models.Model):
     def delete(self, *args, **kwargs):
         raise ValidationError("سوابق مدیریتی گروه قابل حذف نیستند.")
 
+
+
+class MessageEdit(models.Model):
+    """نسخه قبلی متن پیام؛ فقط برای اعضای مجاز همان گفتگو قابل مشاهده است."""
+    message = models.ForeignKey(
+        Message, on_delete=models.CASCADE, related_name="edit_history"
+    )
+    editor = models.ForeignKey(
+        settings.AUTH_USER_MODEL, on_delete=models.PROTECT, related_name="message_edits"
+    )
+    previous_body = models.TextField(max_length=5000)
+    edited_at = models.DateTimeField(auto_now_add=True)
+
+    class Meta:
+        ordering = ["-edited_at", "-pk"]
+        indexes = [
+            models.Index(fields=["message", "edited_at"], name="msg_edit_history_idx"),
+        ]
+
+    def save(self, *args, **kwargs):
+        if self.pk and MessageEdit.objects.filter(pk=self.pk).exists():
+            raise ValidationError("تاریخچه ویرایش پیام قابل تغییر نیست.")
+        return super().save(*args, **kwargs)
+
+    def delete(self, *args, **kwargs):
+        raise ValidationError("تاریخچه ویرایش پیام قابل حذف نیست.")
