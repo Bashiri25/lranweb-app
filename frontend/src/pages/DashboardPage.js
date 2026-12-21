@@ -1,7 +1,7 @@
 import { NavLink } from "react-router-dom";
 import {
   ArrowLeft, ArrowUpLeft, Bell, BriefcaseBusiness, CheckCircle2, Compass,
-  FolderKanban, Lightbulb, MessageCircle, Plus, ShieldCheck, Sparkles,
+  FolderKanban, Lightbulb, MessageCircle, Plus, ShieldCheck,
   Users, WalletCards, Zap,
 } from "lucide-react";
 
