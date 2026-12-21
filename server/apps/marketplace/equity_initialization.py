@@ -4,7 +4,7 @@ from rest_framework.exceptions import PermissionDenied, ValidationError
 
 from .models import (
     PlatformAdminAccount, PlatformEquityConfiguration, PlatformEquityHolding,
-    PlatformEquityInitializationProposal,
+    PlatformEquityInitializationProposal, PlatformEquityLedgerEntry,
 )
 
 
@@ -75,8 +75,18 @@ def decide_equity_initialization_proposal(*, actor, proposal_id, decision, note=
         configuration = PlatformEquityConfiguration.objects.create(
             singleton_key="platform", total_shares=proposal.total_shares, initialized_by=proposal.requested_by
         )
-        PlatformEquityHolding.objects.create(user=admins[PlatformAdminAccount.Slot.FIRST].user, shares=proposal.first_shares)
-        PlatformEquityHolding.objects.create(user=admins[PlatformAdminAccount.Slot.SECOND].user, shares=proposal.second_shares)
+        first_user = admins[PlatformAdminAccount.Slot.FIRST].user
+        second_user = admins[PlatformAdminAccount.Slot.SECOND].user
+        PlatformEquityHolding.objects.create(user=first_user, shares=proposal.first_shares)
+        PlatformEquityHolding.objects.create(user=second_user, shares=proposal.second_shares)
+        for holder, shares in ((first_user, proposal.first_shares), (second_user, proposal.second_shares)):
+            if shares:
+                PlatformEquityLedgerEntry.objects.create(
+                    holder=holder, actor=actor,
+                    entry_type=PlatformEquityLedgerEntry.EntryType.INITIAL_ALLOCATION,
+                    shares_delta=shares, balance_before=0, balance_after=shares,
+                    note="تخصیص اولیه دفتر سهام پس از تأیید مدیر دوم",
+                )
         total = sum(PlatformEquityHolding.objects.values_list("shares", flat=True))
         if total != configuration.total_shares:
             raise ValidationError("مجموع سهام با تعداد کل سهام برابر نیست.")
