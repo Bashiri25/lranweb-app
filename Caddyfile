@@ -1,4 +1,4 @@
-${DOMAIN} {
+{$DOMAIN} {
 	encode zstd gzip
 
 	@static path /static/*
