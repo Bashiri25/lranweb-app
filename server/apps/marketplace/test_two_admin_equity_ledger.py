@@ -4,7 +4,7 @@ from rest_framework.exceptions import PermissionDenied, ValidationError
 
 from .models import (
     PlatformAdminAccount, PlatformEquityConfiguration, PlatformEquityHolding,
-    PlatformEquityInitializationProposal, PlatformEquityTransferRequest,
+    PlatformEquityInitializationProposal, PlatformEquityTransferRequest, PlatformEquityLedgerEntry,
 )
 from .equity_initialization import submit_equity_initialization_proposal, decide_equity_initialization_proposal
 from .platform_equity import submit_platform_equity_transfer, decide_platform_equity_transfer
@@ -59,6 +59,10 @@ class TwoAdminEquityLedgerTests(TestCase):
         self.assertEqual(PlatformEquityHolding.objects.get(user=self.recipient).shares, 1200)
         self.assertEqual(sum(PlatformEquityHolding.objects.values_list("shares", flat=True)), 10000)
         self.assertEqual(request.decisions.count(), 1)
+        entries = list(PlatformEquityLedgerEntry.objects.filter(transfer=request).order_by("entry_type"))
+        self.assertEqual(len(entries), 2)
+        self.assertEqual(sum(item.shares_delta for item in entries), 0)
+        self.assertEqual(PlatformEquityLedgerEntry.objects.filter(entry_type="initial_allocation").count(), 2)
 
     def test_rejected_transfer_does_not_change_balances(self):
         self.initialize()
@@ -80,3 +84,25 @@ class TwoAdminEquityLedgerTests(TestCase):
         self.initialize()
         self.assertFalse(PlatformAdminAccount.objects.filter(user=self.recipient, is_active=True).exists())
         self.assertEqual(PlatformEquityHolding.objects.get(user=self.recipient).shares, 0)
+
+
+    def test_ledger_reconciles_every_holder_after_transfer(self):
+        self.initialize()
+        request = submit_platform_equity_transfer(
+            actor=self.first, target_user_id=self.recipient.pk, shares=1500
+        )
+        decide_platform_equity_transfer(actor=self.second, request_id=request.pk, decision="approved")
+        for holding in PlatformEquityHolding.objects.all():
+            ledger_total = sum(PlatformEquityLedgerEntry.objects.filter(
+                holder=holding.user
+            ).values_list("shares_delta", flat=True))
+            self.assertEqual(ledger_total, holding.shares)
+
+    def test_ledger_entries_are_immutable_and_cannot_be_deleted(self):
+        self.initialize()
+        entry = PlatformEquityLedgerEntry.objects.get(entry_type="initial_allocation")
+        with self.assertRaises(RuntimeError):
+            entry.delete()
+        entry.note = "دستکاری"
+        with self.assertRaises(RuntimeError):
+            entry.save()
