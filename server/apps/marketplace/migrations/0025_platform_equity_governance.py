@@ -7,28 +7,6 @@ class Migration(migrations.Migration):
     dependencies = [
         migrations.swappable_dependency(settings.AUTH_USER_MODEL),
         ("marketplace", "0024_one_pending_payment_per_order"),
-        migrations.CreateModel(
-            name="PlatformEquityInitializationProposal",
-            fields=[
-                ("id", models.BigAutoField(auto_created=True, primary_key=True, serialize=False, verbose_name="ID")),
-                ("total_shares", models.PositiveBigIntegerField()),
-                ("first_shares", models.PositiveBigIntegerField()),
-                ("second_shares", models.PositiveBigIntegerField()),
-                ("status", models.CharField(choices=[("pending", "در انتظار تأیید"), ("approved", "تأییدشده"), ("rejected", "ردشده")], default="pending", max_length=12)),
-                ("note", models.CharField(blank=True, max_length=500)),
-                ("decision_note", models.CharField(blank=True, max_length=1000)),
-                ("created_at", models.DateTimeField(auto_now_add=True)),
-                ("decided_at", models.DateTimeField(blank=True, null=True)),
-                ("decided_by", models.ForeignKey(blank=True, null=True, on_delete=django.db.models.deletion.PROTECT, related_name="platform_equity_initialization_decisions", to=settings.AUTH_USER_MODEL)),
-                ("requested_by", models.ForeignKey(on_delete=django.db.models.deletion.PROTECT, related_name="platform_equity_initialization_proposals", to=settings.AUTH_USER_MODEL)),
-            ],
-            options={"ordering": ["-created_at"]},
-        ),
-        migrations.AddConstraint(model_name="platformequityinitializationproposal", constraint=models.CheckConstraint(condition=models.Q(total_shares__gt=0), name="equity_proposal_total_positive")),
-        migrations.AddConstraint(model_name="platformequityinitializationproposal", constraint=models.CheckConstraint(condition=models.Q(first_shares__gte=0), name="equity_proposal_first_nonnegative")),
-        migrations.AddConstraint(model_name="platformequityinitializationproposal", constraint=models.CheckConstraint(condition=models.Q(second_shares__gte=0), name="equity_proposal_second_nonnegative")),
-        migrations.AddConstraint(model_name="platformequityinitializationproposal", constraint=models.UniqueConstraint(condition=models.Q(status="pending"), fields=("status",), name="one_pending_equity_initialization")),
-        migrations.AddConstraint(model_name="platformequityinitializationproposal", constraint=models.CheckConstraint(condition=models.Q(decided_by__isnull=True) | ~models.Q(decided_by=models.F("requested_by")), name="equity_proposal_two_admins")),
     ]
 
     operations = [
@@ -98,4 +76,27 @@ class Migration(migrations.Migration):
                 ("request", models.ForeignKey(on_delete=django.db.models.deletion.PROTECT, related_name="decisions", to="marketplace.platformequitytransferrequest")),
             ],
         ),
+
+        migrations.CreateModel(
+            name="PlatformEquityInitializationProposal",
+            fields=[
+                ("id", models.BigAutoField(auto_created=True, primary_key=True, serialize=False, verbose_name="ID")),
+                ("total_shares", models.PositiveBigIntegerField()),
+                ("first_shares", models.PositiveBigIntegerField()),
+                ("second_shares", models.PositiveBigIntegerField()),
+                ("status", models.CharField(choices=[("pending", "در انتظار تأیید"), ("approved", "تأییدشده"), ("rejected", "ردشده")], default="pending", max_length=12)),
+                ("note", models.CharField(blank=True, max_length=500)),
+                ("decision_note", models.CharField(blank=True, max_length=1000)),
+                ("created_at", models.DateTimeField(auto_now_add=True)),
+                ("decided_at", models.DateTimeField(blank=True, null=True)),
+                ("decided_by", models.ForeignKey(blank=True, null=True, on_delete=django.db.models.deletion.PROTECT, related_name="platform_equity_initialization_decisions", to=settings.AUTH_USER_MODEL)),
+                ("requested_by", models.ForeignKey(on_delete=django.db.models.deletion.PROTECT, related_name="platform_equity_initialization_proposals", to=settings.AUTH_USER_MODEL)),
+            ],
+            options={"ordering": ["-created_at"]},
+        ),
+        migrations.AddConstraint(model_name="platformequityinitializationproposal", constraint=models.CheckConstraint(condition=models.Q(total_shares__gt=0), name="equity_proposal_total_positive")),
+        migrations.AddConstraint(model_name="platformequityinitializationproposal", constraint=models.CheckConstraint(condition=models.Q(first_shares__gte=0), name="equity_proposal_first_nonnegative")),
+        migrations.AddConstraint(model_name="platformequityinitializationproposal", constraint=models.CheckConstraint(condition=models.Q(second_shares__gte=0), name="equity_proposal_second_nonnegative")),
+        migrations.AddConstraint(model_name="platformequityinitializationproposal", constraint=models.UniqueConstraint(condition=models.Q(status="pending"), fields=("status",), name="one_pending_equity_initialization")),
+        migrations.AddConstraint(model_name="platformequityinitializationproposal", constraint=models.CheckConstraint(condition=models.Q(decided_by__isnull=True) | ~models.Q(decided_by=models.F("requested_by")), name="equity_proposal_two_admins")),
     ]
