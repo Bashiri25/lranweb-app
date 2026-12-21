@@ -95,6 +95,23 @@ class ProductListCreateView(generics.ListCreateAPIView):
         if q: qs = qs.filter(Q(title__icontains=q) | Q(description__icontains=q))
         return qs.distinct()
 
+    def create(self, request, *args, **kwargs):
+        raw_store_id = request.data.get("target_store_id")
+        if raw_store_id not in (None, ""):
+            try:
+                store_id = int(raw_store_id)
+            except (TypeError, ValueError):
+                store_id = None
+            if store_id is not None:
+                store = SellerProfile.objects.filter(pk=store_id).first()
+                if store is None or not store_has_permission(
+                    request.user, store, "manage_products"
+                ):
+                    raise PermissionDenied(
+                        "برای ثبت محصول در این فروشگاه مجوز مدیریت محصولات لازم است."
+                    )
+        return super().create(request, *args, **kwargs)
+
     def perform_create(self, serializer):
         store_id = serializer.validated_data.pop("target_store_id", None)
         owned_stores = SellerProfile.objects.filter(user=self.request.user).order_by("id")
