@@ -708,6 +708,23 @@ class CommunityGroupModerationTests(APITestCase):
         logs = self.client.get(self.endpoint)
         self.assertEqual(logs.status_code, 200)
         self.assertEqual(len(logs.data), 2)
+        roster = self.client.get(self.members_url)
+        self.assertEqual(roster.status_code, 200)
+        banned_row = next(
+            row for row in roster.data
+            if row["user_public_id"] == str(self.target.public_id)
+        )
+        self.assertTrue(banned_row["is_banned"])
+        self.assertFalse(banned_row["is_active"])
+
+        from django.core.exceptions import ValidationError
+        from apps.messaging.models import CommunityGroupModerationLog
+        log = CommunityGroupModerationLog.objects.filter(group=self.group).first()
+        log.reason = "تغییر غیرمجاز"
+        with self.assertRaises(ValidationError):
+            log.save()
+        with self.assertRaises(ValidationError):
+            log.delete()
 
         self.client.force_authenticate(self.owner)
         unbanned = self.client.post(self.endpoint, {
