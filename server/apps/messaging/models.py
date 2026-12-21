@@ -54,6 +54,7 @@ class CommunityGroup(models.Model):
     created_by = models.ForeignKey(settings.AUTH_USER_MODEL, on_delete=models.PROTECT, null=True, blank=True, related_name="created_community_groups")
     description = models.TextField(blank=True, default="")
     show_previous_messages_to_new_members = models.BooleanField(default=False)
+    requires_approval = models.BooleanField(default=False)
     group_type = models.CharField(max_length=24, choices=GroupType.choices, default=GroupType.CITY)
     city = models.CharField(max_length=100, blank=True, default="")
     is_active = models.BooleanField(default=True)
@@ -87,5 +88,41 @@ class CommunityGroupManager(models.Model):
             models.UniqueConstraint(
                 fields=["group", "user"],
                 name="unique_community_group_manager",
+            )
+        ]
+
+
+class CommunityGroupJoinRequest(models.Model):
+    class Status(models.TextChoices):
+        PENDING = "pending", "در انتظار بررسی"
+        APPROVED = "approved", "تأیید شده"
+        REJECTED = "rejected", "رد شده"
+
+    public_id = models.UUIDField(default=uuid.uuid4, unique=True, editable=False)
+    group = models.ForeignKey(
+        CommunityGroup, on_delete=models.CASCADE, related_name="join_requests"
+    )
+    user = models.ForeignKey(
+        settings.AUTH_USER_MODEL, on_delete=models.CASCADE,
+        related_name="community_group_join_requests",
+    )
+    message = models.TextField(max_length=500, blank=True, default="")
+    status = models.CharField(
+        max_length=16, choices=Status.choices, default=Status.PENDING
+    )
+    created_at = models.DateTimeField(auto_now_add=True)
+    reviewed_at = models.DateTimeField(null=True, blank=True)
+    reviewed_by = models.ForeignKey(
+        settings.AUTH_USER_MODEL, on_delete=models.PROTECT,
+        null=True, blank=True, related_name="reviewed_community_group_requests",
+    )
+
+    class Meta:
+        ordering = ["created_at"]
+        constraints = [
+            models.UniqueConstraint(
+                fields=["group", "user"],
+                condition=models.Q(status="pending"),
+                name="one_pending_group_join_request",
             )
         ]
