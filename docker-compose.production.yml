@@ -2,8 +2,6 @@ services:
   db:
     image: postgres:16-alpine
     restart: unless-stopped
-    env_file:
-      - ./server/.env
     environment:
       POSTGRES_DB: ${DB_NAME:?Set DB_NAME in the root .env file}
       POSTGRES_USER: ${DB_USER:?Set DB_USER in the root .env file}
@@ -27,6 +25,9 @@ services:
       - ./server/.env
     environment:
       DB_ENGINE: postgres
+      DB_NAME: ${DB_NAME:?Set DB_NAME in the root .env file}
+      DB_USER: ${DB_USER:?Set DB_USER in the root .env file}
+      DB_PASSWORD: ${DB_PASSWORD:?Set DB_PASSWORD in the root .env file}
       DB_HOST: db
       DB_PORT: "5432"
       PRIVATE_DOCUMENT_ROOT: /app/private_documents
@@ -49,7 +50,7 @@ services:
         - CMD
         - python
         - -c
-        - "import urllib.request; urllib.request.urlopen('http://127.0.0.1:8000/api/v1/health/', timeout=3)"
+        - "import urllib.request; request=urllib.request.Request('http://127.0.0.1:8000/api/v1/health/', headers={'X-Forwarded-Proto': 'https'}); urllib.request.urlopen(request, timeout=3)"
       interval: 15s
       timeout: 5s
       retries: 5
