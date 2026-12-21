@@ -4,9 +4,11 @@ from rest_framework import generics, permissions, status
 from rest_framework.exceptions import PermissionDenied
 from rest_framework.response import Response
 from rest_framework.views import APIView
+
 from .models import Idea, IdeaBookmark, IdeaStatus
-from .serializers import IdeaSerializer
+from .serializers import IdeaListQuerySerializer, IdeaSerializer
 from .permissions import IsOwnerOrPublicReadOnly
+
 
 class IdeaListCreateView(generics.ListCreateAPIView):
     serializer_class = IdeaSerializer
@@ -19,7 +21,10 @@ class IdeaListCreateView(generics.ListCreateAPIView):
             qs = qs.filter(Q(status=IdeaStatus.PUBLISHED, visibility="public") | Q(owner=user))
         else:
             qs = qs.filter(status=IdeaStatus.PUBLISHED, visibility="public")
-        params = self.request.query_params
+
+        query = IdeaListQuerySerializer(data=self.request.query_params)
+        query.is_valid(raise_exception=True)
+        params = query.validated_data
         industry = params.get("industry")
         search = params.get("q")
         stage = params.get("stage")
@@ -28,11 +33,16 @@ class IdeaListCreateView(generics.ListCreateAPIView):
         if stage:
             qs = qs.filter(stage=stage)
         if search:
-            qs = qs.filter(Q(title__icontains=search) | Q(summary__icontains=search) | Q(description__icontains=search))
+            qs = qs.filter(
+                Q(title__icontains=search)
+                | Q(summary__icontains=search)
+                | Q(description__icontains=search)
+            )
         return qs
 
     def perform_create(self, serializer):
         serializer.save(owner=self.request.user)
+
 
 class IdeaDetailView(generics.RetrieveUpdateDestroyAPIView):
     serializer_class = IdeaSerializer
@@ -50,6 +60,7 @@ class IdeaDetailView(generics.RetrieveUpdateDestroyAPIView):
             instance.published_at = timezone.now()
             instance.save(update_fields=["published_at"])
 
+
 class PublishIdeaView(APIView):
     permission_classes = [permissions.IsAuthenticated]
 
@@ -65,11 +76,14 @@ class PublishIdeaView(APIView):
         idea.save(update_fields=["status", "published_at", "updated_at"])
         return Response(IdeaSerializer(idea, context={"request": request}).data)
 
+
 class BookmarkIdeaView(APIView):
     permission_classes = [permissions.IsAuthenticated]
 
     def post(self, request, public_id):
-        idea = generics.get_object_or_404(Idea, public_id=public_id, status=IdeaStatus.PUBLISHED, visibility="public")
+        idea = generics.get_object_or_404(
+            Idea, public_id=public_id, status=IdeaStatus.PUBLISHED, visibility="public"
+        )
         if idea.owner_id == request.user.id:
             raise PermissionDenied("نمی‌توانی ایده خودت را ذخیره کنی.")
         bookmark, created = IdeaBookmark.objects.get_or_create(user=request.user, idea=idea)
