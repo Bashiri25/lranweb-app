@@ -10,6 +10,7 @@ import IdeasPage from './pages/IdeasPage.js';
 import MarketLandingPage from './pages/MarketLandingPage.js';
 import WorkspaceLandingPage from './pages/WorkspaceLandingPage.js';
 import ProfilePage from './pages/ProfilePage.js';
+import SettingsPage from './pages/SettingsPage.js';
 import {
   Activity,
   ArrowLeft,
@@ -52,7 +53,8 @@ const pageInfo = {
   team:['پیدا کردن هم‌تیمی','برای همکاری، افراد و مهارت‌های مکمل را پیدا کنید.'],
   saved:['ذخیره‌شده‌ها','محتوا و فرصت‌های ذخیره‌شده خود را یکجا ببینید.'],
   notifications:['اعلان‌ها','به‌روزرسانی‌ها و هشدارهای مرتبط با حساب شما.'],
-  profile:['پروفایل من','اطلاعات و تنظیمات حساب خود را مدیریت کنید.']
+  profile:['پروفایل من','اطلاعات و تنظیمات حساب خود را مدیریت کنید.'],
+  settings:['تنظیمات حساب','امنیت، نشست‌ها، اعلان‌ها و حریم خصوصی حساب خود را مدیریت کنید.']
 };
 const sectionContent = {
  ideas:{icon:Lightbulb,tag:'ایده تا اجرا',title:'ایده‌ات را به اشتراک بگذار',body:'ایده‌ها را بررسی کن، بازخورد بگیر و افراد علاقه‌مند به همکاری را پیدا کن.',cards:[['ثبت و معرفی ایده','مسئله، راهکار و مسیر پیشنهادی خودت را روشن و ساختارمند معرفی کن.',Plus],['بازخورد و ارزیابی','نظرها و پیشنهادهای اعضا را برای بهترشدن ایده جمع‌آوری کن.',MessageCircle],['همکاری روی ایده','برای توسعه ایده، هم‌تیمی و تخصص مکمل پیدا کن.',Users ]],action:['پیدا کردن هم‌تیمی','/team']},
@@ -84,6 +86,6 @@ function App(){
  const location=useLocation();
  const key=location.pathname.replace('/','')||'home';
  const page=pageInfo[key]||pageInfo.home;
- return <div className="app-shell"><Sidebar/><main className="main"><Header title={page[0]}/><div className="page-content"><Routes><Route path="/" element={<Navigate to="/home" replace/>}/><Route path="/home" element={<DashboardPage/>}/><Route path="/ideas" element={<IdeasPage/>}/><Route path="/market" element={<MarketLandingPage/>}/><Route path="/stores" element={<StoreDirectoryPage/>}/><Route path="/product" element={<ProductComparisonPage/>}/><Route path="/investment" element={<InvestmentPage/>}/><Route path="/workspace" element={<WorkspaceLandingPage/>}/><Route path="/my-stores" element={<MyStoresPage/>}/><Route path="/messages" element={<MessengerPage/>}/><Route path="/profile" element={<ProfilePage/>}/>{Object.entries(pageInfo).filter(([id])=>!["home","ideas","market","investment","workspace","stores","product","my-stores","messages","profile"].includes(id)).map(([id,info])=><Route key={id} path={"/"+id} element={<GenericPage page={info} pageId={id}/>}/>) }<Route path="*" element={<Navigate to="/home" replace/>}/></Routes></div><footer className="app-footer"><div className="footer-brand"><span className="footer-brand-mark"><Lightbulb size={20}/></span><div><b>ایده‌آفرین</b><small>فضای خلق، همکاری و رشد</small></div></div><p>زیرساختی برای تبدیل ایده‌ها به همکاری‌ها و فرصت‌های واقعی.</p><nav className="footer-links"><NavLink to="/home">خانه</NavLink><NavLink to="/market">بازار</NavLink><NavLink to="/investment">سرمایه‌گذاری</NavLink><NavLink to="/messages">گپ‌ها</NavLink><NavLink to="/profile">حساب کاربری</NavLink></nav><div className="footer-bottom"><span>© {new Date().getFullYear()} ایده‌آفرین — تمامی حقوق محفوظ است.</span><span><i/> نسخه وب واکنش‌گرا</span></div></footer></main></div>;
+ return <div className="app-shell"><Sidebar/><main className="main"><Header title={page[0]}/><div className="page-content"><Routes><Route path="/" element={<Navigate to="/home" replace/>}/><Route path="/home" element={<DashboardPage/>}/><Route path="/ideas" element={<IdeasPage/>}/><Route path="/market" element={<MarketLandingPage/>}/><Route path="/stores" element={<StoreDirectoryPage/>}/><Route path="/product" element={<ProductComparisonPage/>}/><Route path="/investment" element={<InvestmentPage/>}/><Route path="/workspace" element={<WorkspaceLandingPage/>}/><Route path="/my-stores" element={<MyStoresPage/>}/><Route path="/messages" element={<MessengerPage/>}/><Route path="/profile" element={<ProfilePage/>}/><Route path="/settings" element={<SettingsPage/>}/>{Object.entries(pageInfo).filter(([id])=>!["home","ideas","market","investment","workspace","stores","product","my-stores","messages","profile","settings"].includes(id)).map(([id,info])=><Route key={id} path={"/"+id} element={<GenericPage page={info} pageId={id}/>}/>) }<Route path="*" element={<Navigate to="/home" replace/>}/></Routes></div><footer className="app-footer"><div className="footer-brand"><span className="footer-brand-mark"><Lightbulb size={20}/></span><div><b>ایده‌آفرین</b><small>فضای خلق، همکاری و رشد</small></div></div><p>زیرساختی برای تبدیل ایده‌ها به همکاری‌ها و فرصت‌های واقعی.</p><nav className="footer-links"><NavLink to="/home">خانه</NavLink><NavLink to="/market">بازار</NavLink><NavLink to="/investment">سرمایه‌گذاری</NavLink><NavLink to="/messages">گپ‌ها</NavLink><NavLink to="/profile">حساب کاربری</NavLink></nav><div className="footer-bottom"><span>© {new Date().getFullYear()} ایده‌آفرین — تمامی حقوق محفوظ است.</span><span><i/> نسخه وب واکنش‌گرا</span></div></footer></main></div>;
 }
 export default App;
