@@ -70,7 +70,7 @@ export default function MarketLandingPage() {
     <section className="market-showcase-section">
       <div className="market-showcase-heading"><div><span className="market-showcase-overline">EXPLORE CATEGORIES</span><h2>از کدام دسته شروع می‌کنی؟</h2><p>دستهٔ موردنظرت را انتخاب کن تا مسیر جست‌وجو کوتاه‌تر شود.</p></div><span className="market-heading-mark"><Grid2X2 size={18}/></span></div>
       <div className="market-category-grid">
-        {categories.map(({name,icon:Icon,count},i)=><button key={name} onClick={()=>{setCategory(name);document.getElementById("market-products")?.scrollIntoView({behavior:"smooth"});}} className={"market-category-card"+(category===name?" selected":"")}><span className={"market-category-icon category-"+i}><Icon size={20}/></span><b>{name}</b><small>{count}</small><ArrowLeft size={15}/></button>)}
+        {categories.map(({name,icon:Icon,count},i)=><button key={name} onClick={()=>{setCategory(name);document.getElementById("market-products")?.scrollIntoView({behavior:"smooth"});}} className={"market-category-card"+(category===name?" selected":"")} aria-pressed={category===name}><span className={"market-category-icon category-"+i}><Icon size={20}/></span><b>{name}</b><small>{count}</small><ArrowLeft size={15}/></button>)}
       </div>
     </section>
 
@@ -82,7 +82,7 @@ export default function MarketLandingPage() {
         <label className="market-sort-select"><span>مرتب‌سازی:</span><select value={sort} onChange={e=>setSort(e.target.value)}><option>پیشنهادی</option><option>جدیدترین</option><option>محبوب‌ترین</option></select></label>
       </div>
       {filtersOpen&&<div className="market-filter-drawer"><div><b>وضعیت فروشنده</b><span>تأییدشده / در انتظار بررسی</span></div><div><b>محدودهٔ قیمت</b><span>پس از دریافت قیمت‌های معتبر</span></div><div><b>شرایط ارسال</b><span>ارسال، دریافت حضوری و ضمانت</span></div><span className="market-filter-note"><ShieldCheck size={14}/> فیلترها پس از اتصال به اطلاعات واقعی فعال می‌شوند.</span></div>}
-      <div className="market-active-categories">{categories.slice(0,5).map(x=><button key={x.name} className={category===x.name?"active":""} onClick={()=>setCategory(x.name)}>{x.name}</button>)}</div>
+      <div className="market-active-categories">{categories.slice(0,5).map(x=><button key={x.name} className={category===x.name?"active":""} aria-pressed={category===x.name} onClick={()=>setCategory(x.name)}>{x.name}</button>)}</div>
       <div className="market-product-grid">
         {filtered.map((product,i)=><article className="market-product-card" key={product.title}>
           <div className={"market-product-visual product-"+product.tone}><span className="market-demo-label">نمونهٔ طراحی</span><button onClick={()=>toggleSaved(product.title)} className={"market-save-button"+(saved.includes(product.title)?" saved":"")} aria-label="ذخیره محصول"><Heart size={17} fill={saved.includes(product.title)?"currentColor":"none"}/></button><div className="market-product-object">{product.symbol}</div><span className="market-product-number">0{i+1}</span></div>
