@@ -31,6 +31,27 @@ PR #3 is directly based on `main` and changes only `server/apps/accounts/tests.p
 - No production account behavior was changed by this slice; it adds tests only.
 - The source PR branch was behind current `main` and lacked later platform-admin authentication regression tests. Its test additions were therefore ported onto the current `main` version instead of replacing the file wholesale; the existing tests were preserved.
 
+## Third included slice: production security settings (selective PR #1 review)
+
+A small, isolated subset of PR #1 was applied directly to the current integration settings, without importing its unrelated application, model, or migration changes:
+
+- `DEBUG` now defaults to false; local development must explicitly set `DJANGO_DEBUG=True`.
+- `DJANGO_SECRET_KEY` is required; production requires at least 50 characters.
+- Empty production `ALLOWED_HOSTS` is rejected.
+- HTTPS redirect, secure cookies and HSTS default on when `DEBUG=False`, with environment overrides for a correctly configured deployment.
+- SameSite=Lax is set for session and CSRF cookies.
+- Baseline anonymous/user DRF throttling is enabled.
+
+This change does not configure a reverse-proxy trust header. That must only be added after the actual proxy topology is known and the proxy is configured to overwrite forwarded headers.
+
+## Security review findings: PR #2 is not ready for selective merge
+
+- PR #2 is based on PR #1's branch, not current `main`; its mergeability applies only to that base.
+- Its `0002_usersession` migration also adds `city`, `auto_join_city_groups` and `allow_personalized_recommendations` to User. Those fields already exist in the current main User model, so this migration must be reconciled against current main migrations before it can be used.
+- The session-bound JWT implementation touches token issuance, OTP login, password reset, logout, logout-all and refresh rotation. It must be ported as one coherent unit with tests, not as isolated files.
+- The PR's own description says all existing tokens without a session ID will be rejected after deployment; this is a breaking re-login event and needs a planned deployment window.
+- The PR itself states its tests have not been run and malware scanning/quarantine is still a deployment requirement.
+
 ## Not included
 
 No other PR has been merged into this branch. The selected backend-only changes from PR #38 and the test-only change from PR #3 were applied selectively. In particular, the dependent chains for security defaults, messaging, group workflows, platform admin, equity governance, calendar and broad platform foundations remain separate.
