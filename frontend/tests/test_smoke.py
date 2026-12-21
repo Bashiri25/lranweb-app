@@ -194,6 +194,7 @@ class NextReactSmokeTests(unittest.TestCase):
         self.assertIn('localStorage.getItem("ideafarin-notification-preferences")', settings)
         self.assertIn('localStorage.setItem("ideafarin-notification-preferences"', settings)
         self.assertIn("ترجیحات اعلان‌ها روی همین دستگاه ذخیره شده‌اند", settings)
+        self.assertNotIn("تنظیمات این بخش هنوز به سامانهٔ ارسال اعلان متصل نیستند", settings)
         self.assertIn("useEffect", settings)
 
     def test_profile_draft_can_be_saved_and_restored_on_device(self):
@@ -204,6 +205,8 @@ class NextReactSmokeTests(unittest.TestCase):
         self.assertIn("ذخیره روی این دستگاه", profile)
         self.assertIn("بازیابی پیش‌نویس ذخیره‌شده", profile)
         self.assertIn("فقط روی همین دستگاه", profile)
+        self.assertIn("فقط با انتخاب «ذخیره روی این دستگاه» نگهداری می‌شود", profile)
+        self.assertNotIn("با بارگذاری مجدد صفحه از بین می‌رود", profile)
 
     def test_legacy_javascript_has_valid_syntax(self):
         result = subprocess.run(
