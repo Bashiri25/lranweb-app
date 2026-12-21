@@ -135,6 +135,21 @@ class NextReactSmokeTests(unittest.TestCase):
         self.assertIn("هنوز نماد تأییدشده‌ای ثبت نشده", trust_page)
         self.assertNotIn("نماد اعتماد الکترونیکی", trust_page)
 
+    def test_messenger_distinguishes_empty_inbox_from_no_search_results(self):
+        self.assertIn("هنوز گفت‌وگویی ندارید", self.messenger_page)
+        self.assertIn("گفت‌وگوهای مجاز پس از عضویت و دریافت دسترسی", self.messenger_page)
+        self.assertIn("گفتگویی پیدا نشد", self.messenger_page)
+
+    def test_mobile_messenger_fits_above_fixed_scrollable_navigation(self):
+        mobile_start = self.styles.index("/* Mobile refinement: messenger")
+        mobile_styles = self.styles[mobile_start:]
+        self.assertIn("height:max(320px,calc(100dvh - 196px))", mobile_styles)
+        self.assertIn(".mobile-bottom-nav{position:fixed", self.styles)
+        self.assertIn("overflow-x:auto", self.styles)
+        mobile_nav_start = self.styles.index(".mobile-bottom-nav{position:fixed")
+        mobile_nav_end = self.styles.index("}", mobile_nav_start)
+        self.assertIn("safe-area-inset-bottom", self.styles[mobile_nav_start:mobile_nav_end + 1])
+
     def test_legacy_javascript_has_valid_syntax(self):
         result = subprocess.run(
             ["node", "--check", str(ROOT / "app.js")],
