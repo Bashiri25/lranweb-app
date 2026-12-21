@@ -7,7 +7,7 @@ import {
 
 const demoConversations = [];
 
-export export function MessengerPage(){
+export function MessengerPage(){
  const [chats,setChats]=useState(demoConversations);
  const [activeId,setActiveId]=useState(null);
  const [query,setQuery]=useState('');
