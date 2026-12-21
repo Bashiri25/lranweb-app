@@ -2,7 +2,7 @@
 
 import { useEffect, useState } from "react";
 import { BrowserRouter } from "react-router-dom";
-import App from "../src/App.jsx";
+import App from "../src/App.js";
 
 export default function LegacyApp() {
   const [isMounted, setIsMounted] = useState(false);
