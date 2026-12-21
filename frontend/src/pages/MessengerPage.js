@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useRef, useState } from "react";
 import {
   ArrowLeft, Bell, Check, CheckCheck, Image as ImageIcon, LockKeyhole,
   MessageCircle, MessageSquarePlus, Mic, MoreVertical, Paperclip, Phone,
@@ -16,14 +16,14 @@ export function MessengerPage(){
  const [mobileChat,setMobileChat]=useState(false);
  const [details,setDetails]=useState(false);
  const [newChat,setNewChat]=useState(false);
- const [attachment,setAttachment]=useState(false);
+ const [attachment,setAttachment]=useState(false);\n const [selectedFile,setSelectedFile]=useState(null);\n const fileInput=useRef(null);
  const [emojiOpen,setEmojiOpen]=useState(false);
  const active=chats.find(x=>x.id===activeId);
  const visible=chats.filter(x=>(filter==='همه'||(filter==='خوانده‌نشده'&&x.unread>0)||(filter==='گروه‌ها'&&x.type==='گروه'))&&x.name.includes(query.trim()));
  const send=()=>{
-  const text=draft.trim(); if(!text||!active)return;
-  setChats(prev=>prev.map(chat=>chat.id===activeId?{...chat,preview:text,time:'اکنون',messages:[...chat.messages,{id:Date.now(),from:'من',mine:true,text,time:'اکنون',read:false}]}:chat));
-  setDraft('');
+  const text=draft.trim(); if((!text&&!selectedFile)||!active)return;
+  setChats(prev=>prev.map(chat=>chat.id===activeId?{...chat,preview:text,time:'اکنون',messages:[...chat.messages,{id:Date.now(),from:'من',mine:true,text,attachment:selectedFile?.name||null,time:'اکنون',read:false}]}:chat));
+  setDraft('');\n  setSelectedFile(null);
  };
  const chooseChat=(id)=>{setActiveId(id);setMobileChat(true);setChats(prev=>prev.map(x=>x.id===id?{...x,unread:0}:x));};
  return <div className={'messenger-shell'+(mobileChat?' mobile-chat-open':'')}>
@@ -53,16 +53,16 @@ export function MessengerPage(){
     <div className="messenger-day-divider"><span>امروز</span></div>
     {active.messages.map(msg=><div key={msg.id} className={'messenger-message-line'+(msg.mine?' mine':'')}>
      {!msg.mine&&active.type==='گروه'&&<span className="messenger-message-sender">{msg.from}</span>}
-     <div className="messenger-bubble"><p>{msg.text}</p><span className="messenger-message-time">{msg.time}{msg.mine&&(msg.read?<CheckCheck size={14}/>:<Check size={14}/>)}</span></div>
+     <div className="messenger-bubble">{msg.text&&<p>{msg.text}</p>}{msg.attachment&&<div className="messenger-file-chip"><Paperclip size={14}/><span>{msg.attachment}</span></div>}<span className="messenger-message-time">{msg.time}{msg.mine&&(msg.read?<CheckCheck size={14}/>:<Check size={14}/>)}</span></div>
     </div>)}
    </div>
-   {attachment&&<div className="messenger-attachment-menu"><button onClick={()=>setAttachment(false)}><ImageIcon size={17}/> تصویر یا ویدئو</button><button onClick={()=>setAttachment(false)}><Paperclip size={17}/> سند و فایل</button><button onClick={()=>setAttachment(false)}><Mic size={17}/> پیام صوتی</button></div>}
+   {attachment&&<div className="messenger-attachment-menu"><button onClick={()=>{fileInput.current?.click();setAttachment(false);}}><ImageIcon size={17}/> انتخاب تصویر یا ویدئو</button><button onClick={()=>{fileInput.current?.click();setAttachment(false);}}><Paperclip size={17}/> انتخاب سند و فایل</button><button onClick={()=>setAttachment(false)}><Mic size={17}/> پیام صوتی (بعداً)</button></div>}\n   <input ref={fileInput} type="file" hidden onChange={e=>setSelectedFile(e.target.files?.[0]||null)}/>
    <form className="messenger-composer" onSubmit={e=>{e.preventDefault();send();}}>
     <button type="button" title="پیوست" onClick={()=>setAttachment(!attachment)}><Paperclip size={19}/></button>
-    <input value={draft} onChange={e=>setDraft(e.target.value)} placeholder="پیامت را بنویس..."/>
+    <input value={draft} onChange={e=>setDraft(e.target.value)} placeholder="پیامت را بنویس..."/>{selectedFile&&<span className="messenger-selected-file" title={selectedFile.name}><Paperclip size={12}/>{selectedFile.name}<button type="button" onClick={()=>setSelectedFile(null)}><X size={12}/></button></span>}
     <button type="button" title="ایموجی" onClick={()=>setEmojiOpen(!emojiOpen)}><Smile size={19}/></button>
     {emojiOpen&&<div className="messenger-emoji-menu">{['😊','👍','❤️','🎉','🙏','🔥'].map(e=><button type="button" key={e} onClick={()=>{setDraft(x=>x+e);setEmojiOpen(false);}}>{e}</button>)}</div>}
-    <button type="submit" className="messenger-send" disabled={!draft.trim()} title="ارسال پیام"><Send size={17}/></button>
+    <button type="submit" className="messenger-send" disabled={!draft.trim()&&!selectedFile} title="ارسال پیام"><Send size={17}/></button>
    </form></>:<div className="messenger-no-chat"><MessageCircle size={34}/><b>یک گفتگو را انتخاب کن</b><span>برای شروع، یکی از گفتگوهای فهرست را باز کن.</span></div>}
   </section>
   {details&&active&&<aside className="messenger-details"><div className="messenger-details-head"><b>اطلاعات گفتگو</b><button onClick={()=>setDetails(false)}><X size={17}/></button></div><span className={'messenger-avatar large '+active.color}>{active.avatar}</span><b>{active.name}</b><small>{active.type==='گروه'?'گفتگوی گروهی':'گفتگوی خصوصی'}</small><div className="messenger-detail-stat"><Users2 size={16}/><span>{active.members}</span></div><div className="messenger-detail-option"><Pin size={15}/> پیام‌های سنجاق‌شده</div><div className="messenger-detail-option"><Search size={15}/> رسانه‌ها و فایل‌ها</div><div className="messenger-detail-option"><Bell size={15}/> تنظیم اعلان‌ها</div></aside>}
