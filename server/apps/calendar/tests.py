@@ -423,7 +423,7 @@ class EventResourceReservationTests(CalendarEventAPITests):
             {"starts_at": self.start.isoformat(), "ends_at": self.end.isoformat()},
         )
         self.assertEqual(available.status_code, 200)
-        available_ids = {item["public_id"] for item in available.data}
+        available_ids = {item["public_id"] for item in available.data["results"]}
         self.assertIn(str(resource.public_id), available_ids)
 
     def test_event_reschedule_rejects_resource_conflict(self):
