@@ -5,7 +5,7 @@ from rest_framework.exceptions import PermissionDenied, ValidationError
 
 from .models import (
     PlatformAdminAccount, PlatformEquityConfiguration, PlatformEquityHolding,
-    PlatformEquityTransferRequest, PlatformEquityDecision,
+    PlatformEquityTransferRequest, PlatformEquityDecision, PlatformEquityLedgerEntry,
 )
 
 
@@ -99,10 +99,24 @@ def decide_platform_equity_transfer(*, actor, request_id, decision, note=""):
         target = holdings.get(transfer.to_holder_id)
         if target is None:
             target = PlatformEquityHolding.objects.create(user_id=transfer.to_holder_id, shares=0)
+        source_before = source.shares
+        target_before = target.shares
         source.shares -= transfer.shares
         target.shares += transfer.shares
         source.save(update_fields=["shares", "updated_at"])
         target.save(update_fields=["shares", "updated_at"])
+        PlatformEquityLedgerEntry.objects.create(
+            holder=source.user, actor=actor, transfer=transfer,
+            entry_type=PlatformEquityLedgerEntry.EntryType.TRANSFER_OUT,
+            shares_delta=-transfer.shares, balance_before=source_before,
+            balance_after=source.shares, note=transfer.decision_note,
+        )
+        PlatformEquityLedgerEntry.objects.create(
+            holder=target.user, actor=actor, transfer=transfer,
+            entry_type=PlatformEquityLedgerEntry.EntryType.TRANSFER_IN,
+            shares_delta=transfer.shares, balance_before=target_before,
+            balance_after=target.shares, note=transfer.decision_note,
+        )
         transfer.status = PlatformEquityTransferRequest.Status.APPROVED
     else:
         transfer.status = PlatformEquityTransferRequest.Status.REJECTED
