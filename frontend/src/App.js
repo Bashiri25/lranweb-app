@@ -147,30 +147,11 @@ function InvestmentPage(){
 }
 
 
-const demoConversations = [
- {id:'c1',name:'تیم توسعه محصول',type:'گروه',avatar:'ت',color:'blue',online:true,unread:2,pinned:true,time:'۱۴:۳۲',preview:'نسخه جدید رابط کاربری آماده بررسی است',members:'۸ عضو',messages:[
-  {id:1,from:'سارا احمدی',mine:false,text:'سلام به همه. نسخه جدید رابط کاربری آماده بررسی است.',time:'۱۴:۲۵'},
-  {id:2,from:'من',mine:true,text:'عالیه، من بخش پیام‌رسان رو بررسی می‌کنم.',time:'۱۴:۲۷',read:true},
-  {id:3,from:'علی رضایی',mine:false,text:'فقط لطفاً نمایش موبایل رو هم بررسی کنیم.',time:'۱۴:۳۰'},
-  {id:4,from:'من',mine:true,text:'حتماً. نسخه موبایل هم در همین بازبینی بررسی می‌شه.',time:'۱۴:۳۲',read:true}
- ]},
- {id:'c2',name:'سارا احمدی',type:'خصوصی',avatar:'س',color:'rose',online:true,unread:0,pinned:true,time:'دیروز',preview:'ممنون، منتظر نتیجه بررسی هستم',members:'فعال در حال حاضر',messages:[
-  {id:1,from:'سارا احمدی',mine:false,text:'سلام، فرصت کردی فایل‌ها رو ببینی؟',time:'۱۱:۰۸'},
-  {id:2,from:'من',mine:true,text:'بله، دارم نکته‌ها رو جمع‌بندی می‌کنم.',time:'۱۱:۱۲',read:true},
-  {id:3,from:'سارا احمدی',mine:false,text:'ممنون، منتظر نتیجه بررسی هستم.',time:'۱۱:۱۴'}
- ]},
- {id:'c3',name:'گروه کارآفرینان',type:'گروه',avatar:'ک',color:'amber',online:false,unread:0,pinned:false,time:'سه‌شنبه',preview:'برای جلسه هفته آینده هماهنگ کنیم',members:'۱۲۴ عضو',messages:[
-  {id:1,from:'مهدی',mine:false,text:'برای جلسه هفته آینده هماهنگ کنیم.',time:'۱۷:۴۰'}
- ]},
- {id:'c4',name:'علی رضایی',type:'خصوصی',avatar:'ع',color:'green',online:false,unread:0,pinned:false,time:'شنبه',preview:'باشه، بررسی می‌کنم',members:'آخرین بازدید اخیراً',messages:[
-  {id:1,from:'من',mine:true,text:'ممنون از پیگیریت.',time:'۰۹:۲۰',read:true},
-  {id:2,from:'علی رضایی',mine:false,text:'باشه، بررسی می‌کنم.',time:'۰۹:۲۲'}
- ]}
-];
+const demoConversations = [];
 
 function MessengerPage(){
  const [chats,setChats]=useState(demoConversations);
- const [activeId,setActiveId]=useState('c1');
+ const [activeId,setActiveId]=useState(null);
  const [query,setQuery]=useState('');
  const [filter,setFilter]=useState('همه');
  const [draft,setDraft]=useState('');
