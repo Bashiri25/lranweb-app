@@ -7,9 +7,26 @@ from rest_framework.exceptions import NotFound, ValidationError, PermissionDenie
 from rest_framework.response import Response
 from rest_framework.views import APIView
 from .models import Conversation, Participant, Message, CommunityGroup
+from apps.teams.models import Team, TeamMembership
 from .serializers import ConversationSerializer, MessageSerializer
 
 User = get_user_model()
+
+def _has_current_conversation_access(conversation, user):
+    """Check participant status and current team membership for team chats."""
+    if not Participant.objects.filter(
+        conversation=conversation, user=user, is_active=True
+    ).exists():
+        return False
+    if conversation.conversation_type == Conversation.ConversationType.TEAM:
+        team = Team.objects.filter(public_id=conversation.context_public_id).first()
+        if team is None:
+            return False
+        return team.owner_id == user.id or TeamMembership.objects.filter(
+            team=team, user=user
+        ).exists()
+    return True
+
 
 class ConversationListCreateView(generics.ListCreateAPIView):
     serializer_class = ConversationSerializer
@@ -35,9 +52,10 @@ class MessageListCreateView(generics.ListCreateAPIView):
     def get_conversation(self):
         try:
             conversation = Conversation.objects.get(public_id=self.kwargs["public_id"])
-            Participant.objects.get(conversation=conversation, user=self.request.user, is_active=True)
+            if not _has_current_conversation_access(conversation, self.request.user):
+                raise NotFound("گفتگو پیدا نشد.")
             return conversation
-        except (Conversation.DoesNotExist, Participant.DoesNotExist):
+        except Conversation.DoesNotExist:
             raise NotFound("گفتگو پیدا نشد.")
     def get_queryset(self):
         return Message.objects.filter(conversation=self.get_conversation(), deleted_at__isnull=True).select_related("sender")
@@ -54,7 +72,7 @@ class MessageDetailView(APIView):
     def post(self, request, public_id):
         try: message = Message.objects.select_related("conversation").get(public_id=public_id, deleted_at__isnull=True)
         except Message.DoesNotExist: raise NotFound("پیام پیدا نشد.")
-        if not Participant.objects.filter(conversation=message.conversation, user=request.user, is_active=True).exists():
+        if not _has_current_conversation_access(message.conversation, request.user):
             raise NotFound("پیام پیدا نشد.")
         if message.sender_id != request.user.id: raise PermissionDenied("فقط فرستنده می‌تواند پیام را ویرایش کند.")
         body = str(request.data.get("body", "")).strip()
@@ -76,8 +94,14 @@ class MessageDetailView(APIView):
 class ConversationReadView(APIView):
     permission_classes = [permissions.IsAuthenticated]
     def post(self, request, public_id):
-        try: participant = Participant.objects.get(conversation__public_id=public_id, user=request.user, is_active=True)
-        except Participant.DoesNotExist: raise NotFound("گفتگو پیدا نشد.")
+        try:
+            participant = Participant.objects.select_related("conversation").get(
+                conversation__public_id=public_id, user=request.user, is_active=True
+            )
+        except Participant.DoesNotExist:
+            raise NotFound("گفتگو پیدا نشد.")
+        if not _has_current_conversation_access(participant.conversation, request.user):
+            raise NotFound("گفتگو پیدا نشد.")
         participant.last_read_at = timezone.now()
         participant.save(update_fields=["last_read_at"])
         return Response({"detail": "گفتگو خوانده‌شده علامت خورد."})
