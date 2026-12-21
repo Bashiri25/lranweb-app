@@ -1,5 +1,6 @@
 import uuid
 from django.conf import settings
+from django.core.exceptions import ValidationError
 from django.db import models
 
 class Conversation(models.Model):
@@ -169,4 +170,12 @@ class CommunityGroupModerationLog(models.Model):
     class Meta:
         ordering = ["-created_at"]
         indexes = [models.Index(fields=["group", "-created_at"], name="msg_grp_modlog_idx") ]
+
+    def save(self, *args, **kwargs):
+        if self.pk and CommunityGroupModerationLog.objects.filter(pk=self.pk).exists():
+            raise ValidationError("سوابق مدیریتی گروه قابل ویرایش نیستند.")
+        return super().save(*args, **kwargs)
+
+    def delete(self, *args, **kwargs):
+        raise ValidationError("سوابق مدیریتی گروه قابل حذف نیستند.")
 
