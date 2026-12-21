@@ -55,7 +55,10 @@ class TeamInvitationListCreateView(generics.ListCreateAPIView):
         return InvitationCreateSerializer if self.request.method == "POST" else InvitationSerializer
     @transaction.atomic
     def create(self, request, *args, **kwargs):
-        team = self._team()
+        # Serialize invitation creation for this team so concurrent requests
+        # cannot create duplicate pending invitations for the same recipient.
+        authorized_team = self._team()
+        team = Team.objects.select_for_update().get(pk=authorized_team.pk)
         serializer = self.get_serializer(data=request.data)
         serializer.is_valid(raise_exception=True)
         invited = serializer.validated_data["invited_user"]
@@ -93,8 +96,12 @@ class InvitationRespondView(APIView):
 
     @transaction.atomic
     def post(self, request, public_id):
-        try: invitation = TeamInvitation.objects.get(public_id=public_id, invited_user=request.user)
-        except TeamInvitation.DoesNotExist: raise NotFound("دعوت‌نامه پیدا نشد.")
+        try:
+            invitation = TeamInvitation.objects.select_for_update().select_related(
+                "team", "invited_by"
+            ).get(public_id=public_id, invited_user=request.user)
+        except TeamInvitation.DoesNotExist:
+            raise NotFound("دعوت‌نامه پیدا نشد.")
         if invitation.status != TeamInvitation.Status.PENDING:
             raise ValidationError("این دعوت‌نامه قبلاً پاسخ داده شده است.")
         decision = request.data.get("decision")
