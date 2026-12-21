@@ -561,3 +561,68 @@ button:focus-visible,a:focus-visible,input:focus-visible{outline:3px solid #3159
  .events-filter-action button{justify-content:center}
  .events-type-grid{grid-template-columns:repeat(2,minmax(0,1fr))}
 }
+
+
+/* Mobile refinement: messenger, profile and dashboard */
+@media(max-width:560px){
+ .messenger-shell{position:relative;display:grid;grid-template-columns:minmax(0,1fr);width:100%;min-height:calc(100dvh - 112px);height:calc(100dvh - 112px);max-height:820px;overflow:hidden;border-radius:13px}
+ .messenger-list-pane,.messenger-chat-pane{width:100%;min-width:0;height:100%;min-height:0}
+ .messenger-shell:not(.mobile-chat-open) .messenger-chat-pane{display:none}
+ .messenger-shell.mobile-chat-open .messenger-list-pane{display:none}
+ .messenger-list-head{padding:15px 13px 12px}
+ .messenger-list-head h1{font-size:20px}
+ .messenger-search{margin:0 12px 10px;width:calc(100% - 24px)}
+ .messenger-filters{padding:0 12px 10px}
+ .messenger-chat-list{min-height:0;overflow-y:auto}
+ .messenger-chat-row{padding:12px}
+ .messenger-list-foot{font-size:8px;padding:9px 11px}
+ .messenger-chat-pane{grid-template-rows:auto auto minmax(0,1fr) auto;overflow:hidden}
+ .messenger-chat-header{height:60px;min-width:0;padding:0 9px;gap:8px}
+ .messenger-back{display:grid!important;place-items:center;flex:none}
+ .messenger-chat-heading{min-width:0;flex:1}
+ .messenger-chat-heading b{max-width:130px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+ .messenger-header-actions{gap:1px}
+ .messenger-header-actions button{width:31px;height:31px;padding:6px}
+ .messenger-header-actions button:nth-child(1),.messenger-header-actions button:nth-child(2){display:none}
+ .messenger-context-strip{padding:7px 9px;font-size:7px}
+ .messenger-messages{min-height:0;overflow-y:auto;padding:12px 10px}
+ .messenger-bubble{max-width:min(82%,300px);padding:9px 11px}
+ .messenger-composer{position:relative;display:flex;align-items:center;gap:4px;min-width:0;margin:0 7px 8px;padding:6px;border-radius:12px}
+ .messenger-composer>input{min-width:0;flex:1;font-size:10px}
+ .messenger-composer>button{width:32px;height:32px;flex:none}
+ .messenger-selected-file{position:absolute;right:7px;bottom:calc(100% + 5px);max-width:75%;box-shadow:0 3px 12px #24334816}
+ .messenger-attachment-menu{right:8px;bottom:62px;max-width:calc(100% - 16px)}
+ .messenger-emoji-menu{bottom:60px;left:8px}
+ .messenger-details{position:absolute;z-index:8;top:60px;bottom:0;left:0;width:min(270px,86vw);overflow:auto;box-shadow:8px 0 25px #1d2b451c}
+ .messenger-modal-backdrop{padding:12px}
+ .messenger-new-modal{width:100%;max-width:420px}
+ .profile-hero{align-items:flex-start;flex-direction:column;padding:15px;gap:12px}
+ .profile-hero-main{gap:11px}
+ .profile-avatar{width:48px;height:48px;border-radius:14px}
+ .profile-hero h1{font-size:17px}
+ .profile-hero-side{width:100%;max-width:none;grid-template-columns:auto 1fr;align-items:center}
+ .profile-hero-side small{grid-column:2}
+ .profile-local-warning{align-items:flex-start;padding:10px;font-size:8px}
+ .profile-layout{grid-template-columns:minmax(0,1fr);gap:10px}
+ .profile-main-column,.profile-side-column{gap:10px}
+ .profile-card{padding:13px}
+ .profile-card-heading{gap:8px;flex-wrap:wrap}
+ .profile-card-heading h2{font-size:10px}
+ .profile-card-heading .profile-add-button{margin-right:auto;min-height:30px}
+ .profile-form-grid,.profile-experience-form{grid-template-columns:minmax(0,1fr);gap:10px}
+ .profile-field-wide,.profile-form-actions{grid-column:1}
+ .profile-skill-form{display:grid;grid-template-columns:minmax(0,1fr)}
+ .profile-skill-form button{min-height:38px}
+ .profile-setting-row{gap:10px}
+ .profile-setting-row>span{min-width:0}
+ .profile-setting-row select{max-width:120px}
+ .dashboard-page{padding-bottom:0}
+ .dashboard-hero{padding:19px 16px;border-radius:15px}
+ .dashboard-hero h1{font-size:25px;line-height:1.7}
+ .dashboard-hero-copy>p{font-size:9px}
+ .dashboard-visual{height:145px;margin-top:0;transform:scale(.68)}
+ .dashboard-metrics{grid-template-columns:repeat(2,minmax(0,1fr));margin:10px 0 20px}
+ .dashboard-metric{min-width:0;padding:9px}
+ .dashboard-journey-grid{grid-template-columns:minmax(0,1fr)}
+ .dashboard-lower-grid{grid-template-columns:minmax(0,1fr)}
+}
