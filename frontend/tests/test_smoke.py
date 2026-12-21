@@ -189,6 +189,14 @@ class NextReactSmokeTests(unittest.TestCase):
         self.assertIn("<BarChart3 size={18}/>", team_page)
         self.assertNotIn("<ChartNoAxesCombined", team_page)
 
+    def test_expert_and_event_category_selection_is_accessible(self):
+        experts = (self.frontend / "src/pages/ExpertsPage.js").read_text()
+        events = (self.frontend / "src/pages/EventsPage.js").read_text()
+        self.assertIn("aria-pressed={category===name}", experts)
+        self.assertIn("aria-pressed={type===name}", events)
+        self.assertIn(".experts-category-grid button:focus-visible", self.styles)
+        self.assertIn(".events-type-grid button:focus-visible", self.styles)
+
     def test_settings_controls_expose_accessible_state(self):
         settings = (self.frontend / "src/pages/SettingsPage.js").read_text()
         self.assertIn("aria-pressed={tab===id}", settings)
