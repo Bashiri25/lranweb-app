@@ -39,6 +39,7 @@ A small, isolated subset of PR #1 was applied directly to the current integratio
 - `DJANGO_SECRET_KEY` is required; production requires at least 50 characters.
 - Empty production `ALLOWED_HOSTS` is rejected.
 - HTTPS redirect, secure cookies and HSTS default on when `DEBUG=False`, with environment overrides for a correctly configured deployment.
+- HSTS `includeSubDomains` now defaults to false; enable it only after verifying every affected subdomain supports HTTPS. HSTS itself should be enabled only after HTTPS is correctly deployed.
 - SameSite=Lax is set for session and CSRF cookies.
 - Baseline anonymous/user DRF throttling is enabled.
 
