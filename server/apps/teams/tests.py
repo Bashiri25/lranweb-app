@@ -58,3 +58,43 @@ class TeamInvitationPrivacyTests(TestCase):
             {"decision": "accept"}, format="json"
         )
         self.assertEqual(response.status_code, 200)
+
+
+class TeamMemberRemovalTests(TestCase):
+    def setUp(self):
+        from apps.messaging.models import Conversation, Participant
+        from .models import TeamMembership
+        self.owner = User.objects.create_user(username="remove-owner", password="StrongPass123!")
+        self.member = User.objects.create_user(username="remove-member", password="StrongPass123!")
+        idea = Idea.objects.create(owner=self.owner, title="Removal idea",
+            summary="Summary", description="Description")
+        self.team = Team.objects.create(idea=idea, owner=self.owner, title="Removal team")
+        TeamMembership.objects.create(team=self.team, user=self.member)
+        self.conversation = Conversation.objects.create(
+            created_by=self.owner, title="Private team chat",
+            conversation_type=Conversation.ConversationType.TEAM,
+            context_public_id=self.team.public_id,
+        )
+        self.participant = Participant.objects.create(
+            conversation=self.conversation, user=self.member, is_active=True
+        )
+        self.client = APIClient()
+        self.url = f"/api/v1/teams/{self.team.public_id}/members/{self.member.public_id}/"
+
+    def test_owner_removal_revokes_membership_and_chat_participant(self):
+        self.client.force_authenticate(self.owner)
+        response = self.client.delete(self.url)
+        self.assertEqual(response.status_code, 200)
+        from apps.messaging.models import Participant
+        from .models import TeamMembership
+        self.assertFalse(TeamMembership.objects.filter(team=self.team, user=self.member).exists())
+        self.participant.refresh_from_db()
+        self.assertFalse(self.participant.is_active)
+
+    def test_non_owner_cannot_remove_team_member(self):
+        other = User.objects.create_user(username="remove-other", password="StrongPass123!")
+        self.client.force_authenticate(other)
+        response = self.client.delete(self.url)
+        self.assertEqual(response.status_code, 403)
+        from .models import TeamMembership
+        self.assertTrue(TeamMembership.objects.filter(team=self.team, user=self.member).exists())
