@@ -1,0 +1,17 @@
+import {
+  Activity, Bell, Bookmark, BriefcaseBusiness, Building2, CalendarDays,
+  GraduationCap, LayoutDashboard, Lightbulb, MessageCircle, ShoppingBag,
+  Store, Users, WalletCards,
+} from "lucide-react";
+
+export const primary = [
+  ['home','نمای کلی',LayoutDashboard],['ideas','کشف ایده‌ها',Lightbulb],
+  ['community','جامعه و شبکه‌سازی',Users],['experts','متخصصان و خدمات',BriefcaseBusiness],
+  ['market','بازار محصولات',ShoppingBag],['investment','سرمایه‌گذاری',WalletCards],
+  ['learning','مرکز آموزش',GraduationCap],['events','رویدادها و وبینارها',CalendarDays]
+];
+export const personal = [
+  ['workspace','فضای پروژه‌ها',Building2],['messages','گپ‌ها',MessageCircle],
+  ['team','پیدا کردن هم‌تیمی',Users],['saved','ذخیره‌شده‌ها',Bookmark],
+  ['notifications','اعلان‌ها',Bell],['my-stores','فروشگاه‌های من',Store],['profile','پروفایل من',Activity]
+];
