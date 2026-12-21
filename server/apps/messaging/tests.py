@@ -473,3 +473,159 @@ class CommunityGroupManagerTests(APITestCase):
             if row["public_id"] == str(self.conversation.public_id)
         )
         self.assertFalse(item["can_manage"])
+
+
+
+class CommunityGroupJoinApprovalTests(APITestCase):
+    def setUp(self):
+        from apps.messaging.models import CommunityGroupJoinRequest, CommunityGroupManager
+
+        self.JoinRequest = CommunityGroupJoinRequest
+        self.GroupManager = CommunityGroupManager
+        self.owner = User.objects.create_user(
+            username="join-approval-owner", password="Strong-pass-928!"
+        )
+        self.manager = User.objects.create_user(
+            username="join-approval-manager", password="Strong-pass-928!"
+        )
+        self.member = User.objects.create_user(
+            username="join-approval-member", password="Strong-pass-928!"
+        )
+        self.outsider = User.objects.create_user(
+            username="join-approval-outsider", password="Strong-pass-928!"
+        )
+        self.conversation = Conversation.objects.create(
+            created_by=self.owner,
+            title="گروه نیازمند تأیید",
+            conversation_type=Conversation.ConversationType.GROUP,
+        )
+        self.group = CommunityGroup.objects.create(
+            conversation=self.conversation,
+            created_by=self.owner,
+            requires_approval=True,
+            show_previous_messages_to_new_members=False,
+        )
+        Participant.objects.create(conversation=self.conversation, user=self.owner)
+        Participant.objects.create(conversation=self.conversation, user=self.manager)
+        self.GroupManager.objects.create(
+            group=self.group, user=self.manager, assigned_by=self.owner
+        )
+        self.base = f"/api/v1/messaging/community/groups/{self.conversation.public_id}/"
+        self.join_url = self.base + "join/"
+        self.requests_url = self.base + "join-requests/"
+
+    def test_request_stays_pending_until_active_manager_approves(self):
+        self.client.force_authenticate(self.member)
+        first = self.client.post(
+            self.join_url, {"message": "مایلم عضو شوم."}, format="json"
+        )
+        self.assertEqual(first.status_code, 202)
+        request_id = first.data["request_id"]
+        self.assertFalse(Participant.objects.filter(
+            conversation=self.conversation, user=self.member, is_active=True
+        ).exists())
+
+        second = self.client.post(
+            self.join_url, {"message": "درخواست تکراری"}, format="json"
+        )
+        self.assertEqual(second.status_code, 202)
+        self.assertEqual(second.data["request_id"], request_id)
+        self.assertEqual(self.JoinRequest.objects.filter(
+            group=self.group, user=self.member, status=self.JoinRequest.Status.PENDING
+        ).count(), 1)
+        self.assertEqual(Notification.objects.filter(
+            target_type="group_join_request", target_id=request_id
+        ).count(), 2)
+
+        directory = self.client.get("/api/v1/messaging/community/groups/")
+        item = next(row for row in directory.data if row["public_id"] == str(self.conversation.public_id))
+        self.assertEqual(item["my_membership_status"], "pending")
+
+        self.client.force_authenticate(self.manager)
+        queue = self.client.get(self.requests_url)
+        self.assertEqual(queue.status_code, 200)
+        self.assertEqual(queue.data[0]["public_id"], request_id)
+        decision = self.client.post(
+            self.requests_url + request_id + "/decision/",
+            {"action": "approve"}, format="json"
+        )
+        self.assertEqual(decision.status_code, 200)
+        participant = Participant.objects.get(
+            conversation=self.conversation, user=self.member
+        )
+        self.assertTrue(participant.is_active)
+        self.assertFalse(participant.can_view_history)
+        request = self.JoinRequest.objects.get(public_id=request_id)
+        self.assertEqual(request.status, self.JoinRequest.Status.APPROVED)
+        self.assertTrue(Notification.objects.filter(
+            recipient=self.member, target_type="community_group",
+            target_id=str(self.conversation.public_id),
+            title="درخواست عضویت تأیید شد",
+        ).exists())
+
+        self.client.force_authenticate(self.member)
+        directory = self.client.get("/api/v1/messaging/community/groups/")
+        item = next(row for row in directory.data if row["public_id"] == str(self.conversation.public_id))
+        self.assertEqual(item["my_membership_status"], "member")
+
+    def test_rejected_request_does_not_grant_membership_and_can_be_resubmitted(self):
+        self.client.force_authenticate(self.member)
+        submitted = self.client.post(self.join_url, {}, format="json")
+        request_id = submitted.data["request_id"]
+        self.client.force_authenticate(self.owner)
+        rejected = self.client.post(
+            self.requests_url + request_id + "/decision/",
+            {"action": "reject"}, format="json"
+        )
+        self.assertEqual(rejected.status_code, 200)
+        self.assertFalse(Participant.objects.filter(
+            conversation=self.conversation, user=self.member, is_active=True
+        ).exists())
+        self.assertEqual(
+            self.JoinRequest.objects.get(public_id=request_id).status,
+            self.JoinRequest.Status.REJECTED,
+        )
+
+        self.client.force_authenticate(self.member)
+        resubmitted = self.client.post(self.join_url, {}, format="json")
+        self.assertEqual(resubmitted.status_code, 202)
+        self.assertNotEqual(resubmitted.data["request_id"], request_id)
+        self.assertEqual(self.JoinRequest.objects.filter(
+            group=self.group, user=self.member
+        ).count(), 2)
+
+    def test_non_manager_cannot_list_or_decide_join_requests(self):
+        self.client.force_authenticate(self.member)
+        submitted = self.client.post(self.join_url, {}, format="json")
+        request_id = submitted.data["request_id"]
+        self.client.force_authenticate(self.outsider)
+        self.assertEqual(self.client.get(self.requests_url).status_code, 404)
+        denied = self.client.post(
+            self.requests_url + request_id + "/decision/",
+            {"action": "approve"}, format="json"
+        )
+        self.assertEqual(denied.status_code, 404)
+
+    def test_group_history_policy_and_join_approval_settings_are_updated_together(self):
+        self.client.force_authenticate(self.owner)
+        response = self.client.patch(
+            self.base + "history-settings/",
+            {
+                "show_previous_messages_to_new_members": True,
+                "requires_approval": False,
+            },
+            format="json",
+        )
+        self.assertEqual(response.status_code, 200)
+        self.group.refresh_from_db()
+        self.assertTrue(self.group.show_previous_messages_to_new_members)
+        self.assertFalse(self.group.requires_approval)
+
+        self.client.force_authenticate(self.member)
+        joined = self.client.post(self.join_url, {}, format="json")
+        self.assertEqual(joined.status_code, 200)
+        participant = Participant.objects.get(
+            conversation=self.conversation, user=self.member
+        )
+        self.assertTrue(participant.is_active)
+        self.assertTrue(participant.can_view_history)
