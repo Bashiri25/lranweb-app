@@ -835,3 +835,27 @@ button:focus-visible,a:focus-visible,input:focus-visible{outline:3px solid #3159
  .experts-card-heading>button{white-space:nowrap}
  .events-filter-title>button{white-space:nowrap}
 }
+
+
+/* Tablet shell: keep primary navigation visible between phone and desktop */
+@media(min-width:561px) and (max-width:800px){
+ .app-shell{grid-template-columns:208px minmax(0,1fr);min-height:100dvh}
+ .sidebar{position:sticky;right:auto;top:0;width:auto;height:100dvh;max-height:100dvh;padding:18px 11px 12px;overflow-y:auto;overscroll-behavior:contain;transform:none;box-shadow:none}
+ .sidebar nav{gap:2px}
+ .nav-caption{margin:17px 8px 7px}
+ .personal-caption{margin-top:17px}
+ .nav-link{height:38px;padding:0 8px;gap:8px;font-size:9px}
+ .sidebar-bottom{margin-top:18px;flex:none}
+ .help-card{padding:10px}
+ .profile-mini{margin-top:10px}
+ .main{min-width:0;padding:0 15px 18px}
+ .topbar{height:62px}
+ .topbar .search{width:min(230px,31vw)}
+ .page-content{padding-top:20px}
+ .app-footer{padding:19px 0 14px;gap:12px 18px}
+ .footer-links{gap:13px}
+}
+@media(min-width:561px){
+ .mobile-bottom-nav{display:none!important}
+}
+:where(a,button,input,select,textarea,[tabindex]):focus-visible{outline:2px solid #8298df;outline-offset:3px}
