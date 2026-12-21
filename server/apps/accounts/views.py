@@ -24,7 +24,7 @@ from .models import PhoneVerification, SecurityAuditEvent, phone_validator
 from .audit import record_security_event
 from .serializers import CurrentUserSerializer, RegistrationSerializer, StandardUserTokenObtainPairSerializer
 from .sms import send_verification_code
-from apps.marketplace.platform_controls import is_platform_admin_user as _is_platform_admin_user
+from apps.marketplace.platform_controls import is_platform_admin_user as _marketplace_is_platform_admin_user
 
 User = get_user_model()
 
