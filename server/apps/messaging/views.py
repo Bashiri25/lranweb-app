@@ -94,11 +94,13 @@ class MessageListCreateView(generics.ListCreateAPIView):
 
     def get_queryset(self):
         participant = self.get_participant()
-        return Message.objects.filter(
+        messages = Message.objects.filter(
             conversation=participant.conversation,
-            created_at__gte=participant.joined_at,
             deleted_at__isnull=True,
-        ).select_related("sender")
+        )
+        if not participant.can_view_history:
+            messages = messages.filter(created_at__gte=participant.joined_at)
+        return messages.select_related("sender")
 
     @transaction.atomic
     def perform_create(self, serializer):
@@ -214,13 +216,19 @@ class SyncCityCommunityView(APIView):
         for group in groups:
             participant, created = Participant.objects.get_or_create(
                 conversation=group.conversation, user=user,
-                defaults={"is_active": True}
+                defaults={
+                    "is_active": True,
+                    "can_view_history": group.show_previous_messages_to_new_members,
+                }
             )
             if not participant.is_active:
                 participant.is_active = True
                 participant.joined_at = timezone.now()
                 participant.last_read_at = None
-                participant.save(update_fields=["is_active", "joined_at", "last_read_at"])
+                participant.can_view_history = group.show_previous_messages_to_new_members
+                participant.save(update_fields=[
+                    "is_active", "joined_at", "last_read_at", "can_view_history"
+                ])
                 created = True
             if created:
                 joined += 1
@@ -247,6 +255,7 @@ class CommunityGroupListView(APIView):
                 "member_count": Participant.objects.filter(
                     conversation=group.conversation, is_active=True
                 ).count(),
+                "show_previous_messages_to_new_members": group.show_previous_messages_to_new_members,
             })
         return Response(results)
 
@@ -394,6 +403,7 @@ class CreateCommunityGroupView(APIView):
             "description": group.description,
             "group_type": group.group_type,
             "city": group.city or None,
+            "show_previous_messages_to_new_members": group.show_previous_messages_to_new_members,
             "created_by": str(request.user.public_id),
             "detail": "گروه ساخته شد.",
         }, status=201)
@@ -412,19 +422,55 @@ class JoinCommunityGroupView(APIView):
         participant, created = Participant.objects.get_or_create(
             conversation=group.conversation,
             user=request.user,
-            defaults={"is_active": True},
+            defaults={
+                "is_active": True,
+                "can_view_history": group.show_previous_messages_to_new_members,
+            },
         )
         was_active = participant.is_active
         if not was_active:
             participant.is_active = True
             participant.joined_at = timezone.now()
             participant.last_read_at = None
-            participant.save(update_fields=["is_active", "joined_at", "last_read_at"])
+            participant.can_view_history = group.show_previous_messages_to_new_members
+            participant.save(update_fields=[
+                "is_active", "joined_at", "last_read_at", "can_view_history"
+            ])
         return Response({
             "joined": True,
             "already_member": (not created and was_active),
             "group_id": str(group.conversation.public_id),
         }, status=200)
+
+
+class CommunityGroupHistorySettingsView(APIView):
+    """فقط سازنده گروه می‌تواند سیاست نمایش تاریخچه به اعضای جدید را تغییر دهد."""
+    permission_classes = [permissions.IsAuthenticated]
+
+    def patch(self, request, public_id):
+        group = CommunityGroup.objects.filter(
+            conversation__public_id=public_id,
+            is_active=True,
+        ).select_related("conversation").first()
+        if group is None or group.created_by_id != request.user.id:
+            raise NotFound("گروه پیدا نشد.")
+
+        value = request.data.get("show_previous_messages_to_new_members")
+        if not isinstance(value, bool):
+            raise ValidationError({
+                "show_previous_messages_to_new_members": "مقدار باید درست یا نادرست باشد."
+            })
+
+        group.show_previous_messages_to_new_members = value
+        group.save(update_fields=["show_previous_messages_to_new_members"])
+        return Response({
+            "group_id": str(group.conversation.public_id),
+            "show_previous_messages_to_new_members": value,
+            "detail": (
+                "تاریخچه برای اعضای جدید قابل مشاهده است."
+                if value else "اعضای جدید فقط پیام‌های پس از عضویت خود را می‌بینند."
+            ),
+        })
 
 
 class PersonalizedCommunitySuggestionsView(APIView):
