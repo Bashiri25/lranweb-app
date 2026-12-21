@@ -85,6 +85,9 @@ class NextReactSmokeTests(unittest.TestCase):
         self.assertTrue((SRC / "components" / "Header.js").is_file())
         self.assertTrue((SRC / "config" / "navigation.js").is_file())
 
+    def test_messenger_source_has_no_literal_escaped_newlines(self):
+        self.assertNotIn("\\n", self.messenger_page)
+
     def test_private_chat_does_not_seed_fake_conversations(self):
         start = self.messenger_page.find("export function MessengerPage()")
         self.assertGreaterEqual(start, 0)
