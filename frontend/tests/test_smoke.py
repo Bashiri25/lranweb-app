@@ -150,6 +150,13 @@ class NextReactSmokeTests(unittest.TestCase):
         mobile_nav_end = self.styles.index("}", mobile_nav_start)
         self.assertIn("safe-area-inset-bottom", self.styles[mobile_nav_start:mobile_nav_end + 1])
 
+    def test_mobile_settings_controls_remain_readable_and_keyboard_accessible(self):
+        self.assertIn(".settings-row{align-items:flex-start;flex-wrap:wrap", self.styles)
+        self.assertIn(".settings-row-copy small{max-width:none;overflow-wrap:anywhere}", self.styles)
+        self.assertIn(".settings-tabs button{min-width:0;min-height:42px", self.styles)
+        self.assertIn(".settings-tabs button:focus-visible", self.styles)
+        self.assertIn(".mobile-bottom-link:focus-visible", self.styles)
+
     def test_legacy_javascript_has_valid_syntax(self):
         result = subprocess.run(
             ["node", "--check", str(ROOT / "app.js")],
