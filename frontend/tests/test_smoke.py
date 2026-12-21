@@ -189,6 +189,14 @@ class NextReactSmokeTests(unittest.TestCase):
         self.assertIn("<BarChart3 size={18}/>", team_page)
         self.assertNotIn("<ChartNoAxesCombined", team_page)
 
+    def test_settings_controls_expose_accessible_state(self):
+        settings = (self.frontend / "src/pages/SettingsPage.js").read_text()
+        self.assertIn("aria-pressed={tab===id}", settings)
+        self.assertIn('aria-label="تأیید دومرحله‌ای (نمایشی)"', settings)
+        self.assertIn('aria-label="هشدار ورود جدید (نمایشی)"', settings)
+        self.assertIn("aria-label={title}", settings)
+        self.assertIn(".settings-tabs button:focus-visible", self.styles)
+
     def test_notification_items_support_keyboard_interaction(self):
         notifications = (SRC / "pages" / "NotificationsPage.js").read_text(encoding="utf-8")
         self.assertIn('role="button" tabIndex={0}', notifications)
