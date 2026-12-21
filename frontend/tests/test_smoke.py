@@ -57,9 +57,12 @@ class NextReactSmokeTests(unittest.TestCase):
     def test_application_routes_and_shared_shell_exist(self):
         for route in ['"/home"', '"/ideas"', '"/messages"', '"/market"', '"/investment"']:
             self.assertIn(route, self.app_source)
-        self.assertIn("function Sidebar()", self.app_source)
-        self.assertIn("function Header(", self.app_source)
+        self.assertIn("import Sidebar from './components/Sidebar.js'", self.app_source)
+        self.assertIn("import Header from './components/Header.js'", self.app_source)
         self.assertIn("app-footer", self.app_source)
+        self.assertTrue((SRC / "components" / "Sidebar.js").is_file())
+        self.assertTrue((SRC / "components" / "Header.js").is_file())
+        self.assertTrue((SRC / "config" / "navigation.js").is_file())
 
     def test_private_chat_does_not_seed_fake_conversations(self):
         start = self.app_source.find("function MessengerPage()")
@@ -71,7 +74,7 @@ class NextReactSmokeTests(unittest.TestCase):
 
     def test_global_styles_are_balanced_and_rtl_ready(self):
         self.assertEqual(self.styles.count("{"), self.styles.count("}"))
-        self.assertIn("direction:rtl", self.styles.replace(" ", "").lower())
+        self.assertIn('dir="rtl"', self.layout)
         self.assertIn("@media", self.styles)
 
     def test_no_typescript_or_vite_tooling_remains_in_package(self):
