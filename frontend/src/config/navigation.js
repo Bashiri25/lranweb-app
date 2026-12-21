@@ -1,7 +1,7 @@
 import {
   Activity, Bell, Bookmark, BriefcaseBusiness, Building2, CalendarDays,
   GraduationCap, LayoutDashboard, Lightbulb, MessageCircle, ShoppingBag,
-  Store, Users, WalletCards,
+  Store, Users, WalletCards, Settings2,
 } from "lucide-react";
 
 export const primary = [
@@ -13,5 +13,5 @@ export const primary = [
 export const personal = [
   ['workspace','فضای پروژه‌ها',Building2],['messages','گپ‌ها',MessageCircle],
   ['team','پیدا کردن هم‌تیمی',Users],['saved','ذخیره‌شده‌ها',Bookmark],
-  ['notifications','اعلان‌ها',Bell],['my-stores','فروشگاه‌های من',Store],['profile','پروفایل من',Activity]
+  ['notifications','اعلان‌ها',Bell],['my-stores','فروشگاه‌های من',Store],['profile','پروفایل من',Activity],['settings','تنظیمات حساب',Settings2]
 ];
