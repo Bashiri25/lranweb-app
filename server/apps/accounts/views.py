@@ -132,12 +132,16 @@ class PhoneVerificationSendView(APIView):
 class PhoneVerificationConfirmView(APIView):
     permission_classes = [permissions.IsAuthenticated]
     throttle_classes = [PhoneVerifyThrottle]
+
+    @transaction.atomic
     def post(self, request):
         code = request.data.get("code")
         if not isinstance(code, str) or len(code) != 6 or not code.isdigit():
             raise serializers.ValidationError({"code": "کد باید یک عدد شش‌رقمی باشد."})
-        verification = PhoneVerification.objects.filter(user=request.user, purpose="verification", consumed_at__isnull=True,
-            expires_at__gt=timezone.now()).first()
+        verification = PhoneVerification.objects.select_for_update().filter(
+            user=request.user, purpose="verification", consumed_at__isnull=True,
+            expires_at__gt=timezone.now()
+        ).order_by("-created_at").first()
         if not verification:
             raise serializers.ValidationError({"detail": "کد معتبر یا فعالی پیدا نشد."})
         if verification.attempts >= 5:
@@ -145,9 +149,11 @@ class PhoneVerificationConfirmView(APIView):
         verification.attempts += 1
         verification.save(update_fields=["attempts"])
         if not hmac.compare_digest(verification.code_digest, _phone_digest(code)):
-            raise serializers.ValidationError({"code": "کد واردشده صحیح نیست."})
+            # Return so the failed-attempt counter commits with the transaction.
+            return Response({"code": "کد واردشده صحیح نیست."}, status=status.HTTP_400_BAD_REQUEST)
         if User.objects.filter(phone_number=verification.phone_number).exclude(pk=request.user.pk).exists():
-            raise serializers.ValidationError({"phone_number": "این شماره اکنون برای حساب دیگری ثبت شده است."})
+            return Response({"phone_number": "این شماره اکنون برای حساب دیگری ثبت شده است."},
+                            status=status.HTTP_400_BAD_REQUEST)
         verification.consumed_at = timezone.now()
         verification.save(update_fields=["consumed_at"])
         request.user.phone_number = verification.phone_number
@@ -186,21 +192,26 @@ class LoginOTPRequestView(APIView):
 class LoginOTPConfirmView(APIView):
     permission_classes = [permissions.AllowAny]
     throttle_classes = [LoginOTPVerifyThrottle]
+
+    @transaction.atomic
     def post(self, request):
         phone, code = request.data.get("phone_number"), request.data.get("code")
         if not isinstance(phone, str) or not isinstance(code, str) or len(code) != 6 or not code.isdigit():
             raise serializers.ValidationError({"detail": "شماره یا کد واردشده معتبر نیست."})
         user = User.objects.filter(phone_number=phone, phone_verified=True, is_active=True).first()
-        challenge = PhoneVerification.objects.filter(user=user, phone_number=phone, purpose="login",
-            consumed_at__isnull=True, expires_at__gt=timezone.now()).first() if user else None
         if _is_platform_admin_user(user):
             raise serializers.ValidationError({"detail": "برای حساب مدیریتی، ورود با رمز عبور و تأیید دومرحله‌ای الزامی است."})
+        challenge = PhoneVerification.objects.select_for_update().filter(
+            user=user, phone_number=phone, purpose="login",
+            consumed_at__isnull=True, expires_at__gt=timezone.now()
+        ).order_by("-created_at").first() if user else None
         if not challenge or challenge.attempts >= 5:
             raise serializers.ValidationError({"detail": "کد ورود معتبر یا فعال نیست."})
         challenge.attempts += 1
         challenge.save(update_fields=["attempts"])
         if not hmac.compare_digest(challenge.code_digest, _phone_digest(code)):
-            raise serializers.ValidationError({"code": "کد ورود صحیح نیست."})
+            # Return so the failed-attempt counter commits with the transaction.
+            return Response({"code": "کد ورود صحیح نیست."}, status=status.HTTP_400_BAD_REQUEST)
         challenge.consumed_at = timezone.now()
         challenge.save(update_fields=["consumed_at"])
         refresh = RefreshToken.for_user(user)
