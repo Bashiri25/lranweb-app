@@ -87,18 +87,6 @@ class TeamInvitationPrivacyTests(TestCase):
             target_id=invitation_id,
         ).exists())
 
-    def test_invitation_cannot_be_accepted_twice(self):
-        self.client.force_authenticate(self.invited)
-        url = f"/api/v1/teams/invitations/{self.invitation.public_id}/respond/"
-        first = self.client.post(url, {"decision": "accept"}, format="json")
-        self.assertEqual(first.status_code, 200)
-        second = self.client.post(url, {"decision": "accept"}, format="json")
-        self.assertEqual(second.status_code, 400)
-        from .models import TeamMembership
-        self.assertEqual(
-            TeamMembership.objects.filter(team=self.team, user=self.invited).count(),
-            1,
-        )
 
     def test_declining_invitation_notifies_inviter(self):
         self.client.force_authenticate(self.invited)
@@ -114,6 +102,19 @@ class TeamInvitationPrivacyTests(TestCase):
             target_id=str(self.invitation.public_id),
             title="پاسخ به دعوت‌نامه تیم",
         ).exists())
+
+    def test_invitation_cannot_be_accepted_twice(self):
+        self.client.force_authenticate(self.invited)
+        url = f"/api/v1/teams/invitations/{self.invitation.public_id}/respond/"
+        first = self.client.post(url, {"decision": "accept"}, format="json")
+        self.assertEqual(first.status_code, 200)
+        second = self.client.post(url, {"decision": "accept"}, format="json")
+        self.assertEqual(second.status_code, 400)
+        from .models import TeamMembership
+        self.assertEqual(
+            TeamMembership.objects.filter(team=self.team, user=self.invited).count(),
+            1,
+        )
 
 
 class TeamMemberRemovalTests(TestCase):
