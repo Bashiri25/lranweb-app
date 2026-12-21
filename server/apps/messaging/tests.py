@@ -629,3 +629,166 @@ class CommunityGroupJoinApprovalTests(APITestCase):
         )
         self.assertTrue(participant.is_active)
         self.assertTrue(participant.can_view_history)
+
+
+
+class CommunityGroupModerationTests(APITestCase):
+    def setUp(self):
+        from apps.messaging.models import CommunityGroupManager
+
+        self.owner = User.objects.create_user(
+            username="moderation-owner", password="Strong-pass-928!"
+        )
+        self.manager = User.objects.create_user(
+            username="moderation-manager", password="Strong-pass-928!"
+        )
+        self.target = User.objects.create_user(
+            username="moderation-target", password="Strong-pass-928!"
+        )
+        self.conversation = Conversation.objects.create(
+            created_by=self.owner,
+            title="گروه مدیریت اعضا",
+            conversation_type=Conversation.ConversationType.GROUP,
+        )
+        self.group = CommunityGroup.objects.create(
+            conversation=self.conversation, created_by=self.owner
+        )
+        Participant.objects.create(conversation=self.conversation, user=self.owner)
+        Participant.objects.create(conversation=self.conversation, user=self.manager)
+        Participant.objects.create(conversation=self.conversation, user=self.target)
+        CommunityGroupManager.objects.create(
+            group=self.group, user=self.manager, assigned_by=self.owner
+        )
+        self.endpoint = (
+            f"/api/v1/messaging/community/groups/{self.conversation.public_id}/moderation/"
+        )
+        self.members_url = (
+            f"/api/v1/messaging/community/groups/{self.conversation.public_id}/members/"
+        )
+        self.join_url = (
+            f"/api/v1/messaging/community/groups/{self.conversation.public_id}/join/"
+        )
+
+    def test_manager_can_remove_and_ban_member_owner_can_unban_without_auto_rejoin(self):
+        from apps.messaging.models import CommunityGroupBan, CommunityGroupModerationLog
+
+        self.client.force_authenticate(self.manager)
+        removed = self.client.post(self.endpoint, {
+            "user_public_id": str(self.target.public_id),
+            "action": "remove",
+            "reason": "غیرفعال بودن طولانی",
+        }, format="json")
+        self.assertEqual(removed.status_code, 200)
+        self.assertFalse(Participant.objects.get(
+            conversation=self.conversation, user=self.target
+        ).is_active)
+
+        self.client.force_authenticate(self.target)
+        self.assertEqual(self.client.post(self.join_url, {}, format="json").status_code, 200)
+        self.client.force_authenticate(self.manager)
+        banned = self.client.post(self.endpoint, {
+            "user_public_id": str(self.target.public_id),
+            "action": "ban",
+            "reason": "نقض قوانین گروه",
+        }, format="json")
+        self.assertEqual(banned.status_code, 200)
+        self.assertTrue(CommunityGroupBan.objects.filter(
+            group=self.group, user=self.target, revoked_at__isnull=True
+        ).exists())
+        self.assertFalse(Participant.objects.get(
+            conversation=self.conversation, user=self.target
+        ).is_active)
+
+        self.client.force_authenticate(self.target)
+        self.assertEqual(self.client.post(self.join_url, {}, format="json").status_code, 404)
+        roster = self.client.get(self.members_url)
+        self.assertEqual(roster.status_code, 404)
+
+        self.client.force_authenticate(self.manager)
+        logs = self.client.get(self.endpoint)
+        self.assertEqual(logs.status_code, 200)
+        self.assertEqual(len(logs.data), 2)
+
+        self.client.force_authenticate(self.owner)
+        unbanned = self.client.post(self.endpoint, {
+            "user_public_id": str(self.target.public_id), "action": "unban",
+        }, format="json")
+        self.assertEqual(unbanned.status_code, 200)
+        self.assertFalse(CommunityGroupBan.objects.filter(
+            group=self.group, user=self.target, revoked_at__isnull=True
+        ).exists())
+        self.assertFalse(Participant.objects.get(
+            conversation=self.conversation, user=self.target
+        ).is_active)
+
+        self.client.force_authenticate(self.target)
+        self.assertEqual(self.client.post(self.join_url, {}, format="json").status_code, 200)
+        self.assertTrue(Participant.objects.get(
+            conversation=self.conversation, user=self.target
+        ).is_active)
+        self.assertEqual(CommunityGroupModerationLog.objects.filter(group=self.group).count(), 3)
+
+    def test_manager_cannot_moderate_owner_or_another_manager(self):
+        from apps.messaging.models import CommunityGroupManager
+
+        second_manager = User.objects.create_user(
+            username="moderation-second-manager", password="Strong-pass-928!"
+        )
+        Participant.objects.create(conversation=self.conversation, user=second_manager)
+        CommunityGroupManager.objects.create(
+            group=self.group, user=second_manager, assigned_by=self.owner
+        )
+        self.client.force_authenticate(self.manager)
+        owner_attempt = self.client.post(self.endpoint, {
+            "user_public_id": str(self.owner.public_id), "action": "ban",
+        }, format="json")
+        second_manager_attempt = self.client.post(self.endpoint, {
+            "user_public_id": str(second_manager.public_id), "action": "ban",
+        }, format="json")
+        self.assertEqual(owner_attempt.status_code, 404)
+        self.assertEqual(second_manager_attempt.status_code, 404)
+
+        self.client.force_authenticate(self.owner)
+        owner_ban = self.client.post(self.endpoint, {
+            "user_public_id": str(second_manager.public_id), "action": "ban",
+        }, format="json")
+        self.assertEqual(owner_ban.status_code, 200)
+        self.assertFalse(CommunityGroupManager.objects.filter(
+            group=self.group, user=second_manager
+        ).exists())
+
+    def test_banning_pending_applicant_rejects_request_and_blocks_rejoin(self):
+        from apps.messaging.models import CommunityGroupBan, CommunityGroupJoinRequest
+
+        self.group.requires_approval = True
+        self.group.save(update_fields=["requires_approval"])
+        self.client.force_authenticate(self.target)
+        submitted = self.client.post(self.join_url, {}, format="json")
+        self.assertEqual(submitted.status_code, 202)
+        request_id = submitted.data["request_id"]
+
+        self.client.force_authenticate(self.manager)
+        banned = self.client.post(self.endpoint, {
+            "user_public_id": str(self.target.public_id), "action": "ban",
+        }, format="json")
+        self.assertEqual(banned.status_code, 200)
+        self.assertEqual(
+            CommunityGroupJoinRequest.objects.get(public_id=request_id).status,
+            CommunityGroupJoinRequest.Status.REJECTED,
+        )
+        self.assertTrue(CommunityGroupBan.objects.filter(
+            group=self.group, user=self.target, revoked_at__isnull=True
+        ).exists())
+        self.client.force_authenticate(self.target)
+        self.assertEqual(self.client.post(self.join_url, {}, format="json").status_code, 404)
+
+    def test_inactive_manager_cannot_view_or_perform_moderation(self):
+        Participant.objects.filter(
+            conversation=self.conversation, user=self.manager
+        ).update(is_active=False)
+        self.client.force_authenticate(self.manager)
+        self.assertEqual(self.client.get(self.endpoint).status_code, 404)
+        denied = self.client.post(self.endpoint, {
+            "user_public_id": str(self.target.public_id), "action": "ban",
+        }, format="json")
+        self.assertEqual(denied.status_code, 404)
