@@ -1,5 +1,5 @@
 import { NavLink } from "react-router-dom";
-import { ArrowLeft, CircleHelp, Lightbulb, Settings2 } from "lucide-react";
+import { ArrowLeft, CircleHelp, Lightbulb, Settings2, Store, PackageSearch } from "lucide-react";
 import { primary, personal } from "../config/navigation.js";
 
 function Sidebar(){
@@ -14,7 +14,7 @@ function Sidebar(){
     <div className="profile-mini"><span className="avatar">م</span><span><b>حساب کاربری</b><small>پنل یکپارچه اعضا</small></span><NavLink to="/settings" className="more-button" aria-label="تنظیمات حساب"><Settings2 size={17}/></NavLink></div>
    </div>
   </aside>
-  <nav className="mobile-bottom-nav" aria-label="پیمایش صفحات">{[...primary,...personal].map(([id,label,Icon])=><NavLink key={id} to={"/"+id} className={({isActive})=>"mobile-bottom-link"+(isActive?" active":"")}><Icon size={18} strokeWidth={1.8}/><span>{label}</span></NavLink>)}</nav>
+  <nav className="mobile-bottom-nav" aria-label="پیمایش صفحات">{[...primary,...personal,["stores","فروشگاه‌ها",Store],["product","مقایسه محصول",PackageSearch]].map(([id,label,Icon])=><NavLink key={id} to={"/"+id} className={({isActive})=>"mobile-bottom-link"+(isActive?" active":"")}><Icon size={18} strokeWidth={1.8}/><span>{label}</span></NavLink>)}</nav>
  </>;
 }
 export default Sidebar;
