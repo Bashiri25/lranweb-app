@@ -9,6 +9,8 @@ from rest_framework.views import APIView
 from .models import Conversation, Participant, Message, CommunityGroup
 from apps.teams.models import Team, TeamMembership
 from .serializers import ConversationSerializer, MessageSerializer
+from apps.notifications.models import Notification
+from apps.notifications.services import create_user_notification
 
 User = get_user_model()
 
@@ -83,13 +85,42 @@ class MessageListCreateView(generics.ListCreateAPIView):
             raise NotFound("گفتگو پیدا نشد.")
     def get_queryset(self):
         return Message.objects.filter(conversation=self.get_conversation(), deleted_at__isnull=True).select_related("sender")
+    @transaction.atomic
     def perform_create(self, serializer):
         conversation = self.get_conversation()
         body = serializer.validated_data["body"].strip()
-        if not body: raise ValidationError({"body": "متن پیام نمی‌تواند خالی باشد."})
+        if not body:
+            raise ValidationError({"body": "متن پیام نمی‌تواند خالی باشد."})
         serializer.save(conversation=conversation, sender=self.request.user)
         conversation.updated_at = timezone.now()
         conversation.save(update_fields=["updated_at"])
+
+        recipients = Participant.objects.filter(
+            conversation=conversation, is_active=True
+        ).exclude(user=self.request.user).select_related("user")
+        if conversation.conversation_type == Conversation.ConversationType.TEAM:
+            team = Team.objects.filter(public_id=conversation.context_public_id).first()
+            if team is None:
+                recipients = recipients.none()
+            else:
+                active_member_ids = TeamMembership.objects.filter(
+                    team=team
+                ).values_list("user_id", flat=True)
+                recipients = recipients.filter(
+                    Q(user_id=team.owner_id) | Q(user_id__in=active_member_ids)
+                )
+
+        conversation_title = conversation.title.strip() or "گفتگوی خصوصی"
+        for participant in recipients:
+            create_user_notification(
+                recipient=participant.user,
+                actor=self.request.user,
+                notification_type=Notification.Type.MESSAGE,
+                title="پیام جدید",
+                body=f"در «{conversation_title[:100]}» پیام جدیدی دریافت کردید.",
+                target_type="conversation",
+                target_id=conversation.public_id,
+            )
 
 class MessageDetailView(APIView):
     permission_classes = [permissions.IsAuthenticated]
