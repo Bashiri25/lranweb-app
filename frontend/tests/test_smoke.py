@@ -189,6 +189,12 @@ class NextReactSmokeTests(unittest.TestCase):
         self.assertIn("<BarChart3 size={18}/>", team_page)
         self.assertNotIn("<ChartNoAxesCombined", team_page)
 
+    def test_notification_items_support_keyboard_interaction(self):
+        notifications = (SRC / "pages" / "NotificationsPage.js").read_text(encoding="utf-8")
+        self.assertIn('role="button" tabIndex={0}', notifications)
+        self.assertIn('aria-label={"خواندن اعلان: "+item.title}', notifications)
+        self.assertIn('e.key==="Enter"||e.key===" "', notifications)
+
     def test_notification_preferences_are_persisted_locally(self):
         settings = (SRC / "pages" / "SettingsPage.js").read_text(encoding="utf-8")
         self.assertIn('localStorage.getItem("ideafarin-notification-preferences")', settings)
