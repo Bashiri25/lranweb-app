@@ -1,80 +1,64 @@
-# فرانت‌اند پلتفرم نوآوری
+# فرانت‌اند پلتفرم ایده‌آفرین
 
-رابط اصلی پلتفرم با React 19 و Vite اجرا می‌شود؛ همه مسیرهای اصلی از ورودی `index.html` به React متصل‌اند.
+رابط کاربری در حال مهاجرت مرحله‌ای به **Next.js + React 19 + TypeScript** است. اجرای فرانت‌اند دیگر به Vite وابسته نیست.
 
-## وضعیت فعلی
-ورودی اصلی سایت اکنون `index.html` است و مستقیماً `src/main.jsx` را اجرا می‌کند. فایل `react-preview.html` فقط برای سازگاری پیش‌نمایش قبلی نگه داشته شده است. برخی صفحات هنوز در مرحله تکمیل رابط و اتصال API هستند؛ اطلاعات ساختگی به‌عنوان داده واقعی نمایش داده نمی‌شود. گپ‌ها نیز فعلاً پیش‌نمایش محلی است و هنوز به پیام‌رسان زنده متصل نیست.
+## فناوری‌ها و معماری
 
-## صفحات
-۱۷ صفحه شامل خانه، ایده‌ها، جزئیات ایده، متخصصان، هم‌تیمی، بازار، سرمایه‌گذاری، فضای پروژه‌ها، جامعه، گپ‌ها، پروفایل، آموزش، رویدادها، ذخیره‌شده‌ها، عضویت، انتخاب نقش و اعلان‌ها.
+- Next.js App Router برای اجرای برنامه و مسیریابی سطح اصلی
+- React 19 و TypeScript برای توسعه کامپوننت‌ها و بخش‌های جدید
+- رابط فارسی با چیدمان RTL
+- React Router فقط به‌عنوان پل موقت برای حفظ صفحات فعلی؛ مسیرها به‌تدریج به App Router منتقل می‌شوند.
+- اتصال API عمداً غیرفعال است. این مخزن در این مرحله endpoint یا اتصال واقعی جدیدی ایجاد نمی‌کند.
 
+## اجرا در ویندوز
 
-## مشاهده سریع رابط کاربری در ویندوز
+۱. Node.js نسخه ۲۰.۹ یا جدیدتر را نصب کن.
+۲. وارد پوشه `frontend` شو.
+۳. فایل `start-preview.bat` را اجرا کن.
+۴. مرورگر را روی `http://localhost:3000/` باز کن.
 
-۱. Node.js نسخه ۲۰ یا جدیدتر را از [وب‌سایت رسمی Node.js](https://nodejs.org/) نصب کن.
-۲. مخزن پروژه را از GitHub روی لپ‌تاپ دریافت و از حالت فشرده خارج کن؛ یا اگر Git نصب است آن را clone کن.
-۳. وارد پوشه `frontend` شو.
-۴. روی فایل `start-preview.bat` دوبار کلیک کن. اجرای نخست، وابستگی‌ها را نصب می‌کند و سپس سرور توسعه React را بالا می‌آورد.
-۵. در مرورگر لپ‌تاپ این نشانی را باز کن: `http://localhost:5173/`
-۶. برای بستن پیش‌نمایش، در پنجره مشکی کلیدهای `Ctrl+C` را بزن.
+برای اجرای دستی:
 
-### مشاهده پیش‌نمایش روی گوشی
-
-اگر لپ‌تاپ و گوشی به یک شبکه Wi-Fi وصل‌اند، در ویندوز Command Prompt را باز کن و دستور `ipconfig` را بزن. مقدار IPv4 لپ‌تاپ را پیدا کن؛ سپس در مرورگر گوشی این نشانی را باز کن:
-`http://IP-ADDRESS:5173/`
-به‌جای `IP-ADDRESS`، آدرس IPv4 لپ‌تاپ را قرار بده. اگر ویندوز درخواست دسترسی شبکه داد، فقط برای شبکه خصوصی مورد اعتماد اجازه بده. پورت سرور را روی اینترنت عمومی باز نکن.
-
-> این نسخه پیش‌نمایش محلی است؛ داده‌های نمایشی و تغییرات محلی به سرور اصلی ارسال نمی‌شوند. این روش سایت را عمومی یا آنلاین نمی‌کند.
-
-## اجرای نسخه React
-از پوشه `frontend`:
 ```bash
 npm install
 npm run dev
 ```
-سپس نشانی اصلی `http://localhost:5173/` را باز کن. برای ساخت خروجی React:
+
+برای ساخت نسخه production:
+
 ```bash
 npm run build
+npm start
 ```
-خروجی در پوشه `dist` قرار می‌گیرد.
 
-## حالت نمایشی
-- ناوبری، جست‌وجوی سراسری و صفحه‌ای، فیلترها و ذخیره‌سازی محلی در مرورگر قابل آزمایش‌اند.
-- ثبت‌نام نمایشی، ورود/خروج نمایشی، ویرایش پروفایل، ساخت پیش‌نویس ایده و خدمت و ثبت‌نام نمایشی رویدادها در مرورگر انجام می‌شوند.
-- ورود نمایشی صرفاً برای آزمایش رابط است؛ اعتبارسنجی هویت یا حساب واقعی انجام نمی‌شود.
-- داده‌ها و تغییرات محلی ممکن است در مرورگر باقی بمانند، اما به سرور ارسال نمی‌شوند.
-- چت فقط پیش‌نمایش محلی است؛ ارسال پیام واقعی، پرداخت، ثبت سفارش واقعی و عملیات سرور برای حساب/پروژه وجود ندارد.
-- پیش‌نویس‌ها و تغییرات محلی فقط در مرورگر فعلی ذخیره می‌شوند و بین دستگاه‌ها همگام نیستند.
-- هیچ بک‌اندی برای اجرای صفحات ضروری نیست.
+## پیش‌نمایش روی گوشی
 
-## یادداشت توسعه
-اتصال API عمداً در این مرحله غیرفعال است. برای بازگرداندن اتصال در مرحله بعد، باید حالت Demo Mode به‌صورت آگاهانه تغییر کند و هر endpoint پیش از استفاده با قرارداد واقعی بک‌اند تطبیق داده شود.
+اگر لپ‌تاپ و گوشی به یک شبکه Wi-Fi وصل‌اند، آدرس IPv4 لپ‌تاپ را پیدا کن و در مرورگر گوشی باز کن:
 
+```text
+http://IP-ADDRESS:3000/
+```
 
-## Image sources and usage
-Decorative photography is loaded from the original hosts (not copied into this repository). The selected Unsplash photographs are marked free to use under the Unsplash License on their source pages:
-- [Startup team meeting](https://unsplash.com/photos/six-colleagues-collaborating-around-a-conference-table-with-laptops-RdEFWm0N84o)
-- [Two colleagues collaborating](https://unsplash.com/photos/two-colleagues-collaborating-on-a-project-at-a-laptop-tRvuRPE8cr4)
-- [Four-person creative team](https://unsplash.com/photos/four-smiling-people-standing-in-a-modern-office-e6rPqzAteII)
-- [Student working online](https://unsplash.com/photos/man-working-on-a-laptop-at-a-desk-l_pGKO3rVx4/)
-- [Online learning workspace](https://unsplash.com/photos/laptop-displaying-a-profile-page-with-a-plant-CAAFsWZT9cY)
-- [Student note-taking](https://unsplash.com/photos/a-young-woman-studying-and-writing-notes-at-a-desk-Juj-Mi2b0DA)
-- [Solar farm in green field](https://unsplash.com/photos/solar-panels-in-green-field-HGBCAbRBIME)
-- [Prototype electronics lab](https://geomiq.com/blog/what-is-rapid-prototyping/)
+به‌جای `IP-ADDRESS` آدرس IPv4 لپ‌تاپ را قرار بده. در صورت نمایش درخواست دسترسی شبکه، فقط برای شبکه خصوصی مورد اعتماد اجازه بده و پورت را روی اینترنت عمومی باز نکن.
 
-Images are used as decorative section backgrounds; the interface remains usable if a third-party image host is unavailable. Product-specific and individual expert portraits are intentionally not fabricated.
+## وضعیت فعلی و محدودیت‌ها
 
+- پوسته و صفحات فعلی React در مرحله اول مهاجرت، با یک پل سازگاری داخل Next.js حفظ شده‌اند.
+- این پل موقت است؛ صفحات به‌تدریج به مسیرها و کامپوننت‌های مستقل Next.js منتقل می‌شوند.
+- برخی قابلیت‌ها هنوز فقط پیش‌نمایش محلی هستند و داده‌ها بین دستگاه‌ها همگام نمی‌شوند.
+- پیام‌رسان فعلی پیام زنده یا ذخیره‌سازی سروری ندارد.
+- پرداخت، سفارش واقعی، احراز هویت واقعی و عملیات سروری از این رابط انجام نمی‌شوند.
+- داده‌های نمونه یا وضعیت‌های نمایشی نباید به‌عنوان اطلاعات واقعی کاربران تلقی شوند.
+- هیچ قابلیت هوش مصنوعی در نسخه فعلی رابط کاربری ارائه نمی‌شود.
 
-## Photo-led UI updates
-- Reduced decorative Unicode icons in primary navigation, role selection, statistic cards, product cards, service/idea artwork and CTA areas.
-- Added contextual photography for headphones, laptops, cameras, tablets, AI/electronics, green energy, design services, collaboration, and workspace scenes.
-- Kept only functional control symbols (for example close, save, menu, and notification affordances) where a photograph would make the control less clear.
-- Image delivery uses remote Unsplash image URLs; images are not bundled locally and require internet access.
-- Unsplash photo pages: [headphones](https://unsplash.com/photos/black-sony-headphones-resting-on-a-surface-LIoUyojwBjs), [laptop and headphones](https://unsplash.com/photos/black-wireless-headphones-beside-macbook-pro-FnR2U1lXsBQ), [headphone photography](https://unsplash.com/s/photos/headphone).
+## اصول توسعه
 
+- ساختار جدید باید ماژولار، قابل نگهداری و آماده اتصال به قراردادهای API باشد.
+- لایه داده و رابط کاربری از هم جدا نگه داشته می‌شوند؛ endpoint واقعی بدون هماهنگی با قرارداد بک‌اند ساخته نمی‌شود.
+- کنترل دسترسی و حریم خصوصی باید در سمت سرور enforce شود؛ مخفی‌کردن یک عنصر در UI به‌تنهایی کنترل امنیتی محسوب نمی‌شود.
+- صفحات خصوصی، به‌ویژه گپ‌ها، فقط باید بر اساس مجوزهای دریافتی از سرور قابل نمایش باشند.
+- طراحی باید در موبایل، تبلت، لپ‌تاپ و دسکتاپ به‌صورت اختصاصی و واکنش‌گرا بررسی شود.
 
-## وضعیت تکمیل رابط
-- ورودی اصلی، پوسته مشترک، مسیرها و ناوبری با React Router اجرا می‌شوند.
-- فوتر مشترک و طراحی واکنش‌گرا به پوسته اصلی افزوده شده است.
-- بعضی بخش‌ها هنوز رابط مرحله‌ای دارند و اتصال API و تست نهایی آن‌ها باقی مانده است.
-- فایل‌های HTML/CSS/JS قدیمی هنوز در مخزن برای مرجع و سازگاری باقی مانده‌اند، اما ورودی اصلی Vite دیگر آن‌ها را اجرا نمی‌کند.
+## دارایی‌های تصویری
+
+برخی تصاویر تزئینی نسخه فعلی از میزبان‌های اصلی بارگذاری می‌شوند و داخل مخزن کپی نشده‌اند. در صورت قطع دسترسی به میزبان تصویر، عملکرد اصلی رابط نباید مختل شود.
