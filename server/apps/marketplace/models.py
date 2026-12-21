@@ -731,7 +731,7 @@ class PlatformEquityTransferRequest(models.Model):
             models.CheckConstraint(condition=models.Q(decided_by__isnull=True) | ~models.Q(decided_by=models.F("requested_by")), name="platform_equity_transfer_two_admins"),
             models.CheckConstraint(condition=models.Q(shares__gt=0), name="platform_equity_transfer_positive_shares"),
         ]
-        indexes = [models.Index(fields=["status", "-created_at"], name="platform_equity_transfer_status_idx")]
+        indexes = [models.Index(fields=["status", "-created_at"], name="eq_transfer_status_idx")]
 
     def save(self, *args, **kwargs):
         if self.pk:
