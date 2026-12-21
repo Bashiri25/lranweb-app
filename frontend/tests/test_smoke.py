@@ -124,7 +124,7 @@ class NextReactSmokeTests(unittest.TestCase):
 
     def test_trust_page_is_routed_and_has_responsive_verification_content(self):
         trust_page = (SRC / "pages" / "TrustPage.js").read_text(encoding="utf-8")
-        self.assertIn('import TrustPage from "./pages/TrustPage.js"', self.app_source)
+        self.assertIn("TrustPage from './pages/TrustPage.js'", self.app_source)
         self.assertIn('<Route path="/trust" element={<TrustPage/>}/>', self.app_source)
         self.assertIn('<NavLink to="/trust">اعتبار و نمادها</NavLink>', self.app_source)
         self.assertIn("trust-hero", trust_page)
