@@ -268,6 +268,11 @@ class PaymentTransaction(models.Model):
                 condition=models.Q(status="pending"),
                 name="uniq_pending_payment_per_order",
             ),
+            models.UniqueConstraint(
+                fields=["provider", "provider_authority"],
+                condition=~models.Q(provider_authority=""),
+                name="uniq_payment_provider_authority",
+            ),
         ]
 
 
