@@ -779,6 +779,11 @@ class CommunityGroupModerationTests(APITestCase):
 
         self.group.requires_approval = True
         self.group.save(update_fields=["requires_approval"])
+        # The fixture normally makes target an active member; this test models
+        # a pending applicant, so remove that membership before requesting.
+        Participant.objects.filter(
+            conversation=self.conversation, user=self.target
+        ).delete()
         self.client.force_authenticate(self.target)
         submitted = self.client.post(self.join_url, {}, format="json")
         self.assertEqual(submitted.status_code, 202)
