@@ -82,8 +82,14 @@ class TwoAdminEquityLedgerTests(TestCase):
 
     def test_share_ownership_does_not_grant_admin_access(self):
         self.initialize()
+        request = submit_platform_equity_transfer(
+            actor=self.first, target_user_id=self.recipient.pk, shares=1200
+        )
+        decide_platform_equity_transfer(
+            actor=self.second, request_id=request.pk, decision="approved"
+        )
+        self.assertEqual(PlatformEquityHolding.objects.get(user=self.recipient).shares, 1200)
         self.assertFalse(PlatformAdminAccount.objects.filter(user=self.recipient, is_active=True).exists())
-        self.assertEqual(PlatformEquityHolding.objects.get(user=self.recipient).shares, 0)
 
 
     def test_ledger_reconciles_every_holder_after_transfer(self):
@@ -100,7 +106,9 @@ class TwoAdminEquityLedgerTests(TestCase):
 
     def test_ledger_entries_are_immutable_and_cannot_be_deleted(self):
         self.initialize()
-        entry = PlatformEquityLedgerEntry.objects.get(entry_type="initial_allocation")
+        entry = PlatformEquityLedgerEntry.objects.get(
+            holder=self.first, entry_type="initial_allocation"
+        )
         with self.assertRaises(RuntimeError):
             entry.delete()
         entry.note = "دستکاری"
