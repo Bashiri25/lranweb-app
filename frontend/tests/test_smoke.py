@@ -1,112 +1,91 @@
-from html.parser import HTMLParser
 from pathlib import Path
+import json
 import re
+import subprocess
 import unittest
 
 ROOT = Path(__file__).resolve().parents[1]
-HTML = ROOT / "index.html"
-CSS = ROOT / "styles.css"
-JS = ROOT / "app.js"
-ROOT_ENTRY = ROOT.parent / "index.html"
+SRC = ROOT / "src"
+APP = ROOT / "app"
 
 
-class MarkupAudit(HTMLParser):
-    def __init__(self):
-        super().__init__(convert_charrefs=True)
-        self.ids, self.pages, self.routes, self.assets = [], [], [], []
-
-    def handle_starttag(self, tag, attrs):
-        attrs = dict(attrs)
-        if attrs.get("id"):
-            self.ids.append(attrs["id"])
-        if attrs.get("data-page"):
-            self.pages.append(attrs["data-page"])
-        for attr in ("data-route", "data-route-link"):
-            if attrs.get(attr):
-                self.routes.append(attrs[attr])
-        if tag in {"script", "link"}:
-            asset = attrs.get("src") if tag == "script" else attrs.get("href")
-            if asset and not asset.startswith(("http://", "https://", "//", "#")):
-                self.assets.append(asset.split("?", 1)[0])
-
-
-class FrontendSmokeTests(unittest.TestCase):
+class NextReactSmokeTests(unittest.TestCase):
     @classmethod
     def setUpClass(cls):
-        cls.html = HTML.read_text(encoding="utf-8")
-        cls.css = CSS.read_text(encoding="utf-8")
-        cls.js = JS.read_text(encoding="utf-8")
-        cls.parser = MarkupAudit()
-        cls.parser.feed(cls.html)
-        cls.parser.close()
+        cls.package = json.loads((ROOT / "package.json").read_text(encoding="utf-8"))
+        cls.app_source = (SRC / "App.js").read_text(encoding="utf-8")
+        cls.styles = (SRC / "styles.css").read_text(encoding="utf-8")
+        cls.layout = (APP / "layout.js").read_text(encoding="utf-8")
+        cls.bridge = (APP / "legacy-app.js").read_text(encoding="utf-8")
+        cls.page = (APP / "[[...slug]]" / "page.js").read_text(encoding="utf-8")
 
-    def test_no_duplicate_html_ids(self):
-        duplicates = sorted({x for x in self.parser.ids if self.parser.ids.count(x) > 1})
-        self.assertEqual([], duplicates, f"Duplicate HTML IDs: {duplicates}")
+    def test_next_is_the_only_frontend_build_runtime(self):
+        self.assertIn("next", self.package["dependencies"])
+        self.assertEqual("next dev --hostname 0.0.0.0", self.package["scripts"]["dev"])
+        self.assertEqual("next build", self.package["scripts"]["build"])
+        self.assertNotIn("vite", self.package["dependencies"])
+        self.assertNotIn("vite", self.package.get("devDependencies", {}))
 
-    def test_page_routes_are_unique(self):
-        duplicates = sorted({x for x in self.parser.pages if self.parser.pages.count(x) > 1})
-        self.assertEqual([], duplicates, f"Duplicate page routes: {duplicates}")
-        self.assertGreaterEqual(len(self.parser.pages), 17)
+    def test_react_dependencies_are_declared(self):
+        self.assertIn("react", self.package["dependencies"])
+        self.assertIn("react-dom", self.package["dependencies"])
+        self.assertIn("react-router-dom", self.package["dependencies"])
 
-    def test_navigation_targets_exist(self):
-        missing = sorted(set(self.parser.routes) - set(self.parser.pages))
-        self.assertEqual([], missing, f"Navigation targets without page sections: {missing}")
+    def test_src_uses_javascript_for_react_source(self):
+        source_files = [p for p in SRC.rglob("*") if p.is_file()]
+        invalid = [p.relative_to(SRC).as_posix() for p in source_files
+                   if p.suffix.lower() in {".jsx", ".ts", ".tsx"}]
+        self.assertEqual([], invalid, f"Unexpected source extensions: {invalid}")
+        self.assertTrue((SRC / "App.js").is_file())
+        self.assertFalse((SRC / "App.jsx").exists())
 
-    def test_all_seventeen_standalone_entry_pages_exist(self):
-        entry_pages = [
-            "index.html", "ideas.html", "idea-detail.html", "experts.html",
-            "investment.html", "workspace.html", "messages.html", "profile.html",
-            "learning.html", "events.html", "saved.html", "market.html",
-            "community.html", "team.html", "notifications.html", "signup.html",
-            "role.html",
-        ]
-        self.assertEqual(17, len(entry_pages))
-        missing = [name for name in entry_pages if not (ROOT / name).is_file()]
-        self.assertEqual([], missing, f"Missing standalone page entry files: {missing}")
-        for name in entry_pages[1:]:
-            content = (ROOT / name).read_text(encoding="utf-8")
-            self.assertIn("./index.html#", content, f"{name} must open its matching application route")
+    def test_next_app_router_entrypoints_are_javascript(self):
+        self.assertTrue((APP / "layout.js").is_file())
+        self.assertTrue((APP / "legacy-app.js").is_file())
+        self.assertTrue((APP / "[[...slug]]" / "page.js").is_file())
+        self.assertNotIn("layout.tsx", [p.name for p in APP.iterdir()])
+        self.assertIn('dir="rtl"', self.layout)
+        self.assertIn('lang="fa"', self.layout)
 
-    def test_root_entry_redirects_to_frontend(self):
-        entry = ROOT_ENTRY.read_text(encoding="utf-8")
-        self.assertIn('url=./frontend/', entry)
-        self.assertIn('new URL("./frontend/", window.location.href)', entry)
+    def test_legacy_react_screens_are_mounted_after_hydration(self):
+        self.assertIn('"use client"', self.bridge)
+        self.assertIn('import App from "../src/App.js"', self.bridge)
+        self.assertIn("BrowserRouter", self.bridge)
+        self.assertIn("useEffect", self.bridge)
+        self.assertIn("return <LegacyApp />", self.page)
 
-    def test_navigation_script_and_page_visibility_are_wired(self):
-        self.assertIn('function navigate(route, push = false)', self.js)
-        self.assertIn('view.dataset.page === route', self.js)
-        self.assertIn('.page-view.active{display:block}', self.css)
-        self.assertIn('.page-view{display:none', self.css)
-        self.assertEqual(17, len(self.parser.pages))
+    def test_application_routes_and_shared_shell_exist(self):
+        for route in ['"/home"', '"/ideas"', '"/messages"', '"/market"', '"/investment"']:
+            self.assertIn(route, self.app_source)
+        self.assertIn("function Sidebar()", self.app_source)
+        self.assertIn("function Header(", self.app_source)
+        self.assertIn("app-footer", self.app_source)
 
-    def test_local_assets_exist(self):
-        missing = [x for x in self.parser.assets if not (ROOT / x).is_file()]
-        self.assertEqual([], missing, f"Missing local assets: {missing}")
-
-    def test_demo_mode_blocks_api_requests(self):
-        self.assertRegex(self.js, r"const\s+DEMO_MODE\s*=\s*true")
-        guard = re.search(r"async function apiRequest\s*\([^)]*\)\s*\{([\s\S]*?)\n\s*const token", self.js)
-        self.assertIsNotNone(guard, "Could not locate API request guard")
-        self.assertIn("if (DEMO_MODE) throw new Error", guard.group(1))
-        fetch_calls = re.findall(r"(?<![\w.])fetch\s*\(", self.js)
-        self.assertEqual(1, len(fetch_calls), "Only the guarded API helper may contain fetch()")
-        self.assertLess(self.js.index("if (DEMO_MODE) throw new Error"), self.js.index("fetch(API_BASE"))
-
-    def test_private_chat_preview_has_no_seeded_conversations(self):
-        start = self.html.find('id="messages-page"')
+    def test_private_chat_does_not_seed_fake_conversations(self):
+        start = self.app_source.find("function MessengerPage()")
+        end = self.app_source.find("function GenericPage(", start)
         self.assertGreaterEqual(start, 0)
-        end = self.html.find("</section>", start)
-        chat_section = self.html[start:end]
-        self.assertIn("هیچ گفت‌وگوی خصوصی نمونه‌ای", chat_section)
-        self.assertNotIn("data-conversation-id", chat_section)
+        chat = self.app_source[start:end if end >= 0 else None]
+        self.assertNotIn("data-conversation-id", chat)
+        self.assertNotIn("نمونه گفت‌وگو", chat)
 
-    def test_buttons_declare_explicit_types(self):
-        untyped = re.findall(r"<button\b(?![^>]*\btype\s*=)[^>]*>", self.html, re.IGNORECASE)
-        self.assertEqual([], untyped, f"Buttons without explicit type: {untyped}")
+    def test_global_styles_are_balanced_and_rtl_ready(self):
+        self.assertEqual(self.styles.count("{"), self.styles.count("}"))
+        self.assertIn("direction:rtl", self.styles.replace(" ", "").lower())
+        self.assertIn("@media", self.styles)
 
-    def test_css_braces_are_balanced(self):
-        self.assertEqual(self.css.count("{"), self.css.count("}"))
+    def test_no_typescript_or_vite_tooling_remains_in_package(self):
+        self.assertNotIn("typescript", self.package.get("devDependencies", {}))
+        self.assertFalse((ROOT / "tsconfig.json").exists())
+        self.assertFalse((ROOT / "vite.config.js").exists())
+        self.assertFalse((ROOT / "vite.config.ts").exists())
+
+    def test_legacy_javascript_has_valid_syntax(self):
+        result = subprocess.run(
+            ["node", "--check", str(ROOT / "app.js")],
+            capture_output=True, text=True
+        )
+        self.assertEqual(0, result.returncode, result.stderr)
 
 
 if __name__ == "__main__":
