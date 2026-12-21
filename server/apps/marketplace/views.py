@@ -287,7 +287,7 @@ class OrderCreateView(APIView):
             ).update(is_active=False)
             if len(normalized_codes) != len(set(normalized_codes)):
                 raise ValidationError({"discount_codes": "یک کد را نمی‌توان چند بار وارد کرد."})
-            discounts = list(StoreDiscountCode.objects.select_for_update().filter(
+            discounts = list(StoreDiscountCode.objects.select_for_update(of=("self",)).filter(
                 code__in=normalized_codes, is_active=True, is_exhausted=False, deleted_at__isnull=True
             ).select_related("seller").order_by("pk"))
             if len(discounts) != len(normalized_codes):
