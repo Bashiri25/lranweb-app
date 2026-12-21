@@ -565,7 +565,7 @@ button:focus-visible,a:focus-visible,input:focus-visible{outline:3px solid #3159
 
 /* Mobile refinement: messenger, profile and dashboard */
 @media(max-width:560px){
- .messenger-shell{position:relative;display:grid;grid-template-columns:minmax(0,1fr);width:100%;min-height:calc(100dvh - 112px);height:calc(100dvh - 112px);max-height:820px;overflow:hidden;border-radius:13px}
+ .messenger-shell{position:relative;display:grid;grid-template-columns:minmax(0,1fr);width:100%;height:max(320px,calc(100dvh - 196px));min-height:0;max-height:760px;overflow:hidden;border-radius:13px}
  .messenger-list-pane,.messenger-chat-pane{width:100%;min-width:0;height:100%;min-height:0}
  .messenger-shell:not(.mobile-chat-open) .messenger-chat-pane{display:none}
  .messenger-shell.mobile-chat-open .messenger-list-pane{display:none}
