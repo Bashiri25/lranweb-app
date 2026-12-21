@@ -5,7 +5,7 @@ from rest_framework.exceptions import PermissionDenied
 from rest_framework.response import Response
 from rest_framework.views import APIView
 from .models import Idea, IdeaBookmark, IdeaStatus
-from .serializers import IdeaSerializer
+from .serializers import IdeaListQuerySerializer, IdeaSerializer
 from .permissions import IsOwnerOrPublicReadOnly
 
 class IdeaListCreateView(generics.ListCreateAPIView):
@@ -19,7 +19,9 @@ class IdeaListCreateView(generics.ListCreateAPIView):
             qs = qs.filter(Q(status=IdeaStatus.PUBLISHED, visibility="public") | Q(owner=user))
         else:
             qs = qs.filter(status=IdeaStatus.PUBLISHED, visibility="public")
-        params = self.request.query_params
+        query = IdeaListQuerySerializer(data=self.request.query_params)
+        query.is_valid(raise_exception=True)
+        params = query.validated_data
         industry = params.get("industry")
         search = params.get("q")
         stage = params.get("stage")
