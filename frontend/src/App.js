@@ -1,5 +1,8 @@
 import { NavLink, Navigate, Route, Routes, useLocation } from 'react-router-dom';
 import { useState } from 'react';
+import Sidebar from './components/Sidebar.js';
+import Header from './components/Header.js';
+import { primary } from './config/navigation.js';
 import {
   Activity, ArrowLeft, Bell, Bookmark, BriefcaseBusiness, Building2, CalendarDays,
   ChevronLeft, CircleHelp, Compass, GraduationCap, LayoutDashboard, Lightbulb,
@@ -8,17 +11,6 @@ import {
   Send, Paperclip, Smile, Mic, MoreVertical, Phone, Video, CheckCheck, Check, Pin, MessageSquarePlus, Image as ImageIcon, SearchX, PanelRightClose, PanelRightOpen, Users2
 } from 'lucide-react';
 
-const primary = [
-  ['home','نمای کلی',LayoutDashboard],['ideas','کشف ایده‌ها',Lightbulb],
-  ['community','جامعه و شبکه‌سازی',Users],['experts','متخصصان و خدمات',BriefcaseBusiness],
-  ['market','بازار محصولات',ShoppingBag],['investment','سرمایه‌گذاری',WalletCards],
-  ['learning','مرکز آموزش',GraduationCap],['events','رویدادها و وبینارها',CalendarDays]
-];
-const personal = [
-  ['workspace','فضای پروژه‌ها',Building2],['messages','گپ‌ها',MessageCircle],
-  ['team','پیدا کردن هم‌تیمی',Users],['saved','ذخیره‌شده‌ها',Bookmark],
-  ['notifications','اعلان‌ها',Bell],['my-stores','فروشگاه‌های من',Store],['profile','پروفایل من',Activity]
-];
 const pageInfo = {
   home:['نمای کلی','نمایی یکپارچه از فعالیت‌ها و فرصت‌های پیش روی شما.'],
   ideas:['کشف ایده‌ها','ایده‌های تازه را ببینید، بررسی کنید و در شکل‌گیری آن‌ها مشارکت کنید.'],
@@ -38,27 +30,6 @@ const pageInfo = {
   notifications:['اعلان‌ها','به‌روزرسانی‌ها و هشدارهای مرتبط با حساب شما.'],
   profile:['پروفایل من','اطلاعات و تنظیمات حساب خود را مدیریت کنید.']
 };
-function Sidebar(){
- const [mobileOpen,setMobileOpen]=useState(false);
- const renderLinks=(items)=><nav>{items.map(([id,label,Icon])=><NavLink key={id} to={'/'+id} onClick={()=>setMobileOpen(false)} className={({isActive})=>'nav-link'+(isActive?' active':'')}><Icon size={17} strokeWidth={1.8}/><span>{label}</span>{id==='notifications'&&<i className="nav-dot"/>}</NavLink>)}</nav>;
- return <>
-  <button className="mobile-menu-toggle" onClick={()=>setMobileOpen(!mobileOpen)} aria-label={mobileOpen?'بستن منو':'باز کردن منو'}>{mobileOpen?<X size={20}/>:<LayoutDashboard size={20}/>}</button>
-  {mobileOpen&&<button className="sidebar-backdrop" onClick={()=>setMobileOpen(false)} aria-label="بستن منو"/>}
-  <aside className={'sidebar'+(mobileOpen?' sidebar-open':'')}>
-   <NavLink to="/home" className="brand" onClick={()=>setMobileOpen(false)}><span className="brand-mark"><Lightbulb size={22} strokeWidth={1.8}/></span><span><b>ایده‌آفرین</b><small>فضای خلق، همکاری و رشد</small></span></NavLink>
-   <div className="nav-caption">فضای کاری</div>{renderLinks(primary)}
-   <div className="nav-caption personal-caption">فضای شخصی</div>{renderLinks(personal)}
-   <div className="sidebar-bottom">
-    <div className="help-card"><span className="help-icon"><CircleHelp size={17}/></span><b>به راهنمایی نیاز داری؟</b><p>پاسخ پرسش‌ها و راهنمای استفاده از پلتفرم را پیدا کن.</p><button className="help-link">مرکز راهنما <ArrowLeft size={13}/></button></div>
-    <div className="profile-mini"><span className="avatar">م</span><span><b>حساب کاربری</b><small>پنل یکپارچه اعضا</small></span><button className="more-button" aria-label="تنظیمات حساب"><Settings2 size={17}/></button></div>
-   </div>
-  </aside>
- </>;
-}
-function Header({title}){
- const [query,setQuery]=useState('');
- return <header className="topbar"><div className="crumb">فضای کار <ChevronLeft size={13}/><b>{title}</b></div><div className="top-actions"><label className="search"><Search size={16}/><input value={query} onChange={e=>setQuery(e.target.value)} placeholder="جست‌وجو در پلتفرم..." /></label><button className="icon-button" aria-label="اعلان‌ها"><Bell size={18}/><i/></button><button className="avatar avatar-button" aria-label="پروفایل">م</button></div></header>;
-}
 function Home(){
  const stats=[['ایده‌های دنبال‌شده','۱۲',Lightbulb],['پروژه‌های فعال','۳',BriefcaseBusiness],['دوره‌های در حال یادگیری','۲',GraduationCap],['ارتباطات جدید','۸',Users]];
  return <>
