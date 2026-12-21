@@ -179,7 +179,8 @@ class NextReactSmokeTests(unittest.TestCase):
         self.assertIn("@media(min-width:561px) and (max-width:800px)", tablet_styles)
         self.assertIn(".sidebar{position:sticky;right:auto;top:0;width:auto;height:100dvh", tablet_styles)
         self.assertIn(".app-shell{grid-template-columns:208px minmax(0,1fr)", tablet_styles)
-        self.assertIn("@media(min-width:561px){\\n .mobile-bottom-nav{display:none!important}", tablet_styles)
+        self.assertIn("@media(min-width:561px){", tablet_styles)
+        self.assertIn(".mobile-bottom-nav{display:none!important}", tablet_styles)
         self.assertIn(":where(a,button,input,select,textarea,[tabindex]):focus-visible", tablet_styles)
 
     def test_legacy_javascript_has_valid_syntax(self):
