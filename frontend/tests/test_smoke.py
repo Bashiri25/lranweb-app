@@ -190,16 +190,24 @@ class NextReactSmokeTests(unittest.TestCase):
         self.assertNotIn("<ChartNoAxesCombined", team_page)
 
     def test_community_ideas_and_market_filters_are_accessible(self):
-        community = (self.frontend / "src/pages/CommunityPage.js").read_text()
-        ideas = (self.frontend / "src/pages/IdeasPage.js").read_text()
-        market = (self.frontend / "src/pages/MarketLandingPage.js").read_text()
-        self.assertIn("aria-pressed={activeTab===\"discussions\"}", community)
+        community = (SRC / "pages" / "CommunityPage.js").read_text(encoding="utf-8")
+        ideas = (SRC / "pages" / "IdeasPage.js").read_text(encoding="utf-8")
+        market = (SRC / "pages" / "MarketLandingPage.js").read_text(encoding="utf-8")
+        self.assertIn('aria-pressed={activeTab==="discussions"}', community)
         self.assertIn("aria-pressed={topic===x}", community)
         self.assertIn("aria-pressed={category===x}", ideas)
         self.assertIn("aria-pressed={category===name}", market)
         self.assertIn(".community-tabs button:focus-visible", self.styles)
         self.assertIn(".ideas-category-row button:focus-visible", self.styles)
         self.assertIn(".market-category-card:focus-visible", self.styles)
+
+    def test_workspace_filters_and_task_disclosure_are_accessible(self):
+        workspace = (SRC / "pages" / "WorkspaceLandingPage.js").read_text(encoding="utf-8")
+        self.assertIn("aria-pressed={tab===s}", workspace)
+        self.assertIn("aria-expanded={expanded===p.title}", workspace)
+        self.assertIn('aria-label="پاک کردن جست‌وجوی پروژه‌ها"', workspace)
+        self.assertIn(".workspace-project-toolbar>div button:focus-visible", self.styles)
+        self.assertIn(".workspace-expand-button:focus-visible", self.styles)
 
     def test_expert_and_event_category_selection_is_accessible(self):
         experts = (self.frontend / "src/pages/ExpertsPage.js").read_text()
