@@ -94,3 +94,28 @@ No other PR has been merged into this branch. The selected backend-only changes 
 4. Review messaging and notifications PRs in their actual base chain (#15, #17-#23), not by numeric order alone.
 5. Review founder administration and equity governance (#24, #29, #33-#35) as high-risk changes requiring human review.
 6. Add regression tests, run migrations and full CI before any merge to `main`.
+
+
+## تکمیل ممیزی نشست‌ها بر اساس نسخه فعلی main
+
+در بازبینی مستقیم فایل‌های فعلی `main` مشخص شد چهار مسیر صدور/مدیریت توکن باید در طراحی نشست نهایی پوشش داده شوند:
+
+1. ورود عادی با رمز از `/api/v1/auth/token/` که از `StandardUserTokenObtainPairSerializer` استفاده می‌کند.
+2. ورود OTP کاربران عادی در `LoginOTPConfirmView`.
+3. ورود مدیر پلتفرم پس از رمز و کد پیامکی در `PlatformAdminLoginConfirmView`؛ این مسیر علاوه بر access/refresh باید claim موجود `platform_admin_mfa=True` را حفظ کند.
+4. تمدید توکن از `/api/v1/auth/token/refresh/`.
+
+همچنین مسیرهای خروج فعلی عبارت‌اند از `LogoutView`، `LogoutAllView` و `SessionRevokeView`. مسیر ابطال فعلی با JTI کار می‌کند؛ طراحی نشست جدید باید مالکیت نشست را با UUID نشست و کاربر احراز‌شده کنترل کند و از تغییر قرارداد API بدون هماهنگی جلوگیری کند.
+
+### ملاحظات پیاده‌سازی که باید پیش از تغییر کد رعایت شوند
+
+- صدور هر سه نوع ورود باید از یک سرویس تراکنشی مشترک برای ساخت `UserSession` و تولید زوج توکن استفاده کند؛ claimهای اختصاصی مدیر MFA باید حفظ شوند.
+- احراز هویت access باید علاوه بر امضای JWT، وجود نشست فعال و متعلق به همان کاربر را بررسی کند؛ blacklist کردن refresh به‌تنهایی access token را فوراً باطل نمی‌کند.
+- refresh باید با قفل ردیف نشست، JTI جاری را بررسی کند و rotation/replay را در یک تراکنش انجام دهد.
+- logout تک‌دستگاه باید فقط نشست متناظر با access token جاری را باطل کند؛ logout-all باید تمام نشست‌ها را باطل کند.
+- reset رمز عبور باید همه نشست‌ها را revoke کند و رفتار `CHECK_REVOKE_TOKEN` یا معادل آن نیز جداگانه تست شود.
+- migration جدید باید به آخرین migration واقعی `main` یعنی `0004_user_allow_personalized_recommendations` وابسته باشد و فقط مدل نشست را بسازد؛ migration قدیمی PR #2 که به `0001_initial` وابسته است قابل استفاده مستقیم نیست.
+- API مدیریت نشست‌ها باید UUID نشست را بپذیرد، اما برای سازگاری باید مسیر و قرارداد قبلی تا زمان تصمیم صریح درباره نسخه‌بندی بررسی شود.
+- تست‌ها باید ورود عادی، OTP، MFA مدیر، refresh rotation/replay، خروج یک دستگاه، خروج همه، reset رمز، مالکیت نشست و رد فوری access token باطل‌شده را پوشش دهند.
+
+این بخش صرفاً ممیزی و معیار پذیرش است؛ هنوز مدل یا endpoint نشست در `main` یا PR #41 اضافه نشده است.
