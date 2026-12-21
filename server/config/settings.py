@@ -19,7 +19,7 @@ INSTALLED_APPS = [
     "corsheaders", "rest_framework", "rest_framework_simplejwt.token_blacklist",
     "apps.core", "apps.accounts", "apps.ideas", "apps.teams", "apps.experts",
     "apps.marketplace", "apps.workspace", "apps.notifications", "apps.documents",
-    "apps.messaging", "apps.ai_gateway", "apps.investments", "apps.legal",
+    "apps.messaging", "apps.ai_gateway", "apps.investments", "apps.legal", "apps.calendar",
 ]
 MIDDLEWARE = [
     "django.middleware.security.SecurityMiddleware", "whitenoise.middleware.WhiteNoiseMiddleware", "corsheaders.middleware.CorsMiddleware",
@@ -86,6 +86,11 @@ REST_FRAMEWORK = {
         "login_otp_request": "5/hour", "login_otp_verify": "10/hour",
         "platform_admin_login_request": "3/minute", "platform_admin_login_verify": "5/minute",
         "payment_intent": "5/minute", "payment_callback": "60/minute",
+        "calendar_event_create": "10/hour",
+        "calendar_event_invite": "30/hour",
+        "calendar_event_response": "30/hour",
+        "calendar_minutes_write": "20/hour",
+        "calendar_resource_write": "30/hour",
     },
 }
 SIMPLE_JWT = {
