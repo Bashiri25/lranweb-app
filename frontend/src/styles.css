@@ -685,3 +685,89 @@ button:focus-visible,a:focus-visible,input:focus-visible{outline:3px solid #3159
  .settings-local-note svg{margin-top:3px}
 }
 .mobile-bottom-link:focus-visible,.settings-tabs button:focus-visible,.settings-row button:focus-visible,.messenger-shell button:focus-visible,.messenger-shell input:focus-visible{outline:2px solid #789bc2;outline-offset:2px}
+
+
+/* Compact mobile layouts for ideas, marketplace and project workspace */
+@media(max-width:620px){
+ .ideas-hero-art{height:128px;margin:2px auto -5px;transform:scale(.62)}
+ .ideas-hero-index{bottom:8px}
+ .ideas-category-row{scroll-snap-type:x proximity;overscroll-behavior-x:contain}
+ .ideas-category-row button{min-height:36px;padding:0 12px;scroll-snap-align:start}
+ .ideas-search-row{gap:8px}
+ .ideas-sort{justify-content:flex-start;padding:0 12px}
+ .ideas-guide-panel{border-radius:13px}
+ .ideas-evaluation-step{min-width:0}
+ .ideas-evaluation-step small{line-height:1.8}
+ .market-showcase-page{gap:17px}
+ .market-showcase-hero{padding:21px 17px;border-radius:17px}
+ .market-showcase-copy h1{font-size:27px;line-height:1.5}
+ .market-showcase-copy>p{font-size:11px;line-height:1.9}
+ .market-showcase-actions{gap:8px;flex-wrap:wrap;margin-top:16px}
+ .market-showcase-primary,.market-showcase-secondary{min-height:40px;padding:0 12px;font-size:10px}
+ .market-showcase-assurance{align-items:flex-start;font-size:9px;line-height:1.8}
+ .market-showcase-art{height:145px;margin-top:0}
+ .market-showcase-benefits article{min-width:0}
+ .market-showcase-heading{align-items:flex-start}
+ .market-showcase-heading>div{min-width:0}
+ .market-showcase-toolbar{gap:8px}
+ .market-showcase-search{min-width:0;flex:1 1 100%;height:43px}
+ .market-filter-button{min-height:38px}
+ .market-sort-select{min-width:0;gap:5px;font-size:9px}
+ .market-sort-select select{min-width:0;max-width:125px}
+ .market-active-categories{display:flex;gap:7px;overflow-x:auto;max-width:100%;padding:2px 1px 7px;overscroll-behavior-x:contain;scrollbar-width:thin}
+ .market-active-categories button{flex:none;white-space:nowrap;min-height:34px;padding:0 11px}
+ .market-product-grid{grid-template-columns:repeat(2,minmax(0,1fr));gap:9px}
+ .market-product-card{min-width:0;overflow:hidden;border-radius:13px}
+ .market-product-visual{height:112px}
+ .market-product-info{min-width:0;padding:9px}
+ .market-product-info h3{font-size:10px;line-height:1.7;overflow-wrap:anywhere}
+ .market-product-info p{font-size:8px;line-height:1.7}
+ .market-product-bottom{gap:4px;flex-wrap:wrap}
+ .market-product-actions{gap:5px}
+ .market-product-actions button{font-size:8px}
+ .workspace-premium-page{gap:16px}
+ .workspace-premium-hero{padding:21px 17px;border-radius:17px}
+ .workspace-hero-copy h1{font-size:27px;line-height:1.5}
+ .workspace-hero-copy>p{font-size:10px;line-height:1.9}
+ .workspace-hero-actions{gap:8px;margin-top:16px}
+ .workspace-hero-actions>a{min-height:39px;padding:0 11px;font-size:9px}
+ .workspace-hero-note{align-items:flex-start;font-size:8px;line-height:1.8}
+ .workspace-hero-art{height:142px;margin-top:0}
+ .workspace-art-board{transform:scale(.72) rotate(-7deg)}
+ .workspace-art-float{padding:8px 9px;font-size:8px}
+ .workspace-benefit-row article{min-width:0}
+ .workspace-overview-grid{grid-template-columns:repeat(2,minmax(0,1fr));gap:8px}
+ .workspace-overview-card{min-width:0;padding:11px;border-radius:12px}
+ .workspace-overview-card small{font-size:8px;line-height:1.7}
+ .workspace-overview-card>b{font-size:19px}
+ .workspace-section-heading{align-items:flex-start}
+ .workspace-section-heading>div{min-width:0}
+ .workspace-create-button{flex:none;min-height:38px;padding:0 10px;font-size:9px}
+ .workspace-project-toolbar>div{flex-wrap:nowrap;overflow-x:auto;max-width:100%;padding-bottom:5px;overscroll-behavior-x:contain}
+ .workspace-project-toolbar>div button{flex:none;white-space:nowrap;min-height:34px}
+ .workspace-project-card{min-width:0;padding:14px;border-radius:14px}
+ .workspace-project-title{align-items:flex-start}
+ .workspace-project-title h3{overflow-wrap:anywhere}
+ .workspace-project-status{white-space:normal;line-height:1.6}
+ .workspace-project-meta{gap:8px;line-height:1.8}
+ .workspace-task-panel{min-width:0;padding:10px}
+ .workspace-task-panel label{align-items:flex-start;line-height:1.8}
+ .workspace-task-panel label input{margin-top:4px;flex:none}
+}
+@media(max-width:390px){
+ .ideas-hero{padding:21px 16px 24px}
+ .ideas-hero-art{height:108px;transform:scale(.54)}
+ .ideas-hero-actions{align-items:stretch;flex-direction:column}
+ .ideas-hero-actions>*{justify-content:center}
+ .market-showcase-hero{padding:18px 14px}
+ .market-category-card{min-height:108px;padding:10px}
+ .market-category-card b{font-size:9px}
+ .market-product-grid{grid-template-columns:repeat(2,minmax(0,1fr))}
+ .market-product-visual{height:96px}
+ .market-product-info{padding:8px}
+ .market-product-bottom b{font-size:7px}
+ .workspace-overview-grid{grid-template-columns:repeat(2,minmax(0,1fr))}
+ .workspace-section-heading{flex-wrap:wrap}
+ .workspace-create-button{margin-right:auto}
+ .workspace-hero-art{height:125px}
+}
