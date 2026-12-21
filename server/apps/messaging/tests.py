@@ -2,6 +2,8 @@ from django.contrib.auth import get_user_model
 from rest_framework.test import APITestCase
 
 from .models import CommunityGroup, Conversation, Message, Participant
+from apps.ideas.models import Idea
+from apps.teams.models import Team, TeamMembership
 
 User = get_user_model()
 
@@ -103,3 +105,54 @@ class MessagePrivacyTests(APITestCase):
         )
         self.assertEqual(response.status_code, 200)
         self.assertEqual(len(response.data["results"]), 1)
+
+
+
+class TeamConversationMembershipAccessTests(APITestCase):
+    def setUp(self):
+        self.owner = User.objects.create_user(username="team-chat-owner", password="Strong-pass-928!")
+        self.member = User.objects.create_user(username="team-chat-member", password="Strong-pass-928!")
+        self.idea = Idea.objects.create(
+            owner=self.owner, title="Team chat idea",
+            summary="Summary", description="Description"
+        )
+        self.team = Team.objects.create(
+            idea=self.idea, owner=self.owner, title="Team chat"
+        )
+        self.conversation = Conversation.objects.create(
+            created_by=self.owner,
+            title="Team conversation",
+            conversation_type=Conversation.ConversationType.TEAM,
+            context_public_id=self.team.public_id,
+        )
+        Participant.objects.create(conversation=self.conversation, user=self.owner)
+        Participant.objects.create(conversation=self.conversation, user=self.member)
+        TeamMembership.objects.create(team=self.team, user=self.member)
+        Message.objects.create(
+            conversation=self.conversation, sender=self.owner, body="Private team update"
+        )
+
+    def test_current_team_member_can_read_team_messages(self):
+        self.client.force_authenticate(self.member)
+        response = self.client.get(
+            f"/api/v1/messaging/conversations/{self.conversation.public_id}/messages/"
+        )
+        self.assertEqual(response.status_code, 200)
+
+    def test_removed_team_member_cannot_read_old_team_messages(self):
+        TeamMembership.objects.filter(team=self.team, user=self.member).delete()
+        self.client.force_authenticate(self.member)
+        response = self.client.get(
+            f"/api/v1/messaging/conversations/{self.conversation.public_id}/messages/"
+        )
+        self.assertEqual(response.status_code, 404)
+
+    def test_removed_team_member_cannot_edit_old_team_messages(self):
+        message = self.conversation.messages.first()
+        TeamMembership.objects.filter(team=self.team, user=self.member).delete()
+        self.client.force_authenticate(self.member)
+        response = self.client.post(
+            f"/api/v1/messaging/messages/{message.public_id}/",
+            {"body": "Unauthorized edit"}, format="json"
+        )
+        self.assertEqual(response.status_code, 404)
