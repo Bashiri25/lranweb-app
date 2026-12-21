@@ -36,6 +36,10 @@ class ProductSerializer(serializers.ModelSerializer):
             raise serializers.ValidationError({"stock_quantity": "برای تغییر موجودی از مسیر گردش موجودی فروشگاه استفاده کن."})
         return attrs
 
+    def get_variants(self, product):
+        variants = product.variants.filter(is_active=True, stock_quantity__gt=0)
+        return ProductVariantPublicSerializer(variants, many=True).data
+
 
 class OrderItemSerializer(serializers.ModelSerializer):
     variant_public_id = serializers.UUIDField(source="variant.public_id", read_only=True, allow_null=True)
