@@ -103,3 +103,11 @@ CSRF_COOKIE_HTTPONLY = True
 ZARINPAL_MERCHANT_ID = config("ZARINPAL_MERCHANT_ID", default="")
 ZARINPAL_CALLBACK_URL = config("ZARINPAL_CALLBACK_URL", default="")
 ZARINPAL_SANDBOX = config("ZARINPAL_SANDBOX", default=False, cast=bool)
+
+
+# سقف اندازه فایل اسناد خصوصی (پیش‌فرض ۲۵ مگابایت).
+PRIVATE_DOCUMENT_MAX_UPLOAD_BYTES = config(
+    "PRIVATE_DOCUMENT_MAX_UPLOAD_BYTES", default=25 * 1024 * 1024, cast=int
+)
+if PRIVATE_DOCUMENT_MAX_UPLOAD_BYTES <= 0:
+    raise RuntimeError("PRIVATE_DOCUMENT_MAX_UPLOAD_BYTES must be greater than zero.")
