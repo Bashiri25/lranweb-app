@@ -22,6 +22,7 @@ class NextReactSmokeTests(unittest.TestCase):
         cls.styles = (SRC / "styles.css").read_text(encoding="utf-8")
         cls.layout = (APP / "layout.js").read_text(encoding="utf-8")
         cls.bridge = (APP / "legacy-app.js").read_text(encoding="utf-8")
+        cls.header = (SRC / "components" / "Header.js").read_text(encoding="utf-8")
         cls.page = (APP / "[[...slug]]" / "page.js").read_text(encoding="utf-8")
 
     def test_next_is_the_only_frontend_build_runtime(self):
@@ -258,6 +259,16 @@ class NextReactSmokeTests(unittest.TestCase):
             capture_output=True, text=True
         )
         self.assertEqual(0, result.returncode, result.stderr)
+
+
+
+    def test_header_shortcuts_navigate_and_global_search_is_honestly_disabled(self):
+        self.assertIn('to="/notifications"', self.header)
+        self.assertIn('to="/profile"', self.header)
+        self.assertIn('aria-label="رفتن به اعلان‌ها"', self.header)
+        self.assertIn('aria-label="رفتن به پروفایل"', self.header)
+        self.assertIn('disabled placeholder="جست‌وجوی سراسری به‌زودی فعال می‌شود"', self.header)
+        self.assertNotIn("useState", self.header)
 
 
     def test_responsive_pages_keep_small_text_readable(self):
