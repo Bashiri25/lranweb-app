@@ -290,6 +290,19 @@ class NextReactSmokeTests(unittest.TestCase):
         self.assertIn("نمای معرفی؛ نیازمند اتصال سرویس", generic)
         self.assertNotIn("قابل استفاده از پنل یکپارچه", generic)
 
+    def test_learning_and_saved_have_dedicated_honest_empty_states(self):
+        app = self.app_source
+        learning = (SRC / "pages" / "LearningPage.js").read_text(encoding="utf-8")
+        saved = (SRC / "pages" / "SavedPage.js").read_text(encoding="utf-8")
+        self.assertIn("LearningPage", app)
+        self.assertIn("path=\"/learning\"", app)
+        self.assertIn("SavedPage", app)
+        self.assertIn("path=\"/saved\"", app)
+        self.assertIn("هنوز محتوای آموزشی منتشر نشده است", learning)
+        self.assertIn("دوره یا مدرس ساختگی نمایش داده نمی‌شود", learning)
+        self.assertIn("هنوز موردی برای نمایش وجود ندارد", saved)
+        self.assertIn("ذخیره‌سازی و همگام‌سازی موارد با حساب کاربری هنوز فعال نشده است", saved)
+
     def test_legacy_javascript_has_valid_syntax(self):
         result = subprocess.run(
             ["node", "--check", str(ROOT / "app.js")],
