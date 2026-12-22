@@ -34,6 +34,16 @@ class NextReactSmokeTests(unittest.TestCase):
         self.assertNotIn("vite", self.package.get("devDependencies", {}))
 
 
+
+    def test_unavailable_actions_are_disabled_instead_of_appearing_operational(self):
+        self.assertIn('title="تماس صوتی پس از اتصال سرویس تماس فعال می‌شود" disabled', self.messenger_page)
+        self.assertIn('title="تماس تصویری پس از اتصال سرویس تماس فعال می‌شود" disabled', self.messenger_page)
+        self.assertIn('title="جست‌وجوی پیام‌ها هنوز پیاده‌سازی نشده است" disabled', self.messenger_page)
+        self.assertIn('title="ضبط پیام صوتی هنوز پیاده‌سازی نشده است" disabled', self.messenger_page)
+        self.assertIn('ذخیره محصول پس از اتصال حساب کاربری فعال می‌شود', self.workspace_pages)
+        self.assertIn('گزارش محصول پس از اتصال سرویس پشتیبانی فعال می‌شود', self.workspace_pages)
+
+
     def test_next_config_uses_app_router_only_route_suffixes(self):
         self.assertIn('pageExtensions: ["page.js", "layout.js"]', self.next_config)
 
