@@ -3,7 +3,7 @@ from .views import (
     CurrentUserView, RegisterView, PasswordResetRequestView, PasswordResetConfirmView,
     PlatformAdminPasswordLoginView, PlatformAdminPasswordLoginConfirmView,
     PhoneVerificationSendView, PhoneVerificationConfirmView, LoginOTPRequestView,
-    LoginOTPConfirmView, LogoutView, LogoutAllView, SessionListView, SessionRevokeView,
+    LoginOTPConfirmView, LogoutView, LogoutAllView, SessionListView, SessionRevokeView, SecurityEventListView,
 )
 
 urlpatterns = [
@@ -19,6 +19,7 @@ urlpatterns = [
     path("logout/", LogoutView.as_view(), name="logout"),
     path("logout-all/", LogoutAllView.as_view(), name="logout-all"),
     path("sessions/", SessionListView.as_view(), name="session-list"),
-    path("sessions/<str:jti>/revoke/", SessionRevokeView.as_view(), name="session-revoke"),
+    path("sessions/<uuid:session_id>/revoke/", SessionRevokeView.as_view(), name="session-revoke"),
+    path("security/events/", SecurityEventListView.as_view(), name="security-event-list"),
     path("me/", CurrentUserView.as_view(), name="current-user"),
 ]
