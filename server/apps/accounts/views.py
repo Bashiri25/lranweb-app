@@ -1,3 +1,4 @@
+import logging
 import hashlib
 import hmac
 import secrets
@@ -28,6 +29,7 @@ from .token_views import create_session_tokens
 from apps.marketplace.platform_controls import is_platform_admin_user as _marketplace_is_platform_admin_user
 
 User = get_user_model()
+logger = logging.getLogger(__name__)
 
 class RegistrationThrottle(AnonRateThrottle):
     scope = "registration"
@@ -443,3 +445,17 @@ class PlatformAdminPasswordLoginConfirmView(APIView):
 
 class StandardUserTokenObtainPairView(TokenObtainPairView):
     serializer_class = StandardUserTokenObtainPairSerializer
+
+    def post(self, request, *args, **kwargs):
+        response = super().post(request, *args, **kwargs)
+        if response.status_code == status.HTTP_200_OK and response.data.get("refresh"):
+            try:
+                refresh = RefreshToken(response.data["refresh"])
+                user = User.objects.filter(pk=refresh.get("user_id"), is_active=True).first()
+                if user:
+                    record_security_event(
+                        request, SecurityAuditEvent.EventType.PASSWORD_LOGIN, user=user
+                    )
+            except Exception:
+                logger.exception("ثبت رویداد ورود با رمز عبور ناموفق بود.")
+        return response
