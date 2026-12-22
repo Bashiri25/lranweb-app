@@ -283,6 +283,13 @@ class NextReactSmokeTests(unittest.TestCase):
         self.assertIn("فقط با انتخاب «ذخیره روی این دستگاه» نگهداری می‌شود", profile)
         self.assertNotIn("با بارگذاری مجدد صفحه از بین می‌رود", profile)
 
+    def test_generic_section_cards_do_not_claim_unavailable_features_are_operational(self):
+        app = (SRC / "App.js").read_text(encoding="utf-8")
+        generic = app[app.index("function GenericPage"):app.index("function App()")]
+        self.assertNotIn("useState", generic)
+        self.assertIn("نمای معرفی؛ نیازمند اتصال سرویس", generic)
+        self.assertNotIn("قابل استفاده از پنل یکپارچه", generic)
+
     def test_legacy_javascript_has_valid_syntax(self):
         result = subprocess.run(
             ["node", "--check", str(ROOT / "app.js")],
