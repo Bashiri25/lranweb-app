@@ -65,12 +65,13 @@ export function StoreDirectoryPage(){
 }
 export function ProductComparisonPage(){
  const [offerSort,setOfferSort]=useState('قیمت نهایی');
+ const [productNotice,setProductNotice]=useState('');
  const [tab,setTab]=useState('عرضه‌های فروشندگان');
  return <div className="product-detail-page">
   <div className="product-breadcrumb"><NavLink to="/market">بازار محصولات</NavLink><ChevronLeft size={13}/><span>صفحه محصول</span></div>
   <section className="product-detail-top">
    <div className="product-gallery-empty"><span><PackageSearch size={32}/></span><b>تصاویر محصول پس از ثبت کالا نمایش داده می‌شوند</b></div>
-   <div className="product-summary"><span className="eyebrow">جزئیات محصول</span><h1>صفحه مقایسه و بررسی محصول</h1><p>در این صفحه مشخصات یک محصول اصلی از عرضه‌های فروشندگان جدا نگهداری می‌شود؛ هر فروشگاه قیمت، موجودی، ضمانت و شرایط ارسال مستقل دارد.</p><div className="product-facts"><div><small>شناسه محصول</small><b>پس از انتخاب محصول</b></div><div><small>وضعیت موجودی</small><b>نیازمند داده معتبر</b></div><div><small>امتیاز محصول</small><b>پس از ثبت نظر خریداران</b></div></div><div className="product-actions"><button className="secondary-button"><Bookmark size={15}/> ذخیره محصول</button><button className="secondary-button"><ShieldCheck size={15}/> گزارش مشکل</button></div></div>
+   <div className="product-summary"><span className="eyebrow">جزئیات محصول</span><h1>صفحه مقایسه و بررسی محصول</h1><p>در این صفحه مشخصات یک محصول اصلی از عرضه‌های فروشندگان جدا نگهداری می‌شود؛ هر فروشگاه قیمت، موجودی، ضمانت و شرایط ارسال مستقل دارد.</p><div className="product-facts"><div><small>شناسه محصول</small><b>پس از انتخاب محصول</b></div><div><small>وضعیت موجودی</small><b>نیازمند داده معتبر</b></div><div><small>امتیاز محصول</small><b>پس از ثبت نظر خریداران</b></div></div><div className="product-actions"><button className="secondary-button" type="button" disabled title="ذخیره محصول پس از اتصال حساب کاربری فعال می‌شود"><Bookmark size={15}/> ذخیره محصول</button><button className="secondary-button" type="button" disabled title="گزارش محصول پس از اتصال سرویس پشتیبانی فعال می‌شود"><ShieldCheck size={15}/> گزارش مشکل</button></div></div>
   </section>
   <section className="product-tabs">{['عرضه‌های فروشندگان','مشخصات فنی','نظرات خریداران','پرسش و پاسخ'].map(x=><button key={x} className={tab===x?'active':''} onClick={()=>setTab(x)}>{x}</button>)}</section>
   <section className="seller-offers">
