@@ -13,7 +13,7 @@ from rest_framework.views import APIView
 from apps.accounts.audit import record_security_event
 from apps.accounts.models import PlatformAdminMessage, SecurityAuditEvent, UserSession
 from apps.marketplace.models import (
-    PlatformAdminAccount, PlatformEmployeeRequest, PlatformEquityAccount,
+    PlatformAdminAccount, PlatformEmployeeRequest, PlatformEquityHolding,
     PlatformEquityTransferRequest,
 )
 from apps.notifications.models import Notification
@@ -302,7 +302,7 @@ class PlatformAdminOverviewView(PlatformAdminAPIView):
             "pending_director_investments": DirectorInvestment.objects.filter(status="submitted").count(),
         }
         equity_data = {
-            "accounts": PlatformEquityAccount.objects.count(),
+            "accounts": PlatformEquityHolding.objects.count(),
             "pending_transfers": PlatformEquityTransferRequest.objects.filter(status="pending").count(),
         }
         return Response({
