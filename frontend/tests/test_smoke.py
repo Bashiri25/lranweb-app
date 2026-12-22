@@ -262,6 +262,13 @@ class NextReactSmokeTests(unittest.TestCase):
 
 
 
+
+    def test_dashboard_and_workspace_sources_have_no_known_build_syntax_regressions(self):
+        self.assertNotIn("index + ۱", self.dashboard_page)
+        workspace = (SRC / "pages" / "WorkspacePages.js").read_text(encoding="utf-8")
+        self.assertNotIn("\\n\\nexport function", workspace)
+
+
     def test_header_shortcuts_navigate_and_global_search_is_honestly_disabled(self):
         self.assertIn('to="/notifications"', self.header)
         self.assertIn('to="/profile"', self.header)
