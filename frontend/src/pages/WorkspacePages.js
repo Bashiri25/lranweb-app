@@ -65,7 +65,6 @@ export function StoreDirectoryPage(){
 }
 export function ProductComparisonPage(){
  const [offerSort,setOfferSort]=useState('قیمت نهایی');
- const [productNotice,setProductNotice]=useState('');
  const [tab,setTab]=useState('عرضه‌های فروشندگان');
  return <div className="product-detail-page">
   <div className="product-breadcrumb"><NavLink to="/market">بازار محصولات</NavLink><ChevronLeft size={13}/><span>صفحه محصول</span></div>
