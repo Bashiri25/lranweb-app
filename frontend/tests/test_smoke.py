@@ -260,5 +260,12 @@ class NextReactSmokeTests(unittest.TestCase):
         self.assertEqual(0, result.returncode, result.stderr)
 
 
+    def test_responsive_pages_keep_small_text_readable(self):
+        self.assertIn("font-size: max(11px, 1em)", self.styles)
+        self.assertIn("font-size: max(12px, 1em)", self.styles)
+        self.assertIn(".page-content :where(button, input, select, textarea)", self.styles)
+        self.assertIn("min-height: 40px", self.styles)
+
+
 if __name__ == "__main__":
     unittest.main()
