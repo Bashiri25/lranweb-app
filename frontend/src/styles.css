@@ -1075,3 +1075,46 @@ button:focus-visible,a:focus-visible,input:focus-visible{outline:3px solid #3159
  .work-detail-hero-icon{display:none}
  .messenger-header-actions{display:none}
 }
+
+/* Responsive refinements for dense filters, toolbars and landscape phones. */
+@media(max-width:800px){
+ .events-filter-grid,.experts-filter-grid{grid-template-columns:repeat(2,minmax(0,1fr))}
+ .events-filter-grid label:first-child,.experts-filter-grid .experts-query{grid-column:1/-1}
+ .events-filter-action,.experts-filter-bottom{gap:10px;flex-wrap:wrap}
+ .events-filter-action>span,.experts-filter-bottom>label{min-width:0;flex:1 1 220px}
+ .market-showcase-benefits{gap:9px}
+ .market-showcase-benefits>*{min-width:0}
+ .market-active-categories{max-width:100%;overflow-x:auto;overscroll-behavior-x:contain}
+ .market-active-categories button{flex:none}
+ .workspace-overview-grid,.workspace-quick-grid{min-width:0}
+}
+@media(max-width:560px){
+ .events-filter-grid,.experts-filter-grid{grid-template-columns:minmax(0,1fr)}
+ .events-filter-grid label:first-child,.experts-filter-grid .experts-query{grid-column:auto}
+ .events-filter-action>span,.experts-filter-bottom>label{flex-basis:100%}
+ .community-browser-top,.community-actions,.experts-card-heading,.events-filter-title{min-width:0}
+ .community-actions>button,.events-filter-action>button,.experts-filter-bottom>button{width:100%;justify-content:center}
+ .market-showcase-actions{align-items:stretch;flex-direction:column}
+ .market-showcase-actions>*{justify-content:center;min-height:42px}
+ .market-showcase-benefits{grid-template-columns:1fr}
+ .ideas-search-row,.ideas-section-heading,.market-section-heading{min-width:0}
+ .ideas-search-row>*{min-width:0;max-width:100%}
+ .ideas-sort{max-width:100%;overflow:hidden}
+ .page-content{min-width:0}
+ .app-footer{display:none}
+}
+@media(max-width:560px) and (orientation:landscape){
+ .mobile-more-panel{max-height:calc(100dvh - 16px);overflow-y:auto}
+ .community-composer,.ideas-create-panel,.experts-modal,.messenger-new-modal{max-height:calc(100dvh - 18px);overflow-y:auto}
+ .messenger-shell{height:max(260px,calc(100dvh - 150px))}
+ .messenger-chat-pane{min-height:0}
+}
+@media(min-width:561px) and (max-width:800px){
+ .app-shell{grid-template-columns:190px minmax(0,1fr)}
+ .sidebar{padding-right:9px;padding-left:9px}
+ .nav-link{font-size:9px}
+ .main{padding-right:12px;padding-left:12px}
+ .topbar .crumb{max-width:48%;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+ .top-actions{min-width:0;gap:6px}
+ .top-actions .search{min-width:0;max-width:185px}
+}
