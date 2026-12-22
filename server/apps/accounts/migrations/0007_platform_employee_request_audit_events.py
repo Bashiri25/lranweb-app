@@ -16,6 +16,7 @@ class Migration(migrations.Migration):
                     ("password_reset", "بازیابی رمز"),
                     ("phone_verified", "تأیید تلفن"),
                     ("otp_login", "ورود با کد یک‌بارمصرف"),
+                    ("password_login", "ورود با رمز عبور"),
                     ("admin_pw_challenge", "درخواست ورود مدیر پلتفرم"),
                     ("admin_login_success", "ورود موفق مدیر پلتفرم"),
                     ("admin_login_failed", "ورود ناموفق مدیر پلتفرم"),
