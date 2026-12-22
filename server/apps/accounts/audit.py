@@ -10,6 +10,7 @@ logger = logging.getLogger(__name__)
 _SENSITIVE_DETAIL_KEYS = {
     "password", "token", "access_token", "refresh_token", "authorization",
     "otp", "code", "secret", "api_key", "client_secret",
+    "refresh", "access", "jwt", "cookie", "session_token", "secret_key", "private_key",
 }
 
 
