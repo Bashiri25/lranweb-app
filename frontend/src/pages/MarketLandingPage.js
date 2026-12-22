@@ -40,7 +40,7 @@ export default function MarketLandingPage() {
   return <div className="market-showcase-page">
     <section className="market-showcase-hero">
       <div className="market-showcase-copy">
-        <span className="market-showcase-kicker"><span/> بازار یکپارچهٔ ایده‌آفرین</span>
+        <span className="market-showcase-kicker"><span/> بازار یکپارچهٔ خلق ایده</span>
         <h1>انتخاب بهتر،<br/><em>با مقایسه‌ای روشن.</em></h1>
         <p>محصولات و فروشگاه‌ها را در یک فضای منظم کشف کن؛ مشخصات، اعتبار فروشنده و شرایط عرضه را کنار هم ببین.</p>
         <div className="market-showcase-actions">
