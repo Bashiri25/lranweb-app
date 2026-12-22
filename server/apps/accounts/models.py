@@ -69,8 +69,8 @@ class SecurityAuditEvent(models.Model):
         EQUITY_INITIALIZED = "equity_initialized", "مقداردهی اولیه دفتر سهام"
         EQUITY_TRANSFER_CREATED = "equity_transfer_created", "ثبت درخواست انتقال سهام"
         EQUITY_TRANSFER_DECIDED = "equity_transfer_decided", "تصمیم درباره انتقال سهام"
-        PLATFORM_EMPLOYEE_REQUEST_SUBMITTED = "employee_request_submitted", "ثبت درخواست کارمند"
-        PLATFORM_EMPLOYEE_REQUEST_DECIDED = "employee_request_decided", "تصمیم درباره درخواست کارمند"
+        EMPLOYEE_REQUEST_SUBMITTED = "employee_request_submitted", "ثبت درخواست کارمند"
+        EMPLOYEE_REQUEST_DECIDED = "employee_request_decided", "تصمیم درباره درخواست کارمند"
 
     public_id = models.UUIDField(default=uuid.uuid4, unique=True, editable=False)
     user = models.ForeignKey(User, on_delete=models.SET_NULL, null=True, blank=True,
