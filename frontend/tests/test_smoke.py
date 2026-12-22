@@ -443,3 +443,7 @@ if __name__ == "__main__":
         self.assertNotIn("فیلترها تا زمان اتصال سرویس، فقط در همین صفحه اعمال می‌شوند", events)
         self.assertIn('aria-live="polite" aria-atomic="true">۰ رویداد</span>', events)
         self.assertIn('className="events-empty" role="status" aria-live="polite"', events)
+
+
+    def test_notification_items_expose_selected_state_accessibly(self):
+        self.assertIn('aria-pressed={selected===item.id}', (SRC / "pages" / "NotificationsPage.js").read_text(encoding="utf-8"))
