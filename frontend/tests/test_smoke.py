@@ -348,6 +348,13 @@ class NextReactSmokeTests(unittest.TestCase):
         self.assertNotIn("چراغ رومیزی مدرن", market)
         self.assertNotIn("نمونه کارت محصول برای نمایش چیدمان بازار", market)
 
+    def test_market_saved_item_control_has_defined_local_state(self):
+        market = (SRC / "pages" / "MarketLandingPage.js").read_text(encoding="utf-8")
+        self.assertIn("const [saved, setSaved] = useState([]);", market)
+        self.assertIn("const toggleSaved = (title) =>", market)
+        self.assertIn("setSaved(current => current.includes(title)", market)
+        self.assertIn("toggleSaved(product.title)", market)
+
     def test_learning_and_saved_have_dedicated_honest_empty_states(self):
         app = self.app_source
         learning = (SRC / "pages" / "LearningPage.js").read_text(encoding="utf-8")
