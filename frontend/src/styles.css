@@ -904,3 +904,30 @@ button:focus-visible,a:focus-visible,input:focus-visible{outline:3px solid #3159
 .saved-shortcuts{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:12px}.saved-shortcuts>a{display:flex;align-items:center;gap:12px;padding:16px;border:1px solid #e8ecf3;border-radius:14px;background:#fff;color:#536bd1;transition:transform .18s,border-color .18s}.saved-shortcuts>a:hover{transform:translateY(-2px);border-color:#cbd5f5}.saved-shortcuts>a span{display:grid;gap:4px;flex:1}.saved-shortcuts b{font-size:11px;color:#344763}.saved-shortcuts small{font-size:9px;color:#8995a8}
 @media(max-width:760px){.dedicated-hero{padding:24px;min-height:0}.dedicated-hero h1{font-size:22px}.dedicated-hero-symbol{width:105px;height:105px;border-radius:25px}.dedicated-hero-symbol svg{width:29px;height:29px}.dedicated-info-grid,.saved-shortcuts{grid-template-columns:1fr}}
 @media(max-width:520px){.dedicated-hero{padding:21px 18px}.dedicated-hero-symbol{width:66px;height:66px;border-radius:18px;gap:0}.dedicated-hero-symbol svg{width:23px;height:23px}.dedicated-hero-symbol span{display:none}.dedicated-hero h1{font-size:19px}.dedicated-hero p{font-size:10px}.dedicated-actions>span{display:none}.dedicated-empty{padding:18px;gap:12px}.dedicated-empty-icon{width:39px;height:39px}.dedicated-empty h2{font-size:14px}}
+
+
+/* Visual reference alignment: navy desktop navigation with a clean white workspace. */
+@media (min-width: 761px) {
+  .app-shell { background:#f4f6f9; }
+  .sidebar { background:#17263d; border-left:1px solid #263750; color:#f5f8fc; }
+  .brand { border-bottom-color:#2b3a51; color:#fff; }
+  .brand b { color:#fff; }
+  .brand small { color:#aab8ca; }
+  .brand-mark { background:#245bd5; color:#fff; }
+  .nav-caption { color:#8fa1b8; }
+  .nav-link { color:#c2ccda; }
+  .nav-link svg { color:#a8b7ca; }
+  .nav-link:hover { background:#233650; color:#fff; }
+  .nav-link.active { background:#285bd2; color:#fff; }
+  .nav-link.active svg { color:#fff; }
+  .nav-dot { background:#8eb1ff; }
+  .help-card { background:#20334d; border:1px solid #30445e; color:#eaf0f8; }
+  .help-card p { color:#b5c2d2; }
+  .help-icon { background:#2c4667; color:#cfe0ff; }
+  .help-link { color:#d7e4ff; }
+  .profile-mini { border-top-color:#304159; }
+  .profile-mini b { color:#fff; }
+  .profile-mini small { color:#aab8ca; }
+  .more-button { color:#c4d0df; }
+  .more-button:hover { background:#2a3e59; color:#fff; }
+}
