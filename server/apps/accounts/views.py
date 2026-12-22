@@ -296,7 +296,7 @@ class SessionRevokeView(APIView):
 
     @transaction.atomic
     def post(self, request, session_id):
-        session = UserSession.objects.filter(
+        session = UserSession.objects.select_for_update().filter(
             id=session_id, user=request.user,
             revoked_at__isnull=True, expires_at__gt=timezone.now(),
         ).first()
