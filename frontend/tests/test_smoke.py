@@ -78,6 +78,14 @@ class CreateReactAppSmokeTests(unittest.TestCase):
         self.assertIn(".sidebar", self.styles)
         self.assertIn("focus-visible", self.styles)
 
+    def test_responsive_safety_rules_cover_tablet_and_narrow_phones(self):
+        self.assertIn("@media(max-width:800px)", self.styles)
+        self.assertIn("@media(max-width:420px)", self.styles)
+        self.assertIn("@media(max-width:340px)", self.styles)
+        self.assertIn("overflow-x:hidden", self.styles)
+        self.assertIn("max-height:calc(100dvh - 24px)", self.styles)
+        self.assertIn("messenger-shell{height:max(320px,calc(100dvh - 184px))}", self.styles)
+
     def test_mobile_navigation_has_primary_destinations_and_all_sections_sheet(self):
         sidebar = (SRC / "components" / "Sidebar.js").read_text(encoding="utf-8")
         self.assertIn('aria-label="پیمایش صفحات"', sidebar)
