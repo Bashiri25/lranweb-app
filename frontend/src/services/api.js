@@ -15,7 +15,7 @@ export class ApiError extends Error {
 }
 
 export function createApiClient({
-  baseUrl = process.env.NEXT_PUBLIC_API_BASE_URL || "",
+  baseUrl = process.env.REACT_APP_API_BASE_URL || "",
   getAccessToken = async () => null,
   fetchImpl = globalThis.fetch,
 } = {}) {
