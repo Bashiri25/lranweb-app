@@ -98,6 +98,7 @@ REST_FRAMEWORK = {
         "calendar_resource_write": "30/hour",
         "global_search": "30/minute",
         "message_attachment_upload": "20/hour",
+        "platform_admin_message": "60/minute",
     },
 }
 SIMPLE_JWT = {
