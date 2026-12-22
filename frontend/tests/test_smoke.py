@@ -39,6 +39,16 @@ class CreateReactAppSmokeTests(unittest.TestCase):
         self.assertIn("tasks:[", self.app)
         self.assertIn("documents:[", self.app)
 
+    def test_workspace_tasks_and_documents_have_dedicated_responsive_screens(self):
+        pages = (SRC / "pages" / "TasksDocumentsPage.js").read_text(encoding="utf-8")
+        self.assertIn("export function TasksPage()", pages)
+        self.assertIn("export function DocumentsPage()", pages)
+        self.assertIn('role="status" aria-live="polite"', pages)
+        self.assertIn("work-detail-summary", self.styles)
+        self.assertIn("@media(max-width:520px)", self.styles)
+        self.assertIn("TasksPage", self.app)
+        self.assertIn("DocumentsPage", self.app)
+
     def test_workspace_tasks_and_documents_are_reachable_from_navigation(self):
         navigation = (SRC / "config" / "navigation.js").read_text(encoding="utf-8")
         self.assertIn("['tasks','وظایف پروژه',ClipboardList]", navigation)
