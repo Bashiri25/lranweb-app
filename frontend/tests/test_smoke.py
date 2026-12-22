@@ -474,3 +474,10 @@ if __name__ == "__main__":
     def test_saved_items_empty_state_is_announced_accessibly(self):
         saved = (SRC / "pages" / "SavedPage.js").read_text(encoding="utf-8")
         self.assertIn('className="dedicated-empty" role="status" aria-live="polite"', saved)
+
+
+    def test_event_filter_controls_have_explicit_button_semantics_and_feedback(self):
+        events = (SRC / "pages" / "EventsPage.js").read_text(encoding="utf-8")
+        self.assertIn('<button type="button" onClick={reset}>', events)
+        self.assertIn('className={type===name?"selected":""} aria-pressed={type===name}', events)
+        self.assertIn('className="events-notice" role="status" aria-live="polite"', events)
