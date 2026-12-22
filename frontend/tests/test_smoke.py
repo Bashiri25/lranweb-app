@@ -39,6 +39,15 @@ class CreateReactAppSmokeTests(unittest.TestCase):
         self.assertIn("tasks:[", self.app)
         self.assertIn("documents:[", self.app)
 
+    def test_workspace_tasks_and_documents_are_reachable_from_navigation(self):
+        navigation = (SRC / "config" / "navigation.js").read_text(encoding="utf-8")
+        self.assertIn("['tasks','وظایف پروژه',ClipboardList]", navigation)
+        self.assertIn("['documents','اسناد و فایل‌ها',FileText]", navigation)
+        self.assertIn('path={"/"+id}', self.app)
+        workspace = (SRC / "pages" / "WorkspaceLandingPage.js").read_text(encoding="utf-8")
+        self.assertIn('to="/tasks"', workspace)
+        self.assertIn('to="/documents"', workspace)
+
     def test_source_uses_javascript_not_typescript_or_jsx_files(self):
         files = [path for path in SRC.rglob("*") if path.is_file()]
         invalid = [path.relative_to(SRC).as_posix() for path in files if path.suffix.lower() in {".jsx", ".ts", ".tsx"}]
