@@ -58,6 +58,7 @@ class SecurityAuditEvent(models.Model):
         PASSWORD_RESET = "password_reset", "بازیابی رمز"
         PHONE_VERIFIED = "phone_verified", "تأیید تلفن"
         OTP_LOGIN = "otp_login", "ورود با کد یک‌بارمصرف"
+        PASSWORD_LOGIN = "password_login", "ورود با رمز عبور"
         PLATFORM_ADMIN_PASSWORD_CHALLENGE = "admin_pw_challenge", "درخواست ورود مدیر پلتفرم"
         PLATFORM_ADMIN_LOGIN_SUCCESS = "admin_login_success", "ورود موفق مدیر پلتفرم"
         PLATFORM_ADMIN_LOGIN_FAILED = "admin_login_failed", "ورود ناموفق مدیر پلتفرم"
