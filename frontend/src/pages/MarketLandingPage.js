@@ -20,24 +20,18 @@ const showcases = [
   { name: "پوشاک و اکسسوری", category: "مد و پوشاک", tone: "peach", mark: "03", label: "سبک زندگی" },
   { name: "ابزارهای تخصصی", category: "ابزار و تجهیزات", tone: "blue", mark: "04", label: "تجهیزات" }
 ];
-const products = [
-  { title: "هدفون بی‌سیم", category: "کالای دیجیتال", subtitle: "نمونه کارت محصول برای نمایش چیدمان بازار", tone: "lavender", symbol: "♫" },
-  { title: "چراغ رومیزی مدرن", category: "خانه و زندگی", subtitle: "نمونه کارت محصول برای نمایش چیدمان بازار", tone: "peach", symbol: "◉" },
-  { title: "کیف روزمره", category: "مد و پوشاک", subtitle: "نمونه کارت محصول برای نمایش چیدمان بازار", tone: "mint", symbol: "◇" },
-  { title: "ابزار چندکاره", category: "ابزار و تجهیزات", subtitle: "نمونه کارت محصول برای نمایش چیدمان بازار", tone: "blue", symbol: "✳" }
-];
+const products = [];
 
 export default function MarketLandingPage() {
   const [category, setCategory] = useState("همه محصولات");
   const [query, setQuery] = useState("");
   const [sort, setSort] = useState("پیشنهادی");
   const [filtersOpen, setFiltersOpen] = useState(false);
-  const [saved, setSaved] = useState([]);
+  
   const filtered = useMemo(() => products.filter(p =>
     (category === "همه محصولات" || p.category === category) &&
     (p.title + " " + p.category).includes(query.trim())
   ), [category, query]);
-  const toggleSaved = (title) => setSaved(old => old.includes(title) ? old.filter(x => x !== title) : [...old, title]);
 
   return <div className="market-showcase-page">
     <section className="market-showcase-hero">
@@ -75,7 +69,7 @@ export default function MarketLandingPage() {
     </section>
 
     <section className="market-showcase-section" id="market-products">
-      <div className="market-showcase-heading"><div><span className="market-showcase-overline">DISCOVER THE MARKET</span><h2>محصولات و پیشنهادها</h2><p>نمونه‌های زیر صرفاً برای نمایش طراحی کارت‌ها هستند؛ محصول و قیمت واقعی نیستند.</p></div><NavLink to="/stores" className="market-view-all">فهرست فروشگاه‌ها <ArrowLeft size={15}/></NavLink></div>
+      <div className="market-showcase-heading"><div><span className="market-showcase-overline">DISCOVER THE MARKET</span><h2>محصولات و پیشنهادها</h2><p>در حال حاضر محصول تأییدشده‌ای برای نمایش ثبت نشده است. با انتشار عرضه‌های واقعی، فهرست و جزئیات آن‌ها اینجا قرار می‌گیرد.</p></div><NavLink to="/stores" className="market-view-all">فهرست فروشگاه‌ها <ArrowLeft size={15}/></NavLink></div>
       <div className="market-showcase-toolbar">
         <label className="market-showcase-search"><Search size={18}/><input value={query} onChange={e=>setQuery(e.target.value)} placeholder="نام محصول یا دسته‌بندی را جست‌وجو کن"/>{query&&<button onClick={()=>setQuery("")} aria-label="پاک کردن جست‌وجو"><X size={15}/></button>}</label>
         <button className={"market-filter-button"+(filtersOpen?" active":"")} onClick={()=>setFiltersOpen(v=>!v)}><Filter size={16}/> فیلترها <ChevronDown size={14}/></button>
@@ -88,7 +82,7 @@ export default function MarketLandingPage() {
           <div className={"market-product-visual product-"+product.tone}><span className="market-demo-label">نمونهٔ طراحی</span><button onClick={()=>toggleSaved(product.title)} className={"market-save-button"+(saved.includes(product.title)?" saved":"")} aria-label="ذخیره محصول"><Heart size={17} fill={saved.includes(product.title)?"currentColor":"none"}/></button><div className="market-product-object">{product.symbol}</div><span className="market-product-number">0{i+1}</span></div>
           <div className="market-product-info"><small>{product.category}</small><h3>{product.title}</h3><p>{product.subtitle}</p><div className="market-product-bottom"><b>قیمت پس از تأیید عرضه</b><span>—</span></div><div className="market-product-actions"><button onClick={()=>toggleSaved(product.title)}><Bookmark size={14}/>{saved.includes(product.title)?"ذخیره شد":"ذخیره"}</button><span><ArrowLeft size={15}/></span></div></div>
         </article>)}
-        {filtered.length===0&&<div className="market-no-results"><Package size={25}/><b>نتیجه‌ای پیدا نشد</b><span>عبارت جست‌وجو یا دسته‌بندی را تغییر بده.</span></div>}
+        {filtered.length===0&&<div className="market-no-results"><Package size={25}/><b>{query.trim()||category!=="همه محصولات"?"نتیجه‌ای برای این جست‌وجو پیدا نشد":"هنوز محصول تأییدشده‌ای منتشر نشده است"}</b><span>{query.trim()||category!=="همه محصولات"?"با انتشار محصولات معتبر، نتایج مطابق فیلترها نمایش داده می‌شوند.":"فهرست محصولات پس از ثبت و تأیید عرضه‌کنندگان فعال خواهد شد."}</span></div>}
       </div>
     </section>
     <section className="market-seller-cta"><div><span className="market-showcase-overline">FOR SELLERS</span><h2>فروشگاهت را به بازار معرفی کن</h2><p>فضای مدیریت فروشگاه، محصولات و اعضای همکارت را از پنل اختصاصی دنبال کن.</p></div><NavLink to="/my-stores">مدیریت فروشگاه من <ArrowLeft size={16}/></NavLink></section>
