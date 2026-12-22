@@ -12,19 +12,21 @@ from rest_framework_simplejwt.tokens import RefreshToken
 from rest_framework_simplejwt.views import TokenObtainPairView, TokenRefreshView
 
 from .models import UserSession
+from .audit import get_client_ip
 
 
 def _refresh_lifetime():
     return settings.SIMPLE_JWT.get("REFRESH_TOKEN_LIFETIME", timedelta(days=1))
 
 
+@transaction.atomic
 def create_session_tokens(user, request=None):
     """Issue a refresh/access pair bound to one persistent server-side session."""
     now = timezone.now()
     session = UserSession.objects.create(
         user=user,
         expires_at=now + _refresh_lifetime(),
-        ip_address=request.META.get("REMOTE_ADDR") if request else None,
+        ip_address=get_client_ip(request) if request else None,
         user_agent=(request.META.get("HTTP_USER_AGENT", "")[:512] if request else ""),
     )
     refresh = RefreshToken.for_user(user)
@@ -51,13 +53,14 @@ class SessionTokenObtainPairSerializer(TokenObtainPairSerializer):
         refresh["sid"] = str(session.id)
         return refresh
 
+    @transaction.atomic
     def validate(self, attrs):
         data = super().validate(attrs)
         refresh = RefreshToken(data["refresh"])
         session = UserSession.objects.get(id=refresh["sid"])
         request = self.context.get("request")
         if request is not None:
-            session.ip_address = request.META.get("REMOTE_ADDR")
+            session.ip_address = get_client_ip(request)
             session.user_agent = request.META.get("HTTP_USER_AGENT", "")[:512]
             session.save(update_fields=["ip_address", "user_agent"])
         data["session_id"] = str(session.id)
