@@ -368,6 +368,7 @@ class PlatformAdminMessagesView(PlatformAdminAPIView):
             "messages": [serialize_message(item) for item in messages],
         })
 
+    @transaction.atomic
     def post(self, request):
         profile = self.get_admin_profile(request)
         self.require_completed_profile(profile)
