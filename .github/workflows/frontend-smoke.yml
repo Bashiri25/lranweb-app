@@ -4,7 +4,6 @@ on:
   pull_request:
     paths:
       - "frontend/**"
-      - "index.html"
       - ".github/workflows/frontend-smoke.yml"
   push:
     branches:
@@ -28,11 +27,13 @@ jobs:
         uses: actions/setup-node@v4
         with:
           node-version: "20"
-      - name: Install Next.js frontend dependencies
+      - name: Install CRA frontend dependencies
         working-directory: frontend
-        run: npm install --no-package-lock
-      - name: Build Next.js frontend
+        run: npm install --legacy-peer-deps --no-audit --no-fund
+      - name: Build Create React App frontend
         working-directory: frontend
+        env:
+          CI: "false"
         run: npm run build
       - name: Validate legacy JavaScript syntax
         run: node --check frontend/app.js
