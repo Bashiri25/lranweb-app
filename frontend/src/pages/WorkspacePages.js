@@ -80,7 +80,7 @@ export function ProductComparisonPage(){
   <section className="comparison-rules"><div><ShieldCheck size={17}/><b>مقایسه منصفانه</b><p>قیمت نهایی با هزینه ارسال قابل محاسبه نمایش داده می‌شود. عرضه ناموجود یا تعلیق‌شده در پیشنهاد خرید قرار نمی‌گیرد.</p></div><div><BadgeCheck size={17}/><b>نظر خریدار واقعی</b><p>ثبت نظر خرید فقط برای سفارش معتبر و تحویل‌شده فعال می‌شود؛ امتیاز فروشگاه از امتیاز محصول جداست.</p></div></section>
  </div>;
 }
-\n
+
 export function MyStoresPage(){
  const [activeTab,setActiveTab]=useState('نمای کلی');
  const [showCreate,setShowCreate]=useState(false);
