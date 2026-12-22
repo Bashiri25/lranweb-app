@@ -110,6 +110,12 @@ class NextReactSmokeTests(unittest.TestCase):
         self.assertTrue((SRC / "components" / "Header.js").is_file())
         self.assertTrue((SRC / "config" / "navigation.js").is_file())
 
+    def test_settings_profile_link_uses_client_side_navigation(self):
+        settings = (SRC / "pages" / "SettingsPage.js").read_text(encoding="utf-8")
+        self.assertIn('import { NavLink } from "react-router-dom";', settings)
+        self.assertIn('className="settings-outline-button" to="/profile"', settings)
+        self.assertNotIn('href="/profile"', settings)
+
     def test_messenger_source_has_no_literal_escaped_newlines(self):
         self.assertNotIn("\\n", self.messenger_page)
 
