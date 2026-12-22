@@ -435,3 +435,11 @@ class NextReactSmokeTests(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+    def test_events_filters_are_not_claimed_to_filter_unloaded_data(self):
+        events = (SRC / "pages" / "EventsPage.js").read_text(encoding="utf-8")
+        self.assertIn("تا اتصال سرویس رویدادها، نتیجه‌ای فیلتر یا دریافت نمی‌شود", events)
+        self.assertNotIn("فیلترها تا زمان اتصال سرویس، فقط در همین صفحه اعمال می‌شوند", events)
+        self.assertIn('aria-live="polite" aria-atomic="true">۰ رویداد</span>', events)
+        self.assertIn('className="events-empty" role="status" aria-live="polite"', events)
