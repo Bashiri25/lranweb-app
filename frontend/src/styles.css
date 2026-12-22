@@ -125,7 +125,7 @@ button,input,select,textarea{font-family:inherit}
 .section-hero-icon{width:82px;height:82px;border-radius:25px;background:#fff;border:1px solid #e2eaf1;box-shadow:0 12px 35px #294f7512;display:grid;place-items:center;color:#3c76aa;z-index:1}
 .section-hero-orbit{position:absolute;border:1px solid #dce7f0;border-radius:50%;transform:rotate(-25deg)}.orbit-one{width:165px;height:110px}.orbit-two{width:220px;height:150px;transform:rotate(28deg)}
 .section-hero-art small{position:absolute;bottom:0;color:#91a1af;font-size:9px}
-.section-page-heading{display:flex;align-items:end;justify-content:space-between;margin:30px 0 14px}.section-page-heading h2{font-size:15px;color:#30465c;margin:0 0 5px}.section-page-heading p{font-size:10px;color:#8a98a6;margin:0}.section-page-count{font-size:9px;color:#8193a5;background:#fff;border:1px solid #e7edf2;padding:7px 11px;border-radius:20px}
+.section-page-heading{display:flex;align-items:flex-end;justify-content:space-between;margin:30px 0 14px}.section-page-heading h2{font-size:15px;color:#30465c;margin:0 0 5px}.section-page-heading p{font-size:10px;color:#8a98a6;margin:0}.section-page-count{font-size:9px;color:#8193a5;background:#fff;border:1px solid #e7edf2;padding:7px 11px;border-radius:20px}
 .section-feature-grid{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:14px}
 .section-feature-card{min-height:205px;background:#fff;border:1px solid #e6ecf1;border-radius:14px;padding:20px;position:relative;transition:transform .18s,border-color .18s,box-shadow .18s}
 .section-feature-card:hover{transform:translateY(-3px);border-color:#d1deea;box-shadow:0 12px 30px #244a6b0b}
@@ -650,7 +650,7 @@ button:focus-visible,a:focus-visible,input:focus-visible{outline:3px solid #3159
 .trust-status strong{display:block;color:#415a78;font-size:14px}
 .trust-status p{margin:5px 0 0;color:#8290a2;font-size:12px;line-height:2}
 .trust-status-label{flex:none;margin-right:auto;padding:7px 10px;border-radius:8px;background:#f3f4f8;color:#8a91a4;font-size:10px;white-space:nowrap}
-.trust-section-heading{display:flex;align-items:end;justify-content:space-between;gap:12px;margin-top:3px}
+.trust-section-heading{display:flex;align-items:flex-end;justify-content:space-between;gap:12px;margin-top:3px}
 .trust-section-heading span{color:#8985bd;font-size:11px;font-weight:700}
 .trust-section-heading h2{margin:5px 0 0;color:#344b67;font-size:19px;font-weight:800}
 .trust-section-heading>small{color:#9aa5b3;font-size:11px}
