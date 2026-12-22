@@ -255,6 +255,7 @@ class LogoutAllView(APIView):
     permission_classes = [permissions.IsAuthenticated]
     throttle_classes = [SessionManagementThrottle]
 
+    @transaction.atomic
     def post(self, request):
         now = timezone.now()
         UserSession.objects.filter(
@@ -293,6 +294,7 @@ class SessionRevokeView(APIView):
     permission_classes = [permissions.IsAuthenticated]
     throttle_classes = [SessionManagementThrottle]
 
+    @transaction.atomic
     def post(self, request, session_id):
         session = UserSession.objects.filter(
             id=session_id, user=request.user,
