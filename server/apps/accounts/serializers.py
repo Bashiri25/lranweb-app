@@ -39,14 +39,24 @@ class CurrentUserSerializer(serializers.ModelSerializer):
         return value or None
 
 
+from django.utils import timezone
 from rest_framework.exceptions import AuthenticationFailed
-from rest_framework_simplejwt.serializers import TokenObtainPairSerializer
+from rest_framework_simplejwt.tokens import RefreshToken
+from .models import UserSession
+from .token_views import SessionTokenObtainPairSerializer
 from apps.marketplace.platform_controls import is_platform_admin_user
 
 
-class StandardUserTokenObtainPairSerializer(TokenObtainPairSerializer):
+class StandardUserTokenObtainPairSerializer(SessionTokenObtainPairSerializer):
     def validate(self, attrs):
         data = super().validate(attrs)
         if is_platform_admin_user(self.user):
+            UserSession.objects.filter(
+                id=data.get("session_id"), user=self.user, revoked_at__isnull=True
+            ).update(revoked_at=timezone.now())
+            try:
+                RefreshToken(data["refresh"]).blacklist()
+            except Exception:
+                pass
             raise AuthenticationFailed("حساب مدیریتی باید از مسیر ورود دومرحله‌ای پنل مدیریت وارد شود.")
         return data

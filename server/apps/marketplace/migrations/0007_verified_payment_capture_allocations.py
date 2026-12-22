@@ -4,6 +4,7 @@ import django.db.models.deletion
 
 class Migration(migrations.Migration):
     dependencies = [
+        ("marketplace", "0002_paymenttransaction"),
         ("marketplace", "0006_order_payment_deadline"),
     ]
 

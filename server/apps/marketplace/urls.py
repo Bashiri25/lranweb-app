@@ -3,6 +3,9 @@ from .store_access import StoreMembersView, StoreMemberDetailView
 from .inventory import StoreInventoryView
 from .variants import StoreProductVariantsView, StoreProductVariantDetailView
 from .cart import ShoppingCartView, ShoppingCartItemView
+from .equity_initialization_views import PlatformEquityInitializationProposalView, PlatformEquityInitializationDecisionView
+from .platform_equity_views import PlatformEquityOverviewView, PlatformEquityTransferListCreateView, PlatformEquityTransferDecisionView, PlatformEquityLedgerHistoryView
+from .employee_requests import EmployeeRequestListCreateView, EmployeeRequestDecisionView
 from .views import (
     MySellerProfileView, MySellerStoresView, MySellerStoreDetailView, PublicStoreDetailView, ProductListCreateView, ProductDetailView,
     ProductPublishView, OrderCreateView, MyOrdersView, SellerOrdersView,
@@ -12,7 +15,15 @@ from .views import (
 )
 
 urlpatterns = [
+    path("platform-admin/equity/", PlatformEquityOverviewView.as_view(), name="platform-equity-overview"),
+    path("platform-admin/equity/ledger/", PlatformEquityLedgerHistoryView.as_view(), name="platform-equity-ledger-history"),
+    path("platform-admin/equity/transfers/", PlatformEquityTransferListCreateView.as_view(), name="platform-equity-transfer-list-create"),
+    path("platform-admin/equity/transfers/<int:pk>/decision/", PlatformEquityTransferDecisionView.as_view(), name="platform-equity-transfer-decision"),
+    path("platform-admin/equity/initialization-proposals/", PlatformEquityInitializationProposalView.as_view(), name="platform-equity-initialization-proposals"),
+    path("platform-admin/equity/initialization-proposals/<int:pk>/decision/", PlatformEquityInitializationDecisionView.as_view(), name="platform-equity-initialization-decision"),
     path("platform-admin/profile/", PlatformAdminSelfProfileView.as_view(), name="platform-admin-profile"),
+    path("platform-admin/employee-requests/", EmployeeRequestListCreateView.as_view(), name="platform-employee-request-list-create"),
+    path("platform-admin/employee-requests/<uuid:public_id>/decision/", EmployeeRequestDecisionView.as_view(), name="platform-employee-request-decision"),
     path("platform-admin/access-grants/", PlatformAdminGrantListCreateView.as_view(), name="platform-admin-grants"),
     path("platform-admin/access-grants/<int:pk>/revoke/", PlatformAdminGrantRevokeView.as_view(), name="platform-admin-grant-revoke"),
     path("platform-admin/overview/", PlatformCommercialOverviewView.as_view(), name="platform-commercial-overview"),
@@ -29,7 +40,7 @@ urlpatterns = [
     path("seller/stores/<int:store_id>/inventory/movements/", StoreInventoryView.as_view(), name="seller-store-inventory-movements"),
     path("seller/stores/<int:store_id>/products/<uuid:product_id>/variants/", StoreProductVariantsView.as_view(), name="seller-store-product-variants"),
     path("seller/stores/<int:store_id>/products/<uuid:product_id>/variants/<uuid:variant_id>/", StoreProductVariantDetailView.as_view(), name="seller-store-product-variant-detail"),
-    path("store/<slug:slug>/", PublicStoreDetailView.as_view(), name="public-store-detail"),
+    path("store/<str:slug>/", PublicStoreDetailView.as_view(), name="public-store-detail"),
     path("products/", ProductListCreateView.as_view(), name="product-list-create"),
     path("products/<uuid:public_id>/", ProductDetailView.as_view(), name="product-detail"),
     path("products/<uuid:public_id>/publish/", ProductPublishView.as_view(), name="product-publish"),

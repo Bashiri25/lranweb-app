@@ -95,6 +95,23 @@ class ProductListCreateView(generics.ListCreateAPIView):
         if q: qs = qs.filter(Q(title__icontains=q) | Q(description__icontains=q))
         return qs.distinct()
 
+    def create(self, request, *args, **kwargs):
+        raw_store_id = request.data.get("target_store_id")
+        if raw_store_id not in (None, ""):
+            try:
+                store_id = int(raw_store_id)
+            except (TypeError, ValueError):
+                store_id = None
+            if store_id is not None:
+                store = SellerProfile.objects.filter(pk=store_id).first()
+                if store is None or not store_has_permission(
+                    request.user, store, "manage_products"
+                ):
+                    raise PermissionDenied(
+                        "برای ثبت محصول در این فروشگاه مجوز مدیریت محصولات لازم است."
+                    )
+        return super().create(request, *args, **kwargs)
+
     def perform_create(self, serializer):
         store_id = serializer.validated_data.pop("target_store_id", None)
         owned_stores = SellerProfile.objects.filter(user=self.request.user).order_by("id")
@@ -232,7 +249,7 @@ class OrderCreateView(APIView):
                 cart, _ = ShoppingCart.objects.get_or_create(user=request.user)
                 cart = ShoppingCart.objects.select_for_update().get(pk=cart.pk)
                 cart_rows = list(
-                    CartItem.objects.select_for_update().filter(cart=cart)
+                    CartItem.objects.select_for_update(of=("self",)).filter(cart=cart)
                     .select_related("product", "variant").order_by("pk")
                 )
                 if not cart_rows or len(cart_rows) > 30:
@@ -287,7 +304,7 @@ class OrderCreateView(APIView):
             ).update(is_active=False)
             if len(normalized_codes) != len(set(normalized_codes)):
                 raise ValidationError({"discount_codes": "یک کد را نمی‌توان چند بار وارد کرد."})
-            discounts = list(StoreDiscountCode.objects.select_for_update().filter(
+            discounts = list(StoreDiscountCode.objects.select_for_update(of=("self",)).filter(
                 code__in=normalized_codes, is_active=True, is_exhausted=False, deleted_at__isnull=True
             ).select_related("seller").order_by("pk"))
             if len(discounts) != len(normalized_codes):

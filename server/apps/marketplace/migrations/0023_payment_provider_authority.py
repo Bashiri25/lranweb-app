@@ -3,6 +3,7 @@ from django.db import migrations, models
 
 class Migration(migrations.Migration):
     dependencies = [
+        ("marketplace", "0002_paymenttransaction"),
         ("marketplace", "0022_persistent_shopping_cart"),
     ]
 

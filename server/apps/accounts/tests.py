@@ -7,7 +7,10 @@ from rest_framework.test import APITestCase
 from rest_framework_simplejwt.tokens import RefreshToken
 from rest_framework_simplejwt.token_blacklist.models import BlacklistedToken, OutstandingToken
 from .models import PhoneVerification
+from apps.ideas.models import Idea
+from apps.messaging.models import Conversation, Message, Participant
 from .views import _phone_digest
+from .token_views import create_session_tokens
 from apps.marketplace.models import PlatformAdminAccount
 
 User = get_user_model()
@@ -100,28 +103,98 @@ class LoginAndLogoutTests(APITestCase):
         self.assertEqual(response.status_code, 200)
         self.assertIn("access", response.data)
         self.assertIn("refresh", response.data)
-    def test_logout_blacklists_refresh_token(self):
-        refresh = RefreshToken.for_user(self.user)
-        self.client.force_authenticate(self.user)
-        response = self.client.post("/api/v1/accounts/logout/", {"refresh": str(refresh)}, format="json")
+    def test_logout_preserves_account_and_user_content_for_later_login(self):
+        idea = Idea.objects.create(
+            owner=self.user,
+            title="ایده آزمایشی",
+            summary="خلاصه ایده برای آزمون ماندگاری",
+            description="اطلاعاتی که نباید با خروج حذف شوند.",
+        )
+        conversation = Conversation.objects.create(
+            created_by=self.user,
+            title="گفتگوی خصوصی آزمایشی",
+            conversation_type=Conversation.ConversationType.PRIVATE,
+        )
+        Participant.objects.create(conversation=conversation, user=self.user)
+        message = Message.objects.create(
+            conversation=conversation,
+            sender=self.user,
+            body="این پیام پس از خروج هم باید باقی بماند.",
+        )
+
+        tokens = create_session_tokens(self.user)
+        self.client.credentials(HTTP_AUTHORIZATION=f"Bearer {tokens['access']}")
+        response = self.client.post(
+            "/api/v1/accounts/logout/", {"refresh": tokens["refresh"]}, format="json"
+        )
+
         self.assertEqual(response.status_code, 200)
-        self.assertTrue(BlacklistedToken.objects.filter(token__jti=refresh["jti"]).exists())
-    def test_logout_all_blacklists_all_refresh_tokens(self):
-        refresh = RefreshToken.for_user(self.user)
-        self.client.force_authenticate(self.user)
-        response = self.client.post("/api/v1/accounts/logout-all/", {}, format="json")
-        self.assertEqual(response.status_code, 200)
+        self.user.refresh_from_db()
+        self.assertTrue(User.objects.filter(pk=self.user.pk, is_active=True).exists())
+        self.assertTrue(Idea.objects.filter(pk=idea.pk, owner=self.user).exists())
+        self.assertTrue(Conversation.objects.filter(pk=conversation.pk, created_by=self.user).exists())
+        self.assertTrue(Message.objects.filter(pk=message.pk, conversation=conversation).exists())
+        self.assertTrue(Participant.objects.filter(conversation=conversation, user=self.user).exists())
         self.assertTrue(BlacklistedToken.objects.filter(token__jti=refresh["jti"]).exists())
 
+    def test_otp_login_after_logout_returns_the_existing_account(self):
+        old_public_id = self.user.public_id
+        tokens = create_session_tokens(self.user)
+        self.client.credentials(HTTP_AUTHORIZATION=f"Bearer {tokens['access']}")
+        logout = self.client.post(
+            "/api/v1/accounts/logout/", {"refresh": tokens["refresh"]}, format="json"
+        )
+        self.assertEqual(logout.status_code, 200)
+
+        self.client.credentials()
+        code = "864209"
+        PhoneVerification.objects.create(
+            user=self.user,
+            phone_number=self.user.phone_number,
+            purpose="login",
+            code_digest=_phone_digest(code),
+            expires_at=timezone.now() + timedelta(minutes=3),
+        )
+        login = self.client.post(
+            "/api/v1/accounts/login/otp/confirm/",
+            {"phone_number": self.user.phone_number, "code": code},
+            format="json",
+        )
+
+        self.assertEqual(login.status_code, 200)
+        self.assertEqual(login.data["user"]["public_id"], str(old_public_id))
+        self.assertEqual(User.objects.filter(phone_number=self.user.phone_number).count(), 1)
+
+    def test_logout_blacklists_refresh_token(self):
+        tokens = create_session_tokens(self.user)
+        self.client.credentials(HTTP_AUTHORIZATION=f"Bearer {tokens['access']}")
+        response = self.client.post("/api/v1/accounts/logout/", {"refresh": tokens["refresh"]}, format="json")
+        self.assertEqual(response.status_code, 200)
+        self.assertTrue(BlacklistedToken.objects.filter(
+            token__jti=RefreshToken(tokens["refresh"])["jti"]
+        ).exists())
+    def test_logout_all_blacklists_all_refresh_tokens(self):
+        tokens = create_session_tokens(self.user)
+        self.client.credentials(HTTP_AUTHORIZATION=f"Bearer {tokens['access']}")
+        response = self.client.post("/api/v1/accounts/logout-all/", {}, format="json")
+        self.assertEqual(response.status_code, 200)
+        self.assertTrue(BlacklistedToken.objects.filter(
+            token__jti=RefreshToken(tokens["refresh"])["jti"]
+        ).exists())
+
     def test_user_can_list_and_revoke_one_session(self):
-        refresh = RefreshToken.for_user(self.user)
-        self.client.force_authenticate(self.user)
+        tokens = create_session_tokens(self.user)
+        self.client.credentials(HTTP_AUTHORIZATION=f"Bearer {tokens['access']}")
         listing = self.client.get("/api/v1/accounts/sessions/")
         self.assertEqual(listing.status_code, 200)
         self.assertEqual(len(listing.data["sessions"]), 1)
-        revoked = self.client.post(f"/api/v1/accounts/sessions/{refresh['jti']}/revoke/", {}, format="json")
+        revoked = self.client.post(
+            f"/api/v1/accounts/sessions/{tokens['session_id']}/revoke/", {}, format="json"
+        )
         self.assertEqual(revoked.status_code, 200)
-        self.assertTrue(BlacklistedToken.objects.filter(token__jti=refresh["jti"]).exists())
+        self.assertTrue(BlacklistedToken.objects.filter(
+            token__jti=RefreshToken(tokens["refresh"])["jti"]
+        ).exists())
 
 
 class OTPPurposeIsolationTests(APITestCase):
@@ -231,3 +304,106 @@ class PlatformAdminAuthenticationTests(APITestCase):
         self.assertEqual(response.status_code, 200)
         access = AccessToken(response.data["access"])
         self.assertIs(access.get("platform_admin_mfa"), True)
+
+
+class PlatformAdminIdentityHelperTests(APITestCase):
+    def test_ordinary_user_is_not_a_platform_admin(self):
+        from .views import _is_platform_admin_user
+        user = User.objects.create_user(
+            username="ordinary-helper-user",
+            password="Strong-Password-928!",
+        )
+        self.assertFalse(_is_platform_admin_user(user))
+
+    def test_active_primary_admin_uses_canonical_identity_helper(self):
+        from .views import _is_platform_admin_user
+        admin = User.objects.create_user(
+            username="helper-primary-admin",
+            password="Strong-Password-928!",
+        )
+        PlatformAdminAccount.objects.create(
+            user=admin,
+            slot=PlatformAdminAccount.Slot.FIRST,
+            display_name="مدیر اصلی",
+        )
+        self.assertTrue(_is_platform_admin_user(admin))
+
+    def test_inactive_primary_admin_is_not_recognized(self):
+        from .views import _is_platform_admin_user
+        admin = User.objects.create_user(
+            username="helper-inactive-admin",
+            password="Strong-Password-928!",
+        )
+        PlatformAdminAccount.objects.create(
+            user=admin,
+            slot=PlatformAdminAccount.Slot.FIRST,
+            display_name="مدیر غیرفعال",
+            is_active=False,
+        )
+        self.assertFalse(_is_platform_admin_user(admin))
+
+
+@override_settings(SMS_BACKEND="console", DEBUG=True)
+class OTPSingleUseAndAttemptLockingTests(APITestCase):
+    def setUp(self):
+        self.user = User.objects.create_user(
+            username="otp-single-use-user",
+            password="Strong-Password-928!",
+            phone_number="+989121234567",
+            phone_verified=True,
+        )
+
+    def test_login_otp_is_consumed_and_cannot_be_reused(self):
+        code = "135790"
+        challenge = PhoneVerification.objects.create(
+            user=self.user,
+            phone_number=self.user.phone_number,
+            purpose="login",
+            code_digest=_phone_digest(code),
+            expires_at=timezone.now() + timedelta(minutes=3),
+        )
+        payload = {"phone_number": self.user.phone_number, "code": code}
+        first = self.client.post("/api/v1/accounts/login/otp/confirm/", payload, format="json")
+        self.assertEqual(first.status_code, 200)
+        challenge.refresh_from_db()
+        self.assertIsNotNone(challenge.consumed_at)
+
+        second = self.client.post("/api/v1/accounts/login/otp/confirm/", payload, format="json")
+        self.assertEqual(second.status_code, 400)
+
+    def test_failed_login_otp_attempt_is_committed(self):
+        challenge = PhoneVerification.objects.create(
+            user=self.user,
+            phone_number=self.user.phone_number,
+            purpose="login",
+            code_digest=_phone_digest("135790"),
+            expires_at=timezone.now() + timedelta(minutes=3),
+        )
+        response = self.client.post(
+            "/api/v1/accounts/login/otp/confirm/",
+            {"phone_number": self.user.phone_number, "code": "000000"},
+            format="json",
+        )
+        self.assertEqual(response.status_code, 400)
+        challenge.refresh_from_db()
+        self.assertEqual(challenge.attempts, 1)
+        self.assertIsNone(challenge.consumed_at)
+
+    def test_phone_verification_code_is_consumed_and_cannot_be_reused(self):
+        self.client.force_authenticate(self.user)
+        code = "246802"
+        challenge = PhoneVerification.objects.create(
+            user=self.user,
+            phone_number=self.user.phone_number,
+            purpose="verification",
+            code_digest=_phone_digest(code),
+            expires_at=timezone.now() + timedelta(minutes=3),
+        )
+        payload = {"code": code}
+        first = self.client.post("/api/v1/accounts/phone/verify/", payload, format="json")
+        self.assertEqual(first.status_code, 200)
+        challenge.refresh_from_db()
+        self.assertIsNotNone(challenge.consumed_at)
+
+        second = self.client.post("/api/v1/accounts/phone/verify/", payload, format="json")
+        self.assertEqual(second.status_code, 400)

@@ -4,19 +4,10 @@ from django.db import migrations, models
 class Migration(migrations.Migration):
     dependencies = [
         ("marketplace", "0009_platform_change_approval_audit"),
+        ("marketplace", "0009_seller_payable_and_platform_subsidy"),
     ]
 
     operations = [
-        migrations.AddField(
-            model_name="sellerpaymentallocation",
-            name="platform_discount_amount",
-            field=models.PositiveBigIntegerField(default=0),
-        ),
-        migrations.AddField(
-            model_name="sellerpaymentallocation",
-            name="seller_payable_amount",
-            field=models.PositiveBigIntegerField(default=0),
-        ),
         migrations.AddField(
             model_name="orderitem",
             name="commission_rate_bps",

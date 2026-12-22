@@ -1,3 +1,4 @@
+from django.db.models import Q
 from rest_framework import serializers
 from django.conf import settings
 from django.utils import timezone
@@ -35,6 +36,10 @@ class ProductSerializer(serializers.ModelSerializer):
         if self.instance is not None and "stock_quantity" in attrs:
             raise serializers.ValidationError({"stock_quantity": "برای تغییر موجودی از مسیر گردش موجودی فروشگاه استفاده کن."})
         return attrs
+
+    def get_variants(self, product):
+        variants = product.variants.filter(is_active=True, stock_quantity__gt=0)
+        return ProductVariantPublicSerializer(variants, many=True).data
 
 
 class OrderItemSerializer(serializers.ModelSerializer):

@@ -30,6 +30,8 @@ class Command(BaseCommand):
             raise CommandError("Set a strong, unique password for both accounts before assigning administrator access.")
         if not all(user.phone_verified and user.phone_number for user in (first, second)):
             raise CommandError("Verify a unique phone number for both administrators before enabling two-factor login.")
+        if any(user.is_staff or user.is_superuser for user in (first, second)):
+            raise CommandError("Platform administrators must use separate non-staff, non-superuser accounts.")
 
         assignments = (
             (first, PlatformAdminAccount.Slot.FIRST, "مدیر اصلی اول"),
@@ -40,6 +42,8 @@ class Command(BaseCommand):
             existing_user = PlatformAdminAccount.objects.filter(user=user).first()
             if existing_slot and existing_slot.user_id != user.pk:
                 raise CommandError(f"The {slot} slot is already assigned. Reassignment requires a separate audited procedure.")
+            if existing_slot and not existing_slot.is_active:
+                raise CommandError(f"The {slot} slot is inactive; reactivation requires a separate reviewed procedure.")
             if existing_user and existing_user.slot != slot:
                 raise CommandError(f"User {user.username} is already assigned to the other primary administrator slot.")
             PlatformAdminAccount.objects.get_or_create(
@@ -47,4 +51,6 @@ class Command(BaseCommand):
                 defaults={"user": user, "display_name": display_name, "is_active": True},
             )
 
+        if PlatformAdminAccount.objects.filter(is_active=True).count() != 2:
+            raise CommandError("Exactly two active primary administrator accounts must be configured.")
         self.stdout.write(self.style.SUCCESS("Both primary platform administrator accounts are configured."))

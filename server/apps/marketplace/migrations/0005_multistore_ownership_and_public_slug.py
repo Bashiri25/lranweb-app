@@ -40,13 +40,13 @@ class Migration(migrations.Migration):
         migrations.AddField(
             model_name="sellerprofile",
             name="slug",
-            field=models.SlugField(allow_unicode=True, blank=True, default="", max_length=180),
+            field=models.SlugField(allow_unicode=True, blank=True, db_index=False, default="", max_length=180),
             preserve_default=False,
         ),
         migrations.RunPython(populate_store_slugs, migrations.RunPython.noop),
         migrations.AlterField(
             model_name="sellerprofile",
             name="slug",
-            field=models.SlugField(allow_unicode=True, blank=True, max_length=180, unique=True),
+            field=models.SlugField(allow_unicode=True, blank=True, db_index=False, max_length=180, unique=True),
         ),
     ]

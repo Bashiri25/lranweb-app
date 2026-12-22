@@ -143,7 +143,7 @@ class ShoppingCartItemView(APIView):
     def patch(self, request, item_id):
         cart = self.get_cart(request.user, lock=True)
         item = get_object_or_404(
-            CartItem.objects.select_for_update().select_related(
+            CartItem.objects.select_for_update(of=("self",)).select_related(
                 "product", "product__seller", "variant"
             ),
             pk=item_id, cart=cart,
