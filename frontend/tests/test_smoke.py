@@ -290,6 +290,15 @@ class NextReactSmokeTests(unittest.TestCase):
         self.assertIn("نمای معرفی؛ نیازمند اتصال سرویس", generic)
         self.assertNotIn("قابل استفاده از پنل یکپارچه", generic)
 
+    def test_marketplace_does_not_present_sample_products_as_live_listings(self):
+        market = (SRC / "pages" / "MarketLandingPage.js").read_text(encoding="utf-8")
+        self.assertIn("const products = [];", market)
+        self.assertIn("هنوز محصول تأییدشده‌ای منتشر نشده است", market)
+        self.assertIn("محصول تأییدشده‌ای برای نمایش ثبت نشده است", market)
+        self.assertNotIn("هدفون بی‌سیم", market)
+        self.assertNotIn("چراغ رومیزی مدرن", market)
+        self.assertNotIn("نمونه کارت محصول برای نمایش چیدمان بازار", market)
+
     def test_learning_and_saved_have_dedicated_honest_empty_states(self):
         app = self.app_source
         learning = (SRC / "pages" / "LearningPage.js").read_text(encoding="utf-8")
