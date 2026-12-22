@@ -39,3 +39,12 @@ jobs:
         run: node --check frontend/app.js
       - name: Run frontend smoke tests
         run: python -m unittest discover -s frontend/tests -v
+      - name: Package frontend source
+        run: zip -r khalgh-ideh-frontend.zip frontend -x "frontend/node_modules/*" "frontend/build/*"
+      - name: Upload frontend ZIP
+        uses: actions/upload-artifact@v4
+        with:
+          name: khalgh-ideh-frontend
+          path: khalgh-ideh-frontend.zip
+          if-no-files-found: error
+          retention-days: 7
