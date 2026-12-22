@@ -106,3 +106,57 @@ class UserSession(models.Model):
             models.Index(fields=["user", "revoked_at"], name="accounts_us_user_revoke_idx"),
             models.Index(fields=["user", "-created_at"], name="accounts_us_user_created_idx"),
         ]
+
+
+class PlatformAdminMessage(models.Model):
+    """Private, append-only direct messages exchanged only by the two active platform admins."""
+    sender = models.ForeignKey(
+        User, on_delete=models.PROTECT, related_name="platform_admin_messages_sent"
+    )
+    recipient = models.ForeignKey(
+        User, on_delete=models.PROTECT, related_name="platform_admin_messages_received"
+    )
+    body = models.TextField(max_length=5000)
+    created_at = models.DateTimeField(auto_now_add=True)
+    read_at = models.DateTimeField(null=True, blank=True)
+
+    class Meta:
+        ordering = ["created_at"]
+        indexes = [
+            models.Index(fields=["sender", "recipient", "created_at"], name="acc_padmin_msg_sender_idx"),
+            models.Index(fields=["recipient", "read_at"], name="acc_padmin_msg_recipient_idx"),
+        ]
+        constraints = [
+            models.CheckConstraint(
+                condition=~models.Q(sender=models.F("recipient")),
+                name="acc_padmin_msg_no_self",
+            ),
+        ]
+
+    def clean(self):
+        super().clean()
+        from apps.marketplace.models import PlatformAdminAccount
+        if self.sender_id == self.recipient_id:
+            raise ValidationError("ارسال پیام به خود امکان‌پذیر نیست.")
+        active_admin_ids = set(PlatformAdminAccount.objects.filter(
+            is_active=True
+        ).values_list("user_id", flat=True))
+        if self.sender_id not in active_admin_ids or self.recipient_id not in active_admin_ids:
+            raise ValidationError("پیام خصوصی فقط میان دو مدیر اصلی فعال مجاز است.")
+
+    def save(self, *args, **kwargs):
+        if self.pk:
+            original = type(self).objects.filter(pk=self.pk).values(
+                "sender_id", "recipient_id", "body", "created_at"
+            ).first()
+            if original and any(
+                original[field] != getattr(self, field)
+                for field in ("sender_id", "recipient_id", "body", "created_at")
+            ):
+                raise ValidationError("متن و طرفین پیام مدیریتی قابل تغییر نیستند.")
+        else:
+            self.full_clean()
+        return super().save(*args, **kwargs)
+
+    def delete(self, *args, **kwargs):
+        raise ValidationError("پیام‌های مدیریتی قابل حذف نیستند.")
