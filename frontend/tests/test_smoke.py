@@ -290,6 +290,16 @@ class NextReactSmokeTests(unittest.TestCase):
         self.assertIn("نمای معرفی؛ نیازمند اتصال سرویس", generic)
         self.assertNotIn("قابل استفاده از پنل یکپارچه", generic)
 
+    def test_messenger_empty_state_and_controls_are_accessible(self):
+        messenger = (SRC / "pages" / "MessengerPage.js").read_text(encoding="utf-8")
+        self.assertIn('aria-label="جست‌وجو در گفتگوها"', messenger)
+        self.assertIn('aria-pressed={filter===x}', messenger)
+        self.assertIn('role="status" aria-live="polite"', messenger)
+        self.assertIn('aria-label="بازگشت به فهرست گفتگوها"', messenger)
+        self.assertIn("x.name.toLocaleLowerCase('fa').includes(query.trim().toLocaleLowerCase('fa'))", messenger)
+        self.assertIn("(active.messages||[]).map(msg=>", messenger)
+        self.assertIn("هیچ نام یا گروه ساختگی نمایش داده نمی‌شود", messenger)
+
     def test_ideas_community_and_experts_empty_states_and_controls_are_accessible(self):
         ideas = (SRC / "pages" / "IdeasPage.js").read_text(encoding="utf-8")
         community = (SRC / "pages" / "CommunityPage.js").read_text(encoding="utf-8")
