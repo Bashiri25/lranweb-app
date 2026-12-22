@@ -290,6 +290,15 @@ class NextReactSmokeTests(unittest.TestCase):
         self.assertIn("نمای معرفی؛ نیازمند اتصال سرویس", generic)
         self.assertNotIn("قابل استفاده از پنل یکپارچه", generic)
 
+    def test_product_detail_tabs_show_distinct_truthful_empty_states(self):
+        product = self.workspace_pages[self.workspace_pages.index("export function ProductComparisonPage"):self.workspace_pages.index("export function MyStoresPage")]
+        self.assertIn("const tabDetails", product)
+        self.assertIn("aria-pressed={tab===x}", product)
+        self.assertIn('aria-live="polite"', product)
+        self.assertIn("مشخصات فنی هنوز ثبت نشده است", product)
+        self.assertIn("هنوز نظری از خریداران ثبت نشده است", product)
+        self.assertIn("پرسشی برای این محصول ثبت نشده است", product)
+
     def test_marketplace_does_not_present_sample_products_as_live_listings(self):
         market = (SRC / "pages" / "MarketLandingPage.js").read_text(encoding="utf-8")
         self.assertIn("const products = [];", market)
