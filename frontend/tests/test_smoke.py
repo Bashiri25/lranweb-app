@@ -363,6 +363,15 @@ class NextReactSmokeTests(unittest.TestCase):
         self.assertIn("setSaved(current => current.includes(title)", market)
         self.assertIn("toggleSaved(product.title)", market)
 
+    def test_notifications_filters_and_empty_state_announce_changes_accessibly(self):
+        notifications = (SRC / "pages" / "NotificationsPage.js").read_text(encoding="utf-8")
+        self.assertIn('aria-label="فیلتر اعلان‌ها"', notifications)
+        self.assertIn('aria-pressed={filter===id}', notifications)
+        self.assertIn('aria-live="polite" aria-atomic="true"', notifications)
+        self.assertIn('role="status" aria-live="polite"', notifications)
+        self.assertIn("اعلان‌های این نسخه از سرویس واقعی دریافت نمی‌شوند", notifications)
+        self.assertIn("const [items,setItems]=useState([])", notifications)
+
     def test_learning_and_saved_have_dedicated_honest_empty_states(self):
         app = self.app_source
         learning = (SRC / "pages" / "LearningPage.js").read_text(encoding="utf-8")
