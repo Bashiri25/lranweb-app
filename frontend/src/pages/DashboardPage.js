@@ -68,7 +68,7 @@ export default function DashboardPage() {
       <section className="dashboard-journey-grid">
         {journeys.map(({ title, detail, href, label, icon: Icon, tone }, index) => (
           <article className={"dashboard-journey-card journey-" + tone} key={title}>
-            <div className="journey-card-top"><span className="journey-icon"><Icon size={20} /></span><span className="journey-number">۰{index + ۱}</span></div>
+            <div className="journey-card-top"><span className="journey-icon"><Icon size={20} /></span><span className="journey-number">۰{index + 1}</span></div>
             <h3>{title}</h3><p>{detail}</p>
             <NavLink to={href}>{label}<ArrowLeft size={15} /></NavLink>
           </article>
