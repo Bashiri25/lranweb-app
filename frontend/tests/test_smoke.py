@@ -13,6 +13,7 @@ class NextReactSmokeTests(unittest.TestCase):
     @classmethod
     def setUpClass(cls):
         cls.package = json.loads((ROOT / "package.json").read_text(encoding="utf-8"))
+        cls.next_config = (ROOT / "next.config.js").read_text(encoding="utf-8")
         cls.app_source = (SRC / "App.js").read_text(encoding="utf-8")
         cls.workspace_pages = (SRC / "pages" / "WorkspacePages.js").read_text(encoding="utf-8")
         cls.messenger_page = (SRC / "pages" / "MessengerPage.js").read_text(encoding="utf-8")
@@ -31,6 +32,10 @@ class NextReactSmokeTests(unittest.TestCase):
         self.assertEqual("next build", self.package["scripts"]["build"])
         self.assertNotIn("vite", self.package["dependencies"])
         self.assertNotIn("vite", self.package.get("devDependencies", {}))
+
+
+    def test_next_config_uses_app_router_only_route_suffixes(self):
+        self.assertIn('pageExtensions: ["page.js", "layout.js"]', self.next_config)
 
     def test_react_dependencies_are_declared(self):
         self.assertIn("react", self.package["dependencies"])
