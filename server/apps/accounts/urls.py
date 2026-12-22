@@ -1,4 +1,8 @@
 from django.urls import path
+from .platform_admin_views import (
+    PlatformAdminMeView, PlatformAdminProfileView, PlatformAdminOverviewView,
+    PlatformAdminMessagesView, PlatformAdminUsersView, PlatformAdminUserDetailView,
+)
 from .views import (
     CurrentUserView, RegisterView, PasswordResetRequestView, PasswordResetConfirmView,
     PlatformAdminPasswordLoginView, PlatformAdminPasswordLoginConfirmView,
@@ -9,6 +13,12 @@ from .views import (
 urlpatterns = [
     path("platform-admin/login/", PlatformAdminPasswordLoginView.as_view(), name="platform-admin-login"),
     path("platform-admin/login/confirm/", PlatformAdminPasswordLoginConfirmView.as_view(), name="platform-admin-login-confirm"),
+    path("platform-admin/me/", PlatformAdminMeView.as_view(), name="platform-admin-me"),
+    path("platform-admin/profile/", PlatformAdminProfileView.as_view(), name="platform-admin-profile"),
+    path("platform-admin/overview/", PlatformAdminOverviewView.as_view(), name="platform-admin-overview"),
+    path("platform-admin/messages/", PlatformAdminMessagesView.as_view(), name="platform-admin-messages"),
+    path("platform-admin/users/", PlatformAdminUsersView.as_view(), name="platform-admin-users"),
+    path("platform-admin/users/<uuid:public_id>/", PlatformAdminUserDetailView.as_view(), name="platform-admin-user-detail"),
     path("register/", RegisterView.as_view(), name="account-register"),
     path("password/reset/", PasswordResetRequestView.as_view(), name="password-reset-request"),
     path("password/reset/confirm/", PasswordResetConfirmView.as_view(), name="password-reset-confirm"),
