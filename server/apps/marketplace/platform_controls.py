@@ -27,22 +27,33 @@ PERMISSIONS = {
 
 
 def is_platform_admin_user(user):
+    """Only the two canonical primary accounts are platform administrators."""
     if not getattr(user, "is_authenticated", False):
         return False
-    return (
-        PlatformAdminAccount.objects.filter(user=user, is_active=True).exists()
-        or PlatformAdminGrant.objects.filter(user=user, revoked_at__isnull=True).exists()
-    )
+    return PlatformAdminAccount.objects.filter(user=user, is_active=True).exists()
 
 
 def has_platform_permission(user, permission):
-    if not is_platform_admin_user(user):
+    """Primary admins have full access; delegated staff receive only explicit grants."""
+    if not getattr(user, "is_authenticated", False):
         return False
-    if PlatformAdminAccount.objects.filter(user=user, is_active=True).exists():
+    if is_platform_admin_user(user):
         return True
     return PlatformAdminGrant.objects.filter(
         user=user, permission_code=permission, revoked_at__isnull=True
     ).exists()
+
+
+def has_platform_admin_mfa(request):
+    auth = getattr(request, "auth", None)
+    return bool(auth is not None and auth.get("platform_admin_mfa") is True)
+
+
+def require_platform_admin_mfa(request):
+    if not is_platform_admin_user(request.user):
+        raise PermissionDenied("فقط دو مدیر اصلی پلتفرم به این بخش دسترسی دارند.")
+    if not has_platform_admin_mfa(request):
+        raise PermissionDenied("برای این عملیات، ورود دومرحله‌ای مدیر اصلی الزامی است.")
 
 
 def _require_permission(user, permission):
