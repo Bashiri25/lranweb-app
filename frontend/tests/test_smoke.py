@@ -371,6 +371,16 @@ class NextReactSmokeTests(unittest.TestCase):
 
 
 
+    def test_workspace_does_not_show_fabricated_projects_or_metrics(self):
+        workspace = (SRC / "pages" / "WorkspaceLandingPage.js").read_text(encoding="utf-8")
+        self.assertIn("const demoProjects=[];", workspace)
+        self.assertNotIn("سامانهٔ مدیریت دانش", workspace)
+        self.assertNotIn("پلتفرم خدمات محلی", workspace)
+        self.assertIn("پروژهٔ ثبت‌شده‌ای نیست", workspace)
+        self.assertIn("وظیفهٔ ثبت‌شده‌ای نیست", workspace)
+        self.assertIn('role="status" aria-live="polite"', workspace)
+        self.assertIn("فقط پروژه‌های واقعی و در دسترس حساب شما", workspace)
+
     def test_dashboard_and_workspace_sources_have_no_known_build_syntax_regressions(self):
         self.assertNotIn("index + ۱", self.dashboard_page)
         workspace = (SRC / "pages" / "WorkspacePages.js").read_text(encoding="utf-8")
