@@ -5,6 +5,7 @@ from .variants import StoreProductVariantsView, StoreProductVariantDetailView
 from .cart import ShoppingCartView, ShoppingCartItemView
 from .equity_initialization_views import PlatformEquityInitializationProposalView, PlatformEquityInitializationDecisionView
 from .platform_equity_views import PlatformEquityOverviewView, PlatformEquityTransferListCreateView, PlatformEquityTransferDecisionView, PlatformEquityLedgerHistoryView
+from .employee_requests import EmployeeRequestListCreateView, EmployeeRequestDecisionView
 from .views import (
     MySellerProfileView, MySellerStoresView, MySellerStoreDetailView, PublicStoreDetailView, ProductListCreateView, ProductDetailView,
     ProductPublishView, OrderCreateView, MyOrdersView, SellerOrdersView,
@@ -21,6 +22,8 @@ urlpatterns = [
     path("platform-admin/equity/initialization-proposals/", PlatformEquityInitializationProposalView.as_view(), name="platform-equity-initialization-proposals"),
     path("platform-admin/equity/initialization-proposals/<int:pk>/decision/", PlatformEquityInitializationDecisionView.as_view(), name="platform-equity-initialization-decision"),
     path("platform-admin/profile/", PlatformAdminSelfProfileView.as_view(), name="platform-admin-profile"),
+    path("platform-admin/employee-requests/", EmployeeRequestListCreateView.as_view(), name="platform-employee-request-list-create"),
+    path("platform-admin/employee-requests/<uuid:public_id>/decision/", EmployeeRequestDecisionView.as_view(), name="platform-employee-request-decision"),
     path("platform-admin/access-grants/", PlatformAdminGrantListCreateView.as_view(), name="platform-admin-grants"),
     path("platform-admin/access-grants/<int:pk>/revoke/", PlatformAdminGrantRevokeView.as_view(), name="platform-admin-grant-revoke"),
     path("platform-admin/overview/", PlatformCommercialOverviewView.as_view(), name="platform-commercial-overview"),
