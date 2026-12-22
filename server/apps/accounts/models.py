@@ -62,6 +62,7 @@ class SecurityAuditEvent(models.Model):
         PLATFORM_ADMIN_PASSWORD_CHALLENGE = "admin_pw_challenge", "درخواست ورود مدیر پلتفرم"
         PLATFORM_ADMIN_LOGIN_SUCCESS = "admin_login_success", "ورود موفق مدیر پلتفرم"
         PLATFORM_ADMIN_LOGIN_FAILED = "admin_login_failed", "ورود ناموفق مدیر پلتفرم"
+        PLATFORM_ADMIN_PROFILE_UPDATED = "admin_profile_updated", "به‌روزرسانی پروفایل مدیر پلتفرم"
         LOGOUT = "logout", "خروج"
         LOGOUT_ALL = "logout_all", "خروج از همه نشست‌ها"
         SESSION_REVOKED = "session_revoked", "لغو نشست"
