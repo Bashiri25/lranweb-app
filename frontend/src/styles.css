@@ -863,3 +863,29 @@ button:focus-visible,a:focus-visible,input:focus-visible{outline:3px solid #3159
  .mobile-bottom-nav{display:none!important}
 }
 :where(a,button,input,select,textarea,[tabindex]):focus-visible{outline:2px solid #8298df;outline-offset:3px}
+
+/* Final readability pass: keep dense product screens legible without changing layout */
+.page-content :where(p, small, label, .crumb, .eyebrow, .section-note, .market-trust, .method-foot, .stat-trend) {
+  font-size: max(11px, 1em);
+  line-height: 1.85;
+}
+.page-content :where(button, input, select, textarea, .nav-link, .help-link, .text-button) {
+  font-size: max(11px, 1em);
+}
+.page-content :where(h1, h2, h3) {
+  text-wrap: pretty;
+}
+.page-content :where(p, small, label, button, a, span) {
+  overflow-wrap: anywhere;
+}
+@media (max-width: 560px) {
+  .page-content :where(p, small, label, .crumb, .eyebrow, .section-note, .market-trust, .method-foot, .stat-trend) {
+    font-size: max(12px, 1em);
+  }
+  .page-content :where(button, input, select, textarea) {
+    min-height: 40px;
+  }
+  .page-content :where(a, button, input, select, textarea, [tabindex]):focus-visible {
+    outline-offset: 3px;
+  }
+}
