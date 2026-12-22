@@ -72,7 +72,7 @@ def _safe_details(value):
     return str(value)[:500]
 
 
-def record_security_event(request, event_type, *, user=None, success=True, details=None):
+def record_security_event(request, event_type, *, user=None, success=True, details=None, raise_on_error=False):
     """ثبت حداقلی رویداد؛ رمز، OTP و JWT در این جدول ذخیره نمی‌شوند."""
     try:
         authenticated_user = getattr(request, "user", None)
@@ -88,5 +88,7 @@ def record_security_event(request, event_type, *, user=None, success=True, detai
             details=_safe_details(details or {}),
         )
     except Exception:
+        if raise_on_error:
+            raise
         # خطای audit نباید مسیر اصلی احراز هویت را از کار بیندازد.
         logger.exception("ثبت رویداد امنیتی ناموفق بود: %s", event_type)
