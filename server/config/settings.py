@@ -15,11 +15,11 @@ if not DEBUG and (not ALLOWED_HOSTS or "*" in ALLOWED_HOSTS):
     raise RuntimeError("Set explicit DJANGO_ALLOWED_HOSTS values when DEBUG=False.")
 INSTALLED_APPS = [
     "django.contrib.admin", "django.contrib.auth", "django.contrib.contenttypes",
-    "django.contrib.sessions", "django.contrib.messages", "django.contrib.staticfiles",
+    "django.contrib.sessions", "django.contrib.messages", "django.contrib.staticfiles", "django.contrib.humanize",
     "corsheaders", "rest_framework", "rest_framework_simplejwt.token_blacklist",
     "apps.core", "apps.accounts", "apps.ideas", "apps.teams", "apps.experts",
     "apps.marketplace", "apps.workspace", "apps.notifications", "apps.documents",
-    "apps.messaging", "apps.ai_gateway", "apps.investments", "apps.legal", "apps.calendar",
+    "apps.messaging", "apps.ai_gateway", "apps.investments", "apps.legal", "apps.calendar", "apps.organization.apps.OrganizationConfig",
 ]
 MIDDLEWARE = [
     "django.middleware.security.SecurityMiddleware", "whitenoise.middleware.WhiteNoiseMiddleware", "corsheaders.middleware.CorsMiddleware",
@@ -96,6 +96,8 @@ REST_FRAMEWORK = {
         "calendar_event_response": "30/hour",
         "calendar_minutes_write": "20/hour",
         "calendar_resource_write": "30/hour",
+        "global_search": "30/minute",
+        "message_attachment_upload": "20/hour",
     },
 }
 SIMPLE_JWT = {
@@ -119,6 +121,11 @@ SECURE_CONTENT_TYPE_NOSNIFF = True
 SECURE_REFERRER_POLICY = "same-origin"
 X_FRAME_OPTIONS = "DENY"
 SECURE_DOCUMENT_ROOT = config("PRIVATE_DOCUMENT_ROOT", default=str(BASE_DIR / "private_documents"))
+SECURE_MESSAGE_ATTACHMENT_ROOT = config(
+    "PRIVATE_MESSAGE_ATTACHMENT_ROOT", default=str(BASE_DIR / "private_message_attachments")
+)
+CLAMSCAN_BINARY = config("CLAMSCAN_BINARY", default="clamscan")
+MESSAGE_ATTACHMENT_SCAN_TIMEOUT = config("MESSAGE_ATTACHMENT_SCAN_TIMEOUT", default=15, cast=int)
 SESSION_COOKIE_HTTPONLY = True
 CSRF_COOKIE_HTTPONLY = True
 SESSION_COOKIE_SAMESITE = "Lax"
