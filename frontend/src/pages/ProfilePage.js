@@ -15,12 +15,12 @@ export default function ProfilePage(){
  const [localDraftAvailable,setLocalDraftAvailable]=useState(false);
  const [storageNotice,setStorageNotice]=useState("");
  useEffect(()=>{
-  try{setLocalDraftAvailable(Boolean(window.localStorage.getItem("ideafarin-profile-draft")));}
+  try{setLocalDraftAvailable(Boolean((window.localStorage.getItem("khalghideh-profile-draft")||window.localStorage.getItem("ideafarin-profile-draft"))));}
   catch{setStorageNotice("ذخیره‌سازی محلی در این مرورگر در دسترس نیست.");}
  },[]);
  const saveToDevice=()=>{
   try{
-   window.localStorage.setItem("ideafarin-profile-draft",JSON.stringify({details,skills,experiences,visibility,contactVisible,savedAt:new Date().toISOString()}));
+   window.localStorage.setItem("khalghideh-profile-draft",JSON.stringify({details,skills,experiences,visibility,contactVisible,savedAt:new Date().toISOString()}));
    setLocalDraftAvailable(true);setSaved(true);setStorageNotice("پیش‌نویس فقط روی همین دستگاه ذخیره شد.");
   }catch{setStorageNotice("ذخیره‌سازی انجام نشد؛ فضای مرورگر یا مجوز ذخیره‌سازی را بررسی کنید.");}
  };
@@ -37,7 +37,7 @@ export default function ProfilePage(){
   }catch{setStorageNotice("پیش‌نویس ذخیره‌شده قابل بازیابی نیست.");}
  };
  const clearDeviceDraft=()=>{
-  try{window.localStorage.removeItem("ideafarin-profile-draft");setLocalDraftAvailable(false);setStorageNotice("پیش‌نویس ذخیره‌شده از این دستگاه پاک شد.");}
+  try{window.localStorage.removeItem("khalghideh-profile-draft");window.localStorage.removeItem("ideafarin-profile-draft");setLocalDraftAvailable(false);setStorageNotice("پیش‌نویس ذخیره‌شده از این دستگاه پاک شد.");}
   catch{setStorageNotice("پاک‌کردن پیش‌نویس انجام نشد.");}
  };
  const completed=useMemo(()=>Object.values(details).filter(v=>v.trim()).length+skills.length+(experiences.length?1:0),[details,skills,experiences]);
