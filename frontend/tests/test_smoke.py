@@ -290,6 +290,19 @@ class NextReactSmokeTests(unittest.TestCase):
         self.assertIn("نمای معرفی؛ نیازمند اتصال سرویس", generic)
         self.assertNotIn("قابل استفاده از پنل یکپارچه", generic)
 
+    def test_ideas_community_and_experts_empty_states_and_controls_are_accessible(self):
+        ideas = (SRC / "pages" / "IdeasPage.js").read_text(encoding="utf-8")
+        community = (SRC / "pages" / "CommunityPage.js").read_text(encoding="utf-8")
+        experts = (SRC / "pages" / "ExpertsPage.js").read_text(encoding="utf-8")
+        self.assertIn("disabled><option>تازه‌ترین", ideas)
+        self.assertIn('role="status" aria-live="polite"', ideas)
+        self.assertIn('aria-label="جست‌وجو در گفت‌وگوهای جامعه"', community)
+        self.assertIn('role="status" aria-live="polite"', community)
+        self.assertIn("const topicIcons=[Lightbulb,BriefcaseBusiness,GraduationCap,HeartHandshake]", community)
+        self.assertIn('aria-label="عبارت جست‌وجوی متخصص یا خدمت"', experts)
+        self.assertIn('aria-label="محدوده مکانی"', experts)
+        self.assertIn('role="status" aria-live="polite"', experts)
+
     def test_store_manager_tabs_and_local_previews_are_accessible_and_honest(self):
         stores = self.workspace_pages[self.workspace_pages.index("export function MyStoresPage"):self.workspace_pages.index("export function InvestmentPage")]
         self.assertIn("aria-pressed={activeTab===tab}", stores)
