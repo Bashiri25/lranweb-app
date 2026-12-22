@@ -462,3 +462,15 @@ if __name__ == "__main__":
     def test_expert_result_count_is_announced_accessibly(self):
         experts = (SRC / "pages" / "ExpertsPage.js").read_text(encoding="utf-8")
         self.assertIn('aria-live="polite" aria-atomic="true">۰ نتیجه</span>', experts)
+
+
+    def test_team_search_announces_empty_state_and_result_count(self):
+        team = (SRC / "pages" / "TeamPage.js").read_text(encoding="utf-8")
+        self.assertIn('aria-live="polite" aria-atomic="true">۰ عضو</span>', team)
+        self.assertIn('className="team-empty" role="status" aria-live="polite"', team)
+        self.assertIn('className="team-notice" role="status" aria-live="polite"', team)
+        self.assertIn('aria-label="پاک‌کردن فیلترهای هم‌تیمی"', team)
+
+    def test_saved_items_empty_state_is_announced_accessibly(self):
+        saved = (SRC / "pages" / "SavedPage.js").read_text(encoding="utf-8")
+        self.assertIn('className="dedicated-empty" role="status" aria-live="polite"', saved)
