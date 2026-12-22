@@ -25,7 +25,6 @@ const products = [];
 export default function MarketLandingPage() {
   const [category, setCategory] = useState("همه محصولات");
   const [query, setQuery] = useState("");
-  const [sort, setSort] = useState("پیشنهادی");
   const [filtersOpen, setFiltersOpen] = useState(false);
   const [saved, setSaved] = useState([]);
 
@@ -78,7 +77,7 @@ export default function MarketLandingPage() {
       <div className="market-showcase-toolbar">
         <label className="market-showcase-search"><Search size={18}/><input value={query} onChange={e=>setQuery(e.target.value)} placeholder="نام محصول یا دسته‌بندی را جست‌وجو کن"/>{query&&<button onClick={()=>setQuery("")} aria-label="پاک کردن جست‌وجو"><X size={15}/></button>}</label>
         <button className={"market-filter-button"+(filtersOpen?" active":"")} onClick={()=>setFiltersOpen(v=>!v)}><Filter size={16}/> فیلترها <ChevronDown size={14}/></button>
-        <label className="market-sort-select"><span>مرتب‌سازی:</span><select value={sort} onChange={e=>setSort(e.target.value)}><option>پیشنهادی</option><option>جدیدترین</option><option>محبوب‌ترین</option></select></label>
+        <label className="market-sort-select"><span>مرتب‌سازی:</span><select value="پیشنهادی" disabled title="مرتب‌سازی پس از انتشار محصولات واقعی فعال می‌شود" aria-label="مرتب‌سازی؛ پس از انتشار محصولات فعال می‌شود"><option>پیشنهادی</option></select></label>
       </div>
       {filtersOpen&&<div className="market-filter-drawer"><div><b>وضعیت فروشنده</b><span>تأییدشده / در انتظار بررسی</span></div><div><b>محدودهٔ قیمت</b><span>پس از دریافت قیمت‌های معتبر</span></div><div><b>شرایط ارسال</b><span>ارسال، دریافت حضوری و ضمانت</span></div><span className="market-filter-note"><ShieldCheck size={14}/> فیلترها پس از اتصال به اطلاعات واقعی فعال می‌شوند.</span></div>}
       <div className="market-active-categories">{categories.slice(0,5).map(x=><button key={x.name} className={category===x.name?"active":""} aria-pressed={category===x.name} onClick={()=>setCategory(x.name)}>{x.name}</button>)}</div>
