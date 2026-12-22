@@ -256,6 +256,13 @@ class NextReactSmokeTests(unittest.TestCase):
         self.assertIn("aria-label={title}", settings)
         self.assertIn(".settings-tabs button:focus-visible", self.styles)
 
+    def test_settings_buttons_are_explicit_and_feedback_is_announced(self):
+        settings = (SRC / "pages" / "SettingsPage.js").read_text(encoding="utf-8")
+        self.assertNotIn("<button className", settings)
+        self.assertIn('<button type="button"', settings)
+        self.assertIn('className="settings-feedback" role="status" aria-live="polite"', settings)
+        self.assertIn('aria-pressed={tab===id}', settings)
+
     def test_notification_items_support_keyboard_interaction(self):
         notifications = (SRC / "pages" / "NotificationsPage.js").read_text(encoding="utf-8")
         self.assertIn('role="button" tabIndex={0}', notifications)
