@@ -148,3 +148,82 @@ class PrivateDocumentUploadLimitTests(TestCase):
         )
         self.assertEqual(response.status_code, 201)
         self.assertTrue(SecureDocument.objects.filter(owner=self.owner, title="Within limit").exists())
+
+
+class SecureDocumentUploadValidationTests(TestCase):
+    def setUp(self):
+        self.owner = User.objects.create_user(
+            username="upload-owner",
+            password="StrongPass123!",
+        )
+        self.client = APIClient()
+        self.client.force_authenticate(self.owner)
+        self.url = "/api/v1/documents/"
+
+    def test_rejects_executable_extension(self):
+        upload = SimpleUploadedFile(
+            "payload.exe",
+            b"MZ" + b"\x00" * 30,
+            content_type="application/octet-stream",
+        )
+        response = self.client.post(
+            self.url,
+            {"title": "Bad file", "file": upload},
+            format="multipart",
+        )
+        self.assertEqual(response.status_code, 400)
+        self.assertFalse(SecureDocument.objects.filter(title="Bad file").exists())
+
+    def test_rejects_mime_and_extension_spoofing(self):
+        upload = SimpleUploadedFile(
+            "picture.png",
+            b"this is not a png image",
+            content_type="image/png",
+        )
+        response = self.client.post(
+            self.url,
+            {"title": "Spoofed image", "file": upload},
+            format="multipart",
+        )
+        self.assertEqual(response.status_code, 400)
+        self.assertFalse(SecureDocument.objects.filter(title="Spoofed image").exists())
+
+    def test_rejects_svg_active_content(self):
+        upload = SimpleUploadedFile(
+            "image.svg",
+            b'<svg xmlns="http://www.w3.org/2000/svg"><script>alert(1)</script></svg>',
+            content_type="image/svg+xml",
+        )
+        response = self.client.post(
+            self.url,
+            {"title": "SVG upload", "file": upload},
+            format="multipart",
+        )
+        self.assertEqual(response.status_code, 400)
+
+    def test_rejects_file_over_size_limit(self):
+        upload = SimpleUploadedFile(
+            "large.txt",
+            b"a" * (20 * 1024 * 1024 + 1),
+            content_type="text/plain",
+        )
+        response = self.client.post(
+            self.url,
+            {"title": "Oversized", "file": upload},
+            format="multipart",
+        )
+        self.assertEqual(response.status_code, 400)
+
+    def test_accepts_utf8_persian_text(self):
+        from .serializers import SecureDocumentSerializer
+
+        upload = SimpleUploadedFile(
+            "notes.txt",
+            "یادداشت خصوصی ایده‌آفرین".encode("utf-8"),
+            content_type="text/plain",
+        )
+        serializer = SecureDocumentSerializer(data={
+            "title": "یادداشت",
+            "file": upload,
+        })
+        self.assertTrue(serializer.is_valid(), serializer.errors)
