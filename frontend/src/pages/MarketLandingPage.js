@@ -26,7 +26,7 @@ export default function MarketLandingPage() {
   const [category, setCategory] = useState("همه محصولات");
   const [query, setQuery] = useState("");
   const [sort, setSort] = useState("پیشنهادی");
-  const [filtersOpen, setFiltersOpen] = useState(false);
+  const [filtersOpen, setFiltersOpen] = useState(false);\n  const [saved, setSaved] = useState([]);\n\n  const toggleSaved = (title) => {\n    setSaved(current => current.includes(title) ? current.filter(item => item !== title) : [...current, title]);\n  };
   
   const filtered = useMemo(() => products.filter(p =>
     (category === "همه محصولات" || p.category === category) &&
