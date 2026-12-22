@@ -6,7 +6,7 @@ function Sidebar(){
  const renderLinks=(items)=><nav>{items.map(([id,label,Icon])=><NavLink key={id} to={"/"+id} className={({isActive})=>"nav-link"+(isActive?" active":"")}><Icon size={17} strokeWidth={1.8}/><span>{label}</span>{id==="notifications"&&<i className="nav-dot"/>}</NavLink>)}</nav>;
  return <>
   <aside className="sidebar">
-   <NavLink to="/home" className="brand"><span className="brand-mark"><Lightbulb size={22} strokeWidth={1.8}/></span><span><b>ایده‌آفرین</b><small>فضای خلق، همکاری و رشد</small></span></NavLink>
+   <NavLink to="/home" className="brand"><span className="brand-mark"><Lightbulb size={22} strokeWidth={1.8}/></span><span><b>خلق ایده</b><small>از جرقه تا اجرا</small></span></NavLink>
    <div className="nav-caption">فضای کاری</div>{renderLinks(primary)}
    <div className="nav-caption personal-caption">فضای شخصی</div>{renderLinks(personal)}
    <div className="sidebar-bottom">
