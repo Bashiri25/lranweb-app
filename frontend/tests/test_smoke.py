@@ -35,6 +35,12 @@ class NextReactSmokeTests(unittest.TestCase):
 
 
 
+
+    def test_styles_use_supported_flex_end_alignment(self):
+        self.assertNotIn("align-items:end", self.styles)
+        self.assertIn("align-items:flex-end", self.styles)
+
+
     def test_unavailable_actions_are_disabled_instead_of_appearing_operational(self):
         self.assertIn('title="تماس صوتی پس از اتصال سرویس تماس فعال می‌شود" disabled', self.messenger_page)
         self.assertIn('title="تماس تصویری پس از اتصال سرویس تماس فعال می‌شود" disabled', self.messenger_page)
