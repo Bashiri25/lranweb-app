@@ -1,6 +1,7 @@
 import uuid
 from datetime import timedelta
 from django.conf import settings
+from django.core.exceptions import ValidationError
 from django.db import models
 from django.utils import timezone
 
@@ -496,6 +497,7 @@ class PlatformAdminGrant(models.Model):
         APPROVE_SUBSCRIPTION = "marketplace.approve_subscription_change", "تأیید اشتراک"
         SUBMIT_PLATFORM_DISCOUNT = "marketplace.submit_platform_discount_change", "ثبت درخواست تخفیف پلتفرم"
         APPROVE_PLATFORM_DISCOUNT = "marketplace.approve_platform_discount_change", "تأیید تخفیف پلتفرم"
+        SUBMIT_EMPLOYEE_REQUEST = "marketplace.submit_employee_request", "ثبت درخواست کارمند"
 
     user = models.ForeignKey(
         settings.AUTH_USER_MODEL, on_delete=models.PROTECT,
@@ -899,3 +901,102 @@ class PlatformEquityLedgerEntry(models.Model):
 
     def delete(self, *args, **kwargs):
         raise RuntimeError("Platform equity ledger entries cannot be deleted.")
+
+
+class PlatformEmployeeRequest(models.Model):
+    """A staff-submitted request routed to the two primary platform administrators."""
+    class Category(models.TextChoices):
+        WORK = "work", "امور کاری"
+        LEAVE = "leave", "مرخصی"
+        PAYMENT = "payment", "حقوق و پرداخت"
+        EQUIPMENT = "equipment", "تجهیزات"
+        ACCESS = "access", "دسترسی"
+        OTHER = "other", "سایر"
+
+    class Priority(models.TextChoices):
+        NORMAL = "normal", "معمولی"
+        HIGH = "high", "زیاد"
+        URGENT = "urgent", "فوری"
+
+    class Status(models.TextChoices):
+        PENDING = "pending", "در انتظار بررسی"
+        APPROVED = "approved", "تأییدشده"
+        REJECTED = "rejected", "ردشده"
+
+    public_id = models.UUIDField(default=uuid.uuid4, unique=True, editable=False)
+    submitted_by = models.ForeignKey(
+        settings.AUTH_USER_MODEL, on_delete=models.PROTECT,
+        related_name="platform_employee_requests"
+    )
+    category = models.CharField(max_length=16, choices=Category.choices)
+    subject = models.CharField(max_length=180)
+    body = models.TextField(max_length=5000)
+    priority = models.CharField(max_length=8, choices=Priority.choices, default=Priority.NORMAL)
+    status = models.CharField(max_length=10, choices=Status.choices, default=Status.PENDING)
+    resolution = models.CharField(max_length=1500, blank=True)
+    decided_by = models.ForeignKey(
+        settings.AUTH_USER_MODEL, null=True, blank=True, on_delete=models.PROTECT,
+        related_name="decided_employee_requests"
+    )
+    created_at = models.DateTimeField(auto_now_add=True)
+    decided_at = models.DateTimeField(null=True, blank=True)
+
+    class Meta:
+        ordering = ["-created_at"]
+        indexes = [
+            models.Index(fields=["status", "-created_at"], name="platform_emp_req_status_idx"),
+            models.Index(fields=["submitted_by", "-created_at"], name="platform_emp_req_user_idx"),
+        ]
+        constraints = [
+            models.CheckConstraint(
+                condition=(
+                    models.Q(status="pending", decided_by__isnull=True, decided_at__isnull=True)
+                    | models.Q(status__in=["approved", "rejected"], decided_by__isnull=False, decided_at__isnull=False)
+                ),
+                name="emp_req_decision_state_chk",
+            ),
+        ]
+
+    def save(self, *args, **kwargs):
+        if self.pk:
+            original = type(self).objects.filter(pk=self.pk).values(
+                "submitted_by_id", "category", "subject", "body", "priority", "created_at"
+            ).first()
+            if original and any(
+                original[field] != getattr(self, field)
+                for field in ("submitted_by_id", "category", "subject", "body", "priority", "created_at")
+            ):
+                raise ValidationError("جزئیات درخواست پس از ثبت قابل تغییر نیست.")
+        super().save(*args, **kwargs)
+
+    def delete(self, *args, **kwargs):
+        raise ValidationError("درخواست‌های کارکنان قابل حذف نیستند.")
+
+
+class PlatformEmployeeRequestDecision(models.Model):
+    request = models.ForeignKey(
+        PlatformEmployeeRequest, on_delete=models.PROTECT, related_name="decisions"
+    )
+    actor = models.ForeignKey(
+        settings.AUTH_USER_MODEL, on_delete=models.PROTECT,
+        related_name="platform_employee_request_decisions"
+    )
+    decision = models.CharField(max_length=10, choices=[
+        ("approved", "تأیید"), ("rejected", "رد")
+    ])
+    resolution = models.CharField(max_length=1500, blank=True)
+    created_at = models.DateTimeField(auto_now_add=True)
+
+    class Meta:
+        ordering = ["-created_at"]
+        constraints = [
+            models.UniqueConstraint(fields=["request"], name="uniq_platform_emp_req_decision"),
+        ]
+
+    def save(self, *args, **kwargs):
+        if self.pk and type(self).objects.filter(pk=self.pk).exists():
+            raise ValidationError("سوابق تصمیم‌گیری درخواست قابل ویرایش نیست.")
+        super().save(*args, **kwargs)
+
+    def delete(self, *args, **kwargs):
+        raise ValidationError("سوابق تصمیم‌گیری درخواست قابل حذف نیست.")
