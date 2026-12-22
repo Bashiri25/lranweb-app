@@ -330,6 +330,14 @@ class NextReactSmokeTests(unittest.TestCase):
         self.assertIn('aria-label="ایمیل عضو برای پیش‌نمایش دعوت"', stores)
         self.assertIn('required value={ownerTarget}', stores)
 
+    def test_store_draft_rejects_invalid_public_slug_and_announces_feedback(self):
+        stores = self.workspace_pages[self.workspace_pages.index("export function MyStoresPage"):self.workspace_pages.index("export function InvestmentPage")]
+        self.assertIn("const normalizedSlug=storeSlug.trim().toLowerCase()", stores)
+        self.assertIn("/^[a-z0-9]+(?:-[a-z0-9]+)*$/", stores)
+        self.assertIn("شناسه باید فقط شامل حروف انگلیسی کوچک", stores)
+        self.assertIn('role="status" aria-live="polite"', stores)
+        self.assertIn('placeholder="ایمیل عضو"', stores)
+
     def test_product_detail_tabs_show_distinct_truthful_empty_states(self):
         product = self.workspace_pages[self.workspace_pages.index("export function ProductComparisonPage"):self.workspace_pages.index("export function MyStoresPage")]
         self.assertIn("const tabDetails", product)
