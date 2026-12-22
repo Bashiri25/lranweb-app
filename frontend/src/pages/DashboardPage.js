@@ -30,9 +30,9 @@ export default function DashboardPage() {
     <div className="dashboard-page">
       <section className="dashboard-hero">
         <div className="dashboard-hero-copy">
-          <span className="dashboard-kicker"><span className="dashboard-kicker-dot" /> فضای ایده‌آفرین</span>
+          <span className="dashboard-kicker"><span className="dashboard-kicker-dot" /> فضای خلق ایده</span>
           <h1>ایده‌های بزرگ،<br /><em>از همین‌جا</em> شروع می‌شوند.</h1>
-          <p>برای ساختن، همکاری‌کردن و رشد دادن ایده‌هایت، یک فضای یکپارچه در اختیار داری.</p>
+          <p>از ثبت ایده تا همکاری، بازار و سرمایه‌گذاری؛ مسیر تبدیل فکر به اجرا را در یک فضای یکپارچه دنبال کن.</p>
           <div className="dashboard-hero-actions">
             <NavLink to="/ideas" className="dashboard-primary-action">کشف ایده‌ها <ArrowLeft size={16} /></NavLink>
             <NavLink to="/workspace" className="dashboard-quiet-action">فضای کاری من <ArrowUpLeft size={16} /></NavLink>
