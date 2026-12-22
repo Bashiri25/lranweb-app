@@ -5,6 +5,7 @@ from .models import (
     StoreDiscountCode, StoreDiscountRedemption, PaymentCapture,
     SellerPaymentAllocation, PlatformCommissionRule, PlatformSubscriptionPlan,
     PlatformChangeRequest, PlatformChangeDecision, PlatformAdminAccount, PlatformAdminGrant,
+    PlatformEmployeeRequest, PlatformEmployeeRequestDecision,
 )
 
 admin.site.register(SellerProfile)
@@ -170,5 +171,47 @@ class PlatformAdminGrantAdmin(admin.ModelAdmin):
         return False
     def has_change_permission(self, request, obj=None):
         return False
+    def has_delete_permission(self, request, obj=None):
+        return False
+
+
+@admin.register(PlatformEmployeeRequest)
+class PlatformEmployeeRequestAdmin(admin.ModelAdmin):
+    list_display = ("created_at", "submitted_by", "category", "priority", "status", "decided_by", "decided_at")
+    list_filter = ("category", "priority", "status", "created_at")
+    search_fields = ("subject", "body", "submitted_by__username", "submitted_by__email")
+    readonly_fields = tuple(field.name for field in PlatformEmployeeRequest._meta.fields)
+    ordering = ("-created_at",)
+
+    def has_view_permission(self, request, obj=None):
+        return request.user.is_superuser
+
+    def has_add_permission(self, request):
+        return False
+
+    def has_change_permission(self, request, obj=None):
+        return False
+
+    def has_delete_permission(self, request, obj=None):
+        return False
+
+
+@admin.register(PlatformEmployeeRequestDecision)
+class PlatformEmployeeRequestDecisionAdmin(admin.ModelAdmin):
+    list_display = ("created_at", "request", "actor", "decision")
+    list_filter = ("decision", "created_at")
+    search_fields = ("request__subject", "actor__username")
+    readonly_fields = tuple(field.name for field in PlatformEmployeeRequestDecision._meta.fields)
+    ordering = ("-created_at",)
+
+    def has_view_permission(self, request, obj=None):
+        return request.user.is_superuser
+
+    def has_add_permission(self, request):
+        return False
+
+    def has_change_permission(self, request, obj=None):
+        return False
+
     def has_delete_permission(self, request, obj=None):
         return False
