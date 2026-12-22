@@ -86,6 +86,7 @@ class CreateReactAppSmokeTests(unittest.TestCase):
         self.assertIn('aria-expanded={moreOpen}', sidebar)
         self.assertIn('mobile-bottom-nav', self.styles)
         self.assertIn('grid-template-columns:repeat(6,minmax(0,1fr))', self.styles)
+        self.assertIn(".top-actions .search{display:none}", self.styles)
 
     def test_api_configuration_uses_create_react_app_environment_prefix(self):
         api = (SRC / "services" / "api.js").read_text(encoding="utf-8")
