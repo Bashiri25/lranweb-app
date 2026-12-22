@@ -14,14 +14,14 @@ export default function SettingsPage(){
  const [preferencesSaved,setPreferencesSaved]=useState(false);
  useEffect(()=>{
   try{
-   const raw=window.localStorage.getItem("ideafarin-notification-preferences");
+   const raw=(window.localStorage.getItem("khalghideh-notification-preferences")||window.localStorage.getItem("ideafarin-notification-preferences"));
    if(raw){const stored=JSON.parse(raw);if(Array.isArray(stored)){setPreferences(initialPreferences.map(([title,desc,enabled])=>{const match=stored.find(item=>item&&item.title===title);return [title,desc,typeof match?.enabled==="boolean"?match.enabled:enabled]}));setPreferencesSaved(true);}}
   }catch{setNotice("تنظیمات ذخیره‌شده در این دستگاه قابل خواندن نیستند.");}
   setStorageReady(true);
  },[]);
  useEffect(()=>{
   if(!storageReady)return;
-  try{window.localStorage.setItem("ideafarin-notification-preferences",JSON.stringify(preferences.map(([title,,enabled])=>({title,enabled}))));setPreferencesSaved(true);}
+  try{window.localStorage.setItem("khalghideh-notification-preferences",JSON.stringify(preferences.map(([title,,enabled])=>({title,enabled}))));setPreferencesSaved(true);}
   catch{setPreferencesSaved(false);setNotice("ذخیره خودکار تنظیم اعلان‌ها در این دستگاه ممکن نشد.");}
  },[preferences,storageReady]);
  const tabs=[["security","امنیت حساب",ShieldCheck],["notifications","اعلان‌ها",Bell],["sessions","نشست‌ها",MonitorSmartphone],["privacy","حریم خصوصی",Eye]];
