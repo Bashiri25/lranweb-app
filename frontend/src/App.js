@@ -1,5 +1,4 @@
 import { NavLink, Navigate, Route, Routes, useLocation } from 'react-router-dom';
-import { useState } from 'react';
 import Sidebar from './components/Sidebar.js';
 import Header from './components/Header.js';
 import { primary } from './config/navigation.js';
@@ -76,7 +75,6 @@ const sectionContent = {
  profile:{icon:Activity,tag:'حساب کاربری',title:'پروفایل و تنظیمات حساب',body:'اطلاعات نمایشی، راه‌های ارتباطی و تنظیمات امنیت و حریم خصوصی را مدیریت کن.',cards:[['اطلاعات شخصی','اطلاعات قابل نمایش و معرفی حرفه‌ای خودت را تنظیم کن.',Users],['امنیت حساب','نشست‌ها، روش‌های ورود و تنظیمات امنیتی را بررسی کن.',ShieldCheck],['حریم خصوصی','مشخص کن چه اطلاعاتی برای دیگران قابل مشاهده باشد.',LockKeyhole]],action:['مشاهده اعلان‌ها','/notifications']}
 };
 function GenericPage({page,pageId}){
- const [filter,setFilter]=useState('همه');
  const content=sectionContent[pageId]||sectionContent.ideas;
  const Icon=content.icon;
  return <div className="section-page">
@@ -85,7 +83,7 @@ function GenericPage({page,pageId}){
    <div className="section-hero-art"><span className="section-hero-orbit orbit-one"/><span className="section-hero-orbit orbit-two"/><span className="section-hero-icon"><Icon size={34} strokeWidth={1.5}/></span><small>فضای یکپارچه ایده‌آفرین</small></div>
   </section>
   <div className="section-page-heading"><div><h2>ابزارها و بخش‌های این فضا</h2><p>برای شروع، یکی از مسیرهای زیر را انتخاب کن.</p></div><span className="section-page-count">۳ مسیر کاربردی</span></div>
-  <div className="section-feature-grid">{content.cards.map(([title,desc,CardIcon],index)=><article className="section-feature-card" key={title}><span className="section-feature-number">۰{index+1}</span><span className="section-feature-icon"><CardIcon size={20}/></span><h3>{title}</h3><p>{desc}</p><span className="section-feature-foot"><span/> قابل استفاده از پنل یکپارچه</span></article>)}</div>
+  <div className="section-feature-grid">{content.cards.map(([title,desc,CardIcon],index)=><article className="section-feature-card" key={title}><span className="section-feature-number">۰{index+1}</span><span className="section-feature-icon"><CardIcon size={20}/></span><h3>{title}</h3><p>{desc}</p><span className="section-feature-foot"><span/> نمای معرفی؛ نیازمند اتصال سرویس</span></article>)}</div>
   <section className="section-next-step"><div><span className="section-next-icon"><Icon size={19}/></span><div><b>ادامه فعالیت در {page[0]}</b><p>اطلاعات عملیاتی این بخش پس از اتصال سرویس مربوطه از داده‌های واقعی حساب نمایش داده می‌شود.</p></div></div><NavLink to={content.action[1]}>رفتن به بخش مرتبط <ArrowLeft size={14}/></NavLink></section>
  </div>;
 }
