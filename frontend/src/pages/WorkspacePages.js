@@ -66,16 +66,23 @@ export function StoreDirectoryPage(){
 export function ProductComparisonPage(){
  const [offerSort,setOfferSort]=useState('قیمت نهایی');
  const [tab,setTab]=useState('عرضه‌های فروشندگان');
+ const tabDetails={
+  'عرضه‌های فروشندگان':{title:'عرضه معتبری برای مقایسه ثبت نشده است',description:'پس از ثبت و تأیید عرضه فروشندگان، قیمت کالا، هزینه ارسال، موجودی، ضمانت و اعتبار فروشگاه در این بخش قابل مقایسه خواهد بود.'},
+  'مشخصات فنی':{title:'مشخصات فنی هنوز ثبت نشده است',description:'ویژگی‌های فنی فقط پس از ثبت اطلاعات معتبر محصول و بررسی آن‌ها نمایش داده می‌شوند.'},
+  'نظرات خریداران':{title:'هنوز نظری از خریداران ثبت نشده است',description:'ثبت نظر فقط برای خریداران دارای سفارش معتبر و تحویل‌شده فعال خواهد شد.'},
+  'پرسش و پاسخ':{title:'پرسشی برای این محصول ثبت نشده است',description:'با فعال‌شدن سرویس پرسش و پاسخ، پرسش‌ها و پاسخ‌های مرتبط با همین محصول در این بخش نمایش داده می‌شوند.'}
+ };
+ const activeTabDetails=tabDetails[tab];
  return <div className="product-detail-page">
   <div className="product-breadcrumb"><NavLink to="/market">بازار محصولات</NavLink><ChevronLeft size={13}/><span>صفحه محصول</span></div>
   <section className="product-detail-top">
    <div className="product-gallery-empty"><span><PackageSearch size={32}/></span><b>تصاویر محصول پس از ثبت کالا نمایش داده می‌شوند</b></div>
    <div className="product-summary"><span className="eyebrow">جزئیات محصول</span><h1>صفحه مقایسه و بررسی محصول</h1><p>در این صفحه مشخصات یک محصول اصلی از عرضه‌های فروشندگان جدا نگهداری می‌شود؛ هر فروشگاه قیمت، موجودی، ضمانت و شرایط ارسال مستقل دارد.</p><div className="product-facts"><div><small>شناسه محصول</small><b>پس از انتخاب محصول</b></div><div><small>وضعیت موجودی</small><b>نیازمند داده معتبر</b></div><div><small>امتیاز محصول</small><b>پس از ثبت نظر خریداران</b></div></div><div className="product-actions"><button className="secondary-button" type="button" disabled title="ذخیره محصول پس از اتصال حساب کاربری فعال می‌شود"><Bookmark size={15}/> ذخیره محصول</button><button className="secondary-button" type="button" disabled title="گزارش محصول پس از اتصال سرویس پشتیبانی فعال می‌شود"><ShieldCheck size={15}/> گزارش مشکل</button></div></div>
   </section>
-  <section className="product-tabs">{['عرضه‌های فروشندگان','مشخصات فنی','نظرات خریداران','پرسش و پاسخ'].map(x=><button key={x} className={tab===x?'active':''} onClick={()=>setTab(x)}>{x}</button>)}</section>
-  <section className="seller-offers">
-   <div className="seller-offers-head"><div><h2>{tab}</h2><p>قیمت و شرایط هر عرضه جداگانه بررسی می‌شود.</p></div><label className="sort-control"><ArrowUpDown size={14}/><select value={offerSort} onChange={e=>setOfferSort(e.target.value)}><option>قیمت نهایی</option><option>قیمت کالا</option><option>اعتبار فروشگاه</option><option>زمان ارسال</option></select></label></div>
-   <div className="offer-empty"><Store size={23}/><b>عرضه معتبری برای مقایسه ثبت نشده است</b><span>پس از ثبت و تأیید عرضه فروشندگان، قیمت کالا، هزینه ارسال، موجودی، ضمانت و اعتبار فروشگاه در این جدول قابل مقایسه خواهد بود.</span></div>
+  <section className="product-tabs" aria-label="بخش‌های اطلاعات محصول">{Object.keys(tabDetails).map(x=><button type="button" key={x} aria-pressed={tab===x} className={tab===x?'active':''} onClick={()=>setTab(x)}>{x}</button>)}</section>
+  <section className="seller-offers" aria-live="polite">
+   <div className="seller-offers-head"><div><h2>{tab}</h2><p>{tab==='عرضه‌های فروشندگان'?'قیمت و شرایط هر عرضه جداگانه بررسی می‌شود.':'اطلاعات این بخش پس از ثبت و تأیید داده‌های واقعی نمایش داده خواهد شد.'}</p></div>{tab==='عرضه‌های فروشندگان'&&<label className="sort-control"><ArrowUpDown size={14}/><select aria-label="مرتب‌سازی عرضه‌ها" value={offerSort} onChange={e=>setOfferSort(e.target.value)}><option>قیمت نهایی</option><option>قیمت کالا</option><option>اعتبار فروشگاه</option><option>زمان ارسال</option></select></label>}</div>
+   <div className="offer-empty"><Store size={23}/><b>{activeTabDetails.title}</b><span>{activeTabDetails.description}</span></div>
   </section>
   <section className="comparison-rules"><div><ShieldCheck size={17}/><b>مقایسه منصفانه</b><p>قیمت نهایی با هزینه ارسال قابل محاسبه نمایش داده می‌شود. عرضه ناموجود یا تعلیق‌شده در پیشنهاد خرید قرار نمی‌گیرد.</p></div><div><BadgeCheck size={17}/><b>نظر خریدار واقعی</b><p>ثبت نظر خرید فقط برای سفارش معتبر و تحویل‌شده فعال می‌شود؛ امتیاز فروشگاه از امتیاز محصول جداست.</p></div></section>
  </div>;
