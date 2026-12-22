@@ -78,6 +78,13 @@ class CreateReactAppSmokeTests(unittest.TestCase):
         self.assertIn(".sidebar", self.styles)
         self.assertIn("focus-visible", self.styles)
 
+    def test_responsive_filter_and_landscape_layouts_are_defined(self):
+        self.assertIn("@media(max-width:800px)", self.styles)
+        self.assertIn("@media(max-width:560px) and (orientation:landscape)", self.styles)
+        self.assertIn(".events-filter-grid,.experts-filter-grid{grid-template-columns:repeat(2,minmax(0,1fr))}", self.styles)
+        self.assertIn(".market-showcase-actions{align-items:stretch;flex-direction:column}", self.styles)
+        self.assertIn(".messenger-shell{height:max(260px,calc(100dvh - 150px))}", self.styles)
+
     def test_responsive_safety_rules_cover_tablet_and_narrow_phones(self):
         self.assertIn("@media(max-width:800px)", self.styles)
         self.assertIn("@media(max-width:420px)", self.styles)
