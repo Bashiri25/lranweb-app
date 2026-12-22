@@ -10,6 +10,7 @@ from .models import PhoneVerification
 from apps.ideas.models import Idea
 from apps.messaging.models import Conversation, Message, Participant
 from .views import _phone_digest
+from .token_views import create_session_tokens
 from apps.marketplace.models import PlatformAdminAccount
 
 User = get_user_model()
@@ -121,10 +122,10 @@ class LoginAndLogoutTests(APITestCase):
             body="این پیام پس از خروج هم باید باقی بماند.",
         )
 
-        refresh = RefreshToken.for_user(self.user)
-        self.client.force_authenticate(self.user)
+        tokens = create_session_tokens(self.user)
+        self.client.credentials(HTTP_AUTHORIZATION=f"Bearer {tokens['access']}")
         response = self.client.post(
-            "/api/v1/accounts/logout/", {"refresh": str(refresh)}, format="json"
+            "/api/v1/accounts/logout/", {"refresh": tokens["refresh"]}, format="json"
         )
 
         self.assertEqual(response.status_code, 200)
@@ -138,14 +139,14 @@ class LoginAndLogoutTests(APITestCase):
 
     def test_otp_login_after_logout_returns_the_existing_account(self):
         old_public_id = self.user.public_id
-        refresh = RefreshToken.for_user(self.user)
-        self.client.force_authenticate(self.user)
+        tokens = create_session_tokens(self.user)
+        self.client.credentials(HTTP_AUTHORIZATION=f"Bearer {tokens['access']}")
         logout = self.client.post(
-            "/api/v1/accounts/logout/", {"refresh": str(refresh)}, format="json"
+            "/api/v1/accounts/logout/", {"refresh": tokens["refresh"]}, format="json"
         )
         self.assertEqual(logout.status_code, 200)
 
-        self.client.force_authenticate(user=None)
+        self.client.credentials()
         code = "864209"
         PhoneVerification.objects.create(
             user=self.user,
@@ -165,27 +166,35 @@ class LoginAndLogoutTests(APITestCase):
         self.assertEqual(User.objects.filter(phone_number=self.user.phone_number).count(), 1)
 
     def test_logout_blacklists_refresh_token(self):
-        refresh = RefreshToken.for_user(self.user)
-        self.client.force_authenticate(self.user)
-        response = self.client.post("/api/v1/accounts/logout/", {"refresh": str(refresh)}, format="json")
+        tokens = create_session_tokens(self.user)
+        self.client.credentials(HTTP_AUTHORIZATION=f"Bearer {tokens['access']}")
+        response = self.client.post("/api/v1/accounts/logout/", {"refresh": tokens["refresh"]}, format="json")
         self.assertEqual(response.status_code, 200)
-        self.assertTrue(BlacklistedToken.objects.filter(token__jti=refresh["jti"]).exists())
+        self.assertTrue(BlacklistedToken.objects.filter(
+            token__jti=RefreshToken(tokens["refresh"])["jti"]
+        ).exists())
     def test_logout_all_blacklists_all_refresh_tokens(self):
-        refresh = RefreshToken.for_user(self.user)
-        self.client.force_authenticate(self.user)
+        tokens = create_session_tokens(self.user)
+        self.client.credentials(HTTP_AUTHORIZATION=f"Bearer {tokens['access']}")
         response = self.client.post("/api/v1/accounts/logout-all/", {}, format="json")
         self.assertEqual(response.status_code, 200)
-        self.assertTrue(BlacklistedToken.objects.filter(token__jti=refresh["jti"]).exists())
+        self.assertTrue(BlacklistedToken.objects.filter(
+            token__jti=RefreshToken(tokens["refresh"])["jti"]
+        ).exists())
 
     def test_user_can_list_and_revoke_one_session(self):
-        refresh = RefreshToken.for_user(self.user)
-        self.client.force_authenticate(self.user)
+        tokens = create_session_tokens(self.user)
+        self.client.credentials(HTTP_AUTHORIZATION=f"Bearer {tokens['access']}")
         listing = self.client.get("/api/v1/accounts/sessions/")
         self.assertEqual(listing.status_code, 200)
         self.assertEqual(len(listing.data["sessions"]), 1)
-        revoked = self.client.post(f"/api/v1/accounts/sessions/{refresh['jti']}/revoke/", {}, format="json")
+        revoked = self.client.post(
+            f"/api/v1/accounts/sessions/{tokens['session_id']}/revoke/", {}, format="json"
+        )
         self.assertEqual(revoked.status_code, 200)
-        self.assertTrue(BlacklistedToken.objects.filter(token__jti=refresh["jti"]).exists())
+        self.assertTrue(BlacklistedToken.objects.filter(
+            token__jti=RefreshToken(tokens["refresh"])["jti"]
+        ).exists())
 
 
 class OTPPurposeIsolationTests(APITestCase):
