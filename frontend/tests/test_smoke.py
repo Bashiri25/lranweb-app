@@ -57,6 +57,11 @@ class CreateReactAppSmokeTests(unittest.TestCase):
         self.assertIn(".sidebar", self.styles)
         self.assertIn("focus-visible", self.styles)
 
+    def test_api_configuration_uses_create_react_app_environment_prefix(self):
+        api = (SRC / "services" / "api.js").read_text(encoding="utf-8")
+        self.assertIn("REACT_APP_API_BASE_URL", api)
+        self.assertNotIn("NEXT_PUBLIC_API_BASE_URL", api)
+
     def test_idea_and_marketplace_pages_use_truthful_empty_states(self):
         ideas = (SRC / "pages" / "IdeasPage.js").read_text(encoding="utf-8")
         market = (SRC / "pages" / "MarketLandingPage.js").read_text(encoding="utf-8")
