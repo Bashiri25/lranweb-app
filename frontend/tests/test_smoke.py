@@ -36,8 +36,8 @@ class CreateReactAppSmokeTests(unittest.TestCase):
         self.assertIn("Sidebar", self.app)
         self.assertIn("Header", self.app)
         self.assertIn("app-footer", self.app)
-        self.assertIn('path="/tasks"', self.app)
-        self.assertIn('path="/documents"', self.app)
+        self.assertIn("tasks:[", self.app)
+        self.assertIn("documents:[", self.app)
 
     def test_source_uses_javascript_not_typescript_or_jsx_files(self):
         files = [path for path in SRC.rglob("*") if path.is_file()]
