@@ -49,7 +49,7 @@ export function MessengerPage(){
     <button className="messenger-back" onClick={()=>setMobileChat(false)}><ArrowLeft size={18}/></button>
     <span className={'messenger-avatar '+active.color}>{active.avatar}{active.online&&<i/>}</span>
     <div className="messenger-chat-heading"><b>{active.name}</b><small>{active.type==='گروه'?active.members:active.online?'آنلاین':'آخرین بازدید اخیراً'}</small></div>
-    <div className="messenger-header-actions"><button title="تماس صوتی"><Phone size={17}/></button><button title="تماس تصویری"><Video size={18}/></button><button title="جست‌وجو در گفتگو"><Search size={18}/></button><button title="اطلاعات گفتگو" onClick={()=>setDetails(!details)}><MoreVertical size={19}/></button></div>
+    <div className="messenger-header-actions"><button type="button" title="تماس صوتی پس از اتصال سرویس تماس فعال می‌شود" disabled><Phone size={17}/></button><button type="button" title="تماس تصویری پس از اتصال سرویس تماس فعال می‌شود" disabled><Video size={18}/></button><button type="button" title="جست‌وجوی پیام‌ها هنوز پیاده‌سازی نشده است" disabled><Search size={18}/></button><button title="اطلاعات گفتگو" onClick={()=>setDetails(!details)}><MoreVertical size={19}/></button></div>
    </header>
    <div className="messenger-context-strip"><LockKeyhole size={13}/> پیام‌ها و اطلاعات این گفتگو فقط برای اعضای مجاز نمایش داده می‌شود.</div>
    <div className="messenger-messages">
@@ -59,7 +59,7 @@ export function MessengerPage(){
      <div className="messenger-bubble">{msg.text&&<p>{msg.text}</p>}{msg.attachment&&<div className="messenger-file-chip"><Paperclip size={14}/><span>{msg.attachment}</span></div>}<span className="messenger-message-time">{msg.time}{msg.mine&&(msg.read?<CheckCheck size={14}/>:<Check size={14}/>)}</span></div>
     </div>)}
    </div>
-   {attachment&&<div className="messenger-attachment-menu"><button onClick={()=>{fileInput.current?.click();setAttachment(false);}}><ImageIcon size={17}/> انتخاب تصویر یا ویدئو</button><button onClick={()=>{fileInput.current?.click();setAttachment(false);}}><Paperclip size={17}/> انتخاب سند و فایل</button><button onClick={()=>setAttachment(false)}><Mic size={17}/> پیام صوتی (بعداً)</button></div>}
+   {attachment&&<div className="messenger-attachment-menu"><button onClick={()=>{fileInput.current?.click();setAttachment(false);}}><ImageIcon size={17}/> انتخاب تصویر یا ویدئو</button><button onClick={()=>{fileInput.current?.click();setAttachment(false);}}><Paperclip size={17}/> انتخاب سند و فایل</button><button type="button" disabled title="ضبط پیام صوتی هنوز پیاده‌سازی نشده است"><Mic size={17}/> پیام صوتی (به‌زودی)</button></div>}
    <input ref={fileInput} type="file" hidden onChange={e=>setSelectedFile(e.target.files?.[0]||null)}/>
    <form className="messenger-composer" onSubmit={e=>{e.preventDefault();send();}}>
     <button type="button" title="پیوست" onClick={()=>setAttachment(!attachment)}><Paperclip size={19}/></button>
