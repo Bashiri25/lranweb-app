@@ -57,6 +57,15 @@ class CreateReactAppSmokeTests(unittest.TestCase):
         self.assertIn(".sidebar", self.styles)
         self.assertIn("focus-visible", self.styles)
 
+    def test_mobile_navigation_has_primary_destinations_and_all_sections_sheet(self):
+        sidebar = (SRC / "components" / "Sidebar.js").read_text(encoding="utf-8")
+        self.assertIn('aria-label="پیمایش صفحات"', sidebar)
+        self.assertIn('aria-label="همه بخش‌ها"', sidebar)
+        self.assertIn('mobile-more-grid', sidebar)
+        self.assertIn('aria-expanded={moreOpen}', sidebar)
+        self.assertIn('mobile-bottom-nav', self.styles)
+        self.assertIn('grid-template-columns:repeat(6,minmax(0,1fr))', self.styles)
+
     def test_api_configuration_uses_create_react_app_environment_prefix(self):
         api = (SRC / "services" / "api.js").read_text(encoding="utf-8")
         self.assertIn("REACT_APP_API_BASE_URL", api)
