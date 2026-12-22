@@ -447,3 +447,18 @@ if __name__ == "__main__":
 
     def test_notification_items_expose_selected_state_accessibly(self):
         self.assertIn('aria-pressed={selected===item.id}', (SRC / "pages" / "NotificationsPage.js").read_text(encoding="utf-8"))
+
+
+    def test_community_composer_is_exposed_as_an_accessible_dialog(self):
+        community = (SRC / "pages" / "CommunityPage.js").read_text(encoding="utf-8")
+        self.assertIn('role="dialog" aria-modal="true" aria-labelledby="community-composer-title"', community)
+        self.assertIn('id="community-composer-title"', community)
+
+    def test_new_chat_notice_is_exposed_as_an_accessible_dialog(self):
+        messenger = (SRC / "pages" / "MessengerPage.js").read_text(encoding="utf-8")
+        self.assertIn('role="dialog" aria-modal="true" aria-labelledby="messenger-new-chat-title"', messenger)
+        self.assertIn('aria-label="بستن پنجره گفت‌وگوی جدید"', messenger)
+
+    def test_expert_result_count_is_announced_accessibly(self):
+        experts = (SRC / "pages" / "ExpertsPage.js").read_text(encoding="utf-8")
+        self.assertIn('aria-live="polite" aria-atomic="true">۰ نتیجه</span>', experts)
