@@ -356,6 +356,12 @@ class NextReactSmokeTests(unittest.TestCase):
         self.assertNotIn("چراغ رومیزی مدرن", market)
         self.assertNotIn("نمونه کارت محصول برای نمایش چیدمان بازار", market)
 
+    def test_market_sort_is_disabled_until_real_products_exist(self):
+        market = (SRC / "pages" / "MarketLandingPage.js").read_text(encoding="utf-8")
+        self.assertNotIn('const [sort, setSort]', market)
+        self.assertIn('select value="پیشنهادی" disabled', market)
+        self.assertIn('مرتب‌سازی پس از انتشار محصولات واقعی فعال می‌شود', market)
+
     def test_market_saved_item_control_has_defined_local_state(self):
         market = (SRC / "pages" / "MarketLandingPage.js").read_text(encoding="utf-8")
         self.assertIn("const [saved, setSaved] = useState([]);", market)
