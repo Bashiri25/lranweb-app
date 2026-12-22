@@ -25,7 +25,7 @@ class CreateReactAppSmokeTests(unittest.TestCase):
     def test_react_entrypoint_mounts_router_and_application(self):
         self.assertIn('createRoot', self.index)
         self.assertIn('BrowserRouter', self.index)
-        self.assertIn('import App from "./App.js"', self.index)
+        self.assertIn("import App from './App.js'", self.index)
         self.assertIn('id="root"', self.html)
         self.assertIn('lang="fa"', self.html)
         self.assertIn('dir="rtl"', self.html)
