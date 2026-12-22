@@ -290,6 +290,16 @@ class NextReactSmokeTests(unittest.TestCase):
         self.assertIn("نمای معرفی؛ نیازمند اتصال سرویس", generic)
         self.assertNotIn("قابل استفاده از پنل یکپارچه", generic)
 
+    def test_store_manager_tabs_and_local_previews_are_accessible_and_honest(self):
+        stores = self.workspace_pages[self.workspace_pages.index("export function MyStoresPage"):self.workspace_pages.index("export function InvestmentPage")]
+        self.assertIn("aria-pressed={activeTab===tab}", stores)
+        self.assertIn('role="status"', stores)
+        self.assertIn("فقط پیش‌نمایش محلی؛ دعوت ارسال نشده", stores)
+        self.assertIn("هنوز در فروشگاه یا سرور ثبت نشده", stores)
+        self.assertIn('aria-label="عنوان محصول برای پیش‌نویس محلی"', stores)
+        self.assertIn('aria-label="ایمیل عضو برای پیش‌نمایش دعوت"', stores)
+        self.assertIn('required value={ownerTarget}', stores)
+
     def test_product_detail_tabs_show_distinct_truthful_empty_states(self):
         product = self.workspace_pages[self.workspace_pages.index("export function ProductComparisonPage"):self.workspace_pages.index("export function MyStoresPage")]
         self.assertIn("const tabDetails", product)
