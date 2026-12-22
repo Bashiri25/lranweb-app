@@ -1,4 +1,5 @@
 import { useEffect, useState } from "react";
+import { NavLink } from "react-router-dom";
 import { Bell, Check, Clock3, Eye, KeyRound, Laptop, LockKeyhole, LogOut, Mail, MonitorSmartphone, ShieldCheck, Smartphone, SlidersHorizontal } from "lucide-react";
 
 const initialPreferences=[["پیام‌های جدید","هنگام دریافت پیام در گپ‌ها",true],["فعالیت پروژه‌ها","تغییر وظایف و وضعیت پروژه‌های عضو",true],["درخواست‌های همکاری","دعوت‌ها و درخواست‌های مرتبط با حساب",true],["خبرنامه و اطلاع‌رسانی","خبرها و مطالب تازهٔ پلتفرم",false]];
@@ -46,7 +47,7 @@ export default function SettingsPage(){
       <button className="settings-danger-button" onClick={()=>setNotice("خروج از همهٔ دستگاه‌ها تا زمان اتصال سرویس نشست‌ها در دسترس نیست.")}><LogOut size={15}/> خروج از همهٔ دستگاه‌ها</button>{notice&&<p className="settings-feedback">{notice}</p>}
     </section>}
     {tab==="privacy"&&<section className="settings-panel"><div className="settings-panel-heading"><span className="settings-panel-icon violet"><Eye size={19}/></span><div><h2>حریم خصوصی</h2><p>مروری بر کنترل اطلاعات و نمایش پروفایل</p></div></div>
-      <div className="settings-row"><div className="settings-row-icon"><Eye size={17}/></div><div className="settings-row-copy"><b>نمایش اطلاعات پروفایل</b><small>تنظیمات جزئی نمایش در صفحهٔ پروفایل قرار دارد.</small></div><a className="settings-outline-button" href="/profile">رفتن به پروفایل</a></div>
+      <div className="settings-row"><div className="settings-row-icon"><Eye size={17}/></div><div className="settings-row-copy"><b>نمایش اطلاعات پروفایل</b><small>تنظیمات جزئی نمایش در صفحهٔ پروفایل قرار دارد.</small></div><NavLink className="settings-outline-button" to="/profile">رفتن به پروفایل</NavLink></div>
       <div className="settings-row"><div className="settings-row-icon"><ShieldCheck size={17}/></div><div className="settings-row-copy"><b>دسترسی به گپ‌ها و پروژه‌ها</b><small>دسترسی واقعی باید در سمت سرور و بر اساس عضویت بررسی شود.</small></div><span className="settings-readonly-label">کنترل سروری</span></div>
       <div className="settings-info-banner"><LockKeyhole size={16}/> این صفحه هیچ دسترسی یا مجوز واقعی کاربران را تغییر نمی‌دهد.</div>
     </section>}
