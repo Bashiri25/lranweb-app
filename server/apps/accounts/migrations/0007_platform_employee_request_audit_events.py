@@ -20,6 +20,7 @@ class Migration(migrations.Migration):
                     ("admin_pw_challenge", "درخواست ورود مدیر پلتفرم"),
                     ("admin_login_success", "ورود موفق مدیر پلتفرم"),
                     ("admin_login_failed", "ورود ناموفق مدیر پلتفرم"),
+                    ("admin_profile_updated", "به‌روزرسانی پروفایل مدیر پلتفرم"),
                     ("logout", "خروج"),
                     ("logout_all", "خروج از همه نشست‌ها"),
                     ("session_revoked", "لغو نشست"),
