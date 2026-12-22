@@ -16,6 +16,7 @@ from apps.experts.models import ExpertProfile, ServiceListing
 from apps.marketplace.models import Product, Order
 from apps.investments.models import InvestmentProposal
 from apps.messaging.models import CommunityGroup
+from apps.marketplace.platform_controls import is_platform_admin_user
 
 User = get_user_model()
 
@@ -26,19 +27,30 @@ def organization_dashboard(request):
         user=request.user, status=OrganizationMember.Status.ACTIVE,
         organization__is_active=True, is_director=True,
     ).select_related("organization").first()
-    if not (request.user.is_superuser or request.user.has_perm("organization.view_organization") or director_membership):
+    platform_admin = is_platform_admin_user(request.user)
+    if not (
+        request.user.is_superuser
+        or request.user.has_perm("organization.view_organization")
+        or director_membership
+        or platform_admin
+    ):
         raise PermissionDenied
     today = timezone.localdate()
     month_start = today.replace(day=1)
     organization = director_membership.organization if director_membership else Organization.objects.filter(is_active=True).order_by("id").first()
-    can_view_finance = request.user.is_superuser or request.user.has_perm("organization.view_equityshare") or bool(director_membership)
+    can_view_finance = (
+        request.user.is_superuser
+        or request.user.has_perm("organization.view_equityshare")
+        or bool(director_membership)
+        or platform_admin
+    )
     context = {
         "organization": organization,
         "today": today,
         "dashboard_ready": bool(organization),
         "can_view_finance": can_view_finance,
     }
-    if request.user.is_superuser:
+    if request.user.is_superuser or platform_admin:
         context["platform_metrics"] = {
             "users": User.objects.count(),
             "active_users": User.objects.filter(is_active=True).count(),
